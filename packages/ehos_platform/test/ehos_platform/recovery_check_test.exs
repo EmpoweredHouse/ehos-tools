@@ -52,6 +52,8 @@ defmodule EhosPlatform.RecoveryCheckTest do
   }
 
   @recovery_kit "ehosctl server recovery-kit --installation acme"
+  @by_hand "That command does not write the pseudonym key: the page of `ehosctl server " <>
+             "recovery-kit` says how to put it back by hand. "
 
   setup %{tmp_dir: tmp_dir} do
     home = Path.join(tmp_dir, "ehos")
@@ -114,15 +116,18 @@ defmodule EhosPlatform.RecoveryCheckTest do
                  {"Recovery kit",
                   "written 28 December 2026, 10:00 UTC. The installation uses other keys now"}
 
+        by_hand = if different == "the pseudonym key of the role ei", do: @by_hand, else: ""
+
         assert RecoveryCheck.warnings(check, "acme") == [
                  {"The installation acme uses other keys than its last recovery kit holds.",
                   "The kit is of 28 December 2026, 10:00 UTC. Different: #{different}. ehosctl " <>
                     "compared only the keys. If nobody changed a key on purpose, find the cause " <>
                     "first, and do not restart OpenBao or EHOS: the kit can hold the only copy " <>
                     "of the right key. Keep that kit, also after you write a new one. If a key of the " <>
-                    "kit is the right one, put it back with `ehosctl server restore-keys`. If the " <>
-                    "change is right, write a new kit on the computer that owns the state of the " <>
-                    "server:\n  #{@recovery_kit}"}
+                    "kit is the right one, put it back with `ehosctl server restore-keys`. " <>
+                    by_hand <>
+                    "If the change is right, write a new kit on the computer that owns the state " <>
+                    "of the server:\n  #{@recovery_kit}"}
                ]
 
         check = both(cluster(secrets: secrets, kit: new_kit), context)
@@ -202,6 +207,7 @@ defmodule EhosPlatform.RecoveryCheckTest do
 
           [{_head, explanation}] ->
             assert explanation =~ different
+            assert explanation =~ @by_hand
             assert compared == "The installation uses other keys now"
         end
       end

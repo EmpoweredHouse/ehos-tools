@@ -159,19 +159,17 @@ The warning gives the reason. The command itself succeeds. The most common reaso
 1. Find who changed the key, and why.
 2. If the change is right, write a new kit.
 3. If OpenBao's key or the key of second factors in the kit is the right one, put it back with
-   `ehosctl server restore-keys`
-   ([Putting the keys of a recovery kit back into a cluster](server-restore-keys.md)). The command
-   asks about each key. Answer yes only for a key that is wrong in the cluster.
+   [`ehosctl server restore-keys`](server-restore-keys.md). The command asks about each key. Answer
+   yes only for a key that is wrong in the cluster.
 4. Keep the old kit too ([When to write a new kit](#when-to-write-a-new-kit)).
 
 The warning can also name the pseudonym key of the role `ei`:
 
 - **The kit does not hold it.** The most common cause is that the role first ran after the last kit.
   Then write a new kit.
-- **The cluster no longer holds it.** If nobody removed the key on purpose, look for it in the kit
-  ([Take a key from the file](#take-a-key-from-the-file-without-ehosctl)), and in the Secret that the role used
-  before. Another warning says
-  what to do, and what not to do before the key is back.
+- **The cluster no longer holds it.** If nobody removed the key on purpose, look for it
+  [in the kit](#take-a-key-from-the-file-without-ehosctl), and in the Secret that the role used before.
+  Another warning says what to do, and what not to do before the key is back.
 - **The key is another one.** To see which key EHOS takes, run `ehosctl ei-recipients pseudonym-key`
   ([Show or replace the pseudonym key](ei-recipients.md#show-or-replace-the-pseudonym-key)).
 
@@ -196,8 +194,9 @@ cluster. Keep the file after the import, because it still holds the keys.
 An `ehosctl` that does not know recovery kits, or the pseudonym key in one, refuses the file. It says to
 upgrade `ehosctl`.
 
-`ehosctl server restore-keys` puts the keys back into a cluster
-([Putting the keys of a recovery kit back into a cluster](server-restore-keys.md)).
+[`ehosctl server restore-keys`](server-restore-keys.md) puts OpenBao's key and the key of second factors
+back into a cluster. It does not write the pseudonym key. You put that key back by hand, as the next
+section says.
 
 ## Take a key from the file without ehosctl
 

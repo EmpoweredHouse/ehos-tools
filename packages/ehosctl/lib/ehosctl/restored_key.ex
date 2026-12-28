@@ -48,7 +48,7 @@ defmodule Ehosctl.RestoredKey do
   replaced, the sentences that say so (`nil` for none), and the commands that a person runs instead.
   """
   @type part :: %{
-          key: :openbao | :second_factor,
+          key: :openbao | :second_factor | :ei_pseudonym,
           secret: String.t(),
           result: result(),
           kept: [String.t()],
@@ -60,7 +60,7 @@ defmodule Ehosctl.RestoredKey do
   @type outcome :: {:ok, part()} | {:error, String.t()}
 
   @doc "The fields of the Secret of `key`, as the kit holds them."
-  @spec fields(run(), :openbao | :second_factor) :: KeySecret.fields()
+  @spec fields(run(), :openbao | :second_factor | :ei_pseudonym) :: KeySecret.fields()
   def fields(run, :openbao) do
     for %{name: "openbao-" <> field, bytes: bytes} <- run.kit.keys, into: %{}, do: {field, bytes}
   end
@@ -69,6 +69,10 @@ defmodule Ehosctl.RestoredKey do
     for %{name: "second-factor", bytes: bytes} <- run.kit.keys,
         into: %{},
         do: {"second-factor-key", bytes}
+  end
+
+  def fields(run, :ei_pseudonym) do
+    for %{name: "ei-pseudonym", bytes: bytes} <- run.kit.keys, into: %{}, do: {"key", bytes}
   end
 
   @doc "Whether the Secret, as it was read, holds each of `fields`."

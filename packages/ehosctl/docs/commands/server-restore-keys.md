@@ -11,7 +11,9 @@ ehosctl server restore-keys ehos-office-recovery-kit-2026-12-28.age --installati
 ```
 
 > **The command restores no data.** The snapshot of OpenBao and the backups of the databases are
-> steps of your own.
+> steps of your own. If the kit holds the pseudonym key of the role `ei`, you also put that key back by
+> hand. [What the command does with the pseudonym key](#what-the-command-does-with-the-pseudonym-key)
+> says when.
 
 ## Before you start
 
@@ -134,6 +136,26 @@ governance can run with a key that its Secret does not hold, and then has the la
 restart, ehosctl keeps that key in the cluster. If that key is right, ehosctl does not restart
 governance, and prints a command that puts it back in the Secret. Do not restart governance before
 you run it.
+
+## What the command does with the pseudonym key
+
+A kit can also hold the pseudonym key of the role `ei`
+([Back up the pseudonym key](install.md#back-up-the-pseudonym-key)). The command does not write this
+key, because it cannot see which key EHOS took last. It compares the key of the kit with the Secret that
+the role reads:
+
+| The Secret | What ehosctl does |
+| --- | --- |
+| The key of the kit | It says that the Secret holds the key already |
+| Another key, or no Secret | It says that the Secret does not hold the key, and the exit code is 1 |
+
+If the Secret does not hold the key of the kit, find out which key EHOS took last
+([When to write a new kit](server-recovery-kit.md#when-to-write-a-new-kit)):
+
+- **EHOS took the key of the kit last.** Keep the role [off](install.md#run-the-role-ei) until you put
+  that key back by hand ([Take a key from the file without ehosctl](server-recovery-kit.md#take-a-key-from-the-file-without-ehosctl)).
+  Then run `ehosctl server restore-keys` again.
+- **You replaced the key on purpose, for example because it leaked.** Do not put the key of the kit back.
 
 ## The keys that ehosctl replaced
 

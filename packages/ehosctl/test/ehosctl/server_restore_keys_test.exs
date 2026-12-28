@@ -23,7 +23,11 @@ defmodule Ehosctl.ServerRestoreKeysTest do
   @other_openbao_key :binary.copy(<<201>>, 32)
   @factor_key Base.encode64(:binary.copy(<<9>>, 32))
   @other_factor_key Base.encode64(:binary.copy(<<8>>, 32))
-  @keys [@openbao_key, @other_openbao_key, @factor_key, @other_factor_key]
+  @pseudonym "ehos-ei-pseudonym-key"
+  @pseudonym_key Base.encode64(:binary.copy(<<11>>, 32))
+  @other_pseudonym_key Base.encode64(:binary.copy(<<10>>, 32))
+  @keys [@openbao_key, @other_openbao_key, @factor_key, @other_factor_key] ++
+          [@pseudonym_key, @other_pseudonym_key]
 
   @kept_seal KeySecret.kept_name(@seal, %{"current" => @other_openbao_key})
   @kept_factor KeySecret.kept_name(@factor, %{"second-factor-key" => @other_factor_key})
@@ -605,6 +609,65 @@ defmodule Ehosctl.ServerRestoreKeysTest do
     end
   end
 
+  # A key that leaked and was replaced can be in the kit, and only EHOS knows which key it took last.
+  describe "the pseudonym key of the role ei" do
+    setup do
+      mock_age(
+        kit("ehos-1", [%RecoveryKey{name: "ei-pseudonym", id: nil, bytes: @pseudonym_key}])
+      )
+
+      :ok
+    end
+
+    test "that its Secret holds already is in place", %{sealed: file} do
+      own =
+        ~s({"secrets":{"seal":{"currentKeyId":"ehos-1"}},) <>
+          ~s("ei":{"pseudonymKey":{"existingSecret":"our-pseudonyms"}}})
+
+      for {name, state} <- [{@pseudonym, %{}}, {"our-pseudonyms", %{values: own}}] do
+        cluster = others_in_place(%{name => %{"key" => @pseudonym_key}}, state)
+        answer([])
+
+        {0, stdout, _stderr} = restore(file)
+        assert stdout =~ "office has the keys of the recovery kit already."
+
+        assert stdout =~
+                 "The Secret ehos-system/#{name} holds the pseudonym key of the kit already."
+
+        assert FakeKeyCluster.changes(cluster) == []
+      end
+    end
+
+    test "that its Secret does not hold is not written, and is named", %{sealed: file} do
+      for secret <- [%{}, %{@pseudonym => %{"key" => @other_pseudonym_key}}] do
+        cluster = others_in_place(secret)
+        answer([])
+
+        {1, "", stderr} = restore(file)
+        assert stderr =~ "ehosctl did not put every key of the recovery kit in place in office."
+
+        assert stderr =~
+                 "The Secret ehos-system/#{@pseudonym} does not hold the pseudonym key of the kit. " <>
+                   "This command does not write that key, because it cannot see which key EHOS " <>
+                   "took last. If EHOS took the key of the kit last, keep the role ei off until " <>
+                   "that key is back. The page of `ehosctl server recovery-kit` says how to put " <>
+                   "it back by hand. If you replaced the key on purpose, change nothing."
+
+        {1, "", stderr} = restore(file, ["--json"])
+        assert %{"error" => %{"keys" => keys}} = JSON.decode!(stderr)
+
+        assert List.last(keys) == %{
+                 "name" => "ei-pseudonym",
+                 "secret" => "ehos-system/#{@pseudonym}",
+                 "result" => "refused",
+                 "kept" => []
+               }
+
+        assert FakeKeyCluster.changes(cluster) == []
+      end
+    end
+  end
+
   test "a kit of another installation is said in each question, with both names", %{sealed: file} do
     cluster()
     mock_age(kit("ehos-1", [], "warsaw"))
@@ -876,6 +939,21 @@ defmodule Ehosctl.ServerRestoreKeysTest do
     for key <- @keys, shape <- [key, Base.encode64(key), sha256(key)] do
       assert :binary.match(text, shape) == :nomatch
     end
+  end
+
+  # OpenBao and governance run with the keys of the kit, and `secret` is all that differs.
+  defp others_in_place(secret, state \\ %{}) do
+    cluster(
+      Map.merge(state, %{
+        secrets:
+          Map.merge(
+            %{@seal => %{"current" => @openbao_key}, @factor => factor(@factor_key)},
+            secret
+          ),
+        openbao: %{key: @openbao_key, running?: true},
+        governance: %{key: @factor_key, running?: true}
+      })
+    )
   end
 
   # Sealed by a wrong key, with governance on another key than its phones': both keys go in.

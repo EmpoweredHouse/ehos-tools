@@ -11,8 +11,9 @@ defmodule Ehosctl.ServerRestoreKeys do
   whose default is no, and each key that is replaced stays in the cluster.
 
   It writes neither key while the ids of OpenBao's keys in the kit differ from the cluster's. It
-  leaves a Secret of the company's own alone, and prints the commands that write it. The exit code
-  is 0 only when each key of the kit is in place and nothing says that it is wrong.
+  leaves a Secret of the company's own alone, and prints the commands that write it. It never writes
+  the pseudonym key of the role `ei`, and says when its Secret does not hold the key of the kit (T-67).
+  The exit code is 0 only when each key of the kit is in place and nothing says that it is wrong.
   """
 
   @behaviour Ehosctl.Command
@@ -283,7 +284,7 @@ defmodule Ehosctl.ServerRestoreKeys do
 
   # The parts in order, until one fails: what a failure leaves is for a person to read first.
   defp parts(run) do
-    Enum.reduce_while([:openbao, :second_factor], {[], nil}, fn key, {parts, nil} ->
+    Enum.reduce_while(kinds(run), {[], nil}, fn key, {parts, nil} ->
       case part(key, run) do
         {:ok, part} -> {:cont, {parts ++ [part], nil}}
         {:error, message} -> {:halt, {parts, message}}
@@ -291,9 +292,42 @@ defmodule Ehosctl.ServerRestoreKeys do
     end)
   end
 
+  # A kit holds the pseudonym key only where the installation had one.
+  defp kinds(run) do
+    if RestoredKey.fields(run, :ei_pseudonym) == %{},
+      do: [:openbao, :second_factor],
+      else: [:openbao, :second_factor, :ei_pseudonym]
+  end
+
+  defp part(:ei_pseudonym, run), do: pseudonym(run)
+
   defp part(key, run) do
     if own?(key, run.names), do: own(key, run), else: module(key).run(run)
   end
+
+  # T-67: only a person knows whether the kit's key is the one that EHOS took last. One that leaked
+  # must not go back, and EHOS takes it with no refusal on a database from before the first read.
+  defp pseudonym(run) do
+    name = run.names.pseudonym
+    part = %{key: :ei_pseudonym, secret: name, result: :refused, kept: [], said: [], to_do: []}
+
+    with {:ok, secret} <- KeySecret.read(run.target, name) do
+      if RestoredKey.holds?(secret, RestoredKey.fields(run, :ei_pseudonym)),
+        do: {:ok, %{part | result: :unchanged, said: [pseudonym_in_place(name)]}},
+        else: {:ok, %{part | said: [pseudonym_refused(name)]}}
+    end
+  end
+
+  defp pseudonym_in_place(name),
+    do: "The Secret #{KeySecret.place(name)} holds the pseudonym key of the kit already."
+
+  defp pseudonym_refused(name),
+    do:
+      "The Secret #{KeySecret.place(name)} does not hold the pseudonym key of the kit. This " <>
+        "command does not write that key, because it cannot see which key EHOS took last. If EHOS " <>
+        "took the key of the kit last, keep the role ei off until that key is back. The page of " <>
+        "`ehosctl server recovery-kit` says how to put it back by hand. If you replaced the key " <>
+        "on purpose, change nothing."
 
   defp module(:openbao), do: RestoredOpenBao
   defp module(:second_factor), do: RestoredSecondFactor

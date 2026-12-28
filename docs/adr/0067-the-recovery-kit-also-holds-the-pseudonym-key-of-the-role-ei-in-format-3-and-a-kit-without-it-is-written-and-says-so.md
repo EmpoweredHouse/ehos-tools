@@ -100,6 +100,14 @@ a missing pseudonym key does not: the others are compared, and the warning above
 **The import.** `server import` opens both formats, writes no key, and says which keys the file holds, and
 that it holds no pseudonym key where it has none.
 
+**The way back.** `server restore-keys`
+([T-66](0066-server-restore-keys-asks-before-it-writes-each-key-of-a-recovery-kit-keeps-the-one-it-replaces-in-the-cluster-and-never-puts-it-back.md))
+writes OpenBao's key and the key of second factors, and never this one. It asks OpenBao and governance
+whether a key is right, and nothing on the platform plane tells which pseudonym key EHOS took last. A wrong
+one can go in with no refusal, as above. So the command compares this key with the Secret that the role
+reads, and says when the Secret does not hold it. The exit code is then not 0, as for each key of the kit
+that is not in place. A person puts the key back by hand.
+
 ### Consequences
 
 - Good, because the file also holds the one key of the role that nobody can make again. The role's other
@@ -136,6 +144,8 @@ that it holds no pseudonym key where it has none.
   for a key that is new, changed or gone, and for one that must be there and is missing.
 - `Ehosctl.ServerRecoveryKitTest`: with `--force`, the file that is there stays under another name, also
   one that came while `age` asked.
+- `Ehosctl.ServerRestoreKeysTest`: a pseudonym key that its Secret holds, and one that it does not hold,
+  which is named and not written.
 
 ## Pros and cons of the options
 
@@ -179,9 +189,5 @@ that it holds no pseudonym key where it has none.
 Decided under [ehos_contract#808](https://github.com/EmpoweredHouse/ehos_contract/issues/808). No red
 team has attacked this record yet.
 
-The later command of [#1820](https://github.com/EmpoweredHouse/ehos-tools/issues/1820) that puts the keys
-back in a cluster is to take this key as one more name. Until it does, a person puts it back by hand, as
-the page of `ehosctl server recovery-kit` says.
-
-Revisit when EHOS gives the fingerprint of the key it took to the platform plane: the command could then
-refuse a key that EHOS does not take.
+Revisit when EHOS gives the fingerprint of the key it took to the platform plane. `recovery-kit` could then
+refuse a key that EHOS does not take, and `restore-keys` could write the right one.

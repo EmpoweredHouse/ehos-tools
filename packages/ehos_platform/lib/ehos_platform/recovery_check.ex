@@ -454,7 +454,7 @@ defmodule EhosPlatform.RecoveryCheck do
   def warnings(%__MODULE__{record: {:ok, record}} = check, name) do
     case differences(check) do
       [] -> []
-      differences -> [differ(differences, date(record.written_at), name)]
+      differences -> [differ(differences, by_hand(check), date(record.written_at), name)]
     end
   end
 
@@ -465,15 +465,24 @@ defmodule EhosPlatform.RecoveryCheck do
 
   # A key can be wrong in the cluster, and the kit then holds the last copy of the right one: the
   # text does not send the person to replace it before they know.
-  defp differ(differences, date, name),
+  defp differ(differences, by_hand, date, name),
     do:
       {"The installation #{name} uses other keys than its last recovery kit holds.",
        "The kit is of #{date}. Different: #{Enum.join(differences, "; ")}. ehosctl compared " <>
          "only the keys. If nobody changed a key on purpose, find the cause first, and do not " <>
          "restart OpenBao or EHOS: the kit can hold the only copy of the right key. Keep that " <>
          "kit, also after you write a new one. If a key of the kit is the right one, put it back " <>
-         "with `ehosctl server restore-keys`. If the change is right, write a new kit on the " <>
-         "computer that owns the state of the server:\n  " <> command(name)}
+         "with `ehosctl server restore-keys`. #{by_hand}If the change is right, write a new kit " <>
+         "on the computer that owns the state of the server:\n  " <> command(name)}
+
+  # `restore-keys` writes each key that a kit holds but this one (T-67).
+  defp by_hand(%{record: {:ok, %{hashes: kit}}, keys: {:ok, cluster}}) do
+    if kit["ei-pseudonym"] in [nil, cluster["ei-pseudonym"]],
+      do: "",
+      else:
+        "That command does not write the pseudonym key: the page of `ehosctl server " <>
+          "recovery-kit` says how to put it back by hand. "
+  end
 
   defp command(name), do: "ehosctl server recovery-kit --installation #{Shell.word(name)}"
 
