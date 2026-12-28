@@ -66,6 +66,7 @@ defmodule Ehosctl.CommandTest do
     [:server, :admin, :key] => :local,
     [:server, :allow] => :platform,
     [:server, :handover] => :local,
+    [:server, :backup] => :platform,
     [:server, :export] => :local,
     [:server, :import] => :local,
     [:server, :"recovery-kit"] => :platform

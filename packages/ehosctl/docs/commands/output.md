@@ -84,6 +84,7 @@ The exit code gives the kind of the error. Each kind keeps its code from one ver
 | 3 | `refused` | EHOS or the application refused the request, because none of your roles grants it. |
 | 4 | `not_signed_in` | You are not signed in. Run `ehosctl login`. See [Exit code 4](#exit-code-4). |
 | 5 | `unreachable` | The installation or the application did not answer. See [Exit code 5](#exit-code-5). |
+| 143 | | SIGTERM, or the end of the process that started `ehosctl`, stopped `db tunnel`, `db connect` or `server backup`. The command cleaned up first. It gives no JSON object for this. |
 
 ### Exit code 1
 
