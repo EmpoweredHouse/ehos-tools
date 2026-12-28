@@ -185,6 +185,38 @@ defmodule Ehosctl.RunnerTest do
       assert {_none, 1} = System.cmd("ps", ["-p", pid |> File.read!() |> String.trim()])
     end
 
+    test "ends every program once it may not go on, though bytes still arrive", %{tmp_dir: dir} do
+      pid = Path.join(dir, "pid")
+
+      source =
+        sh(~s(echo $$ > "$1.new"; mv "$1.new" "$1"; while :; do echo x; sleep 0.05; done), [pid])
+
+      assert %{source: {nil, ""}, copier: {nil, ""}, sink: {nil, ""}, sha256: nil} ==
+               RunnerImpl.piped(source, sh("cat >/dev/null"), [],
+                 idle: 15_000,
+                 while: {fn -> not File.exists?(pid) end, 20}
+               )
+
+      assert {_none, 1} = System.cmd("ps", ["-p", pid |> File.read!() |> String.trim()])
+      assert Process.info(self(), :messages) == {:messages, []}
+    end
+
+    test "gives the whole when it may go on, and still ends after the idle time" do
+      may = {fn -> true end, 20}
+
+      assert RunnerImpl.piped(sh("sleep 0.3; printf all"), sh("cat >/dev/null"), [],
+               idle: 15_000,
+               while: may
+             ).sha256 == sha256("all")
+
+      assert RunnerImpl.piped(sh("exec sleep 60"), sh("cat >/dev/null"), [],
+               idle: 500,
+               while: may
+             ).sha256 == nil
+
+      assert Process.info(self(), :messages) == {:messages, []}
+    end
+
     test "stops a sink that does not end after the last byte" do
       assert %{source: {0, ""}, sink: {nil, ""}, sha256: nil} =
                RunnerImpl.piped(sh("printf all"), sh("cat >/dev/null; exec sleep 60"), [],

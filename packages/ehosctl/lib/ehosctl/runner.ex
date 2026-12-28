@@ -87,12 +87,19 @@ defmodule Ehosctl.Runner do
   programs to end after the last ones. After it, every program is killed: each one still running
   has no status, and there is no SHA-256. A stop that reaches the caller (`Ehosctl.Stop`) kills
   them in the same way, and is left in the caller's mailbox, as in `c:foreground/3`.
+
+  `opts[:while]` is a function and a number of milliseconds: a process of its own asks the function
+  each time they passed, and once it answers `false`, every program is killed in the same way.
   """
   @callback piped(
               source :: [String.t(), ...],
               sink :: [String.t(), ...],
               env :: [{String.t(), String.t()}],
-              opts :: [idle: pos_integer(), source_env: [{String.t(), String.t()}]]
+              opts :: [
+                idle: pos_integer(),
+                source_env: [{String.t(), String.t()}],
+                while: {(-> boolean()), every :: pos_integer()}
+              ]
             ) :: %{
               source: ended(),
               copier: ended(),
@@ -383,7 +390,9 @@ defmodule Ehosctl.RunnerImpl do
         ])
 
       {:os_pid, group} = Port.info(port, :os_pid)
-      sha256 = hashed(port, group, idle, :crypto.hash_init(:sha256))
+      watch = watched(opts[:while])
+      sha256 = hashed(port, {group, watch}, idle, :crypto.hash_init(:sha256))
+      unwatched(watch)
 
       %{
         source: ended(dir, "source"),
@@ -413,18 +422,62 @@ defmodule Ehosctl.RunnerImpl do
   defp noted(name, script),
     do: ~s[{ (#{script}) 2>"$1/#{name}.stderr"; echo $? >"$1/#{name}.status"; }]
 
-  # The end of the bytes and the exit of `sh` come in either order.
-  defp hashed(port, group, idle, hash) do
+  # One message at most, so that it does not start the idle time again.
+  defp watched(nil), do: {nil, make_ref()}
+
+  defp watched({goes_on?, every}) do
+    caller = self()
+    watch = make_ref()
+
+    {:ok, watcher} =
+      Task.start(fn ->
+        Process.monitor(caller)
+        watching(caller, watch, {goes_on?, every})
+      end)
+
+    {watcher, watch}
+  end
+
+  defp watching(caller, watch, {goes_on?, every} = asked) do
     receive do
-      {^port, {:data, bytes}} -> hashed(port, group, idle, :crypto.hash_update(hash, bytes))
-      {^port, :eof} -> exited(port, group, idle, hash)
+      {:DOWN, _ref, :process, _caller, _reason} -> :ok
+    after
+      every ->
+        if goes_on?.(), do: watching(caller, watch, asked), else: send(caller, {watch, :over})
+    end
+  end
+
+  # Waited for, so that no late message of it stays in this process's mailbox.
+  defp unwatched({nil, _watch}), do: :ok
+
+  defp unwatched({watcher, watch}) do
+    ended = Process.monitor(watcher)
+    Process.exit(watcher, :kill)
+
+    receive do
+      {:DOWN, ^ended, :process, _watcher, _reason} -> :ok
+    end
+
+    receive do
+      {^watch, :over} -> :ok
+    after
+      0 -> :ok
+    end
+  end
+
+  # The end of the bytes and the exit of `sh` come in either order.
+  defp hashed(port, {group, {_watcher, watch}} = running, idle, hash) do
+    receive do
+      {^port, {:data, bytes}} -> hashed(port, running, idle, :crypto.hash_update(hash, bytes))
+      {^port, :eof} -> exited(port, running, idle, hash)
       {Ehosctl.Stop, :stopped} -> killed_on_stop(port, group)
+      {^watch, :over} -> killed(port, group)
     after
       idle -> killed(port, group)
     end
   end
 
-  defp exited(port, group, idle, hash) do
+  defp exited(port, {group, {_watcher, watch}}, idle, hash) do
     receive do
       {^port, {:exit_status, _status}} ->
         Port.close(port)
@@ -432,6 +485,9 @@ defmodule Ehosctl.RunnerImpl do
 
       {Ehosctl.Stop, :stopped} ->
         killed_on_stop(port, group)
+
+      {^watch, :over} ->
+        killed(port, group)
     after
       idle -> killed(port, group)
     end

@@ -32,8 +32,11 @@ defmodule Ehosctl.Cluster do
     installation = Path.join([home, ".ehos", @installation])
     File.mkdir_p!(installation)
     copy = Path.join(installation, "kubeconfig")
-    File.cp!(kubeconfig, copy)
+
+    # Not a plain copy: a path in a kubeconfig, such as that of a certificate, starts at its folder.
+    File.touch!(copy)
     File.chmod!(copy, 0o600)
+    File.write!(copy, kubectl!(kubeconfig, ~w(config view --raw --flatten)))
     context = copy |> kubectl!(~w(config current-context)) |> String.trim()
     kubectl!(copy, ["config", "rename-context", context, "ehos-" <> @installation])
     File.write!(Path.join(installation, "installation.json"), ~s({"provider":"gcp"}))

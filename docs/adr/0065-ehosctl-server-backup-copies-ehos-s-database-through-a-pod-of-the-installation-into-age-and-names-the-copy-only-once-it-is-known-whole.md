@@ -81,12 +81,16 @@ though it installs nothing: an install would change the database under the dump.
 is; the messages of the Lease now say "another ehosctl command". The last migration and the image
 of EHOS are read before and after the dump, and a change fails the command. A Lease that was lost
 after the pod was made, with neither changed, gives a warning, and the copy stays, if the dump
-ended before the pod did. `ehosctl` asks the cluster for it, since its own clock stops while the
+ended before `ehosctl` knew of the loss. `ehosctl` asks the cluster for it, since its own clock stops while the
 computer sleeps.
 
 **The end.** `ehosctl` gives the pod a sign of life every 30 seconds, and the pod ends after 2
 minutes without one. Before each sign it asks the cluster whether this run still holds the Lease,
-and gives none without it: the locks of its dump would block the upgrade that took the Lease. The session of `pg_dump` has PostgreSQL look every 10 seconds whether its
+and gives none without it: the locks of its dump would block the upgrade that took the Lease. A run
+that could not renew its Lease for 90 seconds gives no more signs, ends the dump and removes the pod,
+before another run can take the Lease at 120 seconds. With no connection to the cluster, it cannot
+remove the pod, which ends 2 minutes after its last sign: a dump can then run beside the run that
+took the Lease, for less than 2 minutes. The session of `pg_dump` has PostgreSQL look every 10 seconds whether its
 client is there (`client_connection_check_interval`): without it, a dump that waits for a lock kept
 its own locks after its pod had ended.
 
@@ -114,6 +118,9 @@ Lease by then fails, with no pod made.
 - Bad, because an install and a backup of one installation exclude each other, however long the
   dump takes.
 - Bad, because the copy is as safe as the state passphrase: whoever has both reads the database.
+- Bad, because a run that lost its Lease while `kubectl create` ran can make its Job after the next
+  backup looked for it and removed its network policy. That pod runs without the policy until its
+  run removes it, or for 2 minutes. The two requests are milliseconds apart.
 - Bad, because a computer that sleeps for more than 2 minutes during a backup loses it, and the
   operator runs the command again.
 - Bad, because a stop outside the dump waits for the step that runs: up to 10 seconds while the pod

@@ -273,6 +273,7 @@ defmodule Ehosctl.ServerBackupTest do
         {%{sha256: nil, sink: {1, "no space left"}, source: {nil, ""}},
          "age stopped with status 1."},
         {%{copier: {1, "tee: failed"}}, "tee stopped with status 1."},
+        {%{sink: {nil, ""}}, "age did not say that it finished the copy."},
         {%{sha256: nil, source: {nil, ""}, sink: {nil, ""}},
          "No data of EHOS's database arrived for 5 minutes."}
       ]
@@ -286,6 +287,30 @@ defmodule Ehosctl.ServerBackupTest do
         assert File.ls!(backups) == []
         assert ["delete job/" <> name, "delete networkpolicy/" <> name] = last_steps()
       end
+    end
+
+    test "when the Lease could not be renewed for 90 seconds during the dump", %{
+      opts: opts,
+      backups: backups
+    } do
+      test = self()
+      lost = fn -> stub(Ehosctl.ClockMock, :monotonic, fn -> 90_000 end) end
+
+      expect(RunnerMock, :piped, fn _source, _sink, _env, opts ->
+        {holds_lease?, _every} = opts[:while]
+        send(test, {:held, holds_lease?.()})
+        lost.()
+        send(test, {:held, holds_lease?.()})
+        %{source: {nil, ""}, copier: {nil, ""}, sink: {nil, ""}, sha256: nil}
+      end)
+
+      assert {1, "", stderr} = ehosctl(@backup, opts)
+      assert_received {:held, true}
+      assert_received {:held, false}
+      assert stderr =~ "ehosctl made no backup.\n  This run lost the installation's Lease"
+      refute stderr =~ "No data of EHOS's database arrived"
+      assert File.ls!(backups) == []
+      assert ["delete job/" <> name, "delete networkpolicy/" <> name] = last_steps()
     end
 
     test "when the migration or the image of EHOS changed during the copy", %{
@@ -621,7 +646,8 @@ defmodule Ehosctl.ServerBackupTest do
   defp mock_stream(check \\ fn _sink, _env -> :ok end, changes \\ %{}) do
     expect(RunnerMock, :piped, fn [_kubectl | source], sink, env, opts ->
       assert List.last(source) =~ "pg_dump"
-      assert opts == [idle: 300_000]
+      assert [idle: 300_000, while: {holds_lease?, 5_000}] = opts
+      assert holds_lease?.()
       check.(sink, env)
       File.write!(Enum.at(sink, Enum.find_index(sink, &(&1 == "-o")) + 1), "sealed " <> @dump)
       File.chmod!(Enum.at(sink, Enum.find_index(sink, &(&1 == "-o")) + 1), 0o600)

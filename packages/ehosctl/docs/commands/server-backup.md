@@ -130,6 +130,9 @@ pg_restore --exit-on-error --dbname=ehos ehos.dump
   one of them runs at a time, from any computer.
 - If your computer sleeps for more than 2 minutes, the pod ends and the command fails. Run the
   command again.
+- If the command cannot reach the cluster for 90 seconds, it can lose the lock. Then it ends the dump
+  and leaves no copy. Its pod can run for 2 more minutes, and an `upgrade` that starts then can wait
+  for it.
 - The command stops if no data arrives for 5 minutes.
 - If a process manager or `kill` stops the command, it ends the dump, removes its pod and leaves no
   copy. The clean-up usually takes some seconds, and can continue after `kill` returns. Until it

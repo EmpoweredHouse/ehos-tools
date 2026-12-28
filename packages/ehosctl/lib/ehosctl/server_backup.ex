@@ -39,6 +39,8 @@ defmodule Ehosctl.ServerBackup do
 
   # The longest wait for the next bytes: pg_dump gives none while it waits for a lock.
   @idle 300_000
+  # A run knows that it lost the Lease 30 seconds before another can take it.
+  @lease_asked_every 5_000
 
   @no_copy "ehosctl made no backup."
 
@@ -237,7 +239,7 @@ defmodule Ehosctl.ServerBackup do
              copy.platform,
              copy.postgresql,
              fn -> held(lease) end,
-             &dumped(copy, &1)
+             &dumped(copy, lease, &1)
            ),
          copy = Map.merge(copy, dumped),
          :ok <- read_back(copy),
@@ -252,7 +254,13 @@ defmodule Ehosctl.ServerBackup do
 
   # What `Ehosctl.BackupPod` asks before it goes on. The process that gives the signs of life asks
   # too: no stop comes to that one, and it ends with this one.
-  defp held(lease), do: with(:ok <- not_stopped(), do: InstallLease.confirm(lease))
+  # `check/1` first: it says no 30 seconds before the Lease expires, and gives the last sign then.
+  defp held(lease) do
+    with :ok <- not_stopped(), :ok <- kept(lease), do: InstallLease.confirm(lease)
+  end
+
+  defp kept(lease),
+    do: with({:error, said} <- InstallLease.check(lease), do: {:error, :failed, said})
 
   # Not `Path.wildcard/1`, which reads a bracket in the path of the home folder as a pattern.
   # sobelow_skip ["Traversal.FileModule"]
@@ -305,18 +313,22 @@ defmodule Ehosctl.ServerBackup do
 
   defp version(_installed, _ehos), do: nil
 
-  defp dumped(copy, job) do
+  defp dumped(copy, lease, job) do
     with {:ok, migration} <- BackupPod.migration(copy.platform, job),
          {:ok, dump} <- BackupPod.dump(copy.platform, job),
          :ok <- Output.progress("Copying EHOS's database to this computer"),
          {sink, env} = sealing(copy),
          :ok <- not_stopped(),
-         {:ok, sum} <- whole(Runner.current().piped(dump, sink, env, idle: @idle)),
+         {:ok, sum} <- dump |> Runner.current().piped(sink, env, under(lease)) |> whole(lease),
          {:ok, migration_after} <- BackupPod.migration(copy.platform, job),
          {:ok, ehos_after} <- BackupPod.own_database(copy.platform),
          :ok <- unchanged({migration, copy.ehos}, {migration_after, ehos_after}),
          do: {:ok, %{migration: migration, dump_sha256: sum}}
   end
+
+  # The dump ends once this run knows that it lost the Lease, before another run can take it.
+  defp under(lease),
+    do: [idle: @idle, while: {fn -> InstallLease.check(lease) == :ok end, @lease_asked_every}]
 
   # A key's line is no secret, so it may be an argument. The passphrase is only in the
   # environment of `age`.
@@ -332,6 +344,15 @@ defmodule Ehosctl.ServerBackup do
 
   defp path, do: Ehosctl.SystemEnv.current().all()["PATH"] || "/usr/bin:/bin"
 
+  defp whole(%{sha256: nil, sink: {nil, _printed}} = cut, lease) do
+    case InstallLease.check(lease) do
+      :ok -> whole(cut)
+      {:error, said} -> stopped(said, [])
+    end
+  end
+
+  defp whole(ended, _lease), do: whole(ended)
+
   # A sink that fails ends the source too, or leaves it to wait until the time limit, so the sink
   # is asked first. One that the limit stopped has no status.
   defp whole(%{sink: {status, printed}}) when is_integer(status) and status != 0,
@@ -343,6 +364,10 @@ defmodule Ehosctl.ServerBackup do
         "No data of EHOS's database arrived for #{div(@idle, 60_000)} minutes.",
         [{"kubectl", said(printed)}]
       )
+
+  # With no status, nothing says that `age` wrote the file to its end.
+  defp whole(%{sink: {nil, printed}}),
+    do: stopped("age did not say that it finished the copy.", [{"age", printed}])
 
   defp whole(%{source: {status, printed}}) when status != 0,
     do:
