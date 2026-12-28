@@ -1,7 +1,7 @@
 project: ehosctl
 kind: Added
 body: |-
-    The recovery kit that `ehosctl server recovery-kit` writes also holds the pseudonym key of the role `ei`, if the cluster has it. Without this key, the command still writes the kit, and says so. If the installation must have the key, the command also warns. An `ehosctl` that does not know this key refuses the kit, and says to upgrade.
+    The recovery kit that `ehosctl server recovery-kit` writes also holds the pseudonym key of the role `ei`, if the cluster has it. Without this key, the command still writes the kit, and says so. If the installation must have the key, the command also warns, and does not write over a file. An `ehosctl` that does not know this key refuses the kit, and says to upgrade.
 time: 2026-12-28T20:25:00.000000+01:00
 custom:
     Breaking: "No"

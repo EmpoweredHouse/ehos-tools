@@ -10,7 +10,7 @@ defmodule Ehosctl.ServerRecoveryKit do
   keys through the kubeconfig that `ehosctl server tunnel` wrote (`EhosPlatform.RecoveryKey.read/1`),
   and refuses when one is missing, so that no kit silently lacks a key. An installation can do
   without the pseudonym key, so a kit without it says so. Where the key must be there, the command
-  warns (T-67).
+  warns, and writes that kit over no other file (T-67).
 
   A key is in memory alone until `age` has encrypted it (`Ehosctl.SealedCopy`), and no output names
   more of it than its id.
@@ -71,7 +71,8 @@ defmodule Ehosctl.ServerRecoveryKit do
         [
           force: [
             long: "--force",
-            help: "Write over the file if it is there."
+            help:
+              "Write over the file if it is there. Each key that only that file holds is then lost."
           ]
         ] ++ Output.json_flag()
     ]
@@ -123,6 +124,7 @@ defmodule Ehosctl.ServerRecoveryKit do
              Keyword.put(opts, :passphrase, passphrase)
            ),
          {:ok, keys, lacking} = read <- keys(cluster),
+         :ok <- not_over(output, lacking),
          {:ok, age} <- Ehosctl.Age.executable("encrypt the file"),
          # A kit does not take the state from the folder that owns it.
          manifest = SealedCopy.manifest(dir, name, passphrase, false),
@@ -167,6 +169,21 @@ defmodule Ehosctl.ServerRecoveryKit do
             |> PlatformReport.failure()
             |> stopped()
             |> Failure.added(" ehosctl wrote no recovery kit.")}
+  end
+
+  # With `--force`: the file that is there can be the one kit with the key that this one lacks.
+  # sobelow_skip ["Traversal.FileModule"]
+  defp not_over(output, lacking) do
+    if lacking != [] and File.exists?(output),
+      do:
+        {:error, :invalid,
+         Failure.new("#{output} is there. ehosctl wrote no recovery kit.",
+           reason:
+             "The cluster does not have the pseudonym key of the role ei, so a new kit does not " <>
+               "hold it. The file that is there can hold it.",
+           advice: "Give another --output."
+         )},
+      else: :ok
   end
 
   # age waits for a person, and an install or an upgrade can give EHOS another key meanwhile: the

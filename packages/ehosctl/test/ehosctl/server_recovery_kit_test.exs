@@ -202,6 +202,27 @@ defmodule Ehosctl.ServerRecoveryKitTest do
            ]
   end
 
+  # The file that is there can be the one kit with the key.
+  test "writes no kit that lacks the pseudonym key over a file, also with --force",
+       %{dir: dir, sealed: file} do
+    mock_cluster(%{values: @with_ei})
+    File.write!(file, "the kit before")
+
+    assert {code, "", stderr} = kit(["--force"])
+    assert code == Ehosctl.Output.code(:invalid)
+
+    assert stderr == """
+           ehosctl: #{@file_name} is there. ehosctl wrote no recovery kit.
+             The cluster does not have the pseudonym key of the role ei, so a new kit does not hold it. The file that is there can hold it.
+           What to do:
+             Give another --output.
+           """
+
+    assert File.read!(file) == "the kit before"
+    assert Path.wildcard(Path.join(dir, "*.age*")) == [file]
+    refute_received {:recorded, _record}
+  end
+
   test "with --json, names the keys and shows neither one nor its hash, and keeps age's terminal " <>
          "out of the JSON" do
     mock_cluster()

@@ -69,7 +69,8 @@ there, and the record in the cluster names no such key in the last kit, the comm
 no pseudonym key. Everywhere else, a missing key is a warning, which `--json` has too. It names the
 Secret, and says to put the key back: before an `install` or an `upgrade` where the role runs, and before
 the role runs again where it is off. Without the key, the chart makes another one in its own Secret, and
-the role does not start where the release names a Secret.
+the role does not start where the release names a Secret. A kit with this warning is not written over
+a file, also with `--force`, because that file can hold the key.
 
 **The earlier kit.** The command gives no time after which a person can remove it: it can hold the only key
 that opens an older snapshot of OpenBao or an older copy of the governance database. On a new server, the
@@ -111,6 +112,7 @@ that it holds no pseudonym key where it has none.
   each key that a kit can hold.
 - `EhosPlatform.RecoveryKeyTest`: the chart's Secret and one of the installation's own, the role on and
   off, a missing key, one that the last kit holds, a name that cannot be read, and a `kubectl` that fails.
+- `Ehosctl.ServerRecoveryKitTest`: a kit that lacks the key is not written over a file with `--force`.
 
 ## Pros and cons of the options
 

@@ -34,7 +34,7 @@ ehosctl server recovery-kit --installation office
 
 The command writes `ehos-office-recovery-kit-<date>.age` in this directory, readable by you alone.
 It prints the keys that the file holds. `--output` gives another path. The command does not write
-over a file unless you give `--force`.
+over a file unless you give `--force`. You then lose each key that only the old file holds.
 
 Then do these steps:
 
@@ -66,6 +66,8 @@ An installation can run without the pseudonym key, so the command does not refus
 - If the key must be there and is missing, the command writes the file and warns you. This occurs
   when the role runs, when EHOS names a Secret of your own for the key, and when the last kit holds the
   key. Do what the warning says. Then write a new kit.
+- With this warning, the command does not write over a file, also with `--force`. That file can hold
+  the key.
 
 **Do not give the pseudonym key, or this file, to a recipient.** With the key and a list of the
 identifiers of people, a person can tell who is behind each pseudonym.
