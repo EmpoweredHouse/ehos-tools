@@ -272,7 +272,11 @@ defmodule Ehosctl.ServerRecoveryKitTest do
 
     {code, "", stderr} = kit(["--force"])
     assert code == Ehosctl.Output.code(:failed)
-    assert stderr =~ "ehosctl cannot make #{@kept_name}, the other name of the file that is there"
+
+    assert stderr =~
+             "ehosctl cannot give #{@file_name} the name #{@kept_name}: file already exists. It " <>
+               "wrote nothing. Run the command again."
+
     assert File.read!(Path.join(dir, @kept_name)) == "an earlier kit"
 
     File.rm!(Path.join(dir, @kept_name))
@@ -280,7 +284,10 @@ defmodule Ehosctl.ServerRecoveryKitTest do
 
     {code, "", stderr} = kit(["--force"])
     assert code == Ehosctl.Output.code(:failed)
-    assert stderr =~ "ehosctl cannot give #{@file_name} another name: permission denied."
+
+    assert stderr =~
+             "ehosctl cannot give #{@file_name} the name #{@kept_name}: permission denied. It " <>
+               "wrote nothing."
 
     assert File.read!(file) == "the kit before"
     assert Path.wildcard(Path.join(dir, "*.age*")) == [file]
@@ -302,7 +309,48 @@ defmodule Ehosctl.ServerRecoveryKitTest do
                "now #{@kept_name}."
 
     assert File.read!(Path.join(dir, @kept_name)) == "the kit before"
-    assert Path.wildcard(Path.join(dir, "*.part")) == []
+    assert Path.wildcard(Path.join(dir, "*.age*")) == [Path.join(dir, @kept_name)]
+    refute_received {:recorded, _record}
+  end
+
+  # The server of a network disk can rename a file, and its answer get lost.
+  test "with --force, keeps the file that was there when the disk renamed it and gave an error",
+       %{dir: dir, sealed: file} do
+    kept = Path.join(dir, @kept_name)
+    mock_cluster()
+
+    for answers <- [[{:error, :enoent}, :ok], [{:error, :eio}, :ok], [:ok, {:error, :enoent}]] do
+      File.write!(file, "the kit before")
+      Enum.each(answers, &expect_renamed/1)
+
+      {0, stdout, ""} = kit(["--force"])
+      assert stdout =~ "\n  Earlier file   #{@kept_name}\n"
+      assert File.read!(kept) == "the kit before"
+      assert {:ok, _manifest, _entries, _keys} = InstallationCopy.unpack_kit(File.read!(file))
+      assert_received {:recorded, _record}
+      File.rm!(kept)
+    end
+  end
+
+  test "with --force, writes over no file that takes the name of the one it moved",
+       %{dir: dir, sealed: file} do
+    mock_cluster()
+    File.write!(file, "the kit before")
+
+    stub(Ehosctl.FileSystemMock, :rename, fn source, target ->
+      :ok = Ehosctl.FileSystemImpl.rename(source, target)
+      if source == @file_name, do: File.write!(file, "another kit"), else: :ok
+    end)
+
+    {code, "", stderr} = kit(["--force"])
+    assert code == Ehosctl.Output.code(:failed)
+
+    assert stderr =~
+             "ehosctl cannot write #{@file_name}: file already exists. The file that was there " <>
+               "is now #{@kept_name}. Run the command again."
+
+    assert File.read!(file) == "another kit"
+    assert File.read!(Path.join(dir, @kept_name)) == "the kit before"
     refute_received {:recorded, _record}
   end
 
@@ -597,6 +645,14 @@ defmodule Ehosctl.ServerRecoveryKitTest do
   defp sha256(bytes), do: :sha256 |> :crypto.hash(bytes) |> Base.encode16(case: :lower)
 
   @secrets ["ehos-openbao-seal", "ehos-governance-second-factor-key", "ehos-ei-pseudonym-key"]
+
+  # The disk does the rename, and answers `answer`.
+  defp expect_renamed(answer) do
+    expect(Ehosctl.FileSystemMock, :rename, fn source, target ->
+      :ok = Ehosctl.FileSystemImpl.rename(source, target)
+      answer
+    end)
+  end
 
   # The cluster in a rotation of OpenBao's key, with no role `ei`. `answers` replaces what Helm gives
   # for `:values`, and what kubectl prints for a Secret, or when it writes the `:record`, whose fields

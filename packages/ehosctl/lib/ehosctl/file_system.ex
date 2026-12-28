@@ -4,10 +4,11 @@ defmodule Ehosctl.FileSystem do
   the disk can. This is an exception to T-20, which keeps the file system a parameter.
 
   `ehosctl server import --force` moves the installation there aside, and puts it back with a
-  rename in the same directory if the copy cannot be written. `ehosctl server recovery-kit --force`
-  moves the file there aside, and gives its name to the new one. No permission refuses the second
+  rename in the same directory if the copy cannot be written. No permission refuses the second
   rename once the first worked: it fails most often when something took the name in between.
-  `Ehosctl.Case` gives every test the real disk.
+  `ehosctl server recovery-kit --force` moves the file there aside, and gives its name to the new
+  one. A network disk can do such a rename and answer with an error. `Ehosctl.Case` gives every
+  test the real disk.
   """
 
   @doc "Renames `source` to `destination`, as `File.rename/2` does."

@@ -268,48 +268,53 @@ defmodule Ehosctl.SealedCopy do
 
   # The file that is there is looked for only now: it can have come while age asked.
   defp published(part, output, {:keep, true}) do
-    with {:ok, kept} <- aside(output),
-         do: part |> Ehosctl.FileSystem.current().rename(output) |> beside(kept, output)
-  end
-
-  # An empty file takes the name first: a rename would replace a file that another command kept
-  # there in the same second.
-  # sobelow_skip ["Traversal.FileModule"]
-  defp aside(output) do
     kept = "#{output}.before-#{DateTime.to_unix(Ehosctl.Clock.current().now())}"
 
-    with :ok <- kept |> File.write("", [:exclusive]) |> free(kept),
-         do: output |> Ehosctl.FileSystem.current().rename(kept) |> moved(output, kept)
+    with {:ok, kept} <- output |> renamed(kept) |> aside(output, kept),
+         do: part |> renamed(output) |> beside(kept, output)
   end
 
-  defp free(:ok, _kept), do: :ok
+  # A rename replaces what has the new name, so an empty file takes that name first, which fails
+  # where there is one.
+  # sobelow_skip ["Traversal.FileModule"]
+  defp renamed(file, name) do
+    with :ok <- File.write(name, "", [:exclusive]),
+         {:error, reason} <- Ehosctl.FileSystem.current().rename(file, name),
+         do: name |> File.open([:read], &IO.binread(&1, 1)) |> not_renamed(name, reason)
+  end
 
-  defp free({:error, reason}, kept),
+  # The server of a network disk can rename the file and its answer get lost, so what has the new
+  # name tells, not the error: it can be the one kit with a key. An open asks that server, where
+  # the size alone can be the one that this computer read before.
+  # sobelow_skip ["Traversal.FileModule"]
+  defp not_renamed({:ok, :eof}, name, reason) do
+    _removed = File.rm(name)
+    {:error, reason}
+  end
+
+  defp not_renamed({:error, :enoent}, _name, reason), do: {:error, reason}
+  defp not_renamed(_there, _name, _reason), do: :ok
+
+  defp aside(:ok, _output, kept), do: {:ok, kept}
+  defp aside({:error, :enoent}, _output, _kept), do: {:ok, nil}
+
+  defp aside({:error, reason}, output, kept),
     do:
       {:error, :failed,
-       "ehosctl cannot make #{kept}, the other name of the file that is there: " <>
-         "#{:file.format_error(reason)}. It wrote nothing. Run the command again."}
-
-  defp moved(:ok, _output, kept), do: {:ok, kept}
-
-  # sobelow_skip ["Traversal.FileModule"]
-  defp moved({:error, reason}, output, kept) do
-    _removed = File.rm(kept)
-
-    if reason == :enoent,
-      do: {:ok, nil},
-      else:
-        {:error, :failed,
-         "ehosctl cannot give #{output} another name: #{:file.format_error(reason)}. It wrote " <>
-           "nothing."}
-  end
+       "ehosctl cannot give #{output} the name #{kept}: #{:file.format_error(reason)}. It wrote " <>
+         "nothing.#{again(reason)}"}
 
   defp beside(:ok, kept, _output), do: {:ok, kept}
-  defp beside({:error, reason}, nil, _output), do: {:error, reason}
 
   defp beside({:error, reason}, kept, output),
-    do:
-      {:error, :failed, not_written(output, reason) <> " The file that was there is now #{kept}."}
+    do: {:error, :failed, "#{not_written(output, reason)}#{was_there(kept)}#{again(reason)}"}
+
+  defp was_there(nil), do: ""
+  defp was_there(kept), do: " The file that was there is now #{kept}."
+
+  # Something took the name in the same moment.
+  defp again(:eexist), do: " Run the command again."
+  defp again(_reason), do: ""
 
   defp publication({:ok, kept}, _output, _force), do: {:ok, kept}
   defp publication({:error, _kind, _message} = refused, _output, _force), do: refused
