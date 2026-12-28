@@ -62,7 +62,7 @@ defmodule Ehosctl.ExportReview do
 
   defp view?(_view), do: false
 
-  defp value?(%{} = value),
+  defp value?(%{"from" => _from, "to" => _to} = value),
     do:
       is_binary(value["field"]) and texts?(value["path"]) and is_binary(value["change"]) and
         Enum.all?(~w(label from to), &text_or_nil?(value[&1])) and

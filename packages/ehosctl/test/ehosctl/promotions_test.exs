@@ -1265,6 +1265,8 @@ defmodule Ehosctl.PromotionsTest do
             put_in(ei_export(), view ++ ["fields"], nil),
             put_in(ei_export(), value ++ ["path"], "id"),
             put_in(ei_export(), value ++ ["to"], 1),
+            update_in(ei_export(), value, &Map.delete(&1, "from")),
+            update_in(ei_export(), value, &Map.delete(&1, "to")),
             put_in(ei_export(), value ++ ["personal"], nil),
             put_in(ei_export(), value ++ ["widens"], nil)
           ] do
