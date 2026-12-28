@@ -179,8 +179,7 @@ defmodule Ehosctl.SecondFactor do
            "without_second_factor" => n
          } = reading
        ),
-       do:
-         starts_on?(starts_on) and is_boolean(in_force) and count?(n) and cover?(reading)
+       do: starts_on?(starts_on) and is_boolean(in_force) and count?(n) and cover?(reading)
 
   defp reading?(_body), do: false
 
