@@ -25,8 +25,8 @@ ehosctl server recovery-kit --installation office
 
 1. Open the tunnel: `ehosctl server tunnel --installation office`.
 2. Run `ehosctl server recovery-kit --installation office`.
-3. Type a passphrase for the file when age asks for it. Run the command at a terminal, and do not
-   redirect what it prints: the command refuses, because the passphrase can be in it. If you give none, age makes one and
+3. Type a passphrase for the file when age asks for it. Run the command at a terminal. If you
+   redirect what it prints, the command refuses, because the passphrase can be in it. If you give none, age makes one and
    prints it. Keep the passphrase: without it, nobody can open the file.
 
 The command writes `ehos-office-recovery-kit-<date>.age` in this directory, readable by you alone.
@@ -88,8 +88,8 @@ cluster. Keep the file after the import, because it still holds the keys.
 An `ehosctl` that does not know recovery kits refuses the file, and says to upgrade `ehosctl`.
 
 `ehosctl` cannot put the keys back in a cluster yet. To do that, take each key from the file by
-hand. Do not extract the whole file, because `tar` then writes the keys and the state passphrase
-to the disk as plain text.
+hand. Do not extract the whole file: `tar` then writes the keys to the disk as plain text, and the state
+passphrase too.
 
 This prints a key of OpenBao, encoded in Base64 as the Secret in the cluster holds it:
 
@@ -99,8 +99,7 @@ age -d ehos-office-recovery-kit-2026-12-28.age | tar -xzOf - ehos-keys.d/openbao
 
 The guide for OpenBao reads the fields of the Secret as JSON, such as `{"current":"<Base64>"}`.
 
-Do not encode the key of second factors: the guide takes it as the file holds it, and `kubectl`
-encodes it. This puts it in a new Secret, and writes no file:
+Do not encode the key of second factors, because `kubectl` encodes it. This puts it in a new Secret, and writes no file:
 
 ```sh
 age -d ehos-office-recovery-kit-2026-12-28.age | tar -xzOf - ehos-keys.d/second-factor |
