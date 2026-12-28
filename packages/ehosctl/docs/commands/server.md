@@ -452,7 +452,7 @@ removes the folder. If you do not make the server again:
    installation administrators share. Keep the passphrase if another installation uses it. Keep
    the SSH key if you use it for another server. Keep each file that `ehosctl server recovery-kit`
    wrote while you keep a snapshot of OpenBao or a copy of the governance database: it holds their
-   keys. It also holds the pseudonym key of the role `ei`, if you wrote it after the role first ran.
+   keys. It also holds the pseudonym key of the role `ei`, if the command listed that key.
    Keep each separate copy of these keys as long. Then the company that owns the installation removes
    its recovery kit.
    If no other installation pulls with the machine account that the cluster pulls images with,
