@@ -9,7 +9,8 @@ defmodule Ehosctl.ServerRecoveryKit do
   It runs under `ehosctl server` (`c:Ehosctl.Command.mounted/0`), on the platform plane: it reads the
   keys through the kubeconfig that `ehosctl server tunnel` wrote (`EhosPlatform.RecoveryKey.read/1`),
   and refuses when one is missing, so that no kit silently lacks a key. An installation can do
-  without the pseudonym key, so a kit without it says so, and warns where the role runs (T-67).
+  without the pseudonym key, so a kit without it says so. Where the key must be there, the command
+  warns (T-67).
 
   A key is in memory alone until `age` has encrypted it (`Ehosctl.SealedCopy`), and no output names
   more of it than its id.
@@ -22,6 +23,7 @@ defmodule Ehosctl.ServerRecoveryKit do
 
   @behaviour Ehosctl.Command
 
+  alias Ehosctl.Failure
   alias Ehosctl.InstallationCopy
   alias Ehosctl.Output
   alias Ehosctl.PlatformReport
@@ -66,8 +68,12 @@ defmodule Ehosctl.ServerRecoveryKit do
         ]
       ],
       flags:
-        [force: [long: "--force", help: "Write over the file if it is there."]] ++
-          Output.json_flag()
+        [
+          force: [
+            long: "--force",
+            help: "Write over the file if it is there."
+          ]
+        ] ++ Output.json_flag()
     ]
 
   @doc """
@@ -160,7 +166,7 @@ defmodule Ehosctl.ServerRecoveryKit do
             message
             |> PlatformReport.failure()
             |> stopped()
-            |> Ehosctl.Failure.added(" ehosctl wrote no recovery kit.")}
+            |> Failure.added(" ehosctl wrote no recovery kit.")}
   end
 
   # age waits for a person, and an install or an upgrade can give EHOS another key meanwhile: the
@@ -183,9 +189,9 @@ defmodule Ehosctl.ServerRecoveryKit do
 
   # `EhosPlatform`'s messages end with no full stop.
   defp stopped(message) do
-    if message |> Ehosctl.Failure.said() |> String.ends_with?([".", "!", "?"]),
+    if message |> Failure.said() |> String.ends_with?([".", "!", "?"]),
       do: message,
-      else: Ehosctl.Failure.added(message, ".")
+      else: Failure.added(message, ".")
   end
 
   defp packed(dir, name, manifest, keys) do
@@ -203,9 +209,7 @@ defmodule Ehosctl.ServerRecoveryKit do
     {:ok, written_at, 0} = DateTime.from_iso8601(written_at)
 
     with {:error, message} <- RecoveryKey.record(keys, written_at, cluster),
-         do:
-           {:error,
-            message |> PlatformReport.failure() |> stopped() |> Ehosctl.Failure.sentence()}
+         do: {:error, message |> PlatformReport.failure() |> stopped() |> Failure.sentence()}
   end
 
   defp result(kit) do
@@ -282,11 +286,15 @@ defmodule Ehosctl.ServerRecoveryKit do
         "ehosctl server import #{Shell.word(Path.basename(kit.output))}"
       ]),
       "",
-      Output.commands(changes(), [
+      Output.commands(changes(kit), [
         "ehosctl server recovery-kit --installation #{Shell.word(kit.name)}"
       ]),
       "",
-      earlier(kit.keys)
+      # The command cannot see which pseudonym key EHOS takes, and a first read takes any key.
+      "Keep each earlier kit: it can hold the only copy of a key that EHOS or an older backup " <>
+        "needs. If this server is new and an earlier kit holds a pseudonym key, put that key back " <>
+        "before a recipient reads. With another key, EHOS refuses every read, or it takes that " <>
+        "key and each recipient gets new pseudonyms, for good."
     ])
   end
 
@@ -296,12 +304,18 @@ defmodule Ehosctl.ServerRecoveryKit do
   defp key(%{name: "second-factor"}), do: "The key of second factors"
   defp key(%{name: "ei-pseudonym"}), do: "The pseudonym key of the role ei"
 
-  # The one key that an installation can do without. Where the role runs, a warning says more.
-  defp no_pseudonym(%{keys: keys, lacking: lacking}) do
-    if pseudonym?(keys) or lacking != [],
-      do: [],
-      else: ["No pseudonym key: the role ei does not run, and the cluster has none"]
+  # The one key that an installation can do without. Where it must have one, a warning says more.
+  defp no_pseudonym(kit) do
+    if never_ran?(kit),
+      do: [
+        "No pseudonym key: the role ei does not run, and the cluster has no Secret " <>
+          "ehos-system/ehos-ei-pseudonym-key"
+      ],
+      else: []
   end
+
+  # As far as the cluster can tell.
+  defp never_ran?(%{keys: keys, lacking: lacking}), do: lacking == [] and not pseudonym?(keys)
 
   defp who(keys) do
     if pseudonym?(keys),
@@ -312,20 +326,14 @@ defmodule Ehosctl.ServerRecoveryKit do
 
   defp pseudonym?(keys), do: Enum.any?(keys, &(&1.name == "ei-pseudonym"))
 
-  defp changes,
-    do:
-      "The kit is current until the next `ehosctl server up`, `allow` or `admin remove`, until " <>
-        "one of these keys changes, and until the role ei first runs. Then write a new kit:"
+  defp changes(kit) do
+    until =
+      if never_ran?(kit),
+        do: "until one of these keys changes, and until the role ei first runs",
+        else: "and until one of these keys changes"
 
-  # On a restored server, the chart makes another key, which EHOS refuses at the next read alone.
-  defp earlier(keys) do
-    if pseudonym?(keys),
-      do:
-        "Keep the earlier kit until a recipient reads with this pseudonym key. If EHOS refuses " <>
-          "the read, the earlier kit can hold the right key.",
-      else:
-        "If an earlier kit holds a pseudonym key, keep that kit: EHOS refuses every read with " <>
-          "another key."
+    "The kit is current until the next `ehosctl server up`, `allow` or `admin remove`, #{until}. " <>
+      "Then write a new kit:"
   end
 
   # The names, the ids and the file. Neither a key nor its hash.

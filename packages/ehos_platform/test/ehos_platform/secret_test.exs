@@ -151,8 +151,8 @@ defmodule EhosPlatform.SecretTest do
               "Give it to the recovery kit of the company that owns the installation. Do not keep it in the password manager that the installation administrators share. " <>
                 "`ehosctl server recovery-kit` writes it in the encrypted file of the recovery kit. " <>
                 "Do not give it to a recipient: a person who has the key and a list of identifiers can tell who is behind each pseudonym. " <>
-                "If the recovery kit has another pseudonym key already, keep both. If EHOS then refuses every read, put back the key that EHOS took last. " <>
-                "It can also be in the Secret that the role used before.\nThe installation guide says how: " <>
+                "An earlier kit can hold another pseudonym key, and so can the Secret that the role used before. If you did not replace that key on purpose, put it back before a recipient reads. " <>
+                "Without it, EHOS refuses every read, or it takes the new key and each recipient gets new pseudonyms.\nThe installation guide says how: " <>
                 @pseudonym}
 
     assert warning(:ei_key_file) ==

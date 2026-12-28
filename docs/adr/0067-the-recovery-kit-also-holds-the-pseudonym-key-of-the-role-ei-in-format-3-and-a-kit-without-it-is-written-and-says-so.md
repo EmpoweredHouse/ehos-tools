@@ -42,7 +42,7 @@ the next time.
 
 For a kit without the key:
 
-1. **Write the kit, say that it has none, and warn where the role runs.**
+1. **Write the kit, say that it has none, and warn where the key must be there.**
 2. **Refuse, as T-64 does for the other keys.**
 3. **Leave the key out of every kit, and tell the person to copy it by hand.**
 
@@ -54,8 +54,8 @@ For the file:
 
 ## Decision outcome
 
-Chosen: **write the kit, say so, and warn where the role runs**, and **format 3 for a kit with the
-key alone**.
+Chosen: **write the kit, say so, and warn where the key must be there**, and **format 3 for a kit with
+the key alone**.
 
 **The key.** The member `ehos-keys.d/ei-pseudonym` has the exact bytes of the field `key` of the
 Secret that `ei.pseudonymKey.existingSecret` names, else of the chart's, `ehos-ei-pseudonym-key`. It is
@@ -64,13 +64,18 @@ a name that cannot be read exactly, and a later revision that did not succeed an
 Secret, refuse the kit. So does this key, when it changed, came or went while `age` asked. The record in
 the cluster has the field `ei-pseudonym-sha256`.
 
-**Without it.** Where the role is off, the release names no Secret of the installation's own for the key,
-and the cluster has none, the command says that the kit holds no pseudonym key. Everywhere else, a
-missing key is a warning, which `--json` has too. It names the Secret, and says to put the key back
-before an `install` or an `upgrade`, with which the chart makes another key.
+**Without it.** Where the role is off, the release names no Secret for the key, the chart's Secret is not
+there, and the record in the cluster names no such key in the last kit, the command says that the kit holds
+no pseudonym key. Everywhere else, a missing key is a warning, which `--json` has too. It names the
+Secret, and says to put the key back: before an `install` or an `upgrade` where the role runs, and before
+the role runs again where it is off. Without the key, the chart makes another one in its own Secret, and
+the role does not start where the release names a Secret.
 
-**The earlier kit.** The command says to keep it until a recipient has read with the key of the new one.
-On a restored server the chart makes another key, and EHOS refuses it at the next read alone.
+**The earlier kit.** The command gives no time after which a person can remove it: it can hold the only key
+that opens an older snapshot of OpenBao or an older copy of the governance database. On a new server, the
+command says to put its pseudonym key back before a recipient reads. The chart makes another key there. EHOS
+refuses that key where the database holds the fingerprint of the first. A database from before the first
+read holds none, so EHOS takes the new key with no refusal, and each recipient gets new pseudonyms.
 
 **The import.** `server import` opens both formats, writes no key, and says which keys the file holds, and
 that it holds no pseudonym key where it has none.
@@ -87,11 +92,16 @@ that it holds no pseudonym key where it has none.
   pseudonym. The command and its page say so.
 - Bad, because the command reads what the Secret holds, and does not compare it with the key that EHOS
   took. A Secret with a key that EHOS refuses gives a kit with that key, and only the words on the
-  earlier kit guard against it. The later command of
+  earlier kit guard against it. `--json` does not have these words: the page says them. The later command of
   [#1820](https://github.com/EmpoweredHouse/ehos-tools/issues/1820) that compares the record can warn of
   a key that changed in the same cluster.
 - Bad, because an installation that lost the chart's Secret with the role off looks like one that never
-  ran the role. The words on the earlier kit cover it too.
+  ran the role, unless the last kit holds the key. The record then says so, and the command warns. It
+  warns once: the next record says what the new kit holds, as T-64 has it, so a kit after that one has only
+  the words on the earlier kit.
+- Neutral: the key alone does not keep the pseudonyms. EHOS also makes them from the id of the recipient,
+  which is in the governance database. After a restore with no copy of it, each recipient is added again and
+  gets new pseudonyms with any key.
 
 ### Confirmation
 
@@ -100,7 +110,7 @@ that it holds no pseudonym key where it has none.
 - `Ehosctl.InstallationCopyTest`: the format of a kit with the key and of one without it, and a format for
   each key that a kit can hold.
 - `EhosPlatform.RecoveryKeyTest`: the chart's Secret and one of the installation's own, the role on and
-  off, a missing key, a name that cannot be read, and a `kubectl` that fails.
+  off, a missing key, one that the last kit holds, a name that cannot be read, and a `kubectl` that fails.
 
 ## Pros and cons of the options
 

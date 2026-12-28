@@ -188,15 +188,16 @@ defmodule EhosPlatform.Secret do
         "`ehosctl server recovery-kit` writes it in the encrypted file of the recovery kit. Keep it in another place than the copies of the database: a person who has both can make the codes. If you named a Secret of your own for this key, make sure first that EHOS still uses that Secret.",
       guide: @second_factor
     },
-    # EHOS takes one key, of the first read or one accepted since: another key stops the reads. So
-    # an older key in the recovery kit is never replaced by the one a new server made.
+    # EHOS takes one key, of the first read or one accepted since. Another key stops the reads, but a
+    # database from before the first read takes any key, with no refusal: so on a new server, the key
+    # of an earlier kit goes back before a read.
     ei_pseudonym_key: %{
       label: "Pseudonym key",
       weight:
         "If the pseudonym key is lost after a recipient has read, EHOS refuses every read of every recipient.",
       keeper: :owner,
       note:
-        "`ehosctl server recovery-kit` writes it in the encrypted file of the recovery kit. Do not give it to a recipient: a person who has the key and a list of identifiers can tell who is behind each pseudonym. If the recovery kit has another pseudonym key already, keep both. If EHOS then refuses every read, put back the key that EHOS took last. It can also be in the Secret that the role used before.",
+        "`ehosctl server recovery-kit` writes it in the encrypted file of the recovery kit. Do not give it to a recipient: a person who has the key and a list of identifiers can tell who is behind each pseudonym. An earlier kit can hold another pseudonym key, and so can the Secret that the role used before. If you did not replace that key on purpose, put it back before a recipient reads. Without it, EHOS refuses every read, or it takes the new key and each recipient gets new pseudonyms.",
       guide: @pseudonym
     },
     ei_key_file: %{

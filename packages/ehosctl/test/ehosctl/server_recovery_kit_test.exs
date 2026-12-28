@@ -24,6 +24,9 @@ defmodule Ehosctl.ServerRecoveryKitTest do
   @values "{#{@seal}}"
   @with_ei ~s({#{@seal},"ei":{"enabled":true}})
 
+  # Once the role `ei` ran, or must have a key, its first run no longer ends the life of a kit.
+  @until_a_key_changes "the next `ehosctl server up`, `allow` or `admin remove`, and until one of these keys changes"
+
   setup %{tmp_dir: dir} do
     installation = Path.join(dir, ".ehos/office")
     File.mkdir_p!(installation)
@@ -84,7 +87,7 @@ defmodule Ehosctl.ServerRecoveryKitTest do
                 Keys        OpenBao's key, ehos-2
                             OpenBao's previous key, ehos-1
                             The key of second factors
-                            No pseudonym key: the role ei does not run, and the cluster has none
+                            No pseudonym key: the role ei does not run, and the cluster has no Secret ehos-system/ehos-ei-pseudonym-key
 
               ! The file holds the state passphrase and the keys of the installation.
                 Anyone who opens it can change or remove the server. With a copy of the data, they can also read the secret values of the applications. Give the file to the company that owns the installation. When the company has it, remove it from this computer. Tell the passphrase by another channel than the file. Without the passphrase, nobody can open the file.
@@ -99,7 +102,7 @@ defmodule Ehosctl.ServerRecoveryKitTest do
               The kit is current until the next `ehosctl server up`, `allow` or `admin remove`, until one of these keys changes, and until the role ei first runs. Then write a new kit:
                 ehosctl server recovery-kit --installation office
 
-              If an earlier kit holds a pseudonym key, keep that kit: EHOS refuses every read with another key.
+              Keep each earlier kit: it can hold the only copy of a key that EHOS or an older backup needs. If this server is new and an earlier kit holds a pseudonym key, put that key back before a recipient reads. With another key, EHOS refuses every read, or it takes that key and each recipient gets new pseudonyms, for good.
               """, ""}
 
     assert (File.stat!(file).mode &&& 0o777) == 0o600
@@ -160,10 +163,10 @@ defmodule Ehosctl.ServerRecoveryKitTest do
 
     refute stdout =~ "No pseudonym key"
 
-    assert String.ends_with?(stdout, """
+    assert stdout =~
+             "\n\nThe kit is current until #{@until_a_key_changes}. Then write a new kit:\n"
 
-           Keep the earlier kit until a recipient reads with this pseudonym key. If EHOS refuses the read, the earlier kit can hold the right key.
-           """)
+    assert stdout =~ "\n\nKeep each earlier kit: it can hold the only copy of a key"
 
     {:ok, manifest, _entries, keys} = InstallationCopy.unpack_kit(File.read!(file))
     assert manifest["format"] == 3
@@ -180,12 +183,16 @@ defmodule Ehosctl.ServerRecoveryKitTest do
 
     {0, stdout, stderr} = kit([])
     refute stdout =~ "No pseudonym key"
+
+    assert stdout =~
+             "\n\nThe kit is current until #{@until_a_key_changes}. Then write a new kit:\n"
+
     assert stderr =~ "! #{head}\n  The cluster has no Secret ehos-system/ehos-ei-pseudonym-key"
 
     assert {:ok, %{"format" => 2}, _entries, _keys} =
              InstallationCopy.unpack_kit(File.read!(file))
 
-    {0, stdout, ""} = kit(["--force", "--json"])
+    {0, stdout, ""} = kit(["--output", "another.age", "--json"])
     assert %{"keys" => keys, "warnings" => [%{"head" => ^head}]} = JSON.decode!(stdout)
 
     assert Enum.map(keys, & &1["name"]) == [

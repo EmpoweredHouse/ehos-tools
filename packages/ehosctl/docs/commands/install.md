@@ -472,6 +472,10 @@ the copy was made. Put it in a Secret of your own, and name the Secret in the ch
 `ei.pseudonymKey.existingSecret` with Helm. The installation guide gives the commands. `install` and
 `upgrade` have no option for the name. They keep it, as the next section says.
 
+**Do this before a recipient reads.** If the copy is from before the first read, EHOS takes any key,
+and refuses nothing. With a new key, each recipient then gets a new pseudonym for each person. You
+cannot undo this.
+
 If the key is lost for good, [accept a new one](ei-recipients.md#show-or-replace-the-pseudonym-key).
 
 ## Keep the other keys of EHOS in Secrets of your own

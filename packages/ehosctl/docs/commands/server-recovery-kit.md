@@ -60,12 +60,12 @@ or a Secret of your own. If a key is missing, the command writes no file, and na
 
 An installation can run without the pseudonym key, so the command does not refuse without it:
 
-- If the role `ei` does not run and the cluster has no such key, the command says so.
-- If the role runs and its key is missing, the command writes the file and warns you. It also warns you
-  if EHOS names a Secret of your own for the key, and the key is not there. Put the key back before you
-  run `install` or `upgrade`. Then write a new kit.
-- If the role ran before and is off now, the file still holds the key. EHOS needs the same key when the
-  role runs again.
+- If the role `ei` ran before and is off now, the file still holds the key. EHOS needs the same key
+  when the role runs again.
+- If nothing in the cluster shows that there was a key, the command says that the file holds none.
+- If the key must be there and is missing, the command writes the file and warns you. This occurs
+  when the role runs, when EHOS names a Secret of your own for the key, and when the last kit holds the
+  key. Do what the warning says. Then write a new kit.
 
 **Do not give the pseudonym key, or this file, to a recipient.** With the key and a list of the
 identifiers of people, a person can tell who is behind each pseudonym.
@@ -88,9 +88,19 @@ Write a new kit:
 - after a key changes, because an old kit does not open data that a new key encrypted;
 - when the role `ei` first runs, because it then has a pseudonym key.
 
-**Keep the earlier kit until a recipient reads with the new pseudonym key.** A new server makes another
-pseudonym key, and the command cannot see if EHOS takes it. If EHOS refuses the read, put the key of
-the earlier kit back.
+**Keep each earlier kit.** It can hold the only copy of a key that EHOS needs. It can also hold the
+only key that opens an older snapshot of OpenBao or an older copy of the governance database.
+
+**On a new server, put the pseudonym key of the earlier kit back before a recipient reads**
+([Open the kit](#open-the-kit)). The chart makes another key there, and the command cannot see which key
+is the right one. What occurs with the new key depends on the copy of the governance database that you
+restore:
+
+- If the copy is from after the first read of a recipient, EHOS refuses every read.
+- If the copy is from before the first read, EHOS takes the new key and refuses nothing. Each recipient
+  then gets a new pseudonym for each person. You cannot undo this.
+
+If you restore no copy, you add the recipients again. They then get new pseudonyms with any key.
 
 After it writes the file, the command records in the cluster the date and the SHA-256 of each key.
 The record is the Secret `ehos-recovery-kit` in `ehos-system`. It holds no key. If the command cannot
@@ -140,7 +150,7 @@ program:
 )
 ```
 
-This does the same for the pseudonym key:
+This does the same for the pseudonym key. Do it before a recipient reads:
 
 ```sh
 (
@@ -183,7 +193,9 @@ Secret.
 With `--json`, the command prints one object: `installation`, `file`, `opened_by`, `keys` with the
 `name` and the `id` of each key, `recorded` and `warnings`. `recorded` is `false` when the cluster has no
 record of this kit. age asks for the passphrase on standard error, which must be a
-terminal. `warnings` also says when the state in the kit can be old.
+terminal. `warnings` also says when the state in the kit can be old, and when a pseudonym key that must
+be there is missing. The command exits 0 with a warning. The object does not say to keep each earlier
+kit. Do that each time.
 
 ## Next steps
 
