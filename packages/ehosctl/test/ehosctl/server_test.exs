@@ -3080,11 +3080,11 @@ defmodule Ehosctl.ServerTest do
                             account, as up does. Only the owner of the state changes
                             the entries.
         backup              Write an encrypted copy of EHOS's own database to
-                            ~/.ehos/<NAME>/backups, and check that it arrived
-                            whole. The state passphrase opens it, or the SSH
-                            keys of --to. The copy does not hold the databases
-                            of the applications. It needs the tunnel (ehosctl
-                            server tunnel).
+                            ~/.ehos/<NAME>/backups, and check that it arrived whole.
+                            The state passphrase opens it, or the SSH keys of --to.
+                            The copy does not hold the databases of the
+                            applications. It needs the tunnel (ehosctl server
+                            tunnel).
         handover            Print what another installation administrator needs to
                             take over the installation, and the commands that each
                             of you runs. ehosctl contacts nothing, changes nothing

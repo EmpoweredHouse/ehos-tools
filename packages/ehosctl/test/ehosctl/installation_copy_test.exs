@@ -300,6 +300,15 @@ defmodule Ehosctl.InstallationCopyTest do
              ]
     end
 
+    test "leaves out the backups of the installation", %{dir: dir} do
+      File.mkdir_p!(Path.join(dir, "backups"))
+      File.write!(Path.join(dir, "backups/a.age"), "a backup")
+      {:ok, packed} = InstallationCopy.pack_kit(dir, "office", kit_manifest(), kit_keys())
+
+      assert {:ok, files} = :erl_tar.table({:binary, :zlib.gunzip(packed)})
+      assert Enum.filter(files, &(to_string(&1) =~ "backups")) == []
+    end
+
     test "is not what export writes", %{dir: dir} do
       {:ok, packed} = InstallationCopy.pack(dir, "office", kit_manifest())
 

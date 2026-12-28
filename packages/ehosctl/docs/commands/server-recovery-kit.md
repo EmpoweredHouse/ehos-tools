@@ -72,6 +72,11 @@ Write a new kit after each `ehosctl server up`, `allow` and `admin remove`, and 
 The first three change the state of the server. An old kit does not open data that a new key
 encrypted.
 
+Keep an old kit as long as a backup of the database of EHOS opens with its state passphrase
+([Back up the database of EHOS](server-backup.md)), or a snapshot of OpenBao needs its key. A new
+kit holds the present passphrase and keys. During a change of OpenBao's key, it also holds the
+previous one.
+
 After it writes the file, the command records in the cluster the date and the SHA-256 of each key.
 The record is the Secret `ehos-recovery-kit` in `ehos-system`. It holds no key. If the command cannot
 write the record, it says so. The file is good in that case. If the cluster has the record of a later

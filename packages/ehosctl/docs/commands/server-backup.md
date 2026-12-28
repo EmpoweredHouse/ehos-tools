@@ -118,8 +118,11 @@ pg_restore --exit-on-error --dbname=ehos ehos.dump
 ## Limits
 
 - The copy holds the database of EHOS alone. It does not hold the databases of the applications.
-- The copy does not hold the key of second factors or the key of OpenBao. Back up each one:
-  `ehosctl server handover` gives the commands.
+- The copy does not hold the key of second factors or the key of OpenBao.
+  [`ehosctl server recovery-kit`](server-recovery-kit.md) writes both keys to one file. It needs
+  EHOS 0.48.0 or later.
+- The recovery kit holds the state passphrase. Keep it in another place than the copy, because the
+  two together give the whole database.
 - Nothing makes copies on a schedule. Each run of the command makes one copy, and removes no
   earlier copy.
 - A person who has the copy, and the passphrase or key that opens it, can read the whole database.
@@ -151,5 +154,6 @@ With `--json`, the command prints what the JSON file holds, and these fields:
 ## Next steps
 
 - [Upgrade EHOS on the server](upgrade.md)
+- [Write the recovery kit of an installation](server-recovery-kit.md)
 - [The server under an installation](server.md)
 - [Give an installation to another installation administrator in a file](server-export.md)
