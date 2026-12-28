@@ -1042,7 +1042,8 @@ defmodule Ehosctl.Server do
         Failure.new("ehosctl changed nothing.",
           reason: reason,
           advice:
-            "#{set} #{removes_by_name(name)} If no folder that you moved uses the old passphrase, remove it:",
+            "#{set} #{removes_by_name(name)} If no folder that you moved uses the old " <>
+              "passphrase, remove it:",
           to_do: [remove]
         )
     end

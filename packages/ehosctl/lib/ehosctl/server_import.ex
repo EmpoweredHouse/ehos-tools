@@ -383,7 +383,8 @@ defmodule Ehosctl.ServerImport do
 
     to_do(
       said <>
-        " A copy of the state passphrase for its name stays in #{store.where()} as #{as}, which nothing reads.",
+        " A copy of the state passphrase for its name stays in #{store.where()} as " <>
+        "#{as}, which nothing reads.",
       "Remove that copy:",
       store.commands(as),
       :remove
@@ -397,8 +398,8 @@ defmodule Ehosctl.ServerImport do
 
     to_do(
       said <>
-        " The state passphrase that the keychain had for its name is in #{store.where()} as #{as}. ehosctl could not read the same " <>
-        "passphrase under the name #{name}, which `ehosctl server` reads. Keep it. If " <>
+        " The state passphrase that the keychain had for its name is in #{store.where()} as " <>
+        "#{as}. ehosctl could not read the same passphrase under the name #{name}, which `ehosctl server` reads. Keep it. If " <>
         "`ehosctl server` cannot open the installation, set EHOS_STATE_PASSPHRASE to it.",
       "This prints it:",
       store.commands(as),
@@ -414,7 +415,8 @@ defmodule Ehosctl.ServerImport do
 
     to_do(
       said <>
-        " The state passphrase that the keychain had for its name is in #{store.where()} as #{as} too. Keep it until " <>
+        " The state passphrase that the keychain had for its name is in #{store.where()} as " <>
+        "#{as} too. Keep it until " <>
         "`ehosctl server` opens the installation in its place again with EHOS_STATE_PASSPHRASE " <>
         "not set. If `ehosctl server` cannot open it there, set EHOS_STATE_PASSPHRASE to it.",
       "This prints it:",
@@ -602,8 +604,8 @@ defmodule Ehosctl.ServerImport do
   defp not_kept_apart(name, message),
     do:
       {:error, :failed,
-       "The keychain keeps a state passphrase for the name #{name}, and ehosctl cannot keep it apart: #{message}. ehosctl moved nothing and " <>
-         "imported nothing."}
+       "The keychain keeps a state passphrase for the name #{name}, and ehosctl cannot " <>
+         "keep it apart: #{message}. ehosctl moved nothing and imported nothing."}
 
   # T-45: the passphrase goes to the system's keychain, where `ehosctl server` reads it. It answers
   # with the earlier passphrase that the keychain keeps apart, if any.
