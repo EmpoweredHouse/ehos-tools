@@ -73,8 +73,9 @@ the hashes**.
 `ehosctl server recovery-kit --installation NAME [--output PATH] [--force] [--json]` is on the
 platform plane, since it reads the cluster through the tunnel's kubeconfig. It checks that the state
 passphrase opens the state, reads the keys, packs the archive in memory, gives it to `age -p` through
-a named pipe, puts the file in place, and only then writes the record. It holds the installation's
-lock ([T-47](0047-ehosctl-server-up-down-adopt-and-export-hand-over-hold-a-lock-of-the-installation-and-refuse-while-another-holds-it.md)).
+a named pipe, puts the file in place, and only then writes the record. Before the file takes its
+name, it reads the keys again: when one changed while `age` asked, or cannot be read, it writes no
+file. It holds the installation's lock ([T-47](0047-ehosctl-server-up-down-adopt-and-export-hand-over-hold-a-lock-of-the-installation-and-refuse-while-another-holds-it.md)).
 
 **The file.** `ehos-export.json` has `"format": 2` and `keys`, a list with the `name` and the `id` of
 each key, never its bytes. The keys are the members `ehos-keys.d/openbao-current`,
@@ -89,7 +90,8 @@ missing, when a name cannot be read, and when a later revision, one that failed 
 names other keys: either can then be the one in use.
 
 **The record.** The Secret `ehos-recovery-kit` in `ehos-system` has `written-at` and, for each key,
-`<name>-sha256`. It is replaced whole by each kit. When it cannot be written, the command succeeds
+`<name>-sha256`. Each kit replaces it whole, but the record of a later kit stays, and so does one
+that changes at the same time. When it cannot be written, the command succeeds
 with a warning: the file is good, and a person who throws it away loses more than the record.
 
 **The import.** `server import` opens both formats. Of a kit, it writes the installation's files and
