@@ -4,6 +4,9 @@ defmodule Ehosctl.InstallationCopyTest do
   use Ehosctl.Case, async: true
 
   alias Ehosctl.InstallationCopy
+  alias EhosPlatform.RecoveryKey
+
+  doctest InstallationCopy
 
   @moduletag :tmp_dir
 
@@ -235,9 +238,9 @@ defmodule Ehosctl.InstallationCopyTest do
   end
 
   test "names the format of a later ehosctl, and not a number that no format has" do
-    later = ~s({"format":3,"installation":"office"})
+    later = ~s({"format":4,"installation":"office"})
     {:error, message} = InstallationCopy.unpack(packed(member("ehos-export.json", later)))
-    assert message =~ "The copy is of format 3, which a later ehosctl wrote."
+    assert message =~ "The copy is of format 4, which a later ehosctl wrote."
 
     absurd = ~s({"format":#{String.duplicate("9", 50_000)},"installation":"office"})
     assert_not_a_copy(packed(member("ehos-export.json", absurd)))
@@ -256,6 +259,23 @@ defmodule Ehosctl.InstallationCopyTest do
                %{"name" => "openbao-current", "id" => "ehos-1"},
                %{"name" => "second-factor", "id" => nil}
              ]
+    end
+
+    # An `ehosctl` that reads only the first kits says to upgrade, not that the keys are wrong.
+    test "with the pseudonym key is of a later format, and opens as another does", %{dir: dir} do
+      keys = kit_keys() ++ [%RecoveryKey{name: "ei-pseudonym", id: nil, bytes: "p"}]
+
+      for {keys, format, holds?} <- [{kit_keys(), 2, false}, {keys, 3, true}] do
+        {:ok, packed} = InstallationCopy.pack_kit(dir, "office", kit_manifest(), keys)
+
+        assert {:ok, %{"format" => ^format} = manifest, _entries, ^keys} =
+                 InstallationCopy.unpack_kit(packed)
+
+        assert InstallationCopy.kit?(manifest)
+        assert InstallationCopy.holds?(manifest, "ei-pseudonym") == holds?
+      end
+
+      refute InstallationCopy.holds?(%{"format" => 1, "keys" => "junk"}, "ei-pseudonym")
     end
 
     test "is not what export writes", %{dir: dir} do

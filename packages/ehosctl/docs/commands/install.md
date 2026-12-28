@@ -457,13 +457,11 @@ A recipient of the role `ei` gets a pseudonym in place of each identifier of a p
 pseudonyms with the pseudonym key. The chart makes this key when the role first runs, and keeps it,
 also after `--no-ei`. If you lose the server, you lose the key also.
 
-EHOS takes the key of the first read, and refuses every read with another key. So copy the key to
-the recovery kit of the company that owns the installation, before a recipient reads. The file that
-`ehosctl server recovery-kit` writes does not hold this key. Do not give
-the key to a recipient. A person who has the key and a list of identifiers can tell who is behind
-each pseudonym. The
-[installation guide](https://github.com/EmpoweredHouse/eh-os/blob/main/docs/INSTALLING.md#back-up-the-pseudonym-key-of-the-role-ei)
-gives the command.
+EHOS takes the key of the first read, and refuses every read with another key. So write the recovery
+kit with `ehosctl server recovery-kit` before a recipient reads
+([Writing the recovery kit of an installation](server-recovery-kit.md)). Give the file to the company
+that owns the installation. Do not give the key to a recipient. A person who has the key and a list of
+identifiers can tell who is behind each pseudonym.
 
 `install` and `upgrade` name the Secret that holds the key while the role runs. They warn you to back
 up the key the first time that they see it from your computer. They warn you again each time that

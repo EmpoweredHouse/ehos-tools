@@ -118,6 +118,7 @@ defmodule Ehosctl.ServerImport do
       imported = %{
         name: name,
         kit?: InstallationCopy.kit?(manifest),
+        pseudonym?: InstallationCopy.holds?(manifest, "ei-pseudonym"),
         owner?: owner?,
         identities: opened.identities,
         key: key,
@@ -713,8 +714,8 @@ defmodule Ehosctl.ServerImport do
     do:
       Output.warning(
         "Keep the file #{imported.file}. It is a recovery kit, and holds the keys of the installation.",
-        "ehosctl wrote no key to this computer or to the cluster. The file holds OpenBao's key " <>
-          "and the key of second factors. If the server is lost, the company that owns the " <>
+        "ehosctl wrote no key to this computer or to the cluster. The file holds " <>
+          "#{kit_keys(imported.pseudonym?)}. If the server is lost, the company that owns the " <>
           "installation needs them to restore the data."
       )
 
@@ -723,6 +724,11 @@ defmodule Ehosctl.ServerImport do
       Output.commands(remove_said(imported.kept_passphrase), [
         "rm #{Shell.word(imported.file)}"
       ])
+
+  defp kit_keys(true),
+    do: "OpenBao's key, the key of second factors and the pseudonym key of the role ei"
+
+  defp kit_keys(false), do: "OpenBao's key and the key of second factors"
 
   defp reach(%{owner?: true} = imported, n, key),
     do: [

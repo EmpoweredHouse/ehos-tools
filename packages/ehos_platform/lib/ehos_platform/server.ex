@@ -526,10 +526,9 @@ defmodule EhosPlatform.Server do
        "Keep the passphrase if another installation uses it.\n" <>
        "Keep the SSH key if you use it for another server.\n" <>
        "Keep the file that `ehosctl server recovery-kit` wrote while you keep a snapshot of " <>
-       "OpenBao or a copy of the governance database: it holds their keys. Keep each separate " <>
-       "copy of these keys as long. The file does not hold the pseudonym key of the role ei. If " <>
-       "the role ran, keep this key while you keep a copy of the governance database. Then the " <>
-       "company that owns the installation removes its recovery kit.\n" <>
+       "OpenBao or a copy of the governance database: it holds their keys. It also holds the " <>
+       "pseudonym key of the role ei, if there is one. Keep each separate copy of these keys as " <>
+       "long. Then the company that owns the installation removes its recovery kit.\n" <>
        "If no other installation pulls with the machine account, revoke each of its tokens. " <>
        "Remove the account, or its access to the packages. Then remove its sign-in and its " <>
        "token from the shared password manager and from the recovery kit."}

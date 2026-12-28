@@ -43,7 +43,8 @@ Then do these steps:
 3. When the company has the file, remove it from this computer.
 
 > **The file opens the installation.** Anyone who opens it can change or remove the server. With a
-> copy of the data, they can also read the secret values of the applications.
+> copy of the data, they can also read the secret values of the applications. With the pseudonym
+> key and a list of the identifiers of people, they can tell who is behind each pseudonym.
 
 ## What the file holds
 
@@ -52,9 +53,18 @@ Then do these steps:
 - The state passphrase.
 - OpenBao's key, with its id. During a change of this key, the file also holds the previous key.
 - The key of second factors.
+- The pseudonym key of the role `ei`, if the cluster has one.
 
 The command reads each key from the Secret that EHOS names in the cluster: the Secret of the chart,
 or a Secret of your own. If a key is missing, the command writes no file, and names the Secret.
+
+An installation can run without the pseudonym key, so the command does not refuse without it:
+
+- If the role `ei` does not run and the cluster has no such key, the command says so.
+- If the role runs and its key is missing, the command writes the file and warns you. Put the key back,
+  then write a new kit.
+- If the role ran before and is off now, the file still holds the key. The recipients need the same key
+  when the role runs again.
 
 The command writes no key to the disk before age encrypts it. No message and no JSON shows a key.
 
@@ -65,8 +75,6 @@ The company also needs these to restore the installation:
 - The sign-in and the token of the machine account, if the cluster pulls images with one.
 - The snapshots of OpenBao and the backups of the databases. Keep them in another place than the
   file, because the keys in the file open them.
-- The pseudonym key of the role `ei`, if the role runs or ran. Copy it by hand
-  ([Back up the pseudonym key](install.md#back-up-the-pseudonym-key)).
 
 ## When to write a new kit
 
@@ -91,7 +99,8 @@ age asks for the passphrase. The command puts the copy of the installation in `~
 ([Import the file](server-export.md#import-the-file)). It writes no key to the computer or to the
 cluster. Keep the file after the import, because it still holds the keys.
 
-An `ehosctl` that does not know recovery kits refuses the file, and says to upgrade `ehosctl`.
+An `ehosctl` that does not know recovery kits, or the pseudonym key in one, refuses the file. It says to
+upgrade `ehosctl`.
 
 `ehosctl` cannot put the keys back in a cluster yet. To do that, take each key from the file by
 hand. Do not extract the whole file: `tar` then writes the keys to the disk as plain text, and the state
@@ -105,9 +114,10 @@ age -d ehos-office-recovery-kit-2026-12-28.age | tar -xzOf - ehos-keys.d/openbao
 
 The guide for OpenBao reads the fields of the Secret as JSON, such as `{"current":"<Base64>"}`.
 
-Do not encode the key of second factors, because `kubectl` encodes it. Open the tunnel to
-the restored installation first. This puts the key in a new Secret there, and writes no file. The
-parentheses keep the key out of your shell and out of the environment of each program:
+Do not encode the two other keys, because `kubectl` encodes them. Open the tunnel to
+the restored installation first. This puts the key of second factors in a new Secret there, and
+writes no file. The parentheses keep the key out of your shell and out of the environment of each
+program:
 
 ```sh
 (
@@ -120,14 +130,28 @@ parentheses keep the key out of your shell and out of the environment of each pr
 )
 ```
 
-If age does not open the file, or the file is damaged, this creates no Secret. Run it again, or use
-another copy of the file.
+This does the same for the pseudonym key:
+
+```sh
+(
+  unset key; set +ax -o pipefail
+  key=$(age -d ehos-office-recovery-kit-2026-12-28.age | tar -xzOf - ehos-keys.d/ei-pseudonym | base64) &&
+    [ -n "$key" ] && printf '%s' "$key" | base64 -d |
+    kubectl --kubeconfig ~/.ehos/office/kubeconfig --context ehos-office -n ehos-system \
+      create secret generic ehos-ei-pseudonym-key-restored \
+      --from-file=key=/dev/stdin
+)
+```
+
+If age does not open the file, or the file is damaged or does not hold the key, the command creates
+no Secret. Run it again, or use another copy of the file.
 
 | In the file | Field of the Secret | How to put it back |
 | --- | --- | --- |
 | `ehos-keys.d/openbao-current` | `current` in the Secret of OpenBao's key | [Restore OpenBao](https://github.com/EmpoweredHouse/eh-os/blob/main/docs/INSTALLING.md#backing-up-and-restoring-openbao) |
 | `ehos-keys.d/openbao-previous` | `previous` in the same Secret | The same guide |
 | `ehos-keys.d/second-factor` | `second-factor-key` in the Secret of the key of second factors | [Restore the key of second factors](https://github.com/EmpoweredHouse/eh-os/blob/main/docs/INSTALLING.md#back-up-the-key-of-second-factors) |
+| `ehos-keys.d/ei-pseudonym` | `key` in the Secret of the pseudonym key | [Restore the pseudonym key](https://github.com/EmpoweredHouse/eh-os/blob/main/docs/INSTALLING.md#back-up-the-pseudonym-key-of-the-role-ei) |
 
 ## Limits
 

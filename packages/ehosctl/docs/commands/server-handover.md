@@ -43,10 +43,9 @@ The sections come in this order:
    the cloud account, and only its people change the roles there. A server in an account that is
    not the company's moves to the company's account only as a new server. The section gives
    the `ehosctl server recovery-kit` that writes the kit as one encrypted file. The file holds the
-   state passphrase, a copy of the installation, OpenBao's key and the key of second factors
-   ([Writing the recovery kit of an installation](server-recovery-kit.md)). The file does not hold
-   the pseudonym key of the role `ei`. If the role runs, or ran, the company also keeps a backup of
-   this key. The company also keeps
+   state passphrase, a copy of the installation, OpenBao's key and the key of second factors. If the
+   role `ei` has a pseudonym key, the file holds it too
+   ([Writing the recovery kit of an installation](server-recovery-kit.md)). The company also keeps
    the sign-in and token of the machine account that the cluster pulls images with. The company keeps it apart from the password manager of the installation administrators,
    and uses it when no installation administrator is left. On Google Cloud, and on Oracle Cloud from EHOS 0.34.0, the server then
    keeps its disk. On AWS and OVHcloud, the section says that a new key makes the server again.
@@ -75,9 +74,9 @@ The sections come in this order:
 7. **The pseudonym key of the role `ei`, which you do not hand over.** The installation has this key
    if the role runs, or ran. The person reads it from the cluster with their kubeconfig. The copy
    outside the server is a backup, in the recovery kit of the company that owns the installation.
-   The file that `ehosctl server recovery-kit` writes does not hold this key. If the key is lost
-   after a recipient has read, EHOS refuses every read of every recipient. If `ehosctl` did not warn
-   you of the key on this machine, the section gives the command that makes the backup.
+   If the key is lost after a recipient has read, EHOS refuses every read of every recipient. If
+   `ehosctl` did not warn you of the key on this machine, the section says that
+   `ehosctl server recovery-kit` writes the backup.
 8. **What the person makes for themselves:** a sign-in to the cloud account, and a
    `GITHUB_TOKEN` of their own, which GitHub needs only for private releases or many requests. If the
    cluster pulls with the token of a machine account, the person runs `ehosctl install` with it as
@@ -109,9 +108,6 @@ The sections come in this order:
 - `ehosctl` does not know the version of EHOS that runs without the cluster. The command says
   `VERSION`, and `ehosctl versions` shows it.
 - For the same reason, `ehosctl` does not know if the installation runs the role `ei`.
-- `ehosctl` also does not know if the installation names a Secret of its own for the pseudonym key.
-  The command that makes the backup reads the Secret that EHOS makes. If the installation names
-  another Secret, put its name in the command.
 
 ## JSON
 

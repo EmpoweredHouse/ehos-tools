@@ -17,9 +17,12 @@ defmodule Ehosctl.ServerRecoveryKitTest do
   @openbao_key :binary.copy(<<200>>, 32)
   @previous_key :binary.copy(<<201>>, 32)
   @second_factor_key Base.encode64(:binary.copy(<<9>>, 32))
+  @pseudonym_key Base.encode64(:binary.copy(<<11>>, 32))
   @file_name "ehos-office-recovery-kit-2026-12-28.age"
 
-  @values ~s({"secrets":{"seal":{"currentKeyId":"ehos-2","previousKeyId":"ehos-1"}}})
+  @seal ~s("secrets":{"seal":{"currentKeyId":"ehos-2","previousKeyId":"ehos-1"}})
+  @values "{#{@seal}}"
+  @with_ei ~s({#{@seal},"ei":{"enabled":true}})
 
   setup %{tmp_dir: dir} do
     installation = Path.join(dir, ".ehos/office")
@@ -81,6 +84,7 @@ defmodule Ehosctl.ServerRecoveryKitTest do
                 Keys        OpenBao's key, ehos-2
                             OpenBao's previous key, ehos-1
                             The key of second factors
+                            No pseudonym key: the role ei does not run, and the cluster has none
 
               ! The file holds the state passphrase and the keys of the installation.
                 Anyone who opens it can change or remove the server. With a copy of the data, they can also read the secret values of the applications. Give the file to the company that owns the installation. When the company has it, remove it from this computer. Tell the passphrase by another channel than the file. Without the passphrase, nobody can open the file.
@@ -134,6 +138,53 @@ defmodule Ehosctl.ServerRecoveryKitTest do
              "openbao-previous-sha256" => sha256(@previous_key),
              "second-factor-sha256" => sha256(@second_factor_key)
            }
+  end
+
+  test "holds the pseudonym key of the role ei, and says what it tells to whoever opens the file",
+       %{sealed: file} do
+    mock_cluster(%{
+      :values => @with_ei,
+      "ehos-ei-pseudonym-key" => secret(%{"key" => @pseudonym_key})
+    })
+
+    {0, stdout, ""} = kit([])
+
+    assert stdout =~
+             "The key of second factors\n              The pseudonym key of the role ei\n\n"
+
+    assert stdout =~
+             "With a list of the identifiers of people, they can tell who is behind each " <>
+               "pseudonym. Give the file to the company"
+
+    refute stdout =~ "No pseudonym key"
+    {:ok, manifest, _entries, keys} = InstallationCopy.unpack_kit(File.read!(file))
+    assert manifest["format"] == 3
+    assert List.last(manifest["keys"]) == %{"name" => "ei-pseudonym", "id" => nil}
+
+    assert List.last(keys) == %RecoveryKey{name: "ei-pseudonym", id: nil, bytes: @pseudonym_key}
+    assert_received {:recorded, %{"ei-pseudonym-sha256" => hash}}
+    assert hash == sha256(@pseudonym_key)
+  end
+
+  test "writes the kit, and warns, when the role ei runs and its key is missing", %{sealed: file} do
+    mock_cluster(%{values: @with_ei})
+    head = "The recovery kit does not hold the pseudonym key of the role ei."
+
+    {0, stdout, stderr} = kit([])
+    refute stdout =~ "seudonym"
+    assert stderr =~ "! #{head}\n  The cluster has no Secret ehos-system/ehos-ei-pseudonym-key"
+
+    assert {:ok, %{"format" => 2}, _entries, _keys} =
+             InstallationCopy.unpack_kit(File.read!(file))
+
+    {0, stdout, ""} = kit(["--force", "--json"])
+    assert %{"keys" => keys, "warnings" => [%{"head" => ^head}]} = JSON.decode!(stdout)
+
+    assert Enum.map(keys, & &1["name"]) == [
+             "openbao-current",
+             "openbao-previous",
+             "second-factor"
+           ]
   end
 
   test "with --json, names the keys and shows neither one nor its hash, and keeps age's terminal " <>
@@ -223,15 +274,23 @@ defmodule Ehosctl.ServerRecoveryKitTest do
   } do
     File.write!(file, "the kit before")
     factors = "ehos-governance-second-factor-key"
+    changed = "A key of the installation changed while this command ran."
 
-    for {later, said} <- [
-          {%{factors => secret(%{"second-factor-key" => "another key"})},
-           "A key of the installation changed while this command ran."},
-          {%{:values => ~s({"secrets":{"seal":{"currentKeyId":"ehos-3"}}})},
-           "A key of the installation changed while this command ran."},
-          {%{factors => {"", 0}}, "no Secret ehos-system/#{factors}"}
+    with_pseudonyms = %{
+      :values => @with_ei,
+      "ehos-ei-pseudonym-key" => secret(%{"key" => @pseudonym_key})
+    }
+
+    for {before, later, said} <- [
+          {%{}, %{factors => secret(%{"second-factor-key" => "another key"})}, changed},
+          {%{}, %{:values => ~s({"secrets":{"seal":{"currentKeyId":"ehos-3"}}})}, changed},
+          {%{}, %{factors => {"", 0}}, "no Secret ehos-system/#{factors}"},
+          # The role ei first ran, with its key and without it, and then lost the key.
+          {%{}, with_pseudonyms, changed},
+          {%{}, %{values: @with_ei}, changed},
+          {with_pseudonyms, %{values: @with_ei}, changed}
         ] do
-      mock_cluster()
+      mock_cluster(before)
 
       stub(Ehosctl.RunnerMock, :foreground, fn _age, ["-p", "-o", out, pipe], [] ->
         File.write!(out, File.read!(pipe))
@@ -361,6 +420,36 @@ defmodule Ehosctl.ServerRecoveryKitTest do
                ["installation.json", "server.tfvars.json", "terraform.tfstate"]
     end
 
+    test "names the pseudonym key where the file holds it", %{dir: dir, sealed: file} do
+      stub_home(dir)
+
+      mock_cluster(%{
+        :values => @with_ei,
+        "ehos-ei-pseudonym-key" => secret(%{"key" => @pseudonym_key})
+      })
+
+      stub(Ehosctl.RunnerMock, :foreground, fn _age, ["-p", "-o", out, pipe], [] ->
+        File.write!(out, File.read!(pipe))
+        0
+      end)
+
+      {0, _stdout, ""} = kit(["--force"])
+      packed = File.read!(file)
+      File.write!(file, "age-encryption.org/v1\n-> scrypt abc 18\n")
+
+      stub(Ehosctl.RunnerMock, :foreground, fn _age, ["-d", "-o", pipe, _file], [] ->
+        File.write!(pipe, packed)
+        0
+      end)
+
+      stub_home(Path.join(dir, "receiver"))
+      {0, stdout, ""} = ehosctl(["server", "import", file], [])
+
+      assert stdout =~
+               "The file holds OpenBao's key, the key of second factors and the pseudonym key of " <>
+                 "the role ei. If the server is lost"
+    end
+
     test "says in JSON that the file is a kit", %{sealed: file} do
       {0, stdout, ""} = ehosctl(["server", "import", file, "--json"], [])
       assert %{"recovery_kit" => true, "owner" => false} = JSON.decode!(stdout)
@@ -377,8 +466,11 @@ defmodule Ehosctl.ServerRecoveryKitTest do
 
   defp sha256(bytes), do: :sha256 |> :crypto.hash(bytes) |> Base.encode16(case: :lower)
 
-  # The cluster in a rotation of OpenBao's key. `answers` replaces what kubectl prints for a Secret,
-  # or for the `:record` of the record, whose fields the test gets.
+  @secrets ["ehos-openbao-seal", "ehos-governance-second-factor-key", "ehos-ei-pseudonym-key"]
+
+  # The cluster in a rotation of OpenBao's key, with no role `ei`. `answers` replaces what Helm gives
+  # for `:values`, and what kubectl prints for a Secret, or for the `:record`, whose fields the test
+  # gets.
   defp mock_cluster(answers \\ %{}) do
     test = self()
 
@@ -390,12 +482,7 @@ defmodule Ehosctl.ServerRecoveryKitTest do
         {Map.get(answers, :values, @values), 0}
 
       "kubectl", args ->
-        kubectl(
-          Enum.find(["ehos-openbao-seal", "ehos-governance-second-factor-key"], &(&1 in args)),
-          args,
-          answers,
-          test
-        )
+        kubectl(Enum.find(@secrets, &(&1 in args)), args, answers, test)
     end)
   end
 
@@ -405,6 +492,9 @@ defmodule Ehosctl.ServerRecoveryKitTest do
 
   defp kubectl("ehos-openbao-seal" = name, _args, answers, _test),
     do: Map.get(answers, name, secret(%{"current" => @openbao_key, "previous" => @previous_key}))
+
+  defp kubectl("ehos-ei-pseudonym-key" = name, _args, answers, _test),
+    do: Map.get(answers, name, {"", 0})
 
   defp kubectl(name, _args, answers, _test),
     do: Map.get(answers, name, secret(%{"second-factor-key" => @second_factor_key}))

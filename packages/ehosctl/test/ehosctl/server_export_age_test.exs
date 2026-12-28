@@ -21,6 +21,7 @@ defmodule Ehosctl.ServerExportAgeTest do
   # The keys of the cluster: bytes that are no text, and the text that the chart makes.
   @openbao_key <<0, 255, 10, 13>> <> :binary.copy(<<200>>, 28)
   @second_factor_key Base.encode64(:binary.copy(<<9>>, 32))
+  @pseudonym_key Base.encode64(:binary.copy(<<11>>, 32))
 
   setup %{tmp_dir: dir} do
     giver = Path.join(dir, "giver")
@@ -168,7 +169,7 @@ defmodule Ehosctl.ServerExportAgeTest do
 
     # What kubectl was given: the names of Secrets, each key's before and after age, and the record,
     # a file with hashes.
-    for _read <- [:seal, :second_factor, :seal, :second_factor, :record],
+    for _read <- [:seal, :second_factor, :pseudonym, :seal, :second_factor, :pseudonym, :record],
         do: assert_received({:kubectl, _secret, []})
 
     assert_received {:kubectl, _apply, [record]}
@@ -187,10 +188,11 @@ defmodule Ehosctl.ServerExportAgeTest do
 
     assert Enum.map(keys, &{&1.name, &1.id, &1.bytes}) == [
              {"openbao-current", "ehos-1", @openbao_key},
-             {"second-factor", nil, @second_factor_key}
+             {"second-factor", nil, @second_factor_key},
+             {"ei-pseudonym", nil, @pseudonym_key}
            ]
 
-    assert manifest["format"] == 2
+    assert manifest["format"] == 3
     assert_no_key(JSON.encode!(manifest))
 
     # Its import writes the installation, and no key.
@@ -251,7 +253,7 @@ defmodule Ehosctl.ServerExportAgeTest do
     )
   end
 
-  # The cluster of `office`, which keeps both keys in the chart's Secrets, and says to the test what
+  # The cluster of `office`, which keeps each key in the chart's Secrets, and says to the test what
   # kubectl was given: its arguments, and the contents of each file among them.
   defp mock_cluster do
     test = self()
@@ -261,7 +263,7 @@ defmodule Ehosctl.ServerExportAgeTest do
         {~s([{"revision":1,"status":"deployed","updated":"","description":""}]), 0}
 
       "helm", ["get", "values" | _args] ->
-        {~s({"secrets":{"seal":{"currentKeyId":"ehos-1"}}}), 0}
+        {~s({"secrets":{"seal":{"currentKeyId":"ehos-1"}},"ei":{"enabled":true}}), 0}
 
       "kubectl", args ->
         kubeconfig = Enum.at(args, Enum.find_index(args, &(&1 == "--kubeconfig")) + 1)
@@ -279,6 +281,9 @@ defmodule Ehosctl.ServerExportAgeTest do
       "ehos-governance-second-factor-key" in args ->
         secret("second-factor-key", @second_factor_key)
 
+      "ehos-ei-pseudonym-key" in args ->
+        secret("key", @pseudonym_key)
+
       "get" in args ->
         {"", 0}
 
@@ -291,7 +296,7 @@ defmodule Ehosctl.ServerExportAgeTest do
     do: {JSON.encode!(%{"kind" => "Secret", "data" => %{field => Base.encode64(bytes)}}), 0}
 
   defp assert_no_key(text) do
-    for key <- [@openbao_key, @second_factor_key],
+    for key <- [@openbao_key, @second_factor_key, @pseudonym_key],
         shape <- [key, Base.encode64(key)],
         do: assert(:binary.match(text, shape) == :nomatch)
   end

@@ -3,13 +3,16 @@ defmodule Ehosctl.ServerRecoveryKit do
   `ehosctl server recovery-kit --installation NAME`: writes the recovery kit of an installation,
   one file from which the company that owns it can restore it (T-64). The file holds what
   `ehosctl server export` packs, the state passphrase, and the keys that the cluster uses:
-  OpenBao's, and governance's key of second factors. `age` encrypts it with a passphrase that it
-  asks for at the terminal.
+  OpenBao's, governance's key of second factors and the pseudonym key of the role `ei`, if the
+  cluster has one. `age` encrypts it with a passphrase that it asks for at the terminal.
 
   It runs under `ehosctl server` (`c:Ehosctl.Command.mounted/0`), on the platform plane: it reads the
   keys through the kubeconfig that `ehosctl server tunnel` wrote (`EhosPlatform.RecoveryKey.read/1`),
-  and refuses when one is missing, so that no kit silently lacks a key. A key is in memory alone
-  until `age` has encrypted it (`Ehosctl.SealedCopy`), and no output names more of it than its id.
+  and refuses when one is missing, so that no kit silently lacks a key. An installation can do
+  without the pseudonym key, so a kit without it says so, and warns where the role runs (T-67).
+
+  A key is in memory alone until `age` has encrypted it (`Ehosctl.SealedCopy`), and no output names
+  more of it than its id.
 
   Once the file is whole, it records in the cluster the hash of each key in it and the date
   (`EhosPlatform.RecoveryKey.record/3`). When that fails, the kit is good all the same, and a
@@ -43,8 +46,9 @@ defmodule Ehosctl.ServerRecoveryKit do
     do: [
       about:
         "Write one encrypted file for the company that owns the installation. It holds a copy " <>
-          "of the installation, its state passphrase, OpenBao's key and the key of second " <>
-          "factors. age asks for a passphrase of the file at the terminal. The command reads " <>
+          "of the installation, its state passphrase, OpenBao's key, the key of second " <>
+          "factors and, if the role ei has one, the pseudonym key. age asks for a passphrase of " <>
+          "the file at the terminal. The command reads " <>
           "the keys through the tunnel that ehosctl server tunnel opens.",
       options: [
         installation: [
@@ -112,7 +116,7 @@ defmodule Ehosctl.ServerRecoveryKit do
              "writes a recovery kit",
              Keyword.put(opts, :passphrase, passphrase)
            ),
-         {:ok, keys} <- keys(cluster),
+         {:ok, keys, lacking} = read <- keys(cluster),
          {:ok, age} <- Ehosctl.Age.executable("encrypt the file"),
          # A kit does not take the state from the folder that owns it.
          manifest = SealedCopy.manifest(dir, name, passphrase, false),
@@ -124,13 +128,14 @@ defmodule Ehosctl.ServerRecoveryKit do
              sealed(parsed.flags.json),
              output,
              parsed.flags.force,
-             fn -> same_keys(keys, cluster) end
+             fn -> same_keys(read, cluster) end
            ) do
       {:ok,
        result(%{
          name: name,
          output: output,
          keys: keys,
+         lacking: lacking,
          owns?: SealedCopy.owns_state?(SealedCopy.place(dir)),
          record: recorded(keys, manifest["exported_at"], cluster)
        })}
@@ -159,13 +164,14 @@ defmodule Ehosctl.ServerRecoveryKit do
   end
 
   # age waits for a person, and an install or an upgrade can give EHOS another key meanwhile: the
-  # keys are read again last before the file takes its name.
-  defp same_keys(keys, cluster) do
+  # keys are read again last before the file takes its name. `read` is what `keys/1` gave first,
+  # what it said of a key that is missing too: the role ei can start or stop meanwhile.
+  defp same_keys(read, cluster) do
     case keys(cluster) do
-      {:ok, ^keys} ->
+      ^read ->
         :ok
 
-      {:ok, _others} ->
+      {:ok, _keys, _lacking} ->
         {:error, :failed,
          "A key of the installation changed while this command ran. ehosctl wrote no recovery " <>
            "kit. When no install or upgrade of EHOS runs, run the command again."}
@@ -203,7 +209,9 @@ defmodule Ehosctl.ServerRecoveryKit do
   end
 
   defp result(kit) do
-    warnings = old_state(kit.owns?) ++ unfinished(kit.keys) ++ warnings(kit.record)
+    warnings =
+      old_state(kit.owns?) ++ unfinished(kit.keys) ++ kit.lacking ++ warnings(kit.record)
+
     %{text: text(kit), json: json(kit, warnings), warnings: warnings}
   end
 
@@ -251,12 +259,13 @@ defmodule Ehosctl.ServerRecoveryKit do
       Output.values([
         {"File", kit.output},
         {"Opened by", "The passphrase that you gave age"},
-        {"Keys", Enum.map_join(kit.keys, "\n", &key/1)}
+        {"Keys", Enum.join(Enum.map(kit.keys, &key/1) ++ no_pseudonym(kit), "\n")}
       ]),
       Output.warning(
         "The file holds the state passphrase and the keys of the installation.",
         "Anyone who opens it can change or remove the server. With a copy of the data, they can " <>
-          "also read the secret values of the applications. Give the file to the company that " <>
+          "also read the secret values of the applications. #{who(kit.keys)}Give the file to the " <>
+          "company that " <>
           "owns the installation. When the company has it, remove it from this computer. Tell " <>
           "the passphrase by another channel than the file. Without the passphrase, nobody can " <>
           "open the file."
@@ -283,6 +292,23 @@ defmodule Ehosctl.ServerRecoveryKit do
   defp key(%{name: "openbao-previous", id: nil}), do: "OpenBao's previous key"
   defp key(%{name: "openbao-previous", id: id}), do: "OpenBao's previous key, #{id}"
   defp key(%{name: "second-factor"}), do: "The key of second factors"
+  defp key(%{name: "ei-pseudonym"}), do: "The pseudonym key of the role ei"
+
+  # The one key that an installation can do without. Where the role runs, a warning says more.
+  defp no_pseudonym(%{keys: keys, lacking: lacking}) do
+    if pseudonym?(keys) or lacking != [],
+      do: [],
+      else: ["No pseudonym key: the role ei does not run, and the cluster has none"]
+  end
+
+  defp who(keys) do
+    if pseudonym?(keys),
+      do:
+        "With a list of the identifiers of people, they can tell who is behind each pseudonym. ",
+      else: ""
+  end
+
+  defp pseudonym?(keys), do: Enum.any?(keys, &(&1.name == "ei-pseudonym"))
 
   defp changes,
     do:

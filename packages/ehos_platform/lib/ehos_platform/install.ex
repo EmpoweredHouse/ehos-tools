@@ -1909,14 +1909,18 @@ defmodule EhosPlatform.Install do
 
   @typedoc """
   Where the keys that a recovery kit holds are, as the deployed revision names them: the Secrets of
-  OpenBao's key (`:seal`) and of the key of second factors, in `ehos-system`, and the ids of the
-  keys in OpenBao's, the previous one `nil` when it is not named.
+  OpenBao's key (`:seal`), of the key of second factors and of the pseudonym key of the role `ei`
+  (`:pseudonym`), in `ehos-system`, and the ids of the keys in OpenBao's, the previous one `nil`
+  when it is not named. `:ei` says whether that revision runs the role: an installation that never
+  ran it has no pseudonym key.
   """
   @type recovery_key_secrets :: %{
           seal: String.t(),
           current_id: String.t(),
           previous_id: String.t() | nil,
-          second_factor: String.t()
+          second_factor: String.t(),
+          pseudonym: String.t(),
+          ei: boolean()
         }
 
   @doc """
@@ -1939,7 +1943,7 @@ defmodule EhosPlatform.Install do
          {:ok, named} <- key_secrets(values),
          {:ok, later} <- later_revisions(revisions, deployed),
          :ok <- same_key_secrets(later, named, &values(target.runner, on_release, &1, opts)),
-         do: {:ok, named}
+         do: {:ok, Map.put(named, :ei, recorded(values).ei == true)}
   end
 
   defp key_revision(nil), do: {:error, "EHOS is not installed there: Helm deployed no revision"}
@@ -1954,14 +1958,17 @@ defmodule EhosPlatform.Install do
       previous_id: matching(names["secrets.seal.previousKeyId"], @seal_key_id),
       second_factor:
         matching(names["governance.secondFactorKey.existingSecret"], @secret_object) ||
-          @second_factor_key
+          @second_factor_key,
+      pseudonym:
+        matching(names["ei.pseudonymKey.existingSecret"], @secret_object) || @ei_pseudonym_key
     }
 
     if :unreadable in Map.values(named),
       do:
         {:error,
-         "The names of the Secrets of OpenBao's key and of the key of second factors, or the ids " <>
-           "of OpenBao's keys, cannot be read exactly from the Helm release ehos. Set " <>
+         "The names of the Secrets of OpenBao's key, of the key of second factors and of the " <>
+           "pseudonym key, or the ids of OpenBao's keys, cannot be read exactly from the Helm " <>
+           "release ehos. Set " <>
            "each again as text with Helm and --set-string"},
       else: {:ok, named}
   end
@@ -2001,8 +2008,8 @@ defmodule EhosPlatform.Install do
   defp other_key(revision),
     do:
       "A change to EHOS, revision #{revision} of Helm, names another Secret or id for OpenBao's " <>
-        "key or the key of second factors, and it did not succeed or has not ended. EHOS can use " <>
-        "either key. Finish that change first"
+        "key, the key of second factors or the pseudonym key, and it did not succeed or has not " <>
+        "ended. EHOS can use either key. Finish that change first"
 
   # The Helm release's last deployed revision, through the installation's kubeconfig: its
   # `:values` and `:revision`, `nil` for both when none was ever deployed, and `:last`, as
