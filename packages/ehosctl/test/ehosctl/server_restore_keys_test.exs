@@ -677,20 +677,34 @@ defmodule Ehosctl.ServerRestoreKeysTest do
   end
 
   test "Helm that does not answer while the Lease is held stops before the key is written", %{
-    sealed: file
+    sealed: file,
+    lease: lease
   } do
     cluster = cluster()
     answer(["y"])
 
-    # The names are read with no limit before the question, and with one while the Lease is held.
-    stub(Ehosctl.CommandRunnerMock, :run_bounded, fn
-      "helm", _args, timeout when timeout in 1..60_000 -> {:error, :timeout}
-      program, args, _timeout -> FakeKeyCluster.run(cluster, program, args)
+    # Before the question Helm answers at once. While the Lease is held, the first read takes 45
+    # seconds, so the next one gets what is left of the one minute that both have.
+    stub(Ehosctl.CommandRunnerMock, :run_bounded, fn program, args, timeout ->
+      held? = FakeLease.lease(lease) != nil
+
+      cond do
+        program == "helm" and held? and timeout <= 15_000 ->
+          {:error, :timeout}
+
+        program == "helm" and held? ->
+          :ok = Ehosctl.Clock.current().sleep(45_000)
+          FakeKeyCluster.run(cluster, program, args)
+
+        true ->
+          FakeKeyCluster.run(cluster, program, args)
+      end
     end)
 
     {1, "", stderr} = restore(file)
 
-    assert stderr =~ "`helm` did not answer in time. ehosctl did not change this key."
+    assert stderr =~ "`helm` did not get an answer from the cluster in the time that it has."
+    assert stderr =~ "ehosctl did not change this key."
     assert FakeKeyCluster.changes(cluster) == []
   end
 
