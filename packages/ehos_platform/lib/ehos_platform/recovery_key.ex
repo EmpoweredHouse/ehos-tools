@@ -96,10 +96,10 @@ defmodule EhosPlatform.RecoveryKey do
   one that has not: then the id of the current key can be the previous one's.
 
   The pseudonym key is there when the cluster has it, also while the role `ei` is off: the role
-  needs the same one when it runs again. Where the role is off, the release names no Secret for the
-  key and the record names none in the last kit, there may never have been one, so nothing is said of
-  it. Else it is `t:lacking/0`, whose words `lacking/1` gives, and not an error: the other keys are
-  worth a kit without it.
+  needs the same one when it runs again. There may never have been one where the cluster has no such
+  Secret, the role is off, the release names no Secret for the key and the record names none in the
+  last kit, so nothing is said of it. Else it is `t:lacking/0`, whose words `lacking/1` gives, and
+  not an error: the other keys are worth a kit without it.
 
   `opts` as `EhosPlatform.Install.recovery_key_secrets/1`'s, `:deadline` included.
   """

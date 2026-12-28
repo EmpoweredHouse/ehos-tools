@@ -156,6 +156,8 @@ defmodule EhosPlatform.RecoveryCheckTest do
       check = both(cluster(revisions: revisions, secrets: changed, kit: kit), context)
       assert [{_head, explanation}] = RecoveryCheck.warnings(check, "acme")
       assert explanation =~ "Different: OpenBao's key. "
+      # The pseudonym key is the same in both, so nobody has to put it back.
+      refute explanation =~ @by_hand
     end
 
     # T-67: the other keys are compared all the same.

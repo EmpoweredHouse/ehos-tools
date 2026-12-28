@@ -120,8 +120,9 @@ that is not in place. A person puts the key back by hand.
   pseudonym. The command and its page say so.
 - Bad, because the command reads what the Secret holds, and does not compare it with the key that EHOS
   took. A Secret with a key that EHOS refuses gives a kit with that key. In the same cluster, the comparison
-  warns of it before that kit is written. On a new server, which has no record, only the words on the
-  earlier kit guard against it. `--json` does not have these words: the page says them.
+  warns of it before that kit is written. On a new server, which has no record, two things guard against
+  it: the words on the earlier kit, and `restore-keys`, if a person runs it with that kit. `--json` does not
+  have these words: the page says them.
 - Bad, because an installation that lost the chart's Secret with the role off looks like one that never
   ran the role, unless the last kit holds the key. The record then says so, and the command warns. It
   warns once: the next record says what the new kit holds, as T-64 has it, so a kit after that one has only
