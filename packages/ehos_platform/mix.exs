@@ -32,7 +32,7 @@ defmodule EhosPlatform.MixProject do
       # The kubeconfig k3s writes on the server.
       {:yaml_elixir, "~> 2.13"},
       # eh-os D-158: whether a host is a registered domain itself, by the Public Suffix List.
-      # Every version before 0.10 is retired: invalid UTF-8 after some characters raises there.
+      # Its versions 0.8 and 0.9 are retired: some invalid UTF-8 raises there.
       {:public_sufx, "~> 0.10.20261223"},
       {:hammox, "~> 1.0", only: :test},
       {:credo, "~> 1.7", only: :test, runtime: false},

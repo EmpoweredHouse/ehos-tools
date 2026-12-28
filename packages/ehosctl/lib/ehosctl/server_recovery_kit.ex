@@ -206,7 +206,8 @@ defmodule Ehosctl.ServerRecoveryKit do
         {"The id of OpenBao's key in the recovery kit can be wrong.",
          "OpenBao's Secret holds a previous key, but EHOS has no id for it. Make sure that " <>
            "`secrets.seal.currentKeyId` is the id of the current key. If it is not, set it, and " <>
-           "write a new kit. The file holds both keys. Keep it while you keep a snapshot of " <>
+           "set `secrets.seal.previousKeyId` to the id of the previous key in the same change. " <>
+           "Then write a new kit. The file holds both keys. Keep it while you keep a snapshot of " <>
            "OpenBao from before the change of the key."}
       ],
       else: []

@@ -99,13 +99,18 @@ age -d ehos-office-recovery-kit-2026-12-28.age | tar -xzOf - ehos-keys.d/openbao
 
 The guide for OpenBao reads the fields of the Secret as JSON, such as `{"current":"<Base64>"}`.
 
-Do not encode the key of second factors, because `kubectl` encodes it. This puts it in a new Secret, and writes no file:
+Do not encode the key of second factors, because `kubectl` encodes it. Open the tunnel to
+the restored installation first. This puts the key in a new Secret there, and writes no file:
 
 ```sh
 age -d ehos-office-recovery-kit-2026-12-28.age | tar -xzOf - ehos-keys.d/second-factor |
-  kubectl -n ehos-system create secret generic ehos-second-factor-key-restored \
+  kubectl --kubeconfig ~/.ehos/office/kubeconfig --context ehos-office -n ehos-system \
+    create secret generic ehos-second-factor-key-restored \
     --from-file=second-factor-key=/dev/stdin
 ```
+
+If age did not open the file, the new Secret can hold an empty key. Delete the Secret, and run the
+command again.
 
 | In the file | Field of the Secret | How to put it back |
 | --- | --- | --- |

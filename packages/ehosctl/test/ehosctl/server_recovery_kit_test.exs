@@ -286,6 +286,7 @@ defmodule Ehosctl.ServerRecoveryKitTest do
     {0, stdout, stderr} = kit([])
     assert stdout =~ "OpenBao's previous key\n"
     assert stderr =~ "The id of OpenBao's key in the recovery kit can be wrong."
+    assert stderr =~ "set `secrets.seal.previousKeyId` to the id of the previous key"
     assert File.exists?(file)
   end
 
