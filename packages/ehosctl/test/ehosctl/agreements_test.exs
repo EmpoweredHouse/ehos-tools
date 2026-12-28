@@ -647,17 +647,19 @@ defmodule Ehosctl.AgreementsTest do
          %{provider: provider, opts: opts} do
       knows_the_parts(provider)
 
-      for {options, status, code, sentence, exit} <- [
-            {~w(--list company), 409, "wider_than_asked",
+      path = "/api/v1/applications/ledger/environments/production/people"
+
+      for {options, sent, status, code, sentence, exit} <- [
+            {~w(--list company), %{"list" => "company"}, 409, "wider_than_asked",
              "That application asks for less than that there. Agree to what it asks, or to less. To " <>
                "agree to more, first deploy a version that asks for it. To agree to less, use the " <>
                "console, or an ehosctl that can name the parts.", 1},
-            {~w(--capabilities check), 422, "invalid",
+            {~w(--capabilities check), %{"capabilities" => "check"}, 422, "invalid",
              "A people agreement says whose people the application may list: company or " <>
                "application. It can also say capabilities: check. Agree in the console, or use an " <>
                "ehosctl that can name these parts.", 2},
             # An empty value, such as an unset variable's, is sent: never read as no part.
-            {["--list", ""], 422, "invalid",
+            {["--list", ""], %{"list" => ""}, 422, "invalid",
              "A people agreement says whose people the application may list: company or " <>
                "application. It can also say capabilities: check. Agree in the console, or use an " <>
                "ehosctl that can name these parts.", 2}
@@ -666,6 +668,8 @@ defmodule Ehosctl.AgreementsTest do
 
         assert ehosctl(["people", "agree", "ledger", "--env", "production"] ++ options, opts) ==
                  {exit, "", "ehosctl: #{sentence}\n"}
+
+        assert List.last(json_requests(provider, "POST " <> path)) == json_request(path, sent)
       end
     end
 
