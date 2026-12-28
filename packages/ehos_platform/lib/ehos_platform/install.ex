@@ -1820,8 +1820,8 @@ defmodule EhosPlatform.Install do
   It is an error when EHOS was never deployed, when a name or an id cannot be told as the chart
   read it, and when a later revision, one that failed or that has not ended, names another Secret or
   id, or can no longer be read: EHOS or OpenBao may then use the key of that one. Options as
-  `installed/1`'s, and `:deadline`, the time in UTC at which Helm is stopped, by the
-  `EhosPlatform.Clock` in `:clock`. None: no limit.
+  `installed/1`'s, and `:deadline`, the time at which Helm is stopped, of
+  `c:EhosPlatform.Clock.monotonic/0` of the `:clock`. None: no limit.
   """
   @spec recovery_key_secrets(keyword()) ::
           {:ok, recovery_key_secrets()} | {:error, Failure.message()}

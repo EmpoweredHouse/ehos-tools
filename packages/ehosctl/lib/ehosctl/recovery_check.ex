@@ -40,7 +40,8 @@ defmodule Ehosctl.RecoveryCheck do
 
   @doc """
   `result`, what an install gave, after `warn/2` when it succeeded. Called once the installation's
-  Lease is free (T-58): the comparison can take a minute, and must not hold up another run.
+  Lease is free (T-58): the comparison can take a minute, and finding kubectl and Helm with mise has
+  no limit, so it must not hold up another run.
   """
   @spec compared(Ehosctl.Command.result(), String.t(), keyword()) :: Ehosctl.Command.result()
   def compared({:ok, _done} = result, name, opts) do
