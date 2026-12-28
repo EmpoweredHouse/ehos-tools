@@ -1402,13 +1402,22 @@ defmodule EhosPlatform.Server do
            }}
 
         {output, 255} ->
-          {:error, "`ssh` could not reach #{address}:\n" <> output <> ssh_hint(server, output)}
+          {:error,
+           "`ssh` could not reach #{address}:\n" <>
+             without_hashes(output) <> ssh_hint(server, output)}
 
-        result ->
-          failure("ssh", result)
+        {output, status} when is_binary(output) ->
+          failure("ssh", {without_hashes(output), status})
+
+        not_run ->
+          failure("ssh", not_run)
       end
     end
   end
+
+  # ssh can fail after the server answered, and the error shows what came.
+  defp without_hashes(output),
+    do: String.replace(output, ~r/^#{@kit_line}\n(\{.*\n?)?/m, "")
 
   defp kit_check(output) do
     case String.split(output, ~r/^#{@kit_line}\n/m, parts: 2) do

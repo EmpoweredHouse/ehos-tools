@@ -6039,6 +6039,29 @@ defmodule EhosPlatform.ServerTest do
       assert head == "No recovery kit of the installation trial is recorded."
     end
 
+    test "shows no hash of a key when ssh fails after the server answered", %{opts: opts} do
+      node = "---\nstatus: done\n---\nNAME\n"
+      answer = kit_answer(@hash, @other_hash)
+      closed = "Connection to #{@address} closed by remote host.\n"
+
+      for status <- [255, 130],
+          {printed, shown} <- [
+            {"--- recovery kit\n" <> answer <> closed, node <> closed},
+            {"--- recovery kit\n" <> binary_part(answer, 0, 60), node},
+            {"--- recovery kit\n", node},
+            {closed, node <> closed}
+          ] do
+        mock_tofu()
+        mock_ssh_once(node <> printed, status)
+
+        assert {:error, failure} = Server.status(opts)
+        said = to_string(failure)
+        assert said =~ shown
+        refute said =~ "recovery kit\n"
+        refute said =~ "sha256"
+      end
+    end
+
     test "says what it could not read of the node's resources, whatever else was printed" do
       assert Server.status_report("cpus x\n---\nstatus: done\n---\nNAME\n") ==
                {[
