@@ -1837,8 +1837,8 @@ defmodule Ehosctl.ServerTest do
                "! The Secret Service keeps the state passphrase of the installation acme.\n" <>
                  "  ehosctl server up reads it there to make the server again. Do not run " <>
                  "the next command after you import acme again: it then removes the passphrase " <>
-                 "of that import. If you remove the folder, and no folder that you moved and no " <>
-                 "backup of its database uses the passphrase, remove the passphrase too:\n" <>
+                 "of that import. A folder that you moved, or a backup of its database, can need " <>
+                 "the passphrase. If none does, remove it when you remove the folder:\n" <>
                  "    secret-tool clear service ehosctl-state-passphrase account acme\n"
     end
 
@@ -1857,16 +1857,19 @@ defmodule Ehosctl.ServerTest do
         {:ok, %EhosPlatform.Report{outcome: "down done."}}
       end)
 
-      # A backup alone may need the passphrase too.
-      File.write!(Path.join([home, "acme", "terraform.tfstate.backup"]), "{}")
-
       assert ehosctl(~w(server down --installation acme --yes), opts) == {0, "✓ down done.\n", ""}
 
       {0, again, ""} = ehosctl(~w(server down --installation acme --yes), opts)
 
       assert again =~
-               "If you remove the folder, and no folder that you moved and no backup of its " <>
-                 "database uses the passphrase, remove the passphrase too:\n"
+               "A folder that you moved, or a backup of its database, can need the passphrase. " <>
+                 "If none does, remove it when you remove the folder:\n"
+
+      # A backup of a state alone may need the passphrase too.
+      state = Path.join([home, "acme", "terraform.tfstate"])
+      File.rename!(state, state <> ".backup")
+
+      assert ehosctl(~w(server down --installation acme --yes), opts) == {0, "✓ down done.\n", ""}
     end
 
     test "down does not say to remove a passphrase of the keychain that it did not use",

@@ -1201,8 +1201,8 @@ defmodule Ehosctl.Server do
       warning =
         {"#{upcase_first(store.where())} keeps the state passphrase of the installation #{name}.",
          "ehosctl server up reads it there to make the server again. #{removes_by_name(name)} " <>
-           "If you remove the folder, and no folder that you moved and no backup of its " <>
-           "database uses the passphrase, remove the passphrase too:\n  #{remove}"}
+           "A folder that you moved, or a backup of its database, can need the passphrase. " <>
+           "If none does, remove it when you remove the folder:\n  #{remove}"}
 
       {:ok, %{report | warnings: report.warnings ++ [warning]}}
     else
