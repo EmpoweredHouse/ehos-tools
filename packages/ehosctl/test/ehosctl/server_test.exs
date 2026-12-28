@@ -1549,6 +1549,7 @@ defmodule Ehosctl.ServerTest do
       serve_releases(github, [release("0.5.0", modules(dir))])
       {0, _stdout, ""} = ehosctl(~w(server up --provider oci), opts)
       made(home, "trial")
+      write_state(home, "trial")
       _up = platform_calls()
 
       # A newer release is out, and then GitHub no longer answers: neither changes the modules.
@@ -1712,6 +1713,7 @@ defmodule Ehosctl.ServerTest do
          %{github: github, opts: opts, home: home, tmp_dir: dir} do
       serve_releases(github, [release("0.5.0", modules(dir, "aws"))])
       made(home, "acme")
+      write_state(home, "acme")
 
       File.write!(
         Path.join([home, "acme", "installation.json"]),
@@ -1759,6 +1761,7 @@ defmodule Ehosctl.ServerTest do
     test "down takes --yes only with --installation on the command line, and then asks nothing",
          %{github: github, opts: opts, home: home, tmp_dir: dir} do
       made(home, "acme")
+      write_state(home, "acme")
       mock_no_question()
 
       # Neither the only server, the current installation nor EHOSCTL_INSTALLATION names it for
@@ -1791,6 +1794,7 @@ defmodule Ehosctl.ServerTest do
     test "down says to move the backups in the folder before the folder is removed",
          %{github: github, opts: opts, home: home, tmp_dir: dir} do
       made(home, "acme")
+      write_state(home, "acme")
       mock_no_question()
       serve_releases(github, [release("0.5.0", modules(dir))])
       backups = Path.join([home, "acme", "backups"])
@@ -1842,34 +1846,44 @@ defmodule Ehosctl.ServerTest do
                  "    secret-tool clear service ehosctl-state-passphrase account acme\n"
     end
 
-    # The passphrase can be the only one of a folder of that name that was moved. `down` writes an
-    # empty state there with it, so the next one finds a state.
-    test "down does not say to remove the keychain's passphrase when the folder held no state",
+    # `tofu destroy` with no state removes nothing, and writes an empty state with the passphrase
+    # it was given, which can be the one of a folder that was moved (ehos-tools#1876).
+    test "down refuses a folder that holds no state, before it asks anything",
          %{github: github, opts: opts, home: home, tmp_dir: dir} do
       made(home, "acme")
-      opts = Keyword.delete(opts, :passphrase)
-      stub_env(%{})
       serve_releases(github, [release("0.5.0", modules(dir))])
+      mock_no_question()
+      command = ~w(server down --installation acme)
+
+      no_state =
+        {1, "",
+         """
+         ehosctl removed nothing.
+           The folder of the installation acme, #{Path.join(home, "acme")}, holds no state. The state says what to remove.
+         What to do:
+           If you moved the folder or its state, move it back, and run the command again. If the console of the provider shows nothing of this installation, remove the folder. If the state is lost on GCP or Oracle Cloud, move the folder to another place, run `ehosctl server adopt`, and then this command. If it is lost on AWS or OVHcloud, or `adopt` refuses, remove the server, its network and its public address in the console of the provider. On AWS and GCP, turn off the deletion protection of the server first.
+         """}
+
+      assert ehosctl(command, opts) == no_state
+
+      # Also with the keychain's passphrase.
+      stub_env(%{})
       mock_kept_passphrase("acme")
+      assert ehosctl(command, Keyword.delete(opts, :passphrase)) == no_state
 
-      answer_platform(:down, fn _opts ->
-        File.write!(Path.join([home, "acme", "terraform.tfstate"]), "{}")
-        {:ok, %EhosPlatform.Report{outcome: "down done."}}
-      end)
+      # The file of 0 bytes that an apply which was killed leaves.
+      File.write!(Path.join([home, "acme", "terraform.tfstate"]), "")
 
-      assert ehosctl(~w(server down --installation acme --yes), opts) == {0, "✓ down done.\n", ""}
+      assert ehosctl(command, opts) ==
+               {1, "",
+                """
+                ehosctl removed nothing.
+                  ehosctl finds no state that it can use in the folder of the installation acme, #{Path.join(home, "acme")}. The folder can hold a backup of the database, a backup or a copy of a state, or files that ehosctl cannot read.
+                What to do:
+                  Keep the state passphrase while the folder can need it. If ehosctl cannot read the folder, give yourself access to it. If you moved the state, move it back. Then run the command again. If the state is lost on GCP or Oracle Cloud, move the folder to another place, run `ehosctl server adopt`, and then this command. If it is lost on AWS or OVHcloud, or `adopt` refuses, remove the server, its network and its public address in the console of the provider. On AWS and GCP, turn off the deletion protection of the server first.
+                """}
 
-      {0, again, ""} = ehosctl(~w(server down --installation acme --yes), opts)
-
-      assert again =~
-               "A folder that you moved, or a backup of its database, can need the passphrase. " <>
-                 "If none does, remove it when you remove the folder:\n"
-
-      # A backup of a state alone may need the passphrase too.
-      state = Path.join([home, "acme", "terraform.tfstate"])
-      File.rename!(state, state <> ".backup")
-
-      assert ehosctl(~w(server down --installation acme --yes), opts) == {0, "✓ down done.\n", ""}
+      assert platform_calls() == []
     end
 
     test "down does not say to remove a passphrase of the keychain that it did not use",
@@ -1996,6 +2010,7 @@ defmodule Ehosctl.ServerTest do
       home: home
     } do
       made(home, "acme")
+      write_state(home, "acme")
       FakeHTTP.down(github)
 
       for answer <- ["y\n", "yes\n", "Acme\n", "trial\n", "acm\n", "\n", nil] do
@@ -2106,6 +2121,7 @@ defmodule Ehosctl.ServerTest do
     test "down in a copy with --force asks for the name, and leaves the take-over to the platform",
          %{github: github, opts: opts, home: home, tmp_dir: dir} do
       made(home, "acme")
+      write_state(home, "acme")
 
       File.write!(
         Path.join([home, "acme", "installation.json"]),
@@ -2877,6 +2893,7 @@ defmodule Ehosctl.ServerTest do
     } do
       serve_releases(github, [release("0.5.0", modules(dir, "gcp"))])
       made(home, "acme")
+      write_state(home, "acme")
 
       for {command, name, argv} <- [
             {:up, "trial",
@@ -3314,6 +3331,10 @@ defmodule Ehosctl.ServerTest do
       }
     end)
   end
+
+  # The state that `down` needs, in the folder `made/2` wrote.
+  defp write_state(home, name),
+    do: File.write!(Path.join([home, name, "terraform.tfstate"]), "{}")
 
   defp made(home, name) do
     File.mkdir_p!(Path.join(home, name))
