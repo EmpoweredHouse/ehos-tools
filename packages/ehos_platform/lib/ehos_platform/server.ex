@@ -482,7 +482,8 @@ defmodule EhosPlatform.Server do
   def down(opts \\ []) do
     with {:ok, server} <- setup(opts),
          :ok <- require_vars(server),
-         :ok <- owns_state(server, "down", opts) do
+         :ok <- owns_state(server, "down", opts),
+         :ok <- require_state(server) do
       _closed = close(server)
 
       # Taken over with `:force` once nothing is left that refuses with nothing changed: before
@@ -524,8 +525,8 @@ defmodule EhosPlatform.Server do
        "  rm -r #{Shell.word(server.dir)}\n" <>
        "Then remove the copy of the folder and the state passphrase from the password manager " <>
        "that the installation administrators share.\n" <>
-       "Keep the passphrase if another installation uses it, or while a backup of the database " <>
-       "of EHOS opens with it.\n" <>
+       "Keep the passphrase if another installation uses it, such as one in a folder that you " <>
+       "moved. Keep it also while a backup of the database of EHOS opens with it.\n" <>
        "Keep the SSH key if you use it for another server.\n" <>
        "Keep each file that `ehosctl server recovery-kit` wrote while you keep a snapshot of " <>
        "OpenBao or a copy of the governance database: it holds their keys. It also holds the " <>
@@ -1192,6 +1193,7 @@ defmodule EhosPlatform.Server do
          port = Keyword.get_lazy(opts, :port, fn -> default_port(server) end),
          :ok <- administrator_named(opts),
          :ok <- require_vars(server),
+         :ok <- require_state(server),
          :ok <- init(server),
          {:ok, address} <- refreshed_address(server),
          {:ok, server, warnings, kept} <- acting_or_kept(server, address, opts[:administrator]),
@@ -1384,6 +1386,7 @@ defmodule EhosPlatform.Server do
   def status(opts \\ []) do
     with {:ok, server} <- setup(opts),
          :ok <- require_vars(server),
+         :ok <- require_state(server),
          :ok <- init(server),
          {:ok, address} <- refreshed_address(server) do
       script = "#{@status_script}; echo '#{@kit_line}'; #{RecoveryCheck.script()}"
@@ -2420,6 +2423,24 @@ defmodule EhosPlatform.Server do
     )
 
     :ok
+  end
+
+  # With no state, a destroy and a refresh change nothing, succeed, and write an empty state with
+  # the passphrase they were given, which a later `up` takes for a new installation: `down` would
+  # say that a server which still runs is removed (ehos-tools#1876). OpenTofu makes the file empty
+  # when it locks it, so a first apply that was killed leaves one of 0 bytes.
+  # sobelow_skip ["Traversal.FileModule"]
+  defp require_state(server) do
+    case File.stat(Path.join(server.dir, "terraform.tfstate")) do
+      {:ok, %File.Stat{size: size}} when size > 0 ->
+        :ok
+
+      _none ->
+        {:error,
+         "OpenTofu finds no state of the installation #{server.name} in #{server.dir}, so " <>
+           "nothing was changed. If you moved the folder or its state, move it back, and run " <>
+           "the command again"}
+    end
   end
 
   defp require_vars(server) do

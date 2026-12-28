@@ -71,10 +71,15 @@ recorded.
 ## The hook
 
 `.claude/settings.json` runs a short shell command before every Bash call Claude Code makes. It
-lets through at once any call whose input does not name `gh`, then `pr`, then `create` or `new`,
-so the gate costs nothing for the rest. For the others it pipes the hook's input to
-`mix review gate` in `packages/review`, and passes on its status: 0 runs the command, 2 refuses
-it. If the gate cannot run at all (no `mix`, a compile error), the command is refused.
+reads the hook's input, all of it and not only the command, without its quotes, backslashes and
+line breaks, since the shell runs `gh pr cre''ate` as `gh pr create`. It lets through at once
+any call whose input does not contain `gh`, then `pr`, then `create` or `new`, nor `gh`, then
+`api`, then a repository's `pulls` or `createPullRequest`, and in which the word after `gh pr`
+holds no `$` or backtick, from which the shell can build `create`. So the gate costs nothing for
+most calls. For the others it pipes the hook's input to `mix review gate` in `packages/review`,
+and passes on its status: 0 runs the command, 2 refuses it. If `sed`, `tr` or `grep` fails, the
+hook runs the gate rather than let the call through. If the gate cannot run at all (no `mix`, a
+compile error), the command is refused.
 
 The gate refuses a command that opens a pull request, as `gh pr create` or its alias
 `gh pr new` however spaced or continued, when:
@@ -99,13 +104,18 @@ the command opens a pull request if `create` or `new` comes anywhere after `gh p
 ### What it does not see
 
 The gate reads shell text, so it guards against an honest mistake, not an adversary. It does not
-see a pull request opened through the API (`gh api`) or by a tool other than Bash, a push to an
-open pull request, a script, a Mix alias or a git alias that commits (open the pull request with
+see a pull request opened by a tool other than Bash, a push to an open pull request, a script, a Mix alias or a git alias that commits (open the pull request with
 a command of its own), `update-ref` of the branch `HEAD` is on rather than of `HEAD`, or gh run
 through a variable (`$g pr create`) or one of gh's own aliases: it knows gh by a word whose last
-path component is `gh`. Whatever it would see, a call whose input does not hold `gh`, `pr` and
-`create` or `new` in that order never reaches it: the hook lets that through first. CI checks
+path component is `gh`. Whatever it would see, a call whose input holds neither `gh`, `pr` and
+`create` or `new`, nor `gh`, `api` and `pulls` or `createPullRequest`, in that order, never
+reaches it: the hook lets that through first. CI checks
 only that the description has something under `## Review`; no mark reaches it.
+
+Through gh's API, the gate refuses a POST to a repository's `pulls` and a `createPullRequest`
+mutation written in the command: either names its branch itself, which the mark of `HEAD` does
+not cover. It does not see a mutation that `gh api` reads from a file (`-F query=@file`,
+`--input`).
 
 Of the commands the hook hands it, the gate fails closed: input it cannot read, a directory
 change it cannot follow, a regex that gives up at its match limit, or a gate that does not run
