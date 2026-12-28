@@ -414,6 +414,7 @@ defmodule Ehosctl.Server do
     with :ok <- provider_named(subcommand, base),
          :ok <- owns_state(subcommand, base),
          :ok <- no_stale_passphrase(subcommand, base, opts),
+         :ok <- state_to_remove(subcommand, base),
          :ok <- confirmed(subcommand, name, parsed, opts),
          {:ok, platform_opts, pending} <- with_source(subcommand, parsed, base, opts),
          do: run(subcommand, server, parsed, platform_opts, pending, opts)
@@ -978,6 +979,54 @@ defmodule Ehosctl.Server do
 
   defp no_stale_passphrase(_subcommand, _base, _opts), do: :ok
 
+  # With no state, `tofu destroy` removes nothing and succeeds, so `down` would say that the server
+  # is removed. It also writes an empty state with the passphrase it has, the keychain's too, which
+  # a later `up` then takes for a new installation past `no_stale_passphrase/3` (ehos-tools#1876).
+  defp state_to_remove(:down, base) do
+    dir = Platform.dir(base)
+
+    case folder(dir) do
+      :state -> :ok
+      held -> {:error, :failed, no_state_refusal(base[:name], dir, held)}
+    end
+  end
+
+  defp state_to_remove(_subcommand, _base), do: :ok
+
+  defp no_state_refusal(name, dir, :none) do
+    Failure.new("ehosctl removed nothing.",
+      reason:
+        "The folder of the installation #{name}, #{dir}, holds no state. The state says what to " <>
+          "remove.",
+      advice:
+        "If you moved the folder or its state, move it back, and run the command again. If the " <>
+          "console of the provider shows nothing of this installation, remove the folder. " <>
+          lost_state()
+    )
+  end
+
+  defp no_state_refusal(name, dir, :leftover) do
+    Failure.new("ehosctl removed nothing.",
+      reason:
+        "ehosctl finds no state that it can use in the folder of the installation #{name}, " <>
+          "#{dir}. The folder can hold a backup of the database, a backup or a copy of a state, " <>
+          "or files that ehosctl cannot read.",
+      advice:
+        "Keep the state passphrase while the folder can need it. If ehosctl cannot read the " <>
+          "folder, give yourself access to it. If you moved the state, move it back. Then run " <>
+          "the command again. " <> lost_state()
+    )
+  end
+
+  # `adopt` takes GCP and Oracle Cloud alone, and refuses a server that an `up` did not finish.
+  # AWS and GCP refuse to remove a server that they protect.
+  defp lost_state do
+    "If the state is lost on GCP or Oracle Cloud, move the folder to another place, run " <>
+      "`ehosctl server adopt`, and then this command. If it is lost on AWS or OVHcloud, or " <>
+      "`adopt` refuses, remove the server, its network and its public address in the console of " <>
+      "the provider. On AWS and GCP, turn off the deletion protection of the server first."
+  end
+
   # The passphrase came from the keychain: neither `opts` nor the variable gave one.
   defp kept_passphrase?(base, opts) do
     variable = Ehosctl.SystemEnv.current().all()["EHOS_STATE_PASSPHRASE"]
@@ -993,11 +1042,12 @@ defmodule Ehosctl.Server do
   # What the folder holds: OpenTofu's state, readable or not; else a file that the keychain's
   # passphrase may be the only one to open (the state as a link to nothing, its backup, or the
   # copy in plain text that an `adopt` that stopped leaves, or a backup of the database), or a
-  # folder that cannot be looked into; else nothing.
+  # folder that cannot be looked into; else nothing. OpenTofu makes the state's file when it locks
+  # it, so one of 0 bytes, which a killed apply leaves, is not a state.
   # sobelow_skip ["Traversal.FileModule"]
   defp folder(dir) do
     cond do
-      File.exists?(Path.join(dir, "terraform.tfstate")) ->
+      match?({:ok, %{size: size}} when size > 0, File.stat(Path.join(dir, "terraform.tfstate"))) ->
         :state
 
       Enum.any?(~w(terraform.tfstate terraform.tfstate.backup adopt.tfstate), &maybe?(dir, &1)) ->
@@ -1108,14 +1158,12 @@ defmodule Ehosctl.Server do
 
   defp run(:down, server, _parsed, platform_opts, _pending, opts) do
     dir = Platform.dir(platform_opts)
-    # Read before `down`, which writes the state.
-    held = folder(dir)
 
     platform_opts
     |> server.down()
     |> backups_warning(dir)
     |> forget_warning(platform_opts[:name], opts)
-    |> keychain_warning(held, platform_opts[:name], platform_opts[:passphrase])
+    |> keychain_warning(platform_opts[:name], platform_opts[:passphrase])
     |> platform()
   end
 
@@ -1191,10 +1239,10 @@ defmodule Ehosctl.Server do
   # stays too; a warning says how to remove it with the folder. Else a later installation of the
   # same name reads it, and its state does not open (ehos-tools#1389). An item that is not the
   # passphrase `down` used can be the only one of a folder that was moved, which an import could
-  # not keep apart, and so can one that `down` used on a folder with no state, which it opened
-  # nothing with (ehos-tools#1864): this does not offer to remove either. That `down` writes an
-  # empty state with it, which the next one finds, so the offer names a moved folder too.
-  defp keychain_warning({:ok, %Report{} = report}, :state, name, passphrase) do
+  # not keep apart: this does not offer to remove it. An earlier ehosctl's `down` on a folder with
+  # no state wrote an empty one with such a passphrase (ehos-tools#1864), so the offer names a
+  # moved folder too.
+  defp keychain_warning({:ok, %Report{} = report}, name, passphrase) do
     store = Ehosctl.StatePassphrase.current()
 
     with {:ok, ^passphrase} <- store.get(name),
@@ -1212,7 +1260,7 @@ defmodule Ehosctl.Server do
     end
   end
 
-  defp keychain_warning(result, _held, _name, _passphrase), do: result
+  defp keychain_warning(result, _name, _passphrase), do: result
 
   defp upcase_first(<<first::utf8, rest::binary>>), do: String.upcase(<<first::utf8>>) <> rest
 

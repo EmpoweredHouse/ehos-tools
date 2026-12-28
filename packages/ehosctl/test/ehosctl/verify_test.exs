@@ -325,6 +325,7 @@ defmodule Ehosctl.VerifyTest do
     test "Credo locked but no task here is told apart from a lint that finds something",
          %{app: app, opts: opts} do
       File.write!(Path.join(app, "mix.lock"), ~s(%{\n  "credo": {:hex, :credo, "1.7.12"},\n}\n))
+      stub_env(%{"SMTP_PASSWORD" => "the application's"})
 
       mock_no_credo_task()
 
@@ -352,12 +353,22 @@ defmodule Ehosctl.VerifyTest do
                     mix deps.unlock --unused
                   """}
 
-      assert ran() == runs(app, Enum.take(@gates, 4))
+      secret = {"SMTP_PASSWORD", "the application's"}
+
+      assert ran() ==
+               Enum.map(runs(app, Enum.take(@gates, 4)), fn {cmd, args, env} ->
+                 {cmd, args, env ++ [secret]}
+               end)
 
       # Asked as the gate would run, under the same mise, in the application, with `MIX_ENV=test`.
       assert_received {:help_credo, "/bin/mise", args, env: env}
       assert args == ["-C", app, "exec", "--", "mix", "help", "credo"]
-      assert env == [{"MIX_ENV", "test"}, {"MISE_ACTIVATE_AGGRESSIVE", "1"}]
+
+      assert env == [
+               {"MIX_ENV", "test"},
+               {"MISE_ACTIVATE_AGGRESSIVE", "1"},
+               {"SMTP_PASSWORD", "the application's"}
+             ]
 
       mock_credo_findings()
 
@@ -508,6 +519,30 @@ defmodule Ehosctl.VerifyTest do
                {"MIX_ENV", "test"},
                {"MISE_ACTIVATE_AGGRESSIVE", "1"}
              ]
+    end
+
+    # ehos-tools#1834: `Ehosctl.Runner` keeps both from every program, but an application's own
+    # secret can have either name (eh-os D-99).
+    test "gives the gates, and the checks before them, an SMTP_PASSWORD and a GITHUB_APP_CLIENT_SECRET of the application's",
+         %{opts: opts} do
+      stub_env(%{
+        "SMTP_PASSWORD" => "the application's",
+        "GITHUB_APP_CLIENT_SECRET" => "the application's too",
+        "GHCR_TOKEN" => "EHOS's"
+      })
+
+      {0, _stdout, _stderr} = ehosctl(["verify"], opts)
+
+      env = [
+        {"MIX_ENV", "test"},
+        {"MISE_ACTIVATE_AGGRESSIVE", "1"},
+        {"GITHUB_APP_CLIENT_SECRET", "the application's too"},
+        {"SMTP_PASSWORD", "the application's"}
+      ]
+
+      assert_received {:hex_info, "/bin/mise", _args, env: hex_info_env}
+      assert hex_info_env == [{"HEX_OFFLINE", "1"} | env]
+      assert ran() |> Enum.map(fn {_cmd, _args, gate_env} -> gate_env end) |> Enum.uniq() == [env]
     end
 
     test "refuses Hex before 2.6.0 before the audit runs", %{app: app, opts: opts} do

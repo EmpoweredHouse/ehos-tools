@@ -137,8 +137,9 @@ defmodule Review.CheckoutImpl do
     end
   end
 
-  # Kills the shell that became mix, unless its exit is already known, since its pid may belong
-  # to another process by now; what the port still sends is taken out of the mailbox.
+  # Kills the shell that became mix, and the programs mix started (ehos-tools#1831), unless its
+  # exit is already known, since its pid may belong to another process by now; what the port
+  # still sends is taken out of the mailbox.
   defp kill(port) do
     receive do
       {^port, {:exit_status, _status}} -> flush(port)
@@ -148,10 +149,7 @@ defmodule Review.CheckoutImpl do
   end
 
   defp kill_running(port) do
-    with {:os_pid, pid} <- Port.info(port, :os_pid),
-         kill when is_binary(kill) <- System.find_executable("kill") do
-      System.cmd(kill, ["-KILL", Integer.to_string(pid)], stderr_to_stdout: true)
-    end
+    with {:os_pid, pid} <- Port.info(port, :os_pid), do: EhosApp.ProcessTree.kill(pid)
 
     Port.close(port)
     flush(port)
