@@ -182,9 +182,21 @@ defmodule EhosPlatform.RecoveryCheckTest do
         assert head == "The cluster does not have the pseudonym key of the role ei."
         assert explanation == RecoveryKey.lacking(lacking)
 
+        assert {"Recovery kit", "written 28 December 2026, 10:00 UTC. " <> compared} =
+                 RecoveryCheck.value(check)
+
         case others do
-          [] -> assert different == nil
-          [{_head, explanation}] -> assert explanation =~ different
+          [] ->
+            assert different == nil
+
+            assert compared ==
+                     "The cluster does not have the pseudonym key, so ehosctl did not compare it. " <>
+                       "The other keys are the keys that the installation uses. ehosctl compared " <>
+                       "only the keys, not the state"
+
+          [{_head, explanation}] ->
+            assert explanation =~ different
+            assert compared == "The installation uses other keys now"
         end
       end
     end

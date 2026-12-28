@@ -384,15 +384,22 @@ defmodule EhosPlatform.RecoveryCheck do
   defp said(%{record: {:ok, nil}}), do: "none recorded"
 
   defp said(%{record: {:ok, record}} = check),
-    do: "written #{date(record.written_at)}. " <> compared(differences(check))
+    do: "written #{date(record.written_at)}. " <> compared(differences(check), check.lacking)
 
-  defp compared([]),
+  defp compared([_ | _], _lacking), do: "The installation uses other keys now"
+  defp compared(:not_compared, _lacking), do: "ehosctl did not compare the keys"
+
+  defp compared([], nil),
     do:
       "Its keys are the keys that the installation uses. ehosctl compared only the keys, not " <>
         "the state"
 
-  defp compared([_ | _]), do: "The installation uses other keys now"
-  defp compared(:not_compared), do: "ehosctl did not compare the keys"
+  # The pods of the role can use a pseudonym key that neither the cluster nor the kit holds.
+  defp compared([], _lacking),
+    do:
+      "The cluster does not have the pseudonym key, so ehosctl did not compare it. The other " <>
+        "keys are the keys that the installation uses. ehosctl compared only the keys, not the " <>
+        "state"
 
   # As `ehosctl` writes each moment a person reads.
   defp date(written_at),
