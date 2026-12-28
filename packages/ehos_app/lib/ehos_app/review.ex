@@ -469,8 +469,9 @@ defmodule EhosApp.Review do
   # towards refusing. Text the
   # command only writes, such as a quoted heredoc that `cat` writes to a file, is blanked first
   # (`EhosApp.Review.Shell.mask/1`, ehos-tools#1803), at the same positions.
-  @pr_subcommands ~w(create new checkout view list status diff merge close reopen edit comment
-                     review ready checks lock unlock revert update-branch)
+  # gh's own aliases included: `new`, `co` and `ls`.
+  @pr_subcommands ~w(create new checkout co view list ls status diff merge close reopen edit
+                     comment review ready checks lock unlock revert update-branch help)
 
   defp openings(command) do
     for words <- command |> EhosApp.Review.Shell.mask() |> simple_commands(),
@@ -479,11 +480,14 @@ defmodule EhosApp.Review do
         do: at
   end
 
-  # `gh pr checkout`, which checks out the pull request's branch.
+  # `gh pr checkout`, or its alias `gh pr co`, which checks out the pull request's branch. As for
+  # an opening, a first word after `gh pr` that gh does not know reads as one, since the shell may
+  # build `checkout` from it: text that only names `gh pr` and a word before the opening, as a
+  # commit's message may, is refused too.
   defp pr_checkout?(text) do
     Enum.any?(simple_commands(text), fn words ->
-      Enum.any?(gh_pr(words, ["checkout"]), fn {at, after_pr, last} ->
-        subcommand?(after_pr, ["checkout"], at, last)
+      Enum.any?(gh_pr(words, ["checkout", "co"]), fn {at, after_pr, last} ->
+        subcommand?(after_pr, ["checkout", "co"], at, last)
       end)
     end)
   end

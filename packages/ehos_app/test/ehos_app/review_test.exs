@@ -422,6 +422,9 @@ defmodule EhosApp.ReviewTest do
             "gh pr checkout 12 && gh pr create --fill",
             "gh pr -R o/r checkout 12 && gh pr create --fill",
             "/usr/local/bin/gh pr checkout 12 && gh pr create --fill",
+            # gh's alias, and a word the shell may build `checkout` from.
+            "gh pr co 12 && gh pr create --fill",
+            "gh pr check$()out 12 && gh pr create --fill",
             "gh repo sync && gh pr create --fill",
             # Options that take a value, quoted or not, and a subcommand followed by `\` or `>`.
             "git --work-tree . commit -m y && gh pr create --fill",
@@ -488,6 +491,10 @@ defmodule EhosApp.ReviewTest do
       for command <- [
             "gh pr checkout new-feature",
             "gh pr checkout create-notes",
+            # gh's own aliases, and its help.
+            "gh pr co 12",
+            "gh pr ls --search new",
+            "gh pr help",
             "gh pr view 12 --json title,body | grep create",
             "gh pr list --search create",
             "gh pr comment 1 --body 'please create'",

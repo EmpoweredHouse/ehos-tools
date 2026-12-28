@@ -32,7 +32,9 @@ defmodule ReviewHookTest do
           ~s(gh pr cr"ea"te --fill),
           ~s(g"h" pr create),
           "gh pr cr\\eate --fill",
-          "gh p'r' new"
+          "gh p'r' new",
+          "gh pr \\new --fill",
+          ~s(gh pr ""\\new --fill)
         ] do
       assert ran_gate?(command, context), command
     end
@@ -51,7 +53,14 @@ defmodule ReviewHookTest do
   end
 
   test "does not run the gate for a command that names no gh pr create", context do
-    for command <- ["git status", "gh pr view 12", "mix test"] do
+    for command <- [
+          "git status",
+          "gh pr view 12",
+          "mix test",
+          # A `$` after gh's subcommand, which the gate reads as it is.
+          "gh pr view $N --json title",
+          "gh pr checks 12; echo $?"
+        ] do
       refute ran_gate?(command, context), command
     end
   end

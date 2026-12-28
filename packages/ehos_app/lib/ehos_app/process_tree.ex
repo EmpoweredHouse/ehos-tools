@@ -22,21 +22,18 @@ defmodule EhosApp.ProcessTree do
   A pid that exits after it is found and is given to another process before the kill would kill
   that process: this takes a wrap of the system's pids within the readings, which last well under
   a second. If the caller dies between the stop and the kill, the processes stay stopped.
-  Returns `:ok`, also when `kill` is not installed.
+  Signals through the shell's own `kill`, which every POSIX shell has. Returns `:ok`.
   """
   @spec kill(pos_integer()) :: :ok
   def kill(pid) do
-    case System.find_executable("kill") do
-      nil -> :ok
-      kill -> signal(kill, "KILL", stop(pid, System.find_executable("ps"), kill))
-    end
+    signal("KILL", stop(pid, System.find_executable("ps")))
   end
 
-  defp stop(pid, ps, kill), do: stop(pid, ps, kill, MapSet.new(), @max_readings)
+  defp stop(pid, ps), do: stop(pid, ps, MapSet.new(), @max_readings)
 
-  defp stop(_pid, _ps, _kill, stopped, 0), do: MapSet.to_list(stopped)
+  defp stop(_pid, _ps, stopped, 0), do: MapSet.to_list(stopped)
 
-  defp stop(pid, ps, kill, stopped, readings) do
+  defp stop(pid, ps, stopped, readings) do
     found = MapSet.new([pid | descendants(pid, children(ps))])
 
     case found |> MapSet.difference(stopped) |> MapSet.to_list() do
@@ -44,8 +41,8 @@ defmodule EhosApp.ProcessTree do
         MapSet.to_list(stopped)
 
       new ->
-        signal(kill, "STOP", new)
-        stop(pid, ps, kill, MapSet.union(stopped, found), readings - 1)
+        signal("STOP", new)
+        stop(pid, ps, MapSet.union(stopped, found), readings - 1)
     end
   end
 
@@ -75,10 +72,12 @@ defmodule EhosApp.ProcessTree do
   end
 
   # `kill` signals every process it can, and fails only for those that have already exited.
-  defp signal(kill, signal, pids) do
-    System.cmd(kill, ["-#{signal}" | Enum.map(pids, &Integer.to_string/1)],
-      stderr_to_stdout: true
-    )
+  defp signal(signal, pids) do
+    System.cmd("sh", [
+      "-c",
+      ~s(kill -s "$0" "$@" 2>/dev/null),
+      signal | Enum.map(pids, &Integer.to_string/1)
+    ])
 
     :ok
   end

@@ -71,11 +71,11 @@ recorded.
 ## The hook
 
 `.claude/settings.json` runs a short shell command before every Bash call Claude Code makes. It
-lets through at once any call whose input does not name `gh`, then `pr`, then `create` or `new`,
-so the gate costs nothing for the rest. It reads the input without its quotes, its backslashes
-and the line breaks a `\` continues, since the shell runs `gh pr cre''ate` as `gh pr create`. It
-also starts the gate for a call that names `gh`, then `pr`, then a `$` or a backtick, from which
-the shell can build `create`. For the others it pipes the hook's input to
+reads the hook's input, all of it and not only the command, without its quotes, backslashes and
+line breaks, since the shell runs `gh pr cre''ate` as `gh pr create`. It lets through at once
+any call whose input does not contain `gh`, then `pr`, then `create` or `new`, and in which the
+word after `gh pr` holds no `$` or backtick, from which the shell can build `create`. So the
+gate costs nothing for most calls. For the others it pipes the hook's input to
 `mix review gate` in `packages/review`, and passes on its status: 0 runs the command, 2 refuses
 it. If the gate cannot run at all (no `mix`, a compile error), the command is refused.
 
