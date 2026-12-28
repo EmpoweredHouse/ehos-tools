@@ -1,7 +1,7 @@
 project: ehos_platform
 kind: Added
 body: |-
-    `EhosPlatform.RecoveryKey.read/1` also gives the pseudonym key of the role `ei`, if the cluster has it. After the keys it gives a list of warnings, with one if the installation must have this key and it is missing. `EhosPlatform.Install.recovery_key_secrets/1` names the Secret of this key too. `EhosPlatform.Server.down/1` says that the recovery kit holds it.
+    `EhosPlatform.RecoveryKey.read/1` also gives the pseudonym key of the role `ei`, if the cluster has it. After the keys it gives a list of warnings, with one if the installation must have this key and it is missing. `EhosPlatform.Install.recovery_key_secrets/1` names the Secret of this key too. `EhosPlatform.Server.down/1` says when the recovery kit holds it.
 time: 2026-12-28T20:25:01.000000+01:00
 custom:
     Breaking: "No"

@@ -393,7 +393,7 @@ added it.
 On Oracle Cloud, give `up` a profile that may change the server with `--oci-profile`, unless that
 profile is `DEFAULT`.
 Then write a new recovery kit with
-[`ehosctl server recovery-kit`](server-recovery-kit.md), in place of the old one.
+[`ehosctl server recovery-kit`](server-recovery-kit.md). Keep the old one too.
 
 `adopt` refuses AWS and OVHcloud. On these providers, a new SSH key makes the server again, without
 its disk.
@@ -407,8 +407,11 @@ You cannot undo `down`. EHOS makes no backups yet. `down` removes:
 - its public address, which the provider can give to anyone. Remove the address from each rule that
   admits it, such as the rule of a mail relay.
 
-`down` says this, with the provider, the region and the console of the installation. It removes
-nothing until you type the name of the installation. A `y`, another name or no answer exits 1.
+The keys in the cluster go with the server. Before you run `down`, make sure that the recovery kit is
+current ([When to write a new kit](server-recovery-kit.md#when-to-write-a-new-kit)).
+
+`down` says what it removes, with the provider, the region and the console of the installation. It
+removes nothing until you type the name of the installation. A `y`, another name or no answer exits 1.
 
 In a copy that another installation administrator owns, or that you handed over, `down` refuses,
 and changes nothing. `--force` takes the state over first.
@@ -436,10 +439,11 @@ removes the folder. If you do not make the server again:
 1. Remove the folder.
 2. Remove the copy of the folder and the state passphrase from the password manager that the
    installation administrators share. Keep the passphrase if another installation uses it. Keep
-   the SSH key if you use it for another server. Keep the file that `ehosctl server recovery-kit`
+   the SSH key if you use it for another server. Keep each file that `ehosctl server recovery-kit`
    wrote while you keep a snapshot of OpenBao or a copy of the governance database: it holds their
-   keys. It also holds the pseudonym key of the role `ei`, if there is one. Keep each separate copy of
-   these keys as long. Then the company that owns the installation removes its recovery kit.
+   keys. It also holds the pseudonym key of the role `ei`, if you wrote it after the role first ran.
+   Keep each separate copy of these keys as long. Then the company that owns the installation removes
+   its recovery kit.
    If no other installation pulls with the machine account that the cluster pulls images with,
    revoke each of its tokens. Remove the account, or its access to the packages. Then remove its
    sign-in and its token from the shared password manager and from the recovery kit.
