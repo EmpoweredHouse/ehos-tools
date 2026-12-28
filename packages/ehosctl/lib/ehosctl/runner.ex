@@ -78,16 +78,10 @@ defmodule Ehosctl.RunnerImpl do
   application refuses to start. A `RELEASE_*` variable the person exported is taken out too; one
   the caller sets is kept. `ROOTDIR` and `BINDIR` are kept, since every `erl` sets its own. Nor
   does it get a variable that `EhosPlatform.CommandRunnerImpl.withheld/0` names, the passphrase of
-  an installation's state among them, unless the caller sets it. A streamed program, an
-  application's in `init` and `verify`, still gets `SMTP_PASSWORD` and `GITHUB_APP_CLIENT_SECRET`,
-  which an application's own secrets can be named (eh-os D-99).
+  an installation's state among them, unless the caller sets it.
   """
 
   @behaviour Ehosctl.Runner
-
-  # Withheld names that an application's own secrets can have too: ehosctl reads them in `install`
-  # and `upgrade` alone, never in `init` or `verify`, which stream an application's programs.
-  @application_secrets ["SMTP_PASSWORD", "GITHUB_APP_CLIENT_SECRET"]
 
   @impl true
   def run(program, args, opts) do
@@ -111,7 +105,7 @@ defmodule Ehosctl.RunnerImpl do
         :exit_status,
         :stderr_to_stdout,
         args: args,
-        env: port_env(env, @application_secrets)
+        env: port_env(env)
       ])
 
     streaming(port, acc, fun)
@@ -329,12 +323,12 @@ defmodule Ehosctl.RunnerImpl do
 
   # This is the edge of the machine, so it reads this process's environment itself, not through
   # `Ehosctl.SystemEnv`: what it takes out is what the program would otherwise inherit.
-  defp child_env(env, kept \\ []) do
+  defp child_env(env) do
     set = MapSet.new(env, &elem(&1, 0))
 
     released =
       for {name, _value} <- System.get_env(),
-          withheld?(name) and name not in kept and not MapSet.member?(set, name),
+          withheld?(name) and not MapSet.member?(set, name),
           do: {name, nil}
 
     released ++ env
@@ -347,9 +341,9 @@ defmodule Ehosctl.RunnerImpl do
       String.starts_with?(name, ["RELEASE_", "__BURRITO"]) or name == "_IS_TTY" or
         name in EhosPlatform.CommandRunnerImpl.withheld()
 
-  defp port_env(env, kept \\ []),
+  defp port_env(env),
     do:
-      Enum.map(child_env(env, kept), fn {name, value} ->
+      Enum.map(child_env(env), fn {name, value} ->
         {String.to_charlist(name), port_value(value)}
       end)
 

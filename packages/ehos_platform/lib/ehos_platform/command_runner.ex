@@ -142,8 +142,8 @@ defmodule EhosPlatform.CommandRunnerImpl do
   @doc """
   The variables a program started here does not get from this process's environment, unless its
   caller sets them: `EHOS_STATE_PASSPHRASE`, `GHCR_TOKEN`, `SMTP_PASSWORD` and
-  `GITHUB_APP_CLIENT_SECRET`. `ehosctl`'s own runner withholds them too, but gives an
-  application's programs the last two, which an application's secrets can be named.
+  `GITHUB_APP_CLIENT_SECRET`. `ehosctl`'s own runner withholds them too, and `ehosctl verify`
+  gives an application's gates the last two, which an application's own secrets can be named.
   """
   @spec withheld() :: [String.t()]
   def withheld, do: @withheld

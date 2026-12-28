@@ -510,6 +510,30 @@ defmodule Ehosctl.VerifyTest do
              ]
     end
 
+    # ehos-tools#1834: `Ehosctl.Runner` keeps both from every program, but an application's own
+    # secret can have either name (eh-os D-99).
+    test "gives the gates, and the checks before them, an SMTP_PASSWORD and a GITHUB_APP_CLIENT_SECRET of the application's",
+         %{opts: opts} do
+      stub_env(%{
+        "SMTP_PASSWORD" => "the application's",
+        "GITHUB_APP_CLIENT_SECRET" => "the application's too",
+        "GHCR_TOKEN" => "EHOS's"
+      })
+
+      {0, _stdout, _stderr} = ehosctl(["verify"], opts)
+
+      env = [
+        {"MIX_ENV", "test"},
+        {"MISE_ACTIVATE_AGGRESSIVE", "1"},
+        {"GITHUB_APP_CLIENT_SECRET", "the application's too"},
+        {"SMTP_PASSWORD", "the application's"}
+      ]
+
+      assert_received {:hex_info, "/bin/mise", _args, env: hex_info_env}
+      assert hex_info_env == [{"HEX_OFFLINE", "1"} | env]
+      assert ran() |> Enum.map(fn {_cmd, _args, gate_env} -> gate_env end) |> Enum.uniq() == [env]
+    end
+
     test "refuses Hex before 2.6.0 before the audit runs", %{app: app, opts: opts} do
       mock_hex_info({String.replace(@hex_info, "2.6.0", "2.5.1"), 0})
 

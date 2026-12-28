@@ -1,6 +1,7 @@
 project: ehosctl
 kind: Security
-body: Helm, `kubectl`, `ssh`, `mise` and the other tools that `ehosctl` runs no longer get `SMTP_PASSWORD` or `GITHUB_APP_CLIENT_SECRET` in their environment. The programs of an application that `ehosctl init` and `ehosctl verify` run still get them, because a secret of an application can have one of these names.
+body: |-
+    The programs that `ehosctl` starts, such as Helm, `kubectl`, `ssh` and the steps of `ehosctl init`, no longer get `SMTP_PASSWORD` or `GITHUB_APP_CLIENT_SECRET` in their environment. The gates that `ehosctl verify` runs still get them, because a secret of an application can have one of these names.
 time: 2026-12-28T00:47:32.685811+01:00
 custom:
     Breaking: "No"

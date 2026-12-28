@@ -58,13 +58,11 @@ defmodule Ehosctl.RunnerTest do
     assert RunnerImpl.streamed("/bin/sh", ["-c", print], [], "", &(&2 <> &1)) == {0, "unset"}
   end
 
-  # A streamed program is an application's, in `init` and `verify`, and an application's secret
-  # can have either name (eh-os D-99).
-  test "a streamed program keeps SMTP_PASSWORD and GITHUB_APP_CLIENT_SECRET" do
+  test "a streamed program does not get the mail server's password or the GitHub App's secret" do
     print = ~s(printf '%s|' "${SMTP_PASSWORD-unset}" "${GITHUB_APP_CLIENT_SECRET-unset}")
 
     assert RunnerImpl.streamed("/bin/sh", ["-c", print], [], "", &(&2 <> &1)) ==
-             {0, "a password|a client secret|"}
+             {0, "unset|unset|"}
   end
 
   test "a streamed program does not get the variables ehosctl's release set" do
