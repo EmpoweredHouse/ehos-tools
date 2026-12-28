@@ -1781,6 +1781,7 @@ defmodule Ehosctl.ServerTest do
            "the folder",
          %{github: github, opts: opts, home: home, tmp_dir: dir} do
       made(home, "acme")
+      File.write!(Path.join([home, "acme", "terraform.tfstate"]), "{}")
       opts = Keyword.delete(opts, :passphrase)
       stub_env(%{})
       mock_no_question()
@@ -1805,9 +1806,35 @@ defmodule Ehosctl.ServerTest do
                  "    secret-tool clear service ehosctl-state-passphrase account acme\n"
     end
 
+    # The passphrase can be the only one of a folder of that name that was moved.
+    test "down does not say to remove the keychain's passphrase when the folder holds no state",
+         %{github: github, opts: opts, home: home, tmp_dir: dir} do
+      made(home, "acme")
+      opts = Keyword.delete(opts, :passphrase)
+      stub_env(%{})
+      serve_releases(github, [release("0.5.0", modules(dir))])
+      Hammox.stub(Ehosctl.StatePassphraseMock, :get, fn "acme" -> {:ok, "kept passphrase!!"} end)
+      Hammox.stub(Ehosctl.StatePassphraseMock, :where, fn -> "the Secret Service" end)
+
+      Hammox.stub(Ehosctl.StatePassphraseMock, :commands, fn "acme" ->
+        %{
+          read: "secret-tool lookup service ehosctl-state-passphrase account acme",
+          remove: "secret-tool clear service ehosctl-state-passphrase account acme"
+        }
+      end)
+
+      assert ehosctl(~w(server down --installation acme --yes), opts) == {0, "✓ down done.\n", ""}
+
+      # A backup alone may need the passphrase too.
+      File.write!(Path.join([home, "acme", "terraform.tfstate.backup"]), "{}")
+
+      assert ehosctl(~w(server down --installation acme --yes), opts) == {0, "✓ down done.\n", ""}
+    end
+
     test "down does not say to remove a passphrase of the keychain that it did not use",
          %{github: github, opts: opts, home: home, tmp_dir: dir} do
       made(home, "acme")
+      File.write!(Path.join([home, "acme", "terraform.tfstate"]), "{}")
       mock_no_question()
       serve_releases(github, [release("0.5.0", modules(dir))])
       opts = Keyword.delete(opts, :passphrase)

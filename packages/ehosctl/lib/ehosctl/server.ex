@@ -1095,13 +1095,16 @@ defmodule Ehosctl.Server do
   defp run(:status, server, _parsed, platform_opts, _pending, _opts),
     do: platform(server.status(platform_opts))
 
-  defp run(:down, server, _parsed, platform_opts, _pending, opts),
-    do:
-      platform_opts
-      |> server.down()
-      |> forget_warning(platform_opts[:name], opts)
-      |> keychain_warning(platform_opts[:name], platform_opts[:passphrase])
-      |> platform()
+  defp run(:down, server, _parsed, platform_opts, _pending, opts) do
+    # Read before `down`, which writes the state.
+    held = folder(Platform.dir(platform_opts))
+
+    platform_opts
+    |> server.down()
+    |> forget_warning(platform_opts[:name], opts)
+    |> keychain_warning(held, platform_opts[:name], platform_opts[:passphrase])
+    |> platform()
+  end
 
   # T-48: `--ssh-from` goes over two releases. This one still takes it, and says what replaces it.
   defp ssh_from_notice({:ok, %Report{} = report}, [_ | _] = blocks, platform_opts) do
@@ -1148,8 +1151,9 @@ defmodule Ehosctl.Server do
   # stays too; a warning says how to remove it with the folder. Else a later installation of the
   # same name reads it, and its state does not open (ehos-tools#1389). An item that is not the
   # passphrase `down` used can be the only one of a folder that was moved, which an import could
-  # not keep apart: this does not offer to remove it.
-  defp keychain_warning({:ok, %Report{} = report}, name, passphrase) do
+  # not keep apart, and so can one that `down` used on a folder with no state, which it opened
+  # nothing with (ehos-tools#1864): this does not offer to remove either.
+  defp keychain_warning({:ok, %Report{} = report}, :state, name, passphrase) do
     store = Ehosctl.StatePassphrase.current()
 
     with {:ok, ^passphrase} <- store.get(name),
@@ -1166,7 +1170,7 @@ defmodule Ehosctl.Server do
     end
   end
 
-  defp keychain_warning(result, _name, _passphrase), do: result
+  defp keychain_warning(result, _held, _name, _passphrase), do: result
 
   defp upcase_first(<<first::utf8, rest::binary>>), do: String.upcase(<<first::utf8>>) <> rest
 
