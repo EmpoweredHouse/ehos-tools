@@ -156,6 +156,7 @@ defmodule Ehosctl.ServerAllow do
       platform_opts
       |> Keyword.put(:entry, parsed.options.remove)
       |> server.remove_entry()
+      |> Ehosctl.RecoveryCheck.reminded(platform_opts[:name])
       |> reported()
 
   defp ran(:allow, server, platform_opts, parsed),
@@ -167,6 +168,7 @@ defmodule Ehosctl.ServerAllow do
         default_administrator: Ehosctl.Server.user_name()
       )
       |> server.allow()
+      |> Ehosctl.RecoveryCheck.reminded(platform_opts[:name])
       |> reported()
 
   defp listed({:ok, %{entries: [], copy?: true}}, name),

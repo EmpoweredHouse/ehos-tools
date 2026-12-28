@@ -20,6 +20,7 @@ defmodule Ehosctl.Case do
   using opts do
     helpers = [
       change_config_while_locked: 2,
+      kit_compared: 1,
       stub_browser: 1,
       stub_env: 1,
       stub_home: 1,
@@ -49,6 +50,8 @@ defmodule Ehosctl.Case do
       {:ok, "2"}
     end)
 
+    # T-64: the keys are those of the last recovery kit, unless a test says otherwise.
+    Hammox.stub(Ehosctl.RecoveryCheckMock, :read, fn _platform -> same_keys() end)
     Hammox.stub_with(Ehosctl.FileSystemMock, Ehosctl.FileSystemImpl)
     Hammox.stub(Ehosctl.TerminalMock, :gets, fn _prompt -> nil end)
     Hammox.stub(Ehosctl.TerminalMock, :read_input, fn _count -> :eof end)
@@ -63,6 +66,30 @@ defmodule Ehosctl.Case do
     Hammox.stub(Ehosctl.StopMock, :arm, fn -> :ok end)
     Hammox.stub(Ehosctl.StatePassphraseMock, :commands, fn _name -> nil end)
     stub_env(%{})
+  end
+
+  @doc """
+  Answers a comparison of the keys with the last recovery kit with `check`, the fields of an
+  `EhosPlatform.RecoveryCheck`, and sends the test `{:compared, opts}`.
+  """
+  @spec kit_compared(map()) :: module()
+  def kit_compared(check) do
+    test = self()
+
+    Hammox.stub(Ehosctl.RecoveryCheckMock, :read, fn opts ->
+      send(test, {:compared, opts})
+      struct!(EhosPlatform.RecoveryCheck, check)
+    end)
+  end
+
+  defp same_keys do
+    hash = String.duplicate("a", 64)
+    hashes = %{"openbao-current" => hash, "second-factor" => hash}
+
+    %EhosPlatform.RecoveryCheck{
+      record: {:ok, %{written_at: ~U[2026-12-28 10:00:00Z], hashes: hashes}},
+      keys: {:ok, hashes}
+    }
   end
 
   @doc """

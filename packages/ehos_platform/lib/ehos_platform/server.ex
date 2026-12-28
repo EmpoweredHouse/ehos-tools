@@ -46,6 +46,7 @@ defmodule EhosPlatform.Server do
   alias EhosPlatform.Failure
   alias EhosPlatform.PrivateFile
   alias EhosPlatform.PublicAddressImpl
+  alias EhosPlatform.RecoveryCheck
   alias EhosPlatform.Report
   alias EhosPlatform.Secret
   alias EhosPlatform.Server.Administrators
@@ -1365,11 +1366,18 @@ defmodule EhosPlatform.Server do
                    "sudo k3s kubectl get --request-timeout=30s nodes -o wide 2>&1 || " <>
                    "echo 'Kubernetes did not answer.'"
 
+  # The line before what `EhosPlatform.RecoveryCheck.script/0` prints, after the rest.
+  @kit_line "--- recovery kit"
+
   @doc """
   The server's address, its CPUs, memory and load, the connections Traefik refused in the last
   hour, how its first boot ended, and its Kubernetes node, read over SSH. The node's resources
   come from `/proc`, before Kubernetes is asked, so they are reported when k3s or EHOS is stopped
-  (D-87); a Kubernetes that does not answer is said so. Same options as `up/1`.
+  (D-87); a Kubernetes that does not answer is said so.
+
+  It also gives the date of the last recovery kit, and warns when the keys that the installation
+  uses are not that kit's (`EhosPlatform.RecoveryCheck`). The keys are hashed on the server, and
+  only the hashes leave it. Same options as `up/1`.
   """
   @spec status(keyword()) :: result()
   def status(opts \\ []) do
@@ -1377,14 +1385,18 @@ defmodule EhosPlatform.Server do
          :ok <- require_vars(server),
          :ok <- init(server),
          {:ok, address} <- refreshed_address(server) do
-      case ssh(server, address, [@status_script]) do
+      script = "#{@status_script}; echo '#{@kit_line}'; #{RecoveryCheck.script()}"
+
+      case ssh(server, address, [script]) do
         {output, 0} ->
+          {output, kit} = kit_check(output)
           {resources, tool_output} = status_report(output)
 
           {:ok,
            %Report{
              outcome: "The server ehos-#{server.name} answered.",
-             values: [{"Address", address} | resources],
+             values: [{"Address", address} | resources] ++ [RecoveryCheck.value(kit)],
+             warnings: RecoveryCheck.warnings(kit, server.name),
              tool_output: tool_output
            }}
 
@@ -1397,10 +1409,17 @@ defmodule EhosPlatform.Server do
     end
   end
 
+  defp kit_check(output) do
+    case String.split(output, ~r/^#{@kit_line}\n/m, parts: 2) do
+      [status, kit] -> {status, RecoveryCheck.answered(kit)}
+      [status] -> {status, RecoveryCheck.answered("")}
+    end
+  end
+
   @doc ~S"""
-  What `status/1`'s script printed: the node's resources as labelled values, and what cloud-init
-  and Kubernetes printed, each with the command that printed it. Output in another form is
-  returned whole, as the script's.
+  What `status/1`'s script printed, without the recovery kit's part: the node's resources as
+  labelled values, and what cloud-init and Kubernetes printed, each with the command that printed
+  it. Output in another form is returned whole, as the script's.
 
       iex> EhosPlatform.Server.status_report(
       ...>   "cpus 2\nMemTotal: 12249180\nMemAvailable: 10276344\nload 0.15 0.10 0.05\n" <>

@@ -25,8 +25,8 @@ disagree, the repository is right and this skill is fixed.
    `changie new` asks for each field. Each repository pins changie for mise, in `mise.toml` or
    `.tool-versions`.
    - **eh-os**: the package is `ehos`.
-   - **ehos-tools**: a change to `ehos_platform` that `ehosctl` ships names both
-     (`--projects ehos_platform,ehosctl`).
+   - **ehos-tools**: a change to `ehos_platform` or `ehos_tunnel` that `ehosctl` ships names
+     that package and `ehosctl` (`--projects ehos_tunnel,ehosctl`).
    - **ehos_contract**: one of its four packages, and every kind asks one more field: add
      `--custom MovesVerdict=<Yes|No>`, or changie refuses the fragment. `Yes` is a change that can
      move a verdict, what the conformance report or the dashboard prints; its line starts with
@@ -37,7 +37,9 @@ disagree, the repository is right and this skill is fixed.
 4. **A breaking change** is `Breaking=Yes`, and its line says what the reader has to do. The
    release starts the line with `**Breaking:**`.
 5. **No fragment?** Put `No changelog: <why>` on a line of the pull request's description. The
-   Changelog check fails a pull request that changes a package's code with neither.
+   Changelog check fails a pull request that changes a package's code with neither. In
+   ehos-tools, that line answers for one package alone. When more than one needs an answer, name
+   each: `No changelog (ehos_tunnel, ehosctl): <why>`.
 6. **Never edit a `CHANGELOG.md`, a file in `.changes/<package>/` or a version.** Only the release's
    pull request does. The Changelog check fails any other pull request that changes released
    notes, and in eh-os and ehos_contract one that changes a version too. To correct a line before
