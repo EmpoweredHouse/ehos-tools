@@ -38,6 +38,18 @@ defmodule ReviewHookTest do
     end
   end
 
+  test "runs the gate for one that the shell may build from an expansion or a continued line",
+       context do
+    for command <- [
+          "gh pr cr$()eate --fill",
+          "gh pr cre`true`ate --fill",
+          "gh pr $'cre\\x61te' --fill",
+          "gh pr cre\\\nate --fill"
+        ] do
+      assert ran_gate?(command, context), command
+    end
+  end
+
   test "does not run the gate for a command that names no gh pr create", context do
     for command <- ["git status", "gh pr view 12", "mix test"] do
       refute ran_gate?(command, context), command

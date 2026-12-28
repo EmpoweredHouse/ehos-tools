@@ -224,9 +224,11 @@ defmodule EhosApp.Review do
 
   A command that does not open a pull request passes. One that does, as `gh pr create` or its
   alias `gh pr new`, passes only when the working tree it runs in has its `HEAD` marked as
-  reviewed. The gate reads a word without the quotes and backslashes in it, as the shell does:
-  `gh pr cre''ate` opens a pull request too. One that names a branch or a repository other than that tree's (`--head`, `--repo`,
-  `GH_REPO`) is refused, since the mark covers the tree's `HEAD` alone; so is one where anything
+  reviewed. The gate reads a word without the quotes and backslashes in it, so `gh pr cre''ate`
+  opens a pull request too, and it reads a word after `gh pr` that is neither a flag nor one of
+  gh's subcommands as an opening, since the shell may build `create` from it (`cr$()eate`). One
+  that names a branch or a repository other than that tree's (`--head`, `--repo`, `GH_REPO`) is
+  refused, since the mark covers the tree's `HEAD` alone; so is one where anything
   after the command opens names such a flag, a later command or the body's text included.
   Anything the gate cannot understand is refused rather than let through: the hook exists to stop
   unreviewed pull requests, not to guess.
@@ -461,8 +463,10 @@ defmodule EhosApp.Review do
   # subcommand's, with the words after it as its value (`gh pr --title "review it" create`), so
   # the subcommand cannot be told from a value without parsing the shell. So the first word
   # after `pr` is gh's subcommand only when no flag comes before it and it is one of gh's
-  # (`create`, `new`, `checkout`, `view`, …); otherwise the command opens a pull request if
-  # `create` or `new` comes anywhere after `gh pr` in it. That errs towards refusing. Text the
+  # (`create`, `new`, `checkout`, `view`, …). A first word that is no flag and none of gh's
+  # subcommands opens one, since the shell may build `create` from it. After a flag, the command
+  # opens a pull request if `create` or `new` comes anywhere after `gh pr` in it. That errs
+  # towards refusing. Text the
   # command only writes, such as a quoted heredoc that `cat` writes to a file, is blanked first
   # (`EhosApp.Review.Shell.mask/1`, ehos-tools#1803), at the same positions.
   @pr_subcommands ~w(create new checkout view list status diff merge close reopen edit comment
@@ -503,12 +507,19 @@ defmodule EhosApp.Review do
   end
 
   # Whether gh's subcommand, after the `gh pr` at `at`, is one of `names`: the first word, when
-  # no flag comes before it and it is one of gh's subcommands; otherwise, whether one of
-  # `names` comes after `at` (`last`, the position of the last one, is past it).
+  # it is one of gh's subcommands; after a flag, or with no word, whether one of `names` comes
+  # after `at` (`last`, the position of the last one, is past it).
   defp subcommand?([{_at, sub} | _rest], names, _at_pr, _last) when sub in @pr_subcommands,
     do: sub in names
 
-  defp subcommand?(_after_pr, _names, at, last), do: last > at
+  defp subcommand?([{_at, "-" <> _flag} | _rest], _names, at, last), do: last > at
+
+  # A first word that is neither a flag nor one of gh's subcommands is one gh refuses, or one the
+  # shell builds from what it expands, as `cr$()eate`, `$'cre\x61te'` or `cre` on a line that a
+  # `\` continues: read as one of `names` (ehos-tools#1832).
+  defp subcommand?([_word | _rest], _names, _at, _last), do: true
+
+  defp subcommand?([], _names, at, last), do: last > at
 
   # The words of each simple command, with where each starts in the command. A word is read
   # without the quotes in it, the `$(`, parentheses and backticks around it, and a `\` before

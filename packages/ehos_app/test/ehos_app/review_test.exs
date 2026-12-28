@@ -289,6 +289,23 @@ defmodule EhosApp.ReviewTest do
       end
     end
 
+    test "reads a word after gh pr that the shell may build into a subcommand as an opening", %{
+      repo: repo
+    } do
+      for command <- [
+            "gh pr cr$()eate --fill",
+            "gh pr cre`true`ate --fill",
+            "gh pr cr${u}eate --fill",
+            "x=cre; gh pr ${x}ate --fill",
+            "gh pr $'cre\\x61te' --fill",
+            "gh pr $\"create\" --fill",
+            "gh pr cr{e,}ate --fill",
+            "gh pr cre\\\nate --fill"
+          ] do
+        assert gate(hook(repo, command)) == unreviewed(repo), command
+      end
+    end
+
     test "opens one from a reviewed commit, following a leading cd", %{repo: repo} do
       {:ok, _message} = EhosApp.Review.record(repo)
 

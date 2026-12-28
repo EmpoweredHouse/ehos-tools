@@ -17,9 +17,9 @@ defmodule Mix.Tasks.Review do
   for a command that opens a pull request, checks the working tree that command runs in
   (`Review.gate/1`); in a checkout of eh-os, eh-os's own gate decides (`Review.EhOs`). It
   refuses with status 2, which makes Claude Code refuse the command and show why. The hook in
-  `.claude/settings.json` runs it for a Bash call whose input, without its quotes and
-  backslashes, names `gh`, then `pr`, then `create` or `new`, and the gate decides whether the
-  command opens a pull request.
+  `.claude/settings.json` runs it for a Bash call whose input, without its quotes, backslashes
+  and continued line breaks, names `gh`, then `pr`, then `create`, `new`, a `$` or a backtick,
+  and the gate decides whether the command opens a pull request.
 
   `pull_request` reads a pull request's description from `PULL_REQUEST_BODY` and fails unless
   it records the author's review (`Review.pull_request_body/1`). The `review` workflow runs it
