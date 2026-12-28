@@ -690,7 +690,8 @@ defmodule Ehosctl.ServerRestoreKeysTest do
 
     {1, "", stderr} = restore(file)
 
-    assert stderr =~ "`helm` did not answer in time. ehosctl did not change this key."
+    assert stderr =~ "`helm` did not get an answer from the cluster in the time that it has."
+    assert stderr =~ "ehosctl changed nothing."
     assert FakeKeyCluster.changes(cluster) == []
   end
 
