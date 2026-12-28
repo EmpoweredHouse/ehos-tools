@@ -65,9 +65,12 @@ An installation can run without the pseudonym key, so the command does not refus
 - If the role `ei` ran before and is off now, the file still holds the key. EHOS needs the same key
   when the role runs again.
 - If nothing in the cluster shows that there was a key, the command says that the file holds none.
-- If the key must be there and is missing, the command writes the file and warns you. This occurs
-  when the role runs, when EHOS names a Secret of your own for the key, and when the last kit holds the
-  key. Do what the warning says. Then write a new kit.
+- If the key must be there and is missing, the command writes the file and warns you. Do what the
+  warning says. Then write a new kit. The command warns in each of these cases:
+  - The role runs.
+  - EHOS names a Secret of your own for the key.
+  - The Secret is there, but it holds no key that EHOS can read.
+  - The last kit holds the key.
 
 **Do not give the pseudonym key, or this file, to a recipient.** With the key and a list of the
 identifiers of people, a person can tell who is behind each pseudonym.
@@ -245,7 +248,9 @@ Secret.
 - If OpenBao's Secret holds a previous key that EHOS has no id for, the command writes the kit and
   gives a warning. The id of the current key can then be the id of the previous one.
 - If a key changes, or the tunnel closes, while age asks for the passphrase, the command writes no
-  file. Run it again when the tunnel is open and no install or upgrade of EHOS runs.
+  file. If the pseudonym key is missing, 2 more changes can stop the command: the role `ei` starts or
+  stops, or another person writes a kit. Run the command again when the tunnel is open and no install
+  or upgrade of EHOS runs.
 - If a change to EHOS did not succeed and names another Secret for a key, the command writes no
   file. Finish the change first.
 - The copy in the file does not own the state. If no installation administrator is left, the
