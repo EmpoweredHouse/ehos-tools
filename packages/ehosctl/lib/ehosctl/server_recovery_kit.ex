@@ -204,10 +204,10 @@ defmodule Ehosctl.ServerRecoveryKit do
     if Enum.any?(keys, &match?(%{name: "openbao-previous", id: nil}, &1)),
       do: [
         {"The id of OpenBao's key in the recovery kit can be wrong.",
-         "OpenBao's Secret holds a previous key, but EHOS has no id for it. If a change of the " <>
-           "key has not ended, set the ids of both keys, and write a new kit. If the change " <>
-           "ended, remove the field `previous` from the Secret, and write a new kit. The file " <>
-           "holds both keys."}
+         "OpenBao's Secret holds a previous key, but EHOS has no id for it. Make sure that " <>
+           "`secrets.seal.currentKeyId` is the id of the current key. If it is not, set it, and " <>
+           "write a new kit. The file holds both keys. Keep it while you keep a snapshot of " <>
+           "OpenBao from before the change of the key."}
       ],
       else: []
   end

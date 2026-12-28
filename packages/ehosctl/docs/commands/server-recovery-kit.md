@@ -89,11 +89,23 @@ An `ehosctl` that does not know recovery kits refuses the file, and says to upgr
 
 `ehosctl` cannot put the keys back in a cluster yet. To do that, take each key from the file by
 hand. Do not extract the whole file, because `tar` then writes the keys and the state passphrase
-to the disk as plain text. This prints one key, encoded in Base64 as the Secret in the cluster
-holds it:
+to the disk as plain text.
+
+This prints a key of OpenBao, encoded in Base64 as the Secret in the cluster holds it:
 
 ```sh
 age -d ehos-office-recovery-kit-2026-12-28.age | tar -xzOf - ehos-keys.d/openbao-current | base64
+```
+
+The guide for OpenBao reads the fields of the Secret as JSON, such as `{"current":"<Base64>"}`.
+
+Do not encode the key of second factors: the guide takes it as the file holds it, and `kubectl`
+encodes it. This puts it in a new Secret, and writes no file:
+
+```sh
+age -d ehos-office-recovery-kit-2026-12-28.age | tar -xzOf - ehos-keys.d/second-factor |
+  kubectl -n ehos-system create secret generic ehos-second-factor-key-restored \
+    --from-file=second-factor-key=/dev/stdin
 ```
 
 | In the file | Field of the Secret | How to put it back |
@@ -101,8 +113,6 @@ age -d ehos-office-recovery-kit-2026-12-28.age | tar -xzOf - ehos-keys.d/openbao
 | `ehos-keys.d/openbao-current` | `current` in the Secret of OpenBao's key | [Restore OpenBao](https://github.com/EmpoweredHouse/eh-os/blob/main/docs/INSTALLING.md#backing-up-and-restoring-openbao) |
 | `ehos-keys.d/openbao-previous` | `previous` in the same Secret | The same guide |
 | `ehos-keys.d/second-factor` | `second-factor-key` in the Secret of the key of second factors | [Restore the key of second factors](https://github.com/EmpoweredHouse/eh-os/blob/main/docs/INSTALLING.md#back-up-the-key-of-second-factors) |
-
-The guide for OpenBao reads the fields of the Secret as JSON, such as `{"current":"<Base64>"}`.
 
 ## Limits
 
