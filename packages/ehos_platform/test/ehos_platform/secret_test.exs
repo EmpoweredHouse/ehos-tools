@@ -129,7 +129,7 @@ defmodule EhosPlatform.SecretTest do
     assert warning(:openbao_key) ==
              {"Without OpenBao's key, nobody can read the secret values in OpenBao or in its snapshots.",
               "Give it to the recovery kit of the company that owns the installation. Do not keep it in the password manager that the installation administrators share. " <>
-                "`ehosctl server recovery-kit` writes it in the encrypted file of the recovery kit. Keep it in another place than the snapshots. The command needs EHOS 0.48.0 or later: upgrade an earlier one first.\nThe installation guide says how: " <>
+                "`ehosctl server recovery-kit` writes it in the encrypted file of the recovery kit. Keep it in another place than the snapshots. The command needs EHOS 0.48.0 or later. With an earlier one, first back up the key by hand, then upgrade EHOS.\nThe installation guide says how: " <>
                 @openbao}
 
     assert warning(:second_factor_key) ==

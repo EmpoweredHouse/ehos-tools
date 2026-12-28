@@ -378,7 +378,7 @@ defmodule Ehosctl.ServerRecoveryKitTest do
   defp sha256(bytes), do: :sha256 |> :crypto.hash(bytes) |> Base.encode16(case: :lower)
 
   # The cluster in a rotation of OpenBao's key. `answers` replaces what kubectl prints for a Secret,
-  # or for the `:apply` of the record, whose fields the test gets.
+  # or for the `:record` of the record, whose fields the test gets.
   defp mock_cluster(answers \\ %{}) do
     test = self()
 
@@ -400,7 +400,7 @@ defmodule Ehosctl.ServerRecoveryKitTest do
   end
 
   defp kubectl(nil, args, answers, test) do
-    if "get" in args, do: {"", 0}, else: applied(args, answers, test)
+    if "get" in args, do: {"", 0}, else: recorded(args, answers, test)
   end
 
   defp kubectl("ehos-openbao-seal" = name, _args, answers, _test),
@@ -409,10 +409,10 @@ defmodule Ehosctl.ServerRecoveryKitTest do
   defp kubectl(name, _args, answers, _test),
     do: Map.get(answers, name, secret(%{"second-factor-key" => @second_factor_key}))
 
-  defp applied(args, answers, test) do
+  defp recorded(args, answers, test) do
     fields = args |> List.last() |> File.read!() |> JSON.decode!() |> Map.fetch!("data")
     send(test, {:recorded, Map.new(fields, fn {k, v} -> {k, Base.decode64!(v)} end)})
-    Map.get(answers, :apply, {"serverside-applied\n", 0})
+    Map.get(answers, :record, {"secret/ehos-recovery-kit created\n", 0})
   end
 
   defp secret(fields) do

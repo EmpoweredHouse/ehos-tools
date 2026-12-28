@@ -179,8 +179,7 @@ defmodule EhosPlatform.RecoveryKey do
   whole kit: the record says that the company can restore these keys.
 
   The record of a later kit, by `written-at`, stays, and is an error: another installation
-  administrator can write a kit at the same time. So is a record that changes meanwhile.
-  Two first records at the same time are not told apart: the last one written stays.
+  administrator can write a kit at the same time. So is a record that is made or changes meanwhile.
   """
   @spec record([t()], DateTime.t(), keyword()) :: :ok | {:error, Failure.message()}
   def record(keys, written_at, opts) do
@@ -189,7 +188,7 @@ defmodule EhosPlatform.RecoveryKey do
          do:
            TmpDir.with_tmp_dir(
              "ehos-recovery-kit",
-             &applied(&1, target, manifest(keys, written_at, version))
+             &written(&1, target, version, manifest(keys, written_at, version))
            )
   end
 
@@ -227,25 +226,24 @@ defmodule EhosPlatform.RecoveryKey do
         "computer was wrong: delete the Secret #{record_place()} first"
 
   # Hashes and a time alone: no key is in the file.
-  defp applied(dir, target, manifest) do
+  defp written(dir, target, version, manifest) do
     path = Path.join(dir, "record.json")
     :ok = File.write(path, Jason.encode!(manifest), [:exclusive])
 
-    # Server-side, with a manager of its own: a field that this record does not have, such as the
-    # hash of a previous key, goes from the one before.
-    args =
-      ~w(apply --server-side --force-conflicts --field-manager=ehosctl-recovery-kit -f) ++ [path]
+    # `create` refuses when another kit's record came first, which `apply` would replace. `replace`
+    # leaves no field of the record before, such as the hash of a previous key.
+    verb = if version, do: "replace", else: "create"
 
-    case kubectl(target, args) do
+    case kubectl(target, [verb, "--field-manager=ehosctl-recovery-kit", "-f", path]) do
       {_output, 0} -> :ok
       result -> if modified?(result), do: {:error, modified()}, else: failure(result)
     end
   end
 
-  # Kubernetes' words for a `resourceVersion` that is no longer the object's. kubectl then advises
-  # `--force-conflicts`, which does not help and is not said.
+  # The reasons Kubernetes gives for a record that was made, and for a `resourceVersion` that is no
+  # longer the record's.
   defp modified?({output, _status}) when is_binary(output),
-    do: output =~ "the object has been modified"
+    do: output =~ "(AlreadyExists)" or output =~ "(Conflict)"
 
   defp modified?(_not_found), do: false
 

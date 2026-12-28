@@ -535,7 +535,8 @@ defmodule Ehosctl.ServerHandover do
   defp kit_needs,
     do:
       "`ehosctl server recovery-kit` needs EHOS 0.48.0 or later. If an earlier EHOS runs, " <>
-        "upgrade it first."
+        "first back up the key by hand, as the installation guide of EHOS says in \"Backing up and " <>
+        "restoring OpenBao\". Then upgrade EHOS, and write the kit."
 
   # T-64: the kit replaces the copies that a person made by hand.
   defp kit_holds(data),

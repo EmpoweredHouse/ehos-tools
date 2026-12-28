@@ -282,8 +282,8 @@ defmodule Ehosctl.ServerExportAgeTest do
       "get" in args ->
         {"", 0}
 
-      "apply" in args ->
-        {"secret/ehos-recovery-kit serverside-applied\n", 0}
+      "create" in args ->
+        {"secret/ehos-recovery-kit created\n", 0}
     end
   end
 

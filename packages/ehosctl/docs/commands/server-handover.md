@@ -62,7 +62,8 @@ The sections come in this order:
    kubeconfig. The copy outside the server is a backup for a lost server, in the recovery kit of
    the company that owns the installation. If `ehosctl install` did not warn you of the key on this
    machine, the section says that `ehosctl server recovery-kit` writes the backup. The command needs
-   EHOS 0.48.0 or later: the section says to upgrade an earlier one first.
+   EHOS 0.48.0 or later. With an earlier one, the section says to back up the key by hand first, and
+   then to upgrade.
 6. **The key of second factors, which you do not hand over.** EHOS 0.48.0 or later has this key. The
    person reads it from the cluster with their kubeconfig. The copy outside the server is a backup,
    in the recovery kit of the company that owns the installation. If EHOS runs on a restored

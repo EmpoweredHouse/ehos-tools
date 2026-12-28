@@ -196,7 +196,7 @@ defmodule EhosPlatform.RecoveryKeyTest do
     assert_received {:applied, args, applied}
 
     assert Enum.drop(args, -1) ==
-             ~w(--request-timeout=10s apply --server-side --force-conflicts --field-manager=ehosctl-recovery-kit -f)
+             ~w(--request-timeout=10s create --field-manager=ehosctl-recovery-kit -f)
 
     refute File.exists?(List.last(args))
 
@@ -216,7 +216,7 @@ defmodule EhosPlatform.RecoveryKeyTest do
     for written_at <- ["2026-12-28T09:59:59Z", "yesterday"] do
       mock_record(record(written_at))
       assert RecoveryKey.record([], ~U[2026-12-28 10:00:00Z], opts) == :ok
-      assert_received {:applied, _args, applied}
+      assert_received {:applied, [_timeout, "replace" | _rest], applied}
 
       assert Jason.decode!(applied)["metadata"] == %{
                "name" => "ehos-recovery-kit",
@@ -234,16 +234,19 @@ defmodule EhosPlatform.RecoveryKeyTest do
     refute_received {:applied, _args, _applied}
   end
 
-  test "record/3 leaves a record that changed after it was read", %{opts: opts} do
-    mock_record(
-      record("2026-12-28T09:00:00Z"),
-      {~s(error: Operation cannot be fulfilled on secrets "ehos-recovery-kit": the object has ) <>
-         "been modified\nre-run the apply command with the `--force-conflicts` flag.\n", 1}
-    )
+  test "record/3 leaves a record that was made or changed after it was read", %{opts: opts} do
+    for {read, refused} <- [
+          {{"", 0},
+           ~s|Error from server (AlreadyExists): secrets "ehos-recovery-kit" already exists\n|},
+          {record("2026-12-28T09:00:00Z"),
+           "Error from server (Conflict): the object has been modified\n"}
+        ] do
+      mock_record(read, {refused, 1})
 
-    assert RecoveryKey.record([], ~U[2026-12-28 10:00:00Z], opts) ==
-             {:error,
-              "The record there changed at the same time, as when another kit is written, and it stays"}
+      assert RecoveryKey.record([], ~U[2026-12-28 10:00:00Z], opts) ==
+               {:error,
+                "The record there changed at the same time, as when another kit is written, and it stays"}
+    end
   end
 
   test "record/3 says that kubectl failed, at the read or at the write", %{opts: opts} do
@@ -271,7 +274,7 @@ defmodule EhosPlatform.RecoveryKeyTest do
   defp hash(bytes), do: :sha256 |> :crypto.hash(bytes) |> Base.encode16(case: :lower)
 
   # The cluster whose record of the last kit kubectl reads as `read`. The test gets what is applied.
-  defp mock_record(read, applied \\ {"secret/ehos-recovery-kit serverside-applied\n", 0}) do
+  defp mock_record(read, applied \\ {"secret/ehos-recovery-kit created\n", 0}) do
     test = self()
 
     stub(CommandRunnerMock, :run, fn "kubectl", args ->
@@ -279,7 +282,7 @@ defmodule EhosPlatform.RecoveryKeyTest do
         [_timeout, "get", "secret", "ehos-recovery-kit" | _rest] ->
           read
 
-        [_timeout, "apply" | _rest] = step ->
+        [_timeout, verb | _rest] = step when verb in ["create", "replace"] ->
           send(test, {:applied, step, File.read!(List.last(args))})
           applied
       end
