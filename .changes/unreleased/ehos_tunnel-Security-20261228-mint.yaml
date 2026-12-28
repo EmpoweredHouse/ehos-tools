@@ -2,8 +2,8 @@ project: ehos_tunnel
 kind: Security
 body: |-
     `ehos_tunnel` asks for Mint 1.12.2 or a later 1.x, which fixes CVE-2026-155482: a server that
-      sent a very long `content-length` could make the client use much processor time. A project that
-      locks an earlier Mint must raise it, with `mix deps.update mint`.
+      sent a very long `content-length` could make the client use much processor time. A project whose
+      own `mix.exs` holds Mint below 1.12.2 must raise that requirement.
 time: 2026-12-28T18:00:01.000000+01:00
 custom:
     Breaking: "No"
