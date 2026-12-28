@@ -475,9 +475,9 @@ last recovery kit, as [it does with the other keys](#back-up-the-key-of-second-f
 
 If you restore a copy of the governance database on a new server, EHOS needs the pseudonym key that it
 took last. Put it in a Secret of your own
-([Open the kit](server-recovery-kit.md#open-the-kit)). Then name the Secret in the chart's
-`ei.pseudonymKey.existingSecret` with Helm. `install` and `upgrade` have no option for the name. They
-keep it, as the next section says.
+([Take a key from the file](server-recovery-kit.md#take-a-key-from-the-file-without-ehosctl)). Then name
+the Secret in the chart's `ei.pseudonymKey.existingSecret` with Helm. `install` and `upgrade` have no
+option for the name. They keep it, as the next section says.
 
 **Keep the role off until you have done this.** If the copy is from before the first read, EHOS takes
 any key, and refuses nothing. With a new key, each recipient then gets a new pseudonym for each person.

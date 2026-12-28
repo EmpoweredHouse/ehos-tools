@@ -1816,6 +1816,7 @@ defmodule Ehosctl.ServerTest do
            "the folder",
          %{github: github, opts: opts, home: home, tmp_dir: dir} do
       made(home, "acme")
+      File.write!(Path.join([home, "acme", "terraform.tfstate"]), "{}")
       opts = Keyword.delete(opts, :passphrase)
       stub_env(%{})
       mock_no_question()
@@ -1836,13 +1837,45 @@ defmodule Ehosctl.ServerTest do
                "! The Secret Service keeps the state passphrase of the installation acme.\n" <>
                  "  ehosctl server up reads it there to make the server again. Do not run " <>
                  "the next command after you import acme again: it then removes the passphrase " <>
-                 "of that import. If you remove the folder, and no backup of its database needs the passphrase, remove the passphrase too:\n" <>
+                 "of that import. A folder that you moved, or a backup of its database, can need " <>
+                 "the passphrase. If none does, remove it when you remove the folder:\n" <>
                  "    secret-tool clear service ehosctl-state-passphrase account acme\n"
+    end
+
+    # The passphrase can be the only one of a folder of that name that was moved. `down` writes an
+    # empty state there with it, so the next one finds a state.
+    test "down does not say to remove the keychain's passphrase when the folder held no state",
+         %{github: github, opts: opts, home: home, tmp_dir: dir} do
+      made(home, "acme")
+      opts = Keyword.delete(opts, :passphrase)
+      stub_env(%{})
+      serve_releases(github, [release("0.5.0", modules(dir))])
+      mock_kept_passphrase("acme")
+
+      answer_platform(:down, fn _opts ->
+        File.write!(Path.join([home, "acme", "terraform.tfstate"]), "{}")
+        {:ok, %EhosPlatform.Report{outcome: "down done."}}
+      end)
+
+      assert ehosctl(~w(server down --installation acme --yes), opts) == {0, "✓ down done.\n", ""}
+
+      {0, again, ""} = ehosctl(~w(server down --installation acme --yes), opts)
+
+      assert again =~
+               "A folder that you moved, or a backup of its database, can need the passphrase. " <>
+                 "If none does, remove it when you remove the folder:\n"
+
+      # A backup of a state alone may need the passphrase too.
+      state = Path.join([home, "acme", "terraform.tfstate"])
+      File.rename!(state, state <> ".backup")
+
+      assert ehosctl(~w(server down --installation acme --yes), opts) == {0, "✓ down done.\n", ""}
     end
 
     test "down does not say to remove a passphrase of the keychain that it did not use",
          %{github: github, opts: opts, home: home, tmp_dir: dir} do
       made(home, "acme")
+      File.write!(Path.join([home, "acme", "terraform.tfstate"]), "{}")
       mock_no_question()
       serve_releases(github, [release("0.5.0", modules(dir))])
       opts = Keyword.delete(opts, :passphrase)
@@ -2982,12 +3015,16 @@ defmodule Ehosctl.ServerTest do
     end
   end
 
-  # `server export --installation NAME --passphrase --hand-over --output OUTPUT`, as the CLI
-  # parses it: run in the platform's place, it cannot print beside the command that runs it.
+  # `server export --installation NAME --to KEY --hand-over --output OUTPUT`, as the CLI parses
+  # it: run in the platform's place, it cannot print beside the command that runs it. With
+  # `--passphrase` it would need a terminal.
   defp hand_over(name, output, opts) do
+    {public, _private} = :crypto.generate_key(:eddsa, :ed25519)
+    blob = Base.encode64(<<11::32, "ssh-ed25519", 32::32, public::binary>>)
+
     parsed = %Optimus.ParseResult{
-      options: %{installation: name, to: [], output: output},
-      flags: %{passphrase: true, hand_over: true, force: false}
+      options: %{installation: name, to: ["ssh-ed25519 #{blob}"], output: output},
+      flags: %{passphrase: false, hand_over: true, force: false, json: false}
     }
 
     Ehosctl.ServerExport.call([], parsed, opts)
@@ -2996,7 +3033,7 @@ defmodule Ehosctl.ServerTest do
   defp busy(home, name),
     do:
       "Another ehosctl command runs for the installation #{name}: server up, down, adopt, " <>
-        "allow, admin remove, tunnel, import, recovery-kit or export --hand-over. When it has finished, run " <>
+        "allow, admin remove, tunnel, import, recovery-kit, restore-keys or export --hand-over. When it has finished, run " <>
         "this command again. If no other ehosctl runs, remove #{home}/#{name}.lock and #{home}/#{name}.lock.break."
 
   # The id of a process that has exited.
@@ -3197,6 +3234,12 @@ defmodule Ehosctl.ServerTest do
                             age asks for a passphrase of the file at the terminal.
                             The command reads the keys through the tunnel that
                             ehosctl server tunnel opens.
+        restore-keys        Put OpenBao's key and the key of second factors of a
+                            recovery kit back into the cluster. age asks for the
+                            passphrase of the kit at the terminal. ehosctl asks
+                            before it writes each key, and keeps each key that it
+                            replaces in the cluster. It restores no data. It works
+                            through the tunnel that ehosctl server tunnel opens.
 
     Plane: platform. This command acts with an account that EHOS does not issue: an account of a cloud provider, an SSH key or a kubeconfig.
 

@@ -471,7 +471,8 @@ defmodule EhosPlatform.RecoveryCheck do
        "The kit is of #{date}. Different: #{Enum.join(differences, "; ")}. ehosctl compared " <>
          "only the keys. If nobody changed a key on purpose, find the cause first, and do not " <>
          "restart OpenBao or EHOS: the kit can hold the only copy of the right key. Keep that " <>
-         "kit, also after you write a new one. If the change is right, write a new kit on the " <>
+         "kit, also after you write a new one. If a key of the kit is the right one, put it back " <>
+         "with `ehosctl server restore-keys`. If the change is right, write a new kit on the " <>
          "computer that owns the state of the server:\n  " <> command(name)}
 
   defp command(name), do: "ehosctl server recovery-kit --installation #{Shell.word(name)}"

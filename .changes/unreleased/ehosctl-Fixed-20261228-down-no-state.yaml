@@ -1,0 +1,9 @@
+project: ehosctl
+kind: Fixed
+body: |-
+    `ehosctl server down` does not say to remove the passphrase from the keychain when the folder of
+      the installation holds no state. A folder that you moved can need that passphrase.
+time: 2026-12-28T22:00:00.000000+01:00
+custom:
+    Breaking: "No"
+    Issue: EmpoweredHouse/ehos-tools#1864

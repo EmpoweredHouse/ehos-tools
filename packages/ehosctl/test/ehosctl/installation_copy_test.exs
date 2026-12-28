@@ -58,8 +58,8 @@ defmodule Ehosctl.InstallationCopyTest do
     for bytes <- ["", "not a copy", binary_part(packed, 0, byte_size(packed) - 9)] do
       assert InstallationCopy.unpack(bytes) ==
                {:error,
-                "The file opened, but it is not a copy of an installation that ehosctl server " <>
-                  "export or ehosctl server recovery-kit wrote."}
+                "The file opened, but it is not a copy of an installation that `ehosctl server " <>
+                  "export` or `ehosctl server recovery-kit` wrote."}
     end
   end
 
@@ -277,6 +277,22 @@ defmodule Ehosctl.InstallationCopyTest do
     assert_not_a_copy(copy(extended("size=zz") <> member("office/x", "")))
   end
 
+  # `secret-tool` takes the passphrase from its environment, which holds no NUL.
+  test "refuses a state passphrase with a NUL, and opens one with another control character" do
+    copy = fn passphrase ->
+      manifest = JSON.encode!(Map.put(@manifest, "state_passphrase", passphrase))
+      packed(member("ehos-export.json", manifest) <> member("office/terraform.tfstate", "state"))
+    end
+
+    assert InstallationCopy.unpack(copy.("a pass\0phrase")) ==
+             {:error,
+              "The state passphrase in the copy holds a NUL character, which no state " <>
+                "passphrase can have. ehosctl reads none of the copy."}
+
+    assert {:ok, %{"state_passphrase" => "a\tpassphrase\n"}, _entries} =
+             InstallationCopy.unpack(copy.("a\tpassphrase\n"))
+  end
+
   test "names the format of a later ehosctl, and not a number that no format has" do
     later = ~s({"format":4,"installation":"office"})
     {:error, message} = InstallationCopy.unpack(packed(member("ehos-export.json", later)))
@@ -336,8 +352,8 @@ defmodule Ehosctl.InstallationCopyTest do
 
       assert InstallationCopy.unpack_kit(packed) ==
                {:error,
-                "The file holds a copy of an installation without its keys, as ehosctl server " <>
-                  "export writes it. It is not a recovery kit."}
+                "The file holds a copy of an installation without its keys, as `ehosctl server " <>
+                  "export` writes it. It is not a recovery kit."}
     end
 
     test "is not packed without a key that each installation has", %{dir: dir} do
@@ -431,8 +447,8 @@ defmodule Ehosctl.InstallationCopyTest do
   defp assert_not_a_copy(packed) do
     assert InstallationCopy.unpack(packed) ==
              {:error,
-              "The file opened, but it is not a copy of an installation that ehosctl server " <>
-                "export or ehosctl server recovery-kit wrote."}
+              "The file opened, but it is not a copy of an installation that `ehosctl server " <>
+                "export` or `ehosctl server recovery-kit` wrote."}
   end
 
   # The manifest and `members`, as someone who writes a tar by hand would pack them.

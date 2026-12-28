@@ -104,7 +104,8 @@ role is on, [turn it off](install.md#run-the-role-ei). No recipient can read whi
 
 1. Look for the key in the newest kit from the old server that holds a pseudonym key. Do not take a key
    that you replaced on purpose, for example because it leaked.
-2. Put the key back, and name its Secret ([Open the kit](#open-the-kit)).
+2. Put the key back, and name its Secret
+   ([Take a key from the file](#take-a-key-from-the-file-without-ehosctl)).
 3. Turn the role on.
 
 The chart makes another key on the new server, and the command cannot see which key is the right one.
@@ -157,17 +158,28 @@ The warning gives the reason. The command itself succeeds. The most common reaso
 
 1. Find who changed the key, and why.
 2. If the change is right, write a new kit.
-3. Keep the old kit too ([When to write a new kit](#when-to-write-a-new-kit)).
+3. If OpenBao's key or the key of second factors in the kit is the right one, put it back with
+   `ehosctl server restore-keys`
+   ([Putting the keys of a recovery kit back into a cluster](server-restore-keys.md)). The command
+   asks about each key. Answer yes only for a key that is wrong in the cluster.
+4. Keep the old kit too ([When to write a new kit](#when-to-write-a-new-kit)).
 
 The warning can also name the pseudonym key of the role `ei`:
 
 - **The kit does not hold it.** The most common cause is that the role first ran after the last kit.
   Then write a new kit.
 - **The cluster no longer holds it.** If nobody removed the key on purpose, look for it in the kit
-  ([Open the kit](#open-the-kit)), and in the Secret that the role used before. Another warning says
+  ([Take a key from the file](#take-a-key-from-the-file-without-ehosctl)), and in the Secret that the role used
+  before. Another warning says
   what to do, and what not to do before the key is back.
 - **The key is another one.** To see which key EHOS takes, run `ehosctl ei-recipients pseudonym-key`
   ([Show or replace the pseudonym key](ei-recipients.md#show-or-replace-the-pseudonym-key)).
+
+> **Do not put an old key of OpenBao back.** If OpenBao's key was changed on purpose after the kit,
+> OpenBao does not open its data with the key of the kit after its next restart. If
+> `restore-keys` then says that the ids of the keys differ, do not run the command that it prints.
+> Put the key of second factors back by hand
+> ([Take a key from the file without ehosctl](#take-a-key-from-the-file-without-ehosctl)).
 
 ## Open the kit
 
@@ -184,8 +196,12 @@ cluster. Keep the file after the import, because it still holds the keys.
 An `ehosctl` that does not know recovery kits, or the pseudonym key in one, refuses the file. It says to
 upgrade `ehosctl`.
 
-`ehosctl` cannot put the keys back in a cluster yet. To do that, take each key from the file by
-hand. Do not extract the whole file: `tar` then writes the keys to the disk as plain text, and the state
+`ehosctl server restore-keys` puts the keys back into a cluster
+([Putting the keys of a recovery kit back into a cluster](server-restore-keys.md)).
+
+## Take a key from the file without ehosctl
+
+Do not extract the whole file: `tar` then writes the keys to the disk as plain text, and the state
 passphrase too.
 
 This prints a key of OpenBao, encoded in Base64 as the Secret in the cluster holds it:
@@ -268,6 +284,7 @@ command exits 0 with a warning. The object does not say to keep each earlier kit
 
 ## Next steps
 
+- [Putting the keys of a recovery kit back into a cluster](server-restore-keys.md)
 - [Giving an installation to another installation administrator in a file](server-export.md)
 - [Handing an installation to another installation administrator](server-handover.md)
 - [The server under an installation](server.md)

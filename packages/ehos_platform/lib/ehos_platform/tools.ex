@@ -7,9 +7,10 @@ defmodule EhosPlatform.Tools do
   OpenTofu writes a server's state in its own version's format and refuses a newer one, so every
   machine that runs `ehosctl server` for an installation runs the same OpenTofu.
 
-  `age`, which `ehosctl server export`, `recovery-kit` and `import` run for an installation's copy
-  (T-45), and `ehosctl server backup` to encrypt a copy of EHOS's database, is pinned beside them, apart from `all/0`: no command of this package runs it, and `ehosctl server
-  up` does not need it.
+  `age`, which `ehosctl server export`, `recovery-kit`, `restore-keys` and `import` run for an
+  installation's copy (T-45), and `ehosctl server backup` to encrypt a copy of EHOS's database, is
+  pinned beside them, apart from `all/0`: no command of this package runs it, and `ehosctl server up`
+  does not need it.
 
   `ssh`, `sh` and `gh` are the system's, at whatever version it has.
   """

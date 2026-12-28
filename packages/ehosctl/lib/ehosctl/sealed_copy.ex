@@ -61,6 +61,30 @@ defmodule Ehosctl.SealedCopy do
   defp today, do: Ehosctl.Clock.current().now() |> DateTime.to_date() |> Date.to_iso8601()
 
   @doc """
+  How `write/6` seals with a passphrase, or a refusal when what `age -p` shows would not go to a
+  terminal: `age` can print a passphrase that it makes, which must not go to a file or a log. With
+  `json?` its terminal goes to the standard error, which keeps the standard output for the JSON.
+  The refusal names `command`, and ends with `outcome`: "ehosctl wrote nothing."
+  """
+  @spec by_passphrase(boolean(), String.t(), String.t()) ::
+          {:ok, :passphrase | :passphrase_on_stderr} | {:error, :invalid, String.t()}
+  def by_passphrase(json?, command, outcome) do
+    terminal = Ehosctl.Terminal.current()
+
+    {shown?, stream, sealed} =
+      if json?,
+        do: {terminal.error_terminal?(), "standard error", :passphrase_on_stderr},
+        else: {terminal.output_terminal?(), "output", :passphrase}
+
+    if shown?,
+      do: {:ok, sealed},
+      else:
+        {:error, :invalid,
+         "age asks for a passphrase, and can print one, so `#{command}` runs only at a " <>
+           "terminal. Do not redirect its #{stream}. #{outcome}"}
+  end
+
+  @doc """
   The passphrase of the state of the installation `name` (`Ehosctl.Server.passphrase/2`), which the
   copy holds, or a refusal when there is none that can encrypt a state.
   """

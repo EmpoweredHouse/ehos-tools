@@ -13,6 +13,10 @@ defmodule Ehosctl.ServerExport do
   hand-over holds the installation's lock, as `up`, `down` and `adopt` do, until the folder is
   marked (`Ehosctl.Server.with_lock/3`, T-47): it refuses while one of them runs, and none starts
   until it has finished.
+
+  `age` can print a passphrase that it makes, so with `--passphrase` the command refuses when what
+  `age` shows would not go to a terminal. With `--json` that goes to the standard error, and the
+  standard output holds the JSON alone.
   """
 
   @behaviour Ehosctl.Command
@@ -92,7 +96,7 @@ defmodule Ehosctl.ServerExport do
   @impl Ehosctl.Command
   @spec call([atom()], Optimus.ParseResult.t(), keyword()) :: Ehosctl.Command.result()
   def call([], parsed, opts) do
-    with {:ok, sealed} <- sealed(parsed.options.to, parsed.flags.passphrase),
+    with {:ok, sealed} <- sealed(parsed.options.to, parsed.flags),
          {:ok, name} <- Ehosctl.Server.installation(parsed.options[:installation], opts),
          {:ok, output} <-
            SealedCopy.output(
@@ -147,7 +151,7 @@ defmodule Ehosctl.ServerExport do
   end
 
   # How the file is sealed: to keys, or with a passphrase; one of the two.
-  defp sealed([], false),
+  defp sealed([], %{passphrase: false}),
     do:
       {:error, :invalid,
        Ehosctl.Failure.new("Say who may open the file: give --to or --passphrase.",
@@ -157,12 +161,18 @@ defmodule Ehosctl.ServerExport do
          to_do: ["ehosctl server admin key --installation NAME"]
        )}
 
-  defp sealed([_ | _], true),
+  defp sealed([_ | _], %{passphrase: true}),
     do: {:error, :invalid, "Give --to or --passphrase, not both. age encrypts a file one way."}
 
-  defp sealed([], true), do: {:ok, :passphrase}
+  defp sealed([], %{passphrase: true, json: json?}),
+    do:
+      SealedCopy.by_passphrase(
+        json?,
+        "ehosctl server export --passphrase",
+        "ehosctl wrote nothing. With --to in place of --passphrase, the command needs no terminal."
+      )
 
-  defp sealed(keys, false),
+  defp sealed(keys, %{passphrase: false}),
     do: with({:ok, keys} <- Ehosctl.Age.recipients(keys), do: {:ok, {:to, keys}})
 
   # T-45: only the folder that owns the state hands it over; a copy, or a folder that handed it
@@ -254,7 +264,7 @@ defmodule Ehosctl.ServerExport do
     to =
       case copy.sealed do
         {:to, keys} -> Enum.map(keys, &AuthorizedKeys.fingerprint/1)
-        :passphrase -> []
+        _passphrase -> []
       end
 
     case EhosPlatform.Server.hand_over(
@@ -339,7 +349,7 @@ defmodule Ehosctl.ServerExport do
       {"Opened by", Enum.map_join(keys, "\n", &"#{AuthorizedKeys.fingerprint(&1)} (ssh-ed25519)")}
     ]
 
-  defp opened_by(:passphrase), do: [{"Opened by", "The passphrase that you gave age"}]
+  defp opened_by(_passphrase), do: [{"Opened by", "The passphrase that you gave age"}]
 
   # Who opens the file, and so what the person who holds it can do (ehos-tools#1410).
   defp risk({:to, _keys}),
@@ -349,7 +359,7 @@ defmodule Ehosctl.ServerExport do
         "leaks, the file opens for whoever has it. Remove the file from this computer, and " <>
         "from the channel that it went by, when they have imported it."
 
-  defp risk(:passphrase),
+  defp risk(_passphrase),
     do:
       "Anyone who opens it can change or remove the server. Send it only to the person, and " <>
         "remove it when they have imported it. Tell the passphrase by another channel than the " <>
@@ -369,5 +379,5 @@ defmodule Ehosctl.ServerExport do
     do:
       Enum.map(keys, &%{"type" => "ssh-ed25519", "fingerprint" => AuthorizedKeys.fingerprint(&1)})
 
-  defp opened_by_json(:passphrase), do: "passphrase"
+  defp opened_by_json(_passphrase), do: "passphrase"
 end

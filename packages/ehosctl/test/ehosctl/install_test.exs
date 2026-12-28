@@ -208,7 +208,7 @@ defmodule Ehosctl.InstallTest do
                {0, installed("acme"),
                 """
                 ! The installation acme uses other keys than its last recovery kit holds.
-                  The kit is of 28 December 2026, 10:00 UTC. Different: OpenBao's key. ehosctl compared only the keys. If nobody changed a key on purpose, find the cause first, and do not restart OpenBao or EHOS: the kit can hold the only copy of the right key. Keep that kit, also after you write a new one. If the change is right, write a new kit on the computer that owns the state of the server:
+                  The kit is of 28 December 2026, 10:00 UTC. Different: OpenBao's key. ehosctl compared only the keys. If nobody changed a key on purpose, find the cause first, and do not restart OpenBao or EHOS: the kit can hold the only copy of the right key. Keep that kit, also after you write a new one. If a key of the kit is the right one, put it back with `ehosctl server restore-keys`. If the change is right, write a new kit on the computer that owns the state of the server:
                     ehosctl server recovery-kit --installation acme
                 """}
 

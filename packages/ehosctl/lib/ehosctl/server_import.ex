@@ -612,7 +612,7 @@ defmodule Ehosctl.ServerImport do
   # T-45: the passphrase goes to the system's keychain, where `ehosctl server` reads it. It answers
   # with the earlier passphrase that the keychain keeps apart, if any.
   defp kept_passphrase(previous, %{"installation" => name, "state_passphrase" => passphrase})
-       when is_binary(passphrase) do
+       when is_binary(passphrase) and passphrase != "" do
     case earlier_passphrase(previous, name, passphrase) do
       {:kept, earlier} -> {earlier, {:ok, Ehosctl.StatePassphrase.current().where(), earlier}}
       {:ok, earlier} -> {earlier, put_passphrase(earlier, name, passphrase)}
@@ -621,7 +621,7 @@ defmodule Ehosctl.ServerImport do
   end
 
   defp kept_passphrase(previous, _manifest),
-    do: {previous, {:error, "The copy holds no state passphrase."}}
+    do: {previous, {:absent, "The copy holds no state passphrase."}}
 
   # `--force` kept the earlier one apart before the folder moved. With no folder moved aside, the
   # keychain can still have a passphrase for the name, of a folder that was removed or moved by hand.
@@ -910,6 +910,19 @@ defmodule Ehosctl.ServerImport do
 
   defp passphrase_warning(%{kept_passphrase: {:ok, _where, _previous}}), do: []
 
+  # The file has no passphrase to read, so only the person who exported it can give it
+  # (ehos-tools#1866).
+  defp passphrase_warning(%{kept_passphrase: {:absent, why}, name: name}),
+    do: [
+      Output.warning(
+        why,
+        "Ask the person who exported it for the passphrase, and set it as EHOS_STATE_PASSPHRASE " <>
+          "for the commands of `ehosctl server`. Put it in your password manager. If the variable " <>
+          "is not set, `ehosctl server` uses the passphrase that the keychain has for the name " <>
+          "#{name}, if there is one. It can be of another folder."
+      )
+    ]
+
   # The person reads the passphrase from the file themself, at their terminal, and keeps it, with
   # the keys that opened it here: those that `--ssh-key` gave, or each `~/.ssh/ehos_<NAME>_admin`,
   # and the age that opened it, which needs neither mise nor the network again.
@@ -949,6 +962,7 @@ defmodule Ehosctl.ServerImport do
   defp stale_said(_imported), do: []
 
   defp remove_said({:ok, _where, _previous}), do: "Remove the file that you imported:"
+  defp remove_said({:absent, _why}), do: "Remove the file that you imported:"
 
   defp remove_said(_not_kept),
     do: "Once you keep the passphrase, remove the file that you imported:"
