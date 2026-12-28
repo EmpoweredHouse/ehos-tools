@@ -353,10 +353,11 @@ defmodule Ehosctl.ServerExportTest do
                  "administrator owns its state. Only they hand it over."
     end
 
-    test "lets age ask for a passphrase at the terminal, and writes where --output says", %{
-      giver: giver,
-      age: age
-    } do
+    test "lets age ask for a passphrase at the terminal, on the standard output without --json, and writes where --output says",
+         %{
+           giver: giver,
+           age: age
+         } do
       installation(giver)
       mock_check()
       mock_age_found(age)
@@ -396,23 +397,6 @@ defmodule Ehosctl.ServerExportTest do
 
       {0, _json, ""} =
         ehosctl(~w(server export --installation office --passphrase --output b.age --json), [])
-    end
-
-    test "with --passphrase, leaves age's terminal on the standard output", %{
-      giver: giver,
-      age: age
-    } do
-      installation(giver)
-      mock_check()
-      mock_age_found(age)
-      mock_encrypted(:foreground, age)
-      Hammox.expect(Ehosctl.RunnerMock, :foreground_on_stderr, 0, fn _age, _args, _env -> 0 end)
-
-      {0, stdout, ""} =
-        ehosctl(~w(server export --installation office --passphrase --output office.age), [])
-
-      assert stdout =~ "  Opened by   The passphrase that you gave age\n"
-      assert File.exists?(Path.join(giver, "office.age"))
     end
 
     test "with --passphrase and --json, keeps age's terminal out of the JSON", %{
@@ -461,8 +445,10 @@ defmodule Ehosctl.ServerExportTest do
           ehosctl(~w(server export --installation office --passphrase) ++ args, [])
 
         assert stderr =~
-                 "age asks for a passphrase, and can print one, so this command runs only at a " <>
-                   "terminal. Do not redirect its #{stream}. ehosctl wrote nothing."
+                 "age asks for a passphrase, and can print one, so `ehosctl server export " <>
+                   "--passphrase` runs only at a terminal. Do not redirect its #{stream}. " <>
+                   "ehosctl wrote nothing. With --to in place of --passphrase, the command " <>
+                   "needs no terminal."
 
         assert Path.wildcard(Path.join(giver, "*.age")) == []
       end
