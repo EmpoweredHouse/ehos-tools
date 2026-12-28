@@ -267,9 +267,9 @@ defmodule Mix.Tasks.EhosApp.InstallTest.EhosYaml do
       assert schema_title() == EhosApp.ehos_yaml_version()
     end
 
-    # The template names no compute and no utility service, and says how to ask for each (eh-os
-    # D-143, D-175).
-    test "asks for no compute and no utility service, and its comment says how to" do
+    # The template names no compute, no utility service and no people, and says how to ask for each,
+    # the shorter list of people first (eh-os D-143, D-175, D-259).
+    test "asks for no compute, no utility service and no people, and its comments say how to" do
       igniter = installed()
 
       assert Map.keys(ehos_yaml(igniter)["needs"]) == ["database"]
@@ -289,7 +289,15 @@ defmodule Mix.Tasks.EhosApp.InstallTest.EhosYaml do
                  "  # address comes in EHOS_SERVICE_<NAME>_URL once a service agreement holds (ARCHITECTURE.md,",
                  "  # \"Calling a utility service\").",
                  "  # services:",
-                 "  #   - name: invoice-converter"
+                 "  #   - name: invoice-converter",
+                 "  # The people of the company that it reads by itself: `list: application` for only the people",
+                 "  # with a role in this application, `list: company` for everyone. `capabilities: check` also lets",
+                 "  # it ask which of its own capabilities they hold. A person who manages people in EHOS agrees",
+                 "  # first. It takes `schema: ehos.yaml/v9` and v9.json in the comment above, ehos_contract_auth",
+                 "  # 0.25.0 or later, and EHOS 0.50.0 or later.",
+                 "  # people:",
+                 "  #   list: application",
+                 "  #   capabilities: check"
                ]
     end
 

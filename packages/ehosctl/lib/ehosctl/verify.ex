@@ -56,7 +56,7 @@ defmodule Ehosctl.Verify do
   In the directory of a utility service, which holds `ehos.yaml` and no `mix.exs` (eh-os
   [D-175](https://github.com/EmpoweredHouse/eh-os/blob/main/docs/adr/0175-a-utility-service-is-an-application-with-no-contract-deployed-to-environments-as-any-other-and-another-application-reaches-it-only-once-the-service-s-side-agrees.md)),
   no gate runs: the service's language is its author's choice. `ehos.yaml` is read and checked
-  against `ehos.yaml/v8` as EHOS reads it (`Ehosctl.ServiceYaml`), and the bundle is written from
+  against the schema of its version as EHOS reads it (`Ehosctl.ServiceYaml`), and the bundle is written from
   it into `_build/ehos.bundle/`: the manifest and no graph documents, and the repository's OpenAPI
   file as it is when the directory holds one, which makes it `ehos.bundle/v2`
   (`Ehosctl.Bundle.write/3`).
@@ -303,10 +303,10 @@ defmodule Ehosctl.Verify do
       {:ok,
        %{
          warnings: name_unreadable(checked, service.application),
-         text: service_text(service.application, openapi, checked),
+         text: service_text(service, openapi, checked),
          json: %{
            "service" => service.application,
-           "schema" => ServiceYaml.Schema.version(),
+           "schema" => service.version,
            "openapi" => openapi && openapi.path,
            "bundle" => @bundle,
            "ehos" => checked_json(checked)
@@ -315,7 +315,7 @@ defmodule Ehosctl.Verify do
     end
   end
 
-  defp service_text(name, openapi, checked) do
+  defp service_text(%{application: name, version: version}, openapi, checked) do
     Output.lines([
       Output.outcome(
         ending(checked),
@@ -323,7 +323,7 @@ defmodule Ehosctl.Verify do
           Refusal.shown(name) <> ehos_outcome(checked)
       ),
       Output.values(
-        [{"Schema", ServiceYaml.Schema.version()}] ++
+        [{"Schema", version}] ++
           openapi_values(openapi) ++ bundle_values(true) ++ ehos_values(checked)
       ),
       more_rules(checked),
@@ -391,13 +391,13 @@ defmodule Ehosctl.Verify do
   end
 
   # What EHOS said is the check's result, and when EHOS said nothing, what ehosctl did is.
-  defp unchecked({:error, :unreachable, message}, :ehos_yaml, %{}),
+  defp unchecked({:error, :unreachable, message}, :ehos_yaml, %{version: version}),
     do:
       {:error, :unreachable,
        Failure.added(
          message,
          " EHOS did not check ehos.yaml. ehosctl checked it against its own copy of " <>
-           "#{ServiceYaml.Schema.version()} and wrote the bundle in #{@bundle}."
+           "#{version} and wrote the bundle in #{@bundle}."
        )}
 
   defp unchecked({:error, :unreachable, message}, :manifest, %{}),

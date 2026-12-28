@@ -1580,8 +1580,8 @@ defmodule Ehosctl.DeployTest do
                {0,
                 printed_preview(
                   file,
-                  "A deployment of ledger that runs or starts in staging asks to read the " <>
-                    "company's people with people: read, and this one does not. Once this " <>
+                  "A deployment of ledger that runs or starts in staging asks to read people " <>
+                    "of the company. EHOS finds no such request in this one. Once this " <>
                     "deployment is active, ledger cannot read them.\n\n"
                 ), ""}
 
@@ -1596,6 +1596,52 @@ defmodule Ehosctl.DeployTest do
                     "people agreement for it holds there. A people agreement that holds now also " <>
                     "covers this deployment.\n\n"
                 ), ""}
+    end
+
+    # eh-os D-259: the parts it asks for, and which of them are new there.
+    test "says whose people the deployment asks to list and whether it checks what they may do, " <>
+           "and keeps the parts under --json",
+         %{provider: provider, opts: opts, manifest: file} do
+      ending =
+        " If the ehos.yaml of this deployment says which list it asks for, the application must " <>
+          "name the list in each request for one. EHOS gives ledger a key to identify itself in " <>
+          "staging. A person who manages people agrees to each part, or to less.\n\n"
+
+      new =
+        "If a people agreement there already covers this, it applies as soon as this deployment " <>
+          "is active."
+
+      for {people, said} <- [
+            {%{
+               "list" => "application",
+               "capabilities" => "check",
+               "added" => ["list", "capabilities"],
+               "adds" => true
+             },
+             "list only the people with a role in it, and check which of its capabilities people " <>
+               "hold. New in staging with this deployment: the list and the check. " <> new},
+            {%{
+               "list" => "company",
+               "capabilities" => "check",
+               "added" => ["capabilities"],
+               "adds" => true
+             },
+             "list everyone in the company, and check which of its capabilities people hold. New " <>
+               "in staging with this deployment: the check. " <> new},
+            {%{"list" => "company", "capabilities" => nil, "added" => [], "adds" => false},
+             "list everyone in the company. That is not more than ledger asks in staging now. A " <>
+               "people agreement that holds there also covers this deployment, in the parts it " <>
+               "gives."}
+          ] do
+        preview = preview(%{"people" => people})
+        preview_answer(provider, 200, put_in(preview, ["people", "id"], "do-not-print"))
+
+        assert ehosctl(preview_of(file), opts) ==
+                 {0, printed_preview(file, "This deployment asks to " <> said <> ending), ""}
+
+        {0, stdout, ""} = ehosctl(preview_of(file) ++ ["--json"], opts)
+        assert JSON.decode!(stdout)["people"] == people
+      end
     end
 
     # eh-os D-140: the mail the deployment asks to send, against what the deployments in force ask.
@@ -1920,6 +1966,16 @@ defmodule Ehosctl.DeployTest do
         preview(%{"people" => %{"removes" => false}}),
         preview(%{"people" => %{"removes" => true, "adds" => true}}),
         preview(%{"people" => %{"adds" => false, "removes" => "yes"}}),
+        preview(%{"people" => %{"adds" => true, "list" => "company", "capabilities" => nil}}),
+        preview(%{"people" => %{"adds" => true, "added" => ["list"]}}),
+        preview(%{
+          "people" => %{
+            "adds" => true,
+            "added" => ["roles"],
+            "list" => "company",
+            "capabilities" => nil
+          }
+        }),
         preview(%{"mail" => %{"level" => "everyone", "reply_domains" => []}}),
         preview(%{"mail" => %{"level" => "internal"}}),
         preview(%{"mail_in_force" => %{"level" => "external", "reply_domains" => [1]}}),

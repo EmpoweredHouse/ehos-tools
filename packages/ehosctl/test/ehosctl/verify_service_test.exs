@@ -235,7 +235,8 @@ defmodule Ehosctl.VerifyServiceTest do
                {2, "",
                 "ehosctl refuses ehos.yaml:\n" <>
                   "  - line 1, schema: is ehos.yaml/v7, and ehosctl reads a utility service's " <>
-                  "file in ehos.yaml/v8, the first version that says kind: service\n" <>
+                  "file in ehos.yaml/v8 or ehos.yaml/v9: ehos.yaml/v8 is the first version " <>
+                  "that says kind: service\n" <>
                   "ehosctl wrote no bundle.\n"}
     end
 

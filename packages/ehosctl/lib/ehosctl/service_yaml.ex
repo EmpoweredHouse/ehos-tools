@@ -6,15 +6,15 @@ defmodule Ehosctl.ServiceYaml do
   [D-51](https://github.com/EmpoweredHouse/eh-os/blob/main/docs/adr/0051-ehos-yaml-is-defined-by-ehos.md)).
 
   A utility service has no contract, so nothing writes its manifest but its file: every key of the
-  file as the file has it, `schema` set to `ehos.manifest/v9`, the first manifest version that
-  takes `ehos.yaml/v8`, and `ehos_yaml` set to the file's own version. Nothing is added for what it
+  file as the file has it, `schema` set to the first manifest version that takes the file's
+  version (`ehos.manifest/v9` for `ehos.yaml/v8`, `v11` for `v9`), and `ehos_yaml` set to the file's own version. Nothing is added for what it
   offers, since it offers nothing. The bytes are those eh-os's
   `Ehos.Applications.EhosYaml.service_manifest/1` writes from the same file: compact JSON with each
   mapping's keys in order (eh-os [`docs/manifest.md`](https://github.com/EmpoweredHouse/eh-os/blob/main/docs/manifest.md),
-  `ehos.manifest/v9`).
+  "Versions").
 
-  The file is read with `Ehosctl.ServiceYaml.Reader` and checked against `ehos.yaml/v8` with
-  `Ehosctl.ServiceYaml.Schema`, so a key a utility service may not give is refused with EHOS's
+  The file is read with `Ehosctl.ServiceYaml.Reader` and checked against the schema of its version
+  with `Ehosctl.ServiceYaml.Schema`, so a key a utility service may not give is refused with EHOS's
   reason. EHOS's own check still decides: what it checks beside the schema is not checked here.
   """
 
@@ -22,7 +22,11 @@ defmodule Ehosctl.ServiceYaml do
   alias Ehosctl.ServiceYaml.Reader
   alias Ehosctl.ServiceYaml.Schema
 
-  @manifest_version "ehos.manifest/v9"
+  # For each version of the file, the first manifest version that takes it, as EHOS chooses it.
+  @manifest_versions %{
+    "ehos.yaml/v8" => "ehos.manifest/v9",
+    "ehos.yaml/v9" => "ehos.manifest/v11"
+  }
   # EHOS reads at most this much of an `ehos.yaml`.
   @max_bytes 65_536
   @max_errors 50
@@ -30,10 +34,10 @@ defmodule Ehosctl.ServiceYaml do
   @max_key 64
 
   @typedoc """
-  A utility service's file, read: `application`, its name, and `manifest`, the bytes of its
-  application manifest.
+  A utility service's file, read: `application`, its name, `version`, the version the file is
+  written in, and `manifest`, the bytes of its application manifest.
   """
-  @type t :: %{application: String.t(), manifest: binary()}
+  @type t :: %{application: String.t(), version: String.t(), manifest: binary()}
 
   @doc """
   The utility service `text`, an `ehos.yaml`, describes, with its manifest, or every reason the file
@@ -76,16 +80,17 @@ defmodule Ehosctl.ServiceYaml do
   def listed(reasons), do: Enum.map_join(reasons, "\n", &("  - " <> Refusal.shown(&1)))
 
   defp checked(data, lines) do
-    with :ok <- version(data),
-         {:ok, valid} <- Schema.validate(data),
+    with {:ok, version} <- version(data),
+         {:ok, valid} <- Schema.validate(data, version),
          :ok <- a_service(valid) do
       {:ok,
        %{
          application: Map.fetch!(valid, "application"),
+         version: version,
          manifest:
            data
-           |> Map.put("schema", @manifest_version)
-           |> Map.put("ehos_yaml", Schema.version())
+           |> Map.put("schema", Map.fetch!(@manifest_versions, version))
+           |> Map.put("ehos_yaml", version)
            |> JSON.encode!()
        }}
     else
@@ -96,9 +101,9 @@ defmodule Ehosctl.ServiceYaml do
   # Only `ehos.yaml/v8` and later say `kind`, so an earlier version is an application's; a later
   # one is beyond what this ehosctl knows.
   defp version(%{"schema" => version}) do
-    if version == Schema.version(),
-      do: :ok,
-      else: {:error, [error(["schema"], not_v8(version))]}
+    if version in Schema.versions(),
+      do: {:ok, version},
+      else: {:error, [error(["schema"], unread(version))]}
   end
 
   defp version(%{}),
@@ -107,18 +112,21 @@ defmodule Ehosctl.ServiceYaml do
        [
          error(
            ["schema"],
-           "is required: it names the version the file is written in, #{Schema.version()}"
+           "is required: it names the version the file is written in, #{first()}"
          )
        ]}
 
   defp version(_other), do: {:error, [error([], "the file must be a mapping of keys to values")]}
 
-  defp not_v8(version) when is_binary(version),
+  defp unread(version) when is_binary(version),
     do:
-      "is #{version}, and ehosctl reads a utility service's file in #{Schema.version()}, the " <>
-        "first version that says kind: service"
+      "is #{version}, and ehosctl reads a utility service's file in " <>
+        "#{Enum.join(Schema.versions(), " or ")}: #{first()} is the first version that says " <>
+        "kind: service"
 
-  defp not_v8(_version), do: "must be a string naming a version, such as #{Schema.version()}"
+  defp unread(_version), do: "must be a string naming a version, such as #{first()}"
+
+  defp first, do: hd(Schema.versions())
 
   defp a_service(%{"kind" => "service"}), do: :ok
 

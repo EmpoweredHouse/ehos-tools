@@ -1,0 +1,7 @@
+project: ehos_app
+kind: Changed
+body: The comments in the `ehos.yaml` of a new application show how to ask for people of the company, with only the people who have a role in the application first. A new application asks for no people.
+time: 2026-12-28T01:16:04.474478+01:00
+custom:
+    Breaking: "No"
+    Issue: EmpoweredHouse/ehos-tools#1919

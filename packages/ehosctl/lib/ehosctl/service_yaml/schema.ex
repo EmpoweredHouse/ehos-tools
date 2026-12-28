@@ -1,12 +1,12 @@
 defmodule Ehosctl.ServiceYaml.Schema do
   @moduledoc """
-  A document checked against `ehos.yaml/v8`, its JSON Schema, with each reason in EHOS's words
-  (eh-os D-51).
+  A document checked against the JSON Schema of its version, `ehos.yaml/v8` or `v9`, with each
+  reason in EHOS's words (eh-os D-51).
 
-  The schema is EHOS's file, carried in `priv/schemas/ehos.yaml/v8.json` and compiled in, so the
-  check works offline; a test pins it to EHOS's bytes, as eh-os D-111 asks of every copy. What JSV
+  The schemas are EHOS's files, carried in `priv/schemas/ehos.yaml/` and compiled in, so the
+  check works offline; a test pins each to EHOS's bytes, as eh-os D-111 asks of every copy. What JSV
   finds is said as eh-os's `Ehos.Applications.EhosYaml.Schema` says it, each reason at the path of
-  the value it is about, and in the words `EhosYaml.V1` to `V8` give for a place in the schema:
+  the value it is about, and in the words `EhosYaml.V1` to `V9` give for a place in the schema:
   for a key a utility service may not give, the reason and what to do. The rules EHOS checks
   beside the schema, such as two entries of `serves` on one port, are EHOS's alone: `ehosctl
   verify` asks EHOS for them when the person is signed in.
@@ -14,11 +14,16 @@ defmodule Ehosctl.ServiceYaml.Schema do
 
   alias Ehosctl.ServiceYaml.Reader
 
-  @version "ehos.yaml/v8"
-  @file_path Path.expand("../../../priv/schemas/ehos.yaml/v8.json", __DIR__)
-  @external_resource @file_path
-  @document File.read!(@file_path)
-  @schema JSON.decode!(@document)
+  # From the first version that says `kind: service` to the latest.
+  @versions ["ehos.yaml/v8", "ehos.yaml/v9"]
+
+  @documents (for version <- @versions, into: %{} do
+                path = Path.expand("../../../priv/schemas/#{version}.json", __DIR__)
+                @external_resource path
+                {version, File.read!(path)}
+              end)
+
+  @schemas Map.new(@documents, fn {version, document} -> {version, JSON.decode!(document)} end)
 
   # What failed inside a value is reported there; these report it again at every value around it.
   @enclosing [:properties, :items, :additionalProperties, :"$ref", :allOf]
@@ -101,21 +106,37 @@ defmodule Ehosctl.ServiceYaml.Schema do
     "#/properties/needs/properties/services" => "must list at most 16 utility services"
   }
 
-  @doc "The version this module checks a document against: `ehos.yaml/v8`."
-  @spec version() :: String.t()
-  def version, do: @version
+  # What a version says in other words than the ones before it.
+  @own_words %{
+    "ehos.yaml/v8" => %{},
+    "ehos.yaml/v9" => %{
+      "#/properties/needs/properties/people" =>
+        "is required: whose people the workload lists, company or application",
+      "#/properties/needs/properties/people/properties/list" =>
+        "must be company, for everyone in the company, or application, for only the people with " <>
+          "a role in this application",
+      "#/properties/needs/properties/people/properties/capabilities" =>
+        "must be check, the one way to ask what people may do"
+    }
+  }
 
-  @doc "The schema's file, byte for byte as EHOS serves it at `/schemas/ehos.yaml/v8.json`."
-  @spec document() :: String.t()
-  def document, do: @document
+  @doc "The versions this module checks a document against, the first one first."
+  @spec versions() :: [String.t(), ...]
+  def versions, do: @versions
 
   @doc """
-  `data` as the schema takes it, or every reason it is refused, each at the path of the value it
-  is about, with no line: the caller knows the lines of its file.
+  The file of a version's schema, byte for byte as EHOS serves it at `/schemas/ehos.yaml/`.
   """
-  @spec validate(term()) :: {:ok, term()} | {:error, [Reader.error()]}
-  def validate(data) do
-    case JSV.validate(data, root()) do
+  @spec document(String.t()) :: String.t()
+  def document(version), do: Map.fetch!(@documents, version)
+
+  @doc """
+  `data` as the schema of `version`, one of `versions/0`, takes it, or every reason it is refused,
+  each at the path of the value it is about, with no line: the caller knows the lines of its file.
+  """
+  @spec validate(term(), String.t()) :: {:ok, term()} | {:error, [Reader.error()]}
+  def validate(data, version) do
+    case JSV.validate(data, root(version)) do
       {:ok, valid} ->
         {:ok, valid}
 
@@ -124,34 +145,41 @@ defmodule Ehosctl.ServiceYaml.Schema do
          error
          |> JSV.normalize_error()
          |> Map.fetch!(:details)
-         |> Enum.flat_map(&reasons(&1, data))
+         |> Enum.flat_map(&reasons(&1, data, version))
          |> Enum.uniq()}
     end
   end
 
   # Built once per run: a check is one file. With each pattern's `$` ending the text, as JSON
   # Schema means it, where PCRE's would also match before a final line break (eh-os#893).
-  defp root, do: @schema |> ecma() |> JSV.build!()
+  defp root(version), do: @schemas |> Map.fetch!(version) |> ecma() |> JSV.build!()
 
-  defp reasons(unit, data) do
+  defp reasons(unit, data, version) do
     path = from_pointer(unit.instanceLocation, data)
-    here = resolve(unit.schemaLocation)
-    own = Map.get(@words, unit.schemaLocation)
-    Enum.flat_map(unit.errors, &reason_of(&1, unit, data, path, here, own))
+    here = resolve(unit.schemaLocation, version)
+    own = @own_words[version][unit.schemaLocation] || @words[unit.schemaLocation]
+    Enum.flat_map(unit.errors, &reason_of(&1, unit, {data, version}, path, here, own))
   end
 
   # What a schema's `then` refuses is said by what failed inside it; the `if` that held is listed
   # with it, and failed nothing.
-  defp reason_of(%{kind: :"if/then", details: details}, _unit, data, _path, _here, _own) do
+  defp reason_of(
+         %{kind: :"if/then", details: details},
+         _unit,
+         {data, version},
+         _path,
+         _here,
+         _own
+       ) do
     details
     |> Enum.reject(& &1.valid)
-    |> Enum.flat_map(&reasons(&1, data))
+    |> Enum.flat_map(&reasons(&1, data, version))
   end
 
   defp reason_of(%{kind: kind}, _unit, _data, _path, _here, _own) when kind in @enclosing,
     do: []
 
-  defp reason_of(%{kind: :required}, _unit, data, path, here, own),
+  defp reason_of(%{kind: :required}, _unit, {data, _version}, path, here, own),
     do: missing(here, value_at(data, path), path, own || "is required")
 
   # A value of the wrong type is told its type: a version written as 16, a number, is not told
@@ -160,8 +188,15 @@ defmodule Ehosctl.ServiceYaml.Schema do
        when own != nil and kind != :type,
        do: [error(path, own)]
 
-  defp reason_of(%{kind: :boolean_schema, message: message}, unit, _data, path, _here, _own),
-    do: [error(path, unknown(unit.evaluationPath, message))]
+  defp reason_of(
+         %{kind: :boolean_schema, message: message},
+         unit,
+         {_data, version},
+         path,
+         _here,
+         _own
+       ),
+       do: [error(path, unknown(unit.evaluationPath, message, version))]
 
   defp reason_of(%{kind: kind, message: message}, _unit, _data, path, here, _own),
     do: [error(path, reason(kind, here, message))]
@@ -175,9 +210,9 @@ defmodule Ehosctl.ServiceYaml.Schema do
 
   # `additionalProperties: false` is the one schema of `false` the version has but the utility
   # service's, which have words of their own: a key it does not know.
-  defp unknown(evaluation_path, message) do
+  defp unknown(evaluation_path, message, version) do
     if String.ends_with?(evaluation_path, "/additionalProperties"),
-      do: "is not a field of #{@version}",
+      do: "is not a field of #{version}",
       else: message
   end
 
@@ -209,10 +244,10 @@ defmodule Ehosctl.ServiceYaml.Schema do
   defp characters(_count), do: "characters"
 
   # The schema's own locations: `#`, `#/$defs/port`, `#/properties/application/not`.
-  defp resolve("#" <> pointer) do
+  defp resolve("#" <> pointer, version) do
     pointer
     |> String.split("/", trim: true)
-    |> Enum.reduce(@schema, fn key, here -> if is_map(here), do: Map.get(here, key) end)
+    |> Enum.reduce(@schemas[version], fn key, here -> if is_map(here), do: Map.get(here, key) end)
   end
 
   defp value_at(data, path) do

@@ -1,0 +1,7 @@
+project: ehosctl
+kind: Added
+body: '`ehosctl people agree` and `ehosctl env template people agree` take `--list company|application` and `--capabilities check`: which people the application can list, and whether it can check what they may do in it. With an EHOS that does not know them, `ehosctl` sends no agreement and says to upgrade EHOS.'
+time: 2026-12-28T01:15:59.367149+01:00
+custom:
+    Breaking: "No"
+    Issue: EmpoweredHouse/ehos-tools#1800

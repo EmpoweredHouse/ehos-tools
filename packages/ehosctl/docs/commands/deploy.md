@@ -201,7 +201,9 @@ before you confirm:
 - what the assistant document of a bundle opens to an AI assistant;
 - the resource that each need would bind to, or why it cannot bind;
 - the hosts outside the installation that the application reaches;
-- what the deployment changes in sign-in and in reading the people of the company;
+- what the deployment changes in sign-in;
+- which people of the company it asks to read, if it asks to check what they may do, and which of
+  these is new there;
 - the mail that it asks to send through EHOS, compared with what the application asks there now;
 - the CPU and memory that its containers ask for, and if the quota of the environment has room;
 - each reason that EHOS would refuse the deployment.

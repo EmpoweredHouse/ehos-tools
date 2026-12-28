@@ -26,6 +26,7 @@ defmodule Ehosctl.TemplateEntries do
 
   alias Ehosctl.Api
   alias Ehosctl.Output
+  alias Ehosctl.PeopleParts
   alias Ehosctl.Refusal
   alias Ehosctl.RoleBindings
   alias EhosPlatform.Shell
@@ -34,7 +35,7 @@ defmodule Ehosctl.TemplateEntries do
 
   @entry_fields ~w(id person role set_at)
   @listed_fields ~w(id person person_email role set_by set_at)
-  @agreement_fields ~w(agreed_by_id agreed_at)
+  @agreement_fields ~w(agreed_by_id agreed_by agreed_at list capabilities)
 
   @doc """
   The declarations of `ehosctl env template role-entry` and `ehosctl env template people`, for
@@ -132,10 +133,10 @@ defmodule Ehosctl.TemplateEntries do
           agree: [
             name: "agree",
             about:
-              "Give a people agreement in advance: the application can read the people in its " <>
-                "ephemeral environments made from the environment template.",
+              "Give a people agreement in advance, or change it: which people the application " <>
+                "can read in its ephemeral environments made from the environment template.",
             args: [template: template],
-            options: app,
+            options: app ++ PeopleParts.options(),
             flags: Output.json_flag()
           ],
           withdraw: [
@@ -260,20 +261,30 @@ defmodule Ehosctl.TemplateEntries do
     end
   end
 
-  defp run(:people, :agree, {app, template} = place, _parsed, opts),
-    do:
-      decide(opts, :post, place, fn %{"people_agreement" => agreement} ->
+  defp run(:people, :agree, {app, template} = place, parsed, opts) do
+    body = PeopleParts.body(parsed.options)
+
+    with :ok <- PeopleParts.sendable(body, opts) do
+      decide(opts, {:post, body}, place, fn %{"people_agreement" => agreement} ->
         Output.outcome(
           :done,
           held_said(agreement, place),
-          "The ephemeral environments of #{Refusal.shown(app)} that EHOS makes " <>
-            "from #{Refusal.shown(template)} from now on get a people agreement."
+          Enum.join(
+            [
+              "The ephemeral environments of #{Refusal.shown(app)} that EHOS makes " <>
+                "from #{Refusal.shown(template)} from now on get a people agreement."
+              | List.wrap(PeopleParts.named_only(agreement))
+            ],
+            " "
+          )
         )
       end)
+    end
+  end
 
   defp run(:people, :withdraw, {_app, template} = place, _parsed, opts),
     do:
-      decide(opts, :delete, place, fn _answer ->
+      decide(opts, {:delete, nil}, place, fn _answer ->
         Output.outcome(
           :done,
           "Withdrew the people agreement from #{where(place)}.",
@@ -283,15 +294,18 @@ defmodule Ehosctl.TemplateEntries do
       end)
 
   # EHOS answers a people agreement given or withdrawn as it answers `GET`, with the application
-  # and the environment template: it is taken only for the ones asked for.
-  defp decide(opts, method, {app, template} = place, said) do
+  # and the environment template: it is taken only for the ones asked for, and only for the parts
+  # `body` names.
+  defp decide(opts, {method, body}, {app, template} = place, said) do
     Api.write(
       opts,
-      {method, path(place) <> "/people", nil},
+      {method, path(place) <> "/people", body},
       [
         status: 200,
         key: nil,
-        valid?: &(asked?(&1, place) and given?(&1["people_agreement"])),
+        valid?:
+          &(asked?(&1, place) and given?(&1["people_agreement"]) and
+              PeopleParts.answers?(&1["people_agreement"], body)),
         only: fn answer ->
           %{
             "application" => app,
@@ -376,12 +390,13 @@ defmodule Ehosctl.TemplateEntries do
   defp given?(%{"agreed_by_id" => id} = agreement) when is_binary(id),
     do:
       moment?(agreement["agreed_at"]) and
-        (is_nil(agreement["agreed_by"]) or is_binary(agreement["agreed_by"]))
+        (is_nil(agreement["agreed_by"]) or is_binary(agreement["agreed_by"])) and
+        (PeopleParts.parts?(agreement) or PeopleParts.none?(agreement))
 
   defp given?(_agreement), do: false
 
   defp only_agreement(nil), do: nil
-  defp only_agreement(agreement), do: Map.take(agreement, ["agreed_by" | @agreement_fields])
+  defp only_agreement(agreement), do: Map.take(agreement, @agreement_fields)
 
   defp moment?(at) when is_binary(at), do: match?({:ok, _at, _offset}, DateTime.from_iso8601(at))
   defp moment?(_at), do: false
@@ -405,7 +420,13 @@ defmodule Ehosctl.TemplateEntries do
       "The environment template #{Refusal.shown(template)} holds a people agreement for " <>
         "#{Refusal.shown(app)}, given in advance by " <>
         "#{Refusal.shown(agreement["agreed_by"] || agreement["agreed_by_id"])} on " <>
-        "#{Output.date(agreement["agreed_at"])}."
+        "#{Output.date(agreement["agreed_at"])}.#{lets(agreement)}"
+
+  # An EHOS from before the parts of a people agreement names none.
+  defp lets(%{"list" => _list} = agreement),
+    do: " With it, the application can #{PeopleParts.said(agreement)}."
+
+  defp lets(_agreement), do: ""
 
   defp table([], {app, template}),
     do:

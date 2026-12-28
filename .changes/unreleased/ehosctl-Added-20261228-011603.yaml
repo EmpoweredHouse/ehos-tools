@@ -1,0 +1,7 @@
+project: ehosctl
+kind: Added
+body: '`ehosctl verify` reads the `ehos.yaml` of a utility service in `ehos.yaml/v9` too, and writes `ehos.manifest/v11` for it. A file in `ehos.yaml/v8` works as before.'
+time: 2026-12-28T01:16:03.45038+01:00
+custom:
+    Breaking: "No"
+    Issue: EmpoweredHouse/ehos-tools#1919
