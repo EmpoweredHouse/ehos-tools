@@ -4710,8 +4710,8 @@ defmodule EhosPlatform.Install do
         with :error <- last_json(output),
              do:
                {:error,
-                "Helm's answer about what is installed is not JSON. Run `helm list -A` to see " <>
-                  "what Helm prints"}
+                "Helm's answer about what is installed is not JSON. A program that Helm runs, " <>
+                  "such as a sign-in plugin of the kubeconfig, can print text beside it"}
 
       {:error, :timeout} = result ->
         connection_hint(failure("helm", result))

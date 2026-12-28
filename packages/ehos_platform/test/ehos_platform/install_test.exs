@@ -135,6 +135,9 @@ defmodule EhosPlatform.InstallTest do
   @check_connection " Make sure that the server runs and, if you connect through a tunnel, that " <>
                       "the tunnel is open. Then run the command again."
 
+  @not_json "Helm's answer about what is installed is not JSON. A program that Helm runs, " <>
+              "such as a sign-in plugin of the kubeconfig, can print text beside it"
+
   # The chart's values that name an installation's own Secrets, as `installed/1` reads them.
   @own_secrets %{
     "secrets.seal.existingSecret" => "office-seal",
@@ -4361,7 +4364,8 @@ defmodule EhosPlatform.InstallTest do
 
       for {answer, error} <- [
             {{:error, :timeout}, @no_answer <> @check_connection},
-            {{refused, 1}, failed("helm", refused, @check_connection)}
+            {{refused, 1}, failed("helm", refused, @check_connection)},
+            {{~s(a warning{"publicCertificates":{}}), 0}, @not_json}
           ] do
         calls =
           record_calls(fn
@@ -5472,9 +5476,7 @@ defmodule EhosPlatform.InstallTest do
       calls = record_calls([{{"helm", ["list"]}, {"a warning[]", 0}}])
 
       assert Install.prerequisites(target) ==
-               {:error,
-                "Helm's answer about what is installed is not JSON. Run `helm list -A` to see " <>
-                  "what Helm prints"}
+               {:error, @not_json}
 
       refute Enum.any?(calls.(), &match?({"helm", ["upgrade" | _]}, &1))
     end

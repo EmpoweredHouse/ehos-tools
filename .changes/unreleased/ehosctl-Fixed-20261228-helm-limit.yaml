@@ -6,7 +6,8 @@ body: |-
       after 5 minutes. `helm upgrade` has no such limit, also while it downloads a chart. If the
       read of what is installed fails, `ehosctl install` and `ehosctl upgrade` stop, and do not
       take it as not installed. A warning that Helm prints beside its answer no longer makes them
-      install a program again. An error does not show the values that Helm gave.
+      install a program again. If the values that Helm gives cannot be read, the error
+      does not print them.
 time: 2026-12-28T19:30:00.000000+01:00
 custom:
     Breaking: "No"

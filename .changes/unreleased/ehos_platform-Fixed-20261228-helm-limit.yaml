@@ -5,8 +5,8 @@ body: |-
       minutes. It runs them through `run_bounded/3` of the `EhosPlatform.CommandRunner`, not `run/2`,
       so a runner of your own must answer Helm there too. `helm upgrade` has no such limit. A read
       of a prerequisite that fails, or that gives no JSON, is an error, not a release that is not
-      installed. A warning beside the JSON is passed over. No error shows the values that
-      `helm get values` gave.
+      installed. A warning beside the JSON is passed over. If the answer of `helm get values`
+      cannot be read, the error does not print it.
       `EhosPlatform.CommandRunner.run_until/4` takes `:at_most`, the milliseconds a call can take.
 time: 2026-12-28T19:30:01.000000+01:00
 custom:
