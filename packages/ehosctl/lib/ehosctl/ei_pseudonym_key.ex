@@ -7,8 +7,8 @@ defmodule Ehosctl.EiPseudonymKey do
   and records it, and its refusal is printed in its words. No answer holds the key.
 
   EHOS takes the key of the first read, and refuses every read with another one. Where the role
-  offered another key, the reading says to restore the old one from the recovery kit, which changes
-  nothing for the recipients, or, when it is lost, to `accept` the new one. That gives every recipient
+  offered another key, the reading says to restore the old one, which changes nothing for the
+  recipients, or, when it is lost, to `accept` the new one. That gives every recipient
   a new pseudonym for each person and cannot be undone, so it asks first, unless `--yes`. A key
   that EHOS replaced before cannot be accepted: the role's Secret holds it, or a pod still runs with
   it. `--json` prints EHOS's answer, kept to the fields read, with what the text warns of under
@@ -58,8 +58,8 @@ defmodule Ehosctl.EiPseudonymKey do
           name: "accept",
           about:
             "Accept the key that the role ei offers, when the old key is lost. Each recipient " <>
-              "then gets a new pseudonym for each person. You cannot undo this. If the recovery " <>
-              "kit holds the old key, restore it instead.",
+              "then gets a new pseudonym for each person. You cannot undo this. If you still have " <>
+              "the old key, restore it instead.",
           args: [
             fingerprint: [
               value_name: "FINGERPRINT",
@@ -112,8 +112,8 @@ defmodule Ehosctl.EiPseudonymKey do
   defp confirmed(fingerprint, false) do
     question =
       "Accept the pseudonym key with the fingerprint #{Refusal.shown(fingerprint)}? #{follows()} " <>
-        "You cannot undo this. If the recovery kit holds the old key, answer no and restore it: " <>
-        "then nothing changes for the recipients."
+        "You cannot undo this. #{old_key()} answer no and restore it: then nothing changes for the " <>
+        "recipients."
 
     case Terminal.confirm_at_terminal(question) do
       true ->
@@ -124,12 +124,16 @@ defmodule Ehosctl.EiPseudonymKey do
 
       nil ->
         {:error, :invalid,
-         "The pseudonym key did not change, because nobody can answer here. If the recovery kit " <>
-           "holds the old key, restore it: then nothing changes for the recipients. If you accept " <>
-           "another key, each recipient gets a new pseudonym for each person, and you cannot undo " <>
-           "this. To accept it, answer on a terminal, or give --yes."}
+         "The pseudonym key did not change, because nobody can answer here. #{old_key()} restore " <>
+           "it: then nothing changes for the recipients. If you accept another key, each recipient " <>
+           "gets a new pseudonym for each person, and must read every view again from the start. " <>
+           "You cannot undo this. To accept the key, answer on a terminal, or give --yes."}
     end
   end
+
+  # The one step that changes nothing for a recipient, so each text says it before `accept`.
+  defp old_key,
+    do: "If you still have the old key, in the recovery kit or in an earlier Secret of the role,"
 
   defp follows,
     do:
@@ -172,7 +176,7 @@ defmodule Ehosctl.EiPseudonymKey do
           | Enum.map(warnings(key), fn {head, explanation} ->
               Output.warning(head, explanation)
             end)
-        ] ++ command(key, installation)
+        ] ++ ending(key, installation)
       )
 
   defp key_fields(_labels, nil, _at), do: []
@@ -186,10 +190,9 @@ defmodule Ehosctl.EiPseudonymKey do
   defp warnings(%{"acceptable" => true}),
     do: [
       {refused(),
-       "If the recovery kit holds the old key, restore it and restart the role. Then nothing " <>
-         "changes for the recipients. If you did this already, the next read clears this " <>
-         "warning.\nIf the old key is lost, accept the offered one. #{follows()} You cannot undo " <>
-         "this."}
+       "#{old_key()} restore it and restart the role. Then nothing changes for the recipients. " <>
+         "If you did this already, the next read clears this warning.\nIf the old key is lost, or " <>
+         "you replaced it on purpose, accept the offered one. #{follows()} You cannot undo this."}
     ]
 
   defp warnings(_replaced_before),
@@ -198,36 +201,41 @@ defmodule Ehosctl.EiPseudonymKey do
        "EHOS replaced that key before, and you cannot accept it again. If the Secret of the role " <>
          "holds that key, restore the key that EHOS takes. If not, a pod of the role still runs " <>
          "with it. In both cases, restart the role. If you did this already, the next read clears " <>
-         "this warning."}
+         "this warning.\nIf the key that EHOS takes is lost, give the role a new key, restart the " <>
+         "role, and let a recipient read. Then accept the new key."}
     ]
 
   defp refused,
     do: "EHOS refused the last read, because the role ei used another pseudonym key."
 
-  defp command(%{"acceptable" => true, "offered" => offered}, installation)
+  defp ending(%{"acceptable" => true, "offered" => offered}, installation)
        when is_binary(offered) do
     [
       "",
-      Output.commands("Only if the old key is lost:", [
+      Output.commands("Only if the old key is lost, or you replaced it on purpose:", [
         Config.command("#{@look} accept #{Shell.word(offered)}", installation)
       ])
     ]
   end
 
-  defp command(_key, _installation), do: []
+  # A person whose `accept` got no answer looks here, and may have a new key to copy.
+  defp ending(%{"offered" => nil}, _installation),
+    do: ["", "The recovery kit of the company that owns the installation must hold this key."]
+
+  defp ending(_key, _installation), do: []
 
   # The fingerprint gives nothing of the key back, so the copy is of the key in its Secret.
   defp accepted(key),
     do:
       {Output.outcome(
          :done,
-         "EHOS now takes the pseudonym key with the fingerprint #{Refusal.shown(key["pinned"])}.",
-         "#{follows()} Tell the owner of each recipient. EHOS does not take the old key again."
+         "EHOS now takes the pseudonym key with the fingerprint #{Refusal.shown(key["pinned"])}."
        ),
        [
+         {follows(), "Tell the owner of each recipient. EHOS does not take the old key again."},
          {"Copy the new pseudonym key to the recovery kit of the company that owns the installation.",
           "If this key is lost too, each recipient gets new pseudonyms again. Copy the key itself " <>
-            "from its Secret, and not the fingerprint.\nThe installation guide says how: #{@guide}"}
+            "from the Secret that the role uses now, and not the fingerprint.\nThe installation guide says how: #{@guide}"}
        ]}
 
   defp with_warnings(json, []), do: json
