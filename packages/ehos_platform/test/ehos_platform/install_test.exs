@@ -129,6 +129,15 @@ defmodule EhosPlatform.InstallTest do
     "metadata" => %{"name" => "ehos-system"}
   }
 
+  # What a read of Helm that passed its limit says, and what to check where no tunnel is certain.
+  @no_answer "`helm` did not get an answer from the cluster in the time that it has. The server " <>
+               "can have too much load, or the connection to it can be slow or broken."
+  @check_connection " Make sure that the server runs and, if you connect through a tunnel, that " <>
+                      "the tunnel is open. Then run the command again."
+
+  @not_json "Helm's answer about what is installed is not JSON. A program that Helm runs, " <>
+              "such as a sign-in plugin of the kubeconfig, can print text beside it"
+
   # The chart's values that name an installation's own Secrets, as `installed/1` reads them.
   @own_secrets %{
     "secrets.seal.existingSecret" => "office-seal",
@@ -855,6 +864,55 @@ defmodule EhosPlatform.InstallTest do
                   tool_output: [{"helm", "Error: Kubernetes cluster unreachable\n"}],
                   applied: false
                 }}
+    end
+
+    # ehos-tools#1850: no answer is not "no release", which the mark `nil` stands for.
+    test "installs no chart when Helm cannot read the history again in time", %{opts: opts} do
+      for expected <- [nil, mark(3, "deployed")] do
+        calls = record_calls([{{"helm", ["history"]}, {:error, :timeout}}])
+
+        assert Install.server(Keyword.put(opts, :expected_mark, expected)) ==
+                 {:error, @no_answer <> "\nIs the tunnel open? `ehosctl server tunnel` opens it."}
+
+        refute Enum.any?(calls.(), &match?({"helm", ["upgrade", "--install", "ehos" | _]}, &1))
+      end
+    end
+
+    # ehos-tools#1850: with "not installed", the key would be read from the chart's own Secret.
+    test "reads no key of second factors when Helm does not give the release's values in time",
+         %{opts: opts} do
+      calls =
+        record_calls([{{:helm, ["get", "values", "ehos"]}, {:error, :timeout}}])
+
+      assert {:ok, report} = Install.server(opts)
+      refute Enum.any?(report.secrets, &(&1.kind == :second_factor_key))
+
+      refute Enum.any?(calls.(), fn {_program, args} ->
+               "ehos-governance-second-factor-key" in args
+             end)
+    end
+
+    test "says that the registry did not send a chart in time, and installs nothing from it",
+         %{opts: opts} do
+      chart = "oci://ghcr.io/empoweredhouse/charts/ehos@" <> @digest
+      release = %EhosPlatform.Source{chart: {:oci, chart}, modules: nil}
+      {:helm, ["pull", traefik | _]} = traefik_pull_step()
+
+      for {pulled, opts, name} <- [
+            {chart, Keyword.put(opts, :source, release), "ehos"},
+            {traefik, opts, "traefik"}
+          ] do
+        calls = record_calls([{{"helm", ["pull", pulled]}, {:error, :timeout}}])
+
+        assert Install.server(opts) ==
+                 {:error,
+                  "ghcr.io did not send the chart #{pulled} within 5 minutes, so this command " <>
+                    "stopped `helm pull`. The network can be slow, or ghcr.io can have a " <>
+                    "problem. Make sure that this computer can connect to ghcr.io. Then run " <>
+                    "the command again"}
+
+        refute Enum.any?(calls.(), &match?({"helm", ["upgrade", "--install", ^name | _]}, &1))
+      end
     end
 
     # eh-os D-55: the chart's own form, so Helm never renders a pattern it refuses.
@@ -4299,6 +4357,42 @@ defmodule EhosPlatform.InstallTest do
              )
     end
 
+    # ehos-tools#1850: the chart installed then would lose the records that the release has.
+    test "installs no chart when acme-dns does not answer and Helm cannot read the records",
+         %{opts: opts} do
+      refused = "Error: query: failed to query with labels: etcdserver: request timed out"
+
+      for {answer, error} <- [
+            {{:error, :timeout}, @no_answer <> @check_connection},
+            {{refused, 1}, failed("helm", refused, @check_connection)},
+            {{~s(a warning{"publicCertificates":{}}), 0}, @not_json}
+          ] do
+        calls =
+          record_calls(fn
+            "kubectl", args ->
+              case step(args) do
+                ["rollout", "status", "deployment/acme-dns" | _] ->
+                  {"error: timed out waiting for the condition", 1}
+
+                other ->
+                  public_answer(other, %{
+                    issuer: "ehos-acme-console ehos.client.example",
+                    held?: true
+                  })
+              end
+
+            "helm", ["get", "values", "ehos" | _] ->
+              answer
+
+            _program, _args ->
+              nil
+          end)
+
+        assert Install.server(opts) == {:error, error}
+        refute Enum.any?(calls.(), &match?({"helm", ["upgrade", "--install", "ehos" | _]}, &1))
+      end
+    end
+
     # ehos-tools#901: the note on the network is not a change of the records.
     test "warns of a network that answers DNS itself on an upgrade, not of changed records",
          %{opts: opts} do
@@ -4538,12 +4632,30 @@ defmodule EhosPlatform.InstallTest do
       assert Install.server(opts) ==
                {:error,
                 %EhosPlatform.Failure{
-                  said: "`helm` failed with exit status 1.",
+                  said: "`helm` failed with exit status 1." <> @check_connection,
                   tool_output: [{"helm", "Error: the server timed out"}],
                   applied: false
                 }}
 
       refute Enum.any?(calls.(), &match?({"helm", ["upgrade" | _]}, &1))
+    end
+
+    # ehos-tools#1850
+    test "refuses when Helm does not say in time if Traefik's release is there, or its values",
+         %{opts: opts} do
+      list = {:helm, ["list", "--namespace", "ehos-ingress", "--filter", "^traefik$"]}
+
+      for answers <- [
+            [{list, {:error, :timeout}}],
+            [
+              {list, {~s([{"name": "traefik"}]), 0}},
+              {{:helm, ["get", "values", "traefik"]}, {:error, :timeout}}
+            ]
+          ] do
+        calls = record_calls(answers)
+        assert Install.server(opts) == {:error, @no_answer <> @check_connection}
+        refute Enum.any?(calls.(), &match?({"helm", ["upgrade" | _]}, &1))
+      end
     end
 
     test "refuses a list read back from Traefik's release that is not IPv4", %{opts: opts} do
@@ -5329,6 +5441,69 @@ defmodule EhosPlatform.InstallTest do
                      release_steps("trust-manager") ++ release_steps("traefik")
                  )
                )
+    end
+
+    # ehos-tools#1850: Helm ends a TLS handshake after 10 seconds, before its limit here, and says
+    # other words when the server fails once it is reached.
+    test "installs nothing when Helm cannot read what is installed", %{target: target} do
+      for printed <- [
+            "Error: kubernetes cluster unreachable: net/http: TLS handshake timeout",
+            "Error: list: failed to list: the server was unable to return a response in time"
+          ] do
+        calls = record_calls([{{"helm", ["list"]}, {printed, 1}}])
+
+        assert Install.prerequisites(target) ==
+                 {:error, failed("helm", printed, @check_connection)}
+
+        refute Enum.any?(calls.(), &match?({"helm", ["upgrade" | _]}, &1))
+      end
+    end
+
+    # ehos-tools#1850: a warning beside the answer does not say that a release is not installed.
+    test "takes a warning that Helm prints with what is installed", %{target: target} do
+      calls =
+        record_calls(fn program, args ->
+          with {json, 0} when program == "helm" <- deployed(program, args),
+               do: {"W1228 10:00:00 warnings.go:70] a warning\n" <> json, 0}
+        end)
+
+      assert Install.prerequisites(target) == :ok
+      refute Enum.any?(calls.(), &match?({"helm", ["upgrade" | _]}, &1))
+    end
+
+    # ehos-tools#1850: the answer can hold the values of the release, so it is not printed.
+    test "installs nothing when Helm's answer is not JSON", %{target: target} do
+      calls = record_calls([{{"helm", ["list"]}, {"a warning[]", 0}}])
+
+      assert Install.prerequisites(target) ==
+               {:error, @not_json}
+
+      refute Enum.any?(calls.(), &match?({"helm", ["upgrade" | _]}, &1))
+    end
+
+    test "says that Helm is not installed on this computer", %{target: target} do
+      record_calls(fn
+        "helm", _args -> {:error, :not_found}
+        _program, _args -> nil
+      end)
+
+      assert {:error, "`helm` is not installed" <> _rest} = Install.prerequisites(target)
+    end
+
+    # ehos-tools#1850: no answer does not say that a release is not installed.
+    test "installs nothing when Helm does not say in time what is installed", %{target: target} do
+      for step <- [["list", "--namespace", "cnpg-system"], ["get", "values", "cnpg"]] do
+        calls =
+          record_calls(fn program, args ->
+            if program == "helm" and List.starts_with?(args, step),
+              do: {:error, :timeout},
+              else: deployed(program, args)
+          end)
+
+        assert Install.prerequisites(target) == {:error, @no_answer <> @check_connection}
+        assert {"helm", asked} = List.last(calls.())
+        assert List.starts_with?(asked, step)
+      end
     end
 
     # ehos-tools#429: a field changed by hand, `kubectl patch` on Traefik's args, failed the
@@ -6794,6 +6969,7 @@ defmodule EhosPlatform.InstallTest do
             {[{"helm", values(@digest)}], false},
             {[{"helm", {Jason.encode!(%{"installed" => @installed}), 0}}], false},
             {[{"helm", {"Error: timed out\n", 1}}], false},
+            {[{"helm", {:error, :timeout}}], false},
             {[{"helm", values(@pending_digest)}, {"kubectl", {"Unable to connect\n", 1}}], true},
             {[{"helm", values(@pending_digest)}, {"kubectl", {"[]\n", 0}}], true}
           ] do
@@ -6813,6 +6989,31 @@ defmodule EhosPlatform.InstallTest do
                  Enum.map(helm_reads(home, 4) ++ [pending_values(home, 5)], &{:helm, &1}) ++
                    kubectl
       end
+    end
+
+    # ehos-tools#1850
+    test "is an error, not none, when Helm does not answer in time", %{opts: opts} do
+      for answers <- [
+            [{:error, :timeout}],
+            [history([{4, "deployed"}]), {:error, :timeout}],
+            [
+              history([{4, "deployed"}, {5, "failed"}]),
+              values(@digest),
+              manifest(nil),
+              {:error, :timeout}
+            ]
+          ] do
+        mock_helm(answers)
+
+        assert Install.installed(opts) ==
+                 {:error, @no_answer <> "\nIs the tunnel open? `ehosctl server tunnel` opens it."}
+      end
+    end
+
+    test "does not say if four-eyes runs when Helm does not give the manifest in time",
+         %{opts: opts} do
+      mock_helm([history([{4, "deployed"}]), values(@digest), {:error, :timeout}])
+      assert {:ok, %{revision: 4, four_eyes_runs: nil}} = Install.installed(opts)
     end
 
     test "is none where EHOS is not installed, or where no revision was ever deployed", %{
@@ -7328,7 +7529,7 @@ defmodule EhosPlatform.InstallTest do
       mock_helm([history([{1, "deployed"}]), {"[1]", 0}])
 
       assert Install.installed(opts) ==
-               {:error, "`helm get values` gave something other than the release's values:\n[1]"}
+               {:error, "`helm get values` gave something other than the release's values"}
 
       mock_helm([history([{1, "deployed"}]), {"Error: timeout\n", 1}])
 
@@ -7731,7 +7932,7 @@ defmodule EhosPlatform.InstallTest do
       values = %{"installed" => installed, "governance" => %{"host" => @host}}
       test = self()
 
-      stub(CommandRunnerMock, :run, fn
+      stub_runs(fn
         "helm", ["history" | _] ->
           history([{1, "deployed"}])
 
@@ -7793,7 +7994,7 @@ defmodule EhosPlatform.InstallTest do
       values = %{"installed" => %{@installed | "chart" => chart}}
       test = self()
 
-      stub(CommandRunnerMock, :run, fn
+      stub_runs(fn
         "helm", ["history" | _] ->
           history([{1, "deployed"}])
 
@@ -8172,7 +8373,7 @@ defmodule EhosPlatform.InstallTest do
   defp record_calls(override) when is_function(override, 2) do
     {:ok, agent} = Agent.start_link(fn -> [] end)
 
-    stub(CommandRunnerMock, :run, fn program, args ->
+    stub_runs(fn program, args ->
       Agent.update(agent, &[{program, args} | &1])
 
       case override.(program, args) do
@@ -8183,6 +8384,25 @@ defmodule EhosPlatform.InstallTest do
 
     fn -> agent |> Agent.get(& &1) |> Enum.reverse() |> Enum.map(&pin_random/1) end
   end
+
+  # Every program answered by `answer`, each call with the limit it must have.
+  defp stub_runs(answer) do
+    stub(CommandRunnerMock, :run, fn program, args ->
+      assert {program, args, limit(program, args)} == {program, args, nil}
+      answer.(program, args)
+    end)
+
+    stub(CommandRunnerMock, :run_bounded, fn program, args, timeout ->
+      assert {program, args, limit(program, args)} == {program, args, timeout}
+      answer.(program, args)
+    end)
+  end
+
+  # ehos-tools#1850: a read of the cluster through Helm has a minute, a pull 5 minutes, and a change
+  # has none, since Helm killed in the middle of one leaves the release pending.
+  defp limit("helm", [read | _]) when read in ["history", "list", "get"], do: 60_000
+  defp limit("helm", ["pull" | _]), do: 300_000
+  defp limit(_program, _args), do: nil
 
   defp answered(answers, program, args) do
     {_program, pinned} = pin_random({program, args})
@@ -8625,7 +8845,7 @@ defmodule EhosPlatform.InstallTest do
     test_pid = self()
 
     for answer <- answers do
-      expect(CommandRunnerMock, :run, fn "helm", args ->
+      expect(CommandRunnerMock, :run_bounded, fn "helm", args, 60_000 ->
         send(test_pid, {:helm, args})
         answer
       end)
@@ -8635,12 +8855,21 @@ defmodule EhosPlatform.InstallTest do
   defp mock_runs(answers) do
     test_pid = self()
 
-    for {program, answer} <- answers do
-      expect(CommandRunnerMock, :run, fn ^program, args ->
-        send(test_pid, {String.to_existing_atom(program), args})
-        answer
-      end)
-    end
+    for {program, answer} <- answers, do: expect_run(program, answer, test_pid)
+  end
+
+  defp expect_run("helm", answer, test_pid) do
+    expect(CommandRunnerMock, :run_bounded, fn "helm", args, 60_000 ->
+      send(test_pid, {:helm, args})
+      answer
+    end)
+  end
+
+  defp expect_run(program, answer, test_pid) do
+    expect(CommandRunnerMock, :run, fn ^program, args ->
+      send(test_pid, {String.to_existing_atom(program), args})
+      answer
+    end)
   end
 
   # A revision's values as server/1 writes them, with the image of EHOS it runs by `digest`.
