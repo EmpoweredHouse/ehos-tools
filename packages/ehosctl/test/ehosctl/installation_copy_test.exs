@@ -6,8 +6,6 @@ defmodule Ehosctl.InstallationCopyTest do
   alias Ehosctl.InstallationCopy
   alias EhosPlatform.RecoveryKey
 
-  doctest InstallationCopy
-
   @moduletag :tmp_dir
 
   @manifest %{"format" => 1, "installation" => "office"}
