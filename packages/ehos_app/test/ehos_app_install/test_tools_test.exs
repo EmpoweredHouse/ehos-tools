@@ -370,7 +370,13 @@ defmodule Mix.Tasks.EhosApp.InstallTest.TestTools do
         |> content("test/conventions_test.exs")
         |> String.replace("@own_tables []", "@own_tables [Test.Ledger]")
 
-      earlier = String.replace(current, "__ehos_implementation__", "__eh_os_implementation__")
+      note =
+        ~s|\n# Was __eh_os_implementation__.\n"__eh_os_implementation__"\n:__eh_os_implementation__x\n|
+
+      earlier =
+        String.replace(current, "__ehos_implementation__", "__eh_os_implementation__") <> note
+
+      current = current <> note
       refute earlier == current
 
       upgraded =
@@ -384,6 +390,18 @@ defmodule Mix.Tasks.EhosApp.InstallTest.TestTools do
       assert content(upgraded, "test/conventions_test.exs") == current
 
       upgraded |> Igniter.compose_task("ehos_app.install", []) |> assert_unchanged()
+    end
+
+    test "leaves a conventions test that names the former marker outside code, and says nothing" do
+      own = "defmodule ConventionsTest do\n  # Was __eh_os_implementation__.\nend\n"
+
+      igniter =
+        phx_test_project()
+        |> with_file("test/conventions_test.exs", own)
+        |> Igniter.compose_task("ehos_app.install", [])
+
+      assert content(igniter, "test/conventions_test.exs") == own
+      assert Enum.filter(igniter.notices, &(&1 =~ "conventions_test.exs asks")) == []
     end
 
     # A real project's second run has read none of its files: the docs still name the clock.

@@ -41,7 +41,9 @@ defmodule Mix.Tasks.EhosApp.InstallTest.LinkedFiles do
     # ehos-tools#1402: the marker's name is not changed through a link.
     test "leaves a linked conventions test that asks for the former marker, and says to change it",
          %{tmp_dir: dir} do
-      earlier = "defmodule ConventionsTest do\n  # __eh_os_implementation__\nend\n"
+      earlier =
+        "defmodule ConventionsTest do\n  def kind(m), do: m.__eh_os_implementation__().kind\nend\n"
+
       File.mkdir_p!(Path.join(dir, "shared"))
       File.write!(Path.join(dir, "shared/conventions_test.exs"), earlier)
       File.mkdir_p!(Path.join(dir, "shop"))
