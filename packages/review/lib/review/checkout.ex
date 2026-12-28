@@ -149,7 +149,7 @@ defmodule Review.CheckoutImpl do
   end
 
   defp kill_running(port) do
-    with {:os_pid, pid} <- Port.info(port, :os_pid), do: EhosApp.CommandImpl.kill_tree(pid)
+    with {:os_pid, pid} <- Port.info(port, :os_pid), do: EhosApp.ProcessTree.kill(pid)
 
     Port.close(port)
     flush(port)

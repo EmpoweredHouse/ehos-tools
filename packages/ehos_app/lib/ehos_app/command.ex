@@ -68,70 +68,8 @@ defmodule EhosApp.CommandImpl do
   end
 
   defp kill_running(port) do
-    with {:os_pid, pid} <- Port.info(port, :os_pid), do: kill_tree(pid)
+    with {:os_pid, pid} <- Port.info(port, :os_pid), do: EhosApp.ProcessTree.kill(pid)
     close(port)
-  end
-
-  @doc """
-  Kills the process `pid` and every process it started, theirs included, with `SIGKILL`.
-
-  A port's program has no process group of its own, and macOS has no `setsid`, so the processes
-  are found by their parents in `ps`. Each is stopped as it is found, so that none starts another
-  between one reading of `ps` and the next, and all are killed once a reading finds no new one.
-  A process that left the tree before, as a daemon does, is not found. Returns `:ok`, also when
-  `ps` or `kill` is not installed.
-  """
-  @spec kill_tree(pos_integer()) :: :ok
-  def kill_tree(pid) do
-    with ps when is_binary(ps) <- System.find_executable("ps"),
-         kill when is_binary(kill) <- System.find_executable("kill") do
-      stopped = stop_tree(pid, ps, kill, MapSet.new())
-      signal(kill, "KILL", stopped)
-    end
-
-    :ok
-  end
-
-  defp stop_tree(pid, ps, kill, stopped) do
-    found = MapSet.new([pid | descendants(pid, children(ps))])
-
-    case MapSet.difference(found, stopped) |> MapSet.to_list() do
-      [] ->
-        stopped
-
-      new ->
-        signal(kill, "STOP", new)
-        stop_tree(pid, ps, kill, MapSet.union(stopped, MapSet.new(new)))
-    end
-  end
-
-  # Each running process's children, by parent, from `ps`.
-  defp children(ps) do
-    {output, _status} = System.cmd(ps, ["-A", "-o", "pid=", "-o", "ppid="])
-
-    for line <- String.split(output, "\n", trim: true),
-        [child, parent] <- [String.split(line)],
-        reduce: %{} do
-      acc -> Map.update(acc, parent, [child], &[child | &1])
-    end
-  end
-
-  defp descendants(pid, children) do
-    for child <- Map.get(children, Integer.to_string(pid), []),
-        child = String.to_integer(child),
-        found <- [child | descendants(child, children)],
-        do: found
-  end
-
-  # `kill` signals every process it can, and fails only for those that have already exited.
-  defp signal(_kill, _signal, []), do: :ok
-
-  defp signal(kill, signal, pids) do
-    System.cmd(kill, ["-#{signal}" | Enum.map(Enum.to_list(pids), &Integer.to_string/1)],
-      stderr_to_stdout: true
-    )
-
-    :ok
   end
 
   defp close(port) do
