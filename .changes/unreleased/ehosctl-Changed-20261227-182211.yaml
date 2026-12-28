@@ -1,8 +1,0 @@
-project: ehosctl
-kind: Changed
-body: |-
-    `ehosctl server export` and `ehosctl server import` write no unencrypted archive to the disk. The archive holds the state passphrase. Before, each command kept it in a private temporary directory while it ran, and a command that was killed could leave it there. Now the archive stays in memory and goes to and from `age` through a named pipe. The format of the file is the same: earlier versions of `ehosctl` open it, and this version opens theirs.
-time: 2026-12-27T18:22:11.667204+01:00
-custom:
-    Breaking: "No"
-    Issue: EmpoweredHouse/ehos-tools#1820

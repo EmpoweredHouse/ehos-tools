@@ -420,13 +420,13 @@ keeps it. If you lose the server, you lose the key also.
 
 `install` and `upgrade` name the Secret that holds the key. They warn you to back up the key the
 first time that they see it from your computer, and each time that their run makes or changes it.
-Copy the key to the recovery kit of the company that owns the installation. Do not keep it beside a
-copy of the governance database. The
-[installation guide](https://github.com/EmpoweredHouse/eh-os/blob/main/docs/INSTALLING.md#back-up-the-key-of-second-factors)
-gives the command.
+To back it up, write the recovery kit with `ehosctl server recovery-kit`, and give the file to the
+company that owns the installation
+([Writing the recovery kit of an installation](server-recovery-kit.md)). Do not keep it beside a
+copy of the governance database.
 
 `ehosctl` sees a new key only when its own run makes or changes the key. If you change the key or
-name another Secret with Helm, copy the new key to the recovery kit yourself.
+name another Secret with Helm, write a new recovery kit yourself.
 
 ## Keep the key of second factors in a Secret of your own
 

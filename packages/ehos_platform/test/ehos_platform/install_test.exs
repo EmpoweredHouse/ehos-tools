@@ -2194,7 +2194,7 @@ defmodule EhosPlatform.InstallTest do
          "EHOS now reads the key of second factors from #{@second_factor_place}, not from ehos-system/office-key.",
          "The two keys are different. EHOS refuses each code from an app that a person added with the first key. " <>
            "To use the first key again, make the Helm release ehos name the first Secret, in governance.secondFactorKey.existingSecret. " <>
-           "If you keep the new key, give a copy of it to the recovery kit of the company that owns the installation."}
+           "If you keep the new key, write a new recovery kit with `ehosctl server recovery-kit`, and give it to the company that owns the installation."}
 
       record_calls(renamed)
       assert {:ok, report} = Install.server(opts)

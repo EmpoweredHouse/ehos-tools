@@ -7,6 +7,8 @@ consulted: [EmpoweredHouse/ehos-tools#1105]
 
 # T-45 · `ehosctl` hands an installation over in an age file encrypted to the receiver's SSH key, with the state passphrase inside, which `import` keeps in the system's keychain; an export is a copy unless `--hand-over`, and a copy that does not own the state refuses `up`, `down` and `adopt`
 
+Amended by [T-64](0064-the-recovery-kit-is-one-age-file-of-format-2-that-holds-the-keys-of-the-installation-and-the-cluster-records-their-hashes.md): a recovery kit is a file of format 2, with the keys of the installation, and `import` opens it, writes no key and says to keep it; an export stays format 1.
+
 ## Context and problem statement
 
 An installation administrator who gives an installation to another one, or shares it with one,

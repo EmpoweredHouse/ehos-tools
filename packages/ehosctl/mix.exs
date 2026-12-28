@@ -3,14 +3,14 @@ defmodule Ehosctl.MixProject do
 
   # The last released version: only a release's pull request, which ehos_release opens, changes
   # it, and between releases the commit tells a build apart (eh-os D-205).
-  @version "0.75.0"
+  @version "0.76.0"
 
   # The pages of `docs/commands/`, in the order the reference lists them: how a command answers
   # first, then the local commands, signing in, the governed commands, and the platform's last.
   @command_pages ~w(output init installations login apps call people agreements deploy builds promotions env
                     env-parked env-quota env-template secrets db role-bindings github-actions audit verify
                     status domains assistant-clients ei-recipients license second-factor versions server install upgrade add-database server-invite
-                    server-admin server-handover server-export)
+                    server-admin server-handover server-export server-recovery-kit)
 
   def project do
     [
@@ -209,7 +209,9 @@ defmodule Ehosctl.MixProject do
           Ehosctl.ServerAllow,
           Ehosctl.ServerHandover,
           Ehosctl.ServerExport,
+          Ehosctl.ServerRecoveryKit,
           Ehosctl.ServerImport,
+          Ehosctl.SealedCopy,
           Ehosctl.InstallationCopy,
           Ehosctl.NamedPipe,
           Ehosctl.Age,
@@ -365,9 +367,8 @@ defmodule Ehosctl.MixProject do
       {:yamerl, "~> 0.10"},
       {:jsv, "~> 0.26.2"},
       # EEF-CVE-2026-117678: idna before 8.0.0 Punycode-decodes a label before it checks the
-      # 63-octet limit, so one long label costs seconds of CPU (ehos-tools#1000). JSV and
-      # public_sufx (through ehos_platform) still ask for idna 7, and work with 8; this goes once
-      # both allow 8.
+      # 63-octet limit, so one long label costs seconds of CPU (ehos-tools#1000). JSV
+      # still asks for idna 7, and works with 8; this goes once it allows 8.
       {:idna, "~> 8.0", override: true},
       # A fake provider on a local port, over https, for oidcc's `httpc` to talk to in tests.
       {:bandit, "~> 1.12", only: :test},

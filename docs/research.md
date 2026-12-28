@@ -96,7 +96,7 @@ left to the project's own Phoenix.
 - [Homebrew: How to Create and Maintain a Tap](https://docs.brew.sh/How-to-Create-and-Maintain-a-Tap), [Homebrew discussion #6192](https://github.com/orgs/Homebrew/discussions/6192)
 - [Igniter](https://github.com/ash-project/igniter), [`mix igniter.install`](https://igniter.hexdocs.pm/Mix.Tasks.Igniter.Install.html), [hex.pm/packages/igniter_new](https://hex.pm/packages/igniter_new)
 - [mise: Erlang](https://mise.jdx.dev/lang/erlang.html), [mise: Elixir](https://mise.jdx.dev/lang/elixir.html), [mise: `github:` backend](https://mise.jdx.dev/dev-tools/backends/github.html)
-- [GitHub-hosted runners](https://docs.github.com/en/actions/reference/runners/github-hosted-runners), [`jdx/mise-action`](https://github.com/jdx/mise-action), [`ikalnytskyi/action-setup-postgres`](https://github.com/ikalnytskyi/action-setup-postgres), [`mlugg/setup-zig`](https://codeberg.org/mlugg/setup-zig)
+- [GitHub-hosted runners](https://docs.github.com/en/actions/reference/runners/github-hosted-runners), [`jdx/mise-action`](https://github.com/jdx/mise-action), [`ikalnytskyi/action-setup-postgres`](https://github.com/ikalnytskyi/action-setup-postgres), [`mlugg/setup-zig`](https://github.com/mlugg/setup-zig)
 - [Erlang `open_port/2`](https://www.erlang.org/doc/apps/erts/erlang.html#open_port/2)
 - [Elixir compatibility and deprecations](https://hexdocs.pm/elixir/compatibility-and-deprecations.html)
 - [`mix escript.install`](https://hexdocs.pm/mix/Mix.Tasks.Escript.Install.html)

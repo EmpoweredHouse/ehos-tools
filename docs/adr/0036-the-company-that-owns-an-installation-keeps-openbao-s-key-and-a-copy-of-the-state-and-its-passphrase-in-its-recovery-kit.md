@@ -7,6 +7,8 @@ consulted: [EmpoweredHouse/ehos-tools#1249; EmpoweredHouse/eh-os#1974]
 
 # T-36 · The company that owns an installation keeps OpenBao's key, and a copy of the state and its passphrase, in its recovery kit; amends T-30's keepers
 
+Amended by [T-64](0064-the-recovery-kit-is-one-age-file-of-format-2-that-holds-the-keys-of-the-installation-and-the-cluster-records-their-hashes.md): one command, `ehosctl server recovery-kit`, writes the kit as one encrypted file, which also holds the key of second factors, and the cluster records the hash of each key in it.
+
 ## Context and problem statement
 
 [T-30](0030-a-command-that-makes-or-keeps-a-secret-says-where-it-is-what-a-leak-or-a-loss-does-and-who-keeps-it.md)

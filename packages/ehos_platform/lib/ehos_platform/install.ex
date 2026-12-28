@@ -634,7 +634,7 @@ defmodule EhosPlatform.Install do
        "EHOS now reads the key of second factors from #{@namespace}/#{to}, not from #{@namespace}/#{from}.",
        "The two keys are different. EHOS refuses each code from an app that a person added with the first key. " <>
          "To use the first key again, make the Helm release ehos name the first Secret, in governance.secondFactorKey.existingSecret. " <>
-         "If you keep the new key, give a copy of it to the recovery kit of the company that owns the installation."}
+         "If you keep the new key, write a new recovery kit with `ehosctl server recovery-kit`, and give it to the company that owns the installation."}
     )
 
     :ok
@@ -1899,6 +1899,111 @@ defmodule EhosPlatform.Install do
     end
   end
 
+  # The most revisions after the deployed one that are read, one `helm get values` each: Helm
+  # keeps 10 by default.
+  @between_read 20
+
+  # What Kubernetes takes as the name of a Secret, and the chart as the id of OpenBao's key.
+  @secret_object ~r/\A[a-z0-9]([a-z0-9.-]{0,251}[a-z0-9])?\z/
+  @seal_key_id ~r/\A[A-Za-z0-9][A-Za-z0-9._-]{0,63}\z/
+
+  @typedoc """
+  Where the keys that a recovery kit holds are, as the deployed revision names them: the Secrets of
+  OpenBao's key (`:seal`) and of the key of second factors, in `ehos-system`, and the ids of the
+  keys in OpenBao's, the previous one `nil` when it is not named.
+  """
+  @type recovery_key_secrets :: %{
+          seal: String.t(),
+          current_id: String.t(),
+          previous_id: String.t() | nil,
+          second_factor: String.t()
+        }
+
+  @doc """
+  Where the running EHOS reads the keys that a recovery kit holds (`t:recovery_key_secrets/0`),
+  from the values of the release's last deployed revision, the chart's defaults among them.
+
+  It is an error when EHOS was never deployed, when a name or an id cannot be told as the chart
+  read it, and when a later revision, one that failed or that has not ended, names another Secret or
+  id, or can no longer be read: EHOS or OpenBao may then use the key of that one. Options as
+  `installed/1`'s.
+  """
+  @spec recovery_key_secrets(keyword()) ::
+          {:ok, recovery_key_secrets()} | {:error, Failure.message()}
+  def recovery_key_secrets(opts) do
+    with {:ok, target} <- tunnel_target(opts),
+         on_release = on_release(target) ++ ["--all"],
+         {:ok, revisions} <- history(target.runner, on_release(target), opts),
+         {:ok, deployed} <- key_revision(deployed_of(revisions)),
+         {:ok, values} <- values(target.runner, on_release, deployed, opts),
+         {:ok, named} <- key_secrets(values),
+         {:ok, later} <- later_revisions(revisions, deployed),
+         :ok <- same_key_secrets(later, named, &values(target.runner, on_release, &1, opts)),
+         do: {:ok, named}
+  end
+
+  defp key_revision(nil), do: {:error, "EHOS is not installed there: Helm deployed no revision"}
+  defp key_revision(%{revision: revision}), do: {:ok, revision}
+
+  defp key_secrets(values) do
+    names = values |> recorded() |> secret_names() |> with_seal_defaults()
+
+    named = %{
+      seal: matching(names["secrets.seal.existingSecret"], @secret_object),
+      current_id: matching(names["secrets.seal.currentKeyId"], @seal_key_id),
+      previous_id: matching(names["secrets.seal.previousKeyId"], @seal_key_id),
+      second_factor:
+        matching(names["governance.secondFactorKey.existingSecret"], @secret_object) ||
+          @second_factor_key
+    }
+
+    if :unreadable in Map.values(named),
+      do:
+        {:error,
+         "The names of the Secrets of OpenBao's key and of the key of second factors, or the ids " <>
+           "of OpenBao's keys, cannot be read exactly from the Helm release ehos. Set " <>
+           "each again as text with Helm and --set-string"},
+      else: {:ok, named}
+  end
+
+  # The names go to kubectl as arguments, and the ids in the kit's manifest.
+  defp matching(text, pattern) when is_binary(text),
+    do: if(text =~ pattern, do: text, else: :unreadable)
+
+  defp matching(none_or_unreadable, _pattern), do: none_or_unreadable
+
+  # Helm drops the oldest revisions past its limit, never the deployed one.
+  defp later_revisions(revisions, deployed) do
+    later = for %{revision: revision} <- revisions, revision > deployed, do: revision
+    count = length(later)
+
+    if count <= @between_read and count == (List.last(later) || deployed) - deployed,
+      do: {:ok, later},
+      else:
+        {:error,
+         "Too many changes to EHOS did not succeed since Helm revision #{deployed}, and one can " <>
+           "have changed a key. Run `ehosctl upgrade` or `ehosctl install` until it succeeds " <>
+           "first"}
+  end
+
+  defp same_key_secrets(later, named, read) do
+    Enum.reduce_while(later, :ok, fn revision, :ok ->
+      with {:ok, values} <- read.(revision),
+           {:ok, ^named} <- key_secrets(values) do
+        {:cont, :ok}
+      else
+        {:ok, _others} -> {:halt, {:error, other_key(revision)}}
+        error -> {:halt, error}
+      end
+    end)
+  end
+
+  defp other_key(revision),
+    do:
+      "A change to EHOS, revision #{revision} of Helm, names another Secret or id for OpenBao's " <>
+        "key or the key of second factors, and it did not succeed or has not ended. EHOS can use " <>
+        "either key. Finish that change first"
+
   # The Helm release's last deployed revision, through the installation's kubeconfig: its
   # `:values` and `:revision`, `nil` for both when none was ever deployed, and `:last`, as
   # `installed/1` says; with the `:release` arguments that name it to Helm, its `:kubeconfig`
@@ -1986,10 +2091,6 @@ defmodule EhosPlatform.Install do
       _untold -> nil
     end
   end
-
-  # The most revisions between that are read, one `helm get values` each: Helm keeps 10 by
-  # default, and more say nothing that `nil` does not.
-  @between_read 20
 
   # The values of each revision after the deployed one and before the pending one, such as a
   # failed upgrade, whose image may be in a repository neither of the two names, in no order. A
