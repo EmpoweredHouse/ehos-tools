@@ -5,6 +5,7 @@ body: |-
       encrypts with a passphrase. It holds a copy of the installation, the state passphrase,
       OpenBao's key and the key of second factors. If a key is missing, the command writes no file.
       `ehosctl server import` opens the kit, writes no key, and says to keep the file.
+      `ehosctl server import --json` has the new field `recovery_kit`.
 time: 2026-12-28T12:00:00.000000+01:00
 custom:
     Breaking: "No"

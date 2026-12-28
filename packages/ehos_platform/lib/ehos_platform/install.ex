@@ -1796,6 +1796,10 @@ defmodule EhosPlatform.Install do
   # keeps 10 by default.
   @between_read 20
 
+  # What Kubernetes takes as the name of a Secret, and the chart as the id of OpenBao's key.
+  @secret_object ~r/\A[a-z0-9]([a-z0-9.-]{0,251}[a-z0-9])?\z/
+  @seal_key_id ~r/\A[A-Za-z0-9][A-Za-z0-9._-]{0,63}\z/
+
   @typedoc """
   Where the keys that a recovery kit holds are, as the deployed revision names them: the Secrets of
   OpenBao's key (`:seal`) and of the key of second factors, in `ehos-system`, and the ids of the
@@ -1838,10 +1842,12 @@ defmodule EhosPlatform.Install do
     names = values |> recorded() |> secret_names() |> with_seal_defaults()
 
     named = %{
-      seal: names["secrets.seal.existingSecret"],
-      current_id: names["secrets.seal.currentKeyId"],
-      previous_id: names["secrets.seal.previousKeyId"],
-      second_factor: names["governance.secondFactorKey.existingSecret"] || @second_factor_key
+      seal: matching(names["secrets.seal.existingSecret"], @secret_object),
+      current_id: matching(names["secrets.seal.currentKeyId"], @seal_key_id),
+      previous_id: matching(names["secrets.seal.previousKeyId"], @seal_key_id),
+      second_factor:
+        matching(names["governance.secondFactorKey.existingSecret"], @secret_object) ||
+          @second_factor_key
     }
 
     if :unreadable in Map.values(named),
@@ -1852,6 +1858,12 @@ defmodule EhosPlatform.Install do
            "each again as text with Helm and --set-string"},
       else: {:ok, named}
   end
+
+  # The names go to kubectl as arguments, and the ids in the kit's manifest.
+  defp matching(text, pattern) when is_binary(text),
+    do: if(text =~ pattern, do: text, else: :unreadable)
+
+  defp matching(none_or_unreadable, _pattern), do: none_or_unreadable
 
   # Helm drops the oldest revisions past its limit, never the deployed one.
   defp later_revisions(revisions, deployed) do

@@ -114,7 +114,11 @@ records stay in force for the rest.
 - Bad, because the hashes are readable to whoever reads Secrets in `ehos-system`. Each key is 32
   random bytes, so its hash does not help to find it, and that person can read the keys themselves.
 - Neutral: with a passphrase that the person leaves empty, `age` makes one and prints it on the
-  terminal. Under `--json` it goes to standard error.
+  terminal. Under `--json` it goes to standard error. The command refuses when that stream is not a
+  terminal, so the passphrase does not go to a file or a log.
+- Neutral: a previous key of OpenBao that EHOS has no id for can mean that the current key has the
+  wrong id. The kit holds both keys, and the command warns, since a key left from an ended rotation
+  looks the same.
 
 ### Confirmation
 

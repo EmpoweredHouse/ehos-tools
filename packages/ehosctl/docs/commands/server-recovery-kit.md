@@ -25,7 +25,8 @@ ehosctl server recovery-kit --installation office
 
 1. Open the tunnel: `ehosctl server tunnel --installation office`.
 2. Run `ehosctl server recovery-kit --installation office`.
-3. Type a passphrase for the file when age asks for it. If you give none, age makes one and
+3. Type a passphrase for the file when age asks for it. Run the command at a terminal, and do not
+   redirect what it prints: the command refuses, because the passphrase can be in it. If you give none, age makes one and
    prints it. Keep the passphrase: without it, nobody can open the file.
 
 The command writes `ehos-office-recovery-kit-<date>.age` in this directory, readable by you alone.
@@ -64,8 +65,9 @@ The company also needs these to restore the installation:
 
 ## When to write a new kit
 
-Write a new kit after each `ehosctl server up`, and after a key changes. An old kit does not open
-data that a new key encrypted.
+Write a new kit after each `ehosctl server up`, `allow` and `admin remove`, and after a key changes.
+The first three change the state of the server. An old kit does not open data that a new key
+encrypted.
 
 After it writes the file, the command records in the cluster the date and the SHA-256 of each key.
 The record is the Secret `ehos-recovery-kit` in `ehos-system`. It holds no key. If the command cannot
@@ -85,19 +87,29 @@ cluster. Keep the file after the import, because it still holds the keys.
 
 An `ehosctl` that does not know recovery kits refuses the file, and says to upgrade `ehosctl`.
 
-`ehosctl` cannot put the keys back in a cluster yet. To do that, take them from the file by hand,
-and follow the
-[installation guide](https://github.com/EmpoweredHouse/eh-os/blob/main/docs/INSTALLING.md#the-recovery-kit).
-In the file, `ehos-keys.d/` holds each key. To see the list of the files, run:
+`ehosctl` cannot put the keys back in a cluster yet. To do that, take each key from the file by
+hand. Do not extract the whole file, because `tar` then writes the keys and the state passphrase
+to the disk as plain text. This prints one key, encoded in Base64 as the Secret in the cluster
+holds it:
 
 ```sh
-age -d ehos-office-recovery-kit-2026-12-28.age | tar -tzf -
+age -d ehos-office-recovery-kit-2026-12-28.age | tar -xzOf - ehos-keys.d/openbao-current | base64
 ```
+
+| In the file | Field of the Secret | How to put it back |
+| --- | --- | --- |
+| `ehos-keys.d/openbao-current` | `current` in the Secret of OpenBao's key | [Restore OpenBao](https://github.com/EmpoweredHouse/eh-os/blob/main/docs/INSTALLING.md#backing-up-and-restoring-openbao) |
+| `ehos-keys.d/openbao-previous` | `previous` in the same Secret | The same guide |
+| `ehos-keys.d/second-factor` | `second-factor-key` in the Secret of the key of second factors | [Restore the key of second factors](https://github.com/EmpoweredHouse/eh-os/blob/main/docs/INSTALLING.md#back-up-the-key-of-second-factors) |
+
+The guide for OpenBao reads the fields of the Secret as JSON, such as `{"current":"<Base64>"}`.
 
 ## Limits
 
 - The file holds the keys that the Secrets hold. If someone changed a Secret and did not restart
   OpenBao, OpenBao can still use the key from before. `ehosctl` cannot see that.
+- If OpenBao's Secret holds a previous key that EHOS has no id for, the command writes the kit and
+  gives a warning. The id of the current key can then be the id of the previous one.
 - If a change to EHOS did not succeed and names another Secret for a key, the command writes no
   file. Finish the change first.
 - The copy in the file does not own the state. If no installation administrator is left, the
@@ -108,7 +120,8 @@ age -d ehos-office-recovery-kit-2026-12-28.age | tar -tzf -
 
 With `--json`, the command prints one object: `installation`, `file`, `opened_by`, `keys` with the
 `name` and the `id` of each key, `recorded` and `warnings`. `recorded` is `false` when the cluster has no
-record of this kit. age asks for the passphrase on standard error.
+record of this kit. age asks for the passphrase on standard error, which must be a
+terminal. `warnings` also says when the state in the kit can be old.
 
 ## Next steps
 

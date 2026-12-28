@@ -57,7 +57,7 @@ defmodule Ehosctl.ServerHandoverTest do
              `ehosctl server recovery-kit` writes the kit as one encrypted file, while the tunnel is open. The file holds the state passphrase, a copy of the installation, OpenBao's key and the key of second factors. It needs EHOS 0.48.0 or later. age asks for a passphrase of the file:
                ehosctl server tunnel --installation acme
                ehosctl server recovery-kit --installation acme
-             Give the file to the company that owns the installation. When the company has it, remove it from the disk. Tell the passphrase by another channel. Write a new kit after each `ehosctl server up`, and after a key changes.
+             Give the file to the company that owns the installation. When the company has it, remove it from the disk. Tell the passphrase by another channel. Write a new kit after each `ehosctl server up`, `allow` and `admin remove`, and after a key changes.
              The company keeps the passphrase of the file too, and the sign-in and the token of the machine account that the cluster pulls images with. The file does not hold them. It does not hold the snapshots of OpenBao or the backups of the databases.
              Without a current copy of the state, ehosctl cannot change or remove the server. The kit does not own the state: if no installation administrator is left, the company's up and down take the state over with --force.
              With no installation administrator left, the company gets in through the cloud account with the recovery kit, and the server keeps its disk. The installation guide of EHOS says how, in "Get in when no installation administrator is left".

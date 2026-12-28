@@ -429,7 +429,8 @@ defmodule Ehosctl.Server do
   Runs `fun` holding the lock of the installation `name`, the file `<home>/<name>.lock`, and
   returns what it returns (T-47). `up`, `down` and `adopt` hold it for their whole run, `allow`
   and `allow --remove` too, `admin remove` while it removes an SSH entry (T-48), `tunnel` but for
-  `--close` for its whole run, `import` while it puts the copy in place (T-54), and
+  `--close` for its whole run, `import` while it puts the copy in place (T-54),
+  `recovery-kit` from before it reads the keys until it has recorded them (T-64), and
   `export --hand-over` until it has marked the folder as handed over. A command that finds it
   refuses at once, and names the files to remove if no `ehosctl` runs. The lock of a command that
   stopped is broken by the next one, once its process no longer runs (`Ehosctl.FileLock`).

@@ -19,6 +19,8 @@ defmodule Ehosctl.ServerRecoveryKitTest do
   @second_factor_key Base.encode64(:binary.copy(<<9>>, 32))
   @file_name "ehos-office-recovery-kit-2026-12-28.age"
 
+  @values ~s({"secrets":{"seal":{"currentKeyId":"ehos-2","previousKeyId":"ehos-1"}}})
+
   setup %{tmp_dir: dir} do
     installation = Path.join(dir, ".ehos/office")
     File.mkdir_p!(installation)
@@ -30,9 +32,12 @@ defmodule Ehosctl.ServerRecoveryKitTest do
     age = Path.join(dir, "age")
     File.write!(age, "")
 
+    # age shows a passphrase that it makes on the terminal.
+    stub(Ehosctl.TerminalMock, :output_terminal?, fn -> true end)
+
     stub_home(dir)
     stub_now(~U[2026-12-28 10:00:00Z])
-    stub_env(%{"EHOS_STATE_PASSPHRASE" => @passphrase})
+    stub_env(%{"EHOS_STATE_PASSPHRASE" => @passphrase, "NO_COLOR" => "1"})
     cwd = File.cwd!()
     File.cd!(dir)
     on_exit(fn -> File.cd!(cwd) end)
@@ -48,6 +53,11 @@ defmodule Ehosctl.ServerRecoveryKitTest do
     stub(Ehosctl.RunnerMock, :run, fn
       "/mise", ["which", "age" | _tool], _opts -> {age <> "\n", 0}
       program, args, [] -> Ehosctl.RunnerImpl.run(program, args, [])
+    end)
+
+    stub(Ehosctl.RunnerMock, :foreground_on_stderr, fn _age, ["-p", "-o", out, pipe], [] ->
+      File.write!(out, File.read!(pipe))
+      0
     end)
 
     stub(Ehosctl.RunnerMock, :foreground, fn _age, ["-p", "-o", out, pipe], [] ->
@@ -82,7 +92,7 @@ defmodule Ehosctl.ServerRecoveryKitTest do
               To open the file on another computer:
                 ehosctl server import #{@file_name}
 
-              The kit is current until the next `ehosctl server up`, and until one of these keys changes. Then write a new kit:
+              The kit is current until the next `ehosctl server up`, `allow` or `admin remove`, and until one of these keys changes. Then write a new kit:
                 ehosctl server recovery-kit --installation office
               """, ""}
 
@@ -248,8 +258,35 @@ defmodule Ehosctl.ServerRecoveryKitTest do
 
     mock_cluster()
 
-    {0, stdout, ""} = kit([])
-    assert stdout =~ "This computer does not own the state of the server"
+    {0, _stdout, stderr} = kit([])
+    assert stderr =~ "The state in the recovery kit can be old."
+
+    {0, stdout, _stderr} = kit(["--force", "--json"])
+
+    assert [%{"head" => "The state in the recovery kit can be old."} | _] =
+             JSON.decode!(stdout)["warnings"]
+  end
+
+  test "refuses, reading no key, where the passphrase that age makes would go to a file" do
+    for {closed, args, stream} <- [
+          {:output_terminal?, [], "output"},
+          {:error_terminal?, ["--json"], "standard error"}
+        ] do
+      stub(Ehosctl.TerminalMock, closed, fn -> false end)
+
+      {2, "", stderr} = ehosctl(["server", "recovery-kit" | args], [])
+      assert stderr =~ "runs only at a terminal. Do not redirect its #{stream}."
+    end
+  end
+
+  test "warns that the id of the current key can be wrong when the previous one has none",
+       %{sealed: file} do
+    mock_cluster(%{values: ~s({"secrets":{"seal":{"currentKeyId":"ehos-1"}}})})
+
+    {0, stdout, stderr} = kit([])
+    assert stdout =~ "OpenBao's previous key\n"
+    assert stderr =~ "The id of OpenBao's key in the recovery kit can be wrong."
+    assert File.exists?(file)
   end
 
   describe "server import of a kit" do
@@ -297,6 +334,8 @@ defmodule Ehosctl.ServerRecoveryKitTest do
   end
 
   defp kit(args) do
+    stub(Ehosctl.TerminalMock, :error_terminal?, fn -> "--json" in args end)
+
     ehosctl(["server", "recovery-kit", "--installation", "office" | args],
       runner: Ehosctl.CommandRunnerMock
     )
@@ -314,7 +353,7 @@ defmodule Ehosctl.ServerRecoveryKitTest do
         {~s([{"revision":1,"status":"deployed","updated":"","description":""}]), 0}
 
       "helm", ["get", "values" | _args] ->
-        {~s({"secrets":{"seal":{"currentKeyId":"ehos-2","previousKeyId":"ehos-1"}}}), 0}
+        {Map.get(answers, :values, @values), 0}
 
       "kubectl", args ->
         kubectl(

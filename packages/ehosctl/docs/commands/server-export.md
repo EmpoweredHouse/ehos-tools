@@ -86,8 +86,8 @@ installation.
 Before it writes the file, `export` reads the server from the state with the state passphrase. If
 the passphrase does not open the state, or the state has no server, the command writes nothing.
 
-`export --hand-over` refuses while a `server up`, `down`, `adopt`, `allow`, `admin remove`, `tunnel`
-or `import` of the installation runs on this computer. While the export runs, those commands
+`export --hand-over` refuses while a `server up`, `down`, `adopt`, `allow`, `admin remove`, `tunnel`,
+`recovery-kit` or `import` of the installation runs on this computer. While the export runs, those commands
 refuse. When the other command has finished, run your command again. Each of these commands
 holds the file `~/.ehos/<installation>.lock` while it runs. If a command stopped, the next
 command removes its lock file.
@@ -268,7 +268,8 @@ every other copy is stale. Do this only when the owner agrees, or when no owner 
 With `--json`, `export` prints the installation, the file, whether it is a hand-over, and who may
 open it: the fingerprint of each key, or `passphrase`. `import` prints the installation, the
 directory, whether it owns the state, the directory that it kept aside, who exported it and when,
-and the keychain that keeps the state passphrase. `kept_state_passphrase_as` is the name under
+and the keychain that keeps the state passphrase. `recovery_kit` is true when the file is a
+[recovery kit](server-recovery-kit.md). `kept_state_passphrase_as` is the name under
 which the keychain keeps the passphrase of the installation that `import --force` moved aside. It
 is null without `--force`, and when the keychain kept no passphrase for that installation.
 Neither prints a secret.

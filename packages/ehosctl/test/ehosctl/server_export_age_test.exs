@@ -242,6 +242,8 @@ defmodule Ehosctl.ServerExportAgeTest do
   end
 
   defp kit(args) do
+    stub(Ehosctl.TerminalMock, :output_terminal?, fn -> true end)
+
     ehosctl(["server", "recovery-kit", "--installation", "office" | args],
       runner: Ehosctl.CommandRunnerMock
     )

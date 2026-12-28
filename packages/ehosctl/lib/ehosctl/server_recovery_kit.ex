@@ -73,7 +73,8 @@ defmodule Ehosctl.ServerRecoveryKit do
   @impl Ehosctl.Command
   @spec call([atom()], Optimus.ParseResult.t(), keyword()) :: Ehosctl.Command.result()
   def call([], parsed, opts) do
-    with {:ok, name} <- Ehosctl.Server.installation(parsed.options[:installation], opts),
+    with :ok <- at_terminal(parsed.flags.json),
+         {:ok, name} <- Ehosctl.Server.installation(parsed.options[:installation], opts),
          {:ok, output} <-
            SealedCopy.output(
              parsed.options.output,
@@ -83,6 +84,20 @@ defmodule Ehosctl.ServerRecoveryKit do
       home = Ehosctl.Server.home(opts)
       Ehosctl.Server.with_lock(home, name, fn -> written(name, home, output, parsed, opts) end)
     end
+  end
+
+  # age prints a passphrase that it makes itself, so what it prints must not go to a file or a log.
+  defp at_terminal(json?) do
+    terminal = Ehosctl.Terminal.current()
+    shown? = if json?, do: terminal.error_terminal?(), else: terminal.output_terminal?()
+
+    if shown?,
+      do: :ok,
+      else:
+        {:error, :invalid,
+         "This command asks for a passphrase, and can print one, so it runs only " <>
+           "at a terminal. Do not redirect its " <>
+           "#{if json?, do: "standard error", else: "output"}. ehosctl wrote no recovery kit."}
   end
 
   defp written(name, home, output, parsed, opts) do
@@ -170,8 +185,31 @@ defmodule Ehosctl.ServerRecoveryKit do
   end
 
   defp result(kit) do
-    warnings = warnings(kit.record)
+    warnings = old_state(kit.owns?) ++ unfinished(kit.keys) ++ warnings(kit.record)
     %{text: text(kit), json: json(kit, warnings), warnings: warnings}
+  end
+
+  defp old_state(true), do: []
+
+  defp old_state(false),
+    do: [
+      {"The state in the recovery kit can be old.",
+       "This computer does not own the state of the server. The person who owns the state can " <>
+         "write a newer kit."}
+    ]
+
+  # The Secret is written before the ids are set, and an `ehosctl` without them sets the first id
+  # again, so a previous key with no id can mean that the current one has the wrong id.
+  defp unfinished(keys) do
+    if Enum.any?(keys, &match?(%{name: "openbao-previous", id: nil}, &1)),
+      do: [
+        {"The id of OpenBao's key in the recovery kit can be wrong.",
+         "OpenBao's Secret holds a previous key, but EHOS has no id for it. If a change of the " <>
+           "key has not ended, set the ids of both keys, and write a new kit. If the change " <>
+           "ended, remove the field `previous` from the Secret, and write a new kit. The file " <>
+           "holds both keys."}
+      ],
+      else: []
   end
 
   defp warnings(:ok), do: []
@@ -216,7 +254,7 @@ defmodule Ehosctl.ServerRecoveryKit do
         "ehosctl server import #{Shell.word(Path.basename(kit.output))}"
       ]),
       "",
-      Output.commands(current(kit), [
+      Output.commands(changes(), [
         "ehosctl server recovery-kit --installation #{Shell.word(kit.name)}"
       ])
     ])
@@ -227,17 +265,10 @@ defmodule Ehosctl.ServerRecoveryKit do
   defp key(%{name: "openbao-previous", id: id}), do: "OpenBao's previous key, #{id}"
   defp key(%{name: "second-factor"}), do: "The key of second factors"
 
-  defp current(%{owns?: false}),
-    do:
-      "This computer does not own the state of the server, so the state in the kit can be old. " <>
-        "The person who owns the state can write a newer kit. " <> changes()
-
-  defp current(_kit), do: changes()
-
   defp changes,
     do:
-      "The kit is current until the next `ehosctl server up`, and until one of these keys " <>
-        "changes. Then write a new kit:"
+      "The kit is current until the next `ehosctl server up`, `allow` or `admin remove`, and " <>
+        "until one of these keys changes. Then write a new kit:"
 
   # The names, the ids and the file. Neither a key nor its hash.
   defp json(kit, warnings),

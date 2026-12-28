@@ -522,12 +522,13 @@ defmodule EhosPlatform.Server do
        "If you do not make the server again, remove the folder:\n" <>
        "  rm -r #{Shell.word(server.dir)}\n" <>
        "Then remove the copy of the folder and the state passphrase from the password manager " <>
-       "that the installation administrators share, and from the recovery kit of the company " <>
-       "that owns the installation.\n" <>
+       "that the installation administrators share.\n" <>
        "Keep the passphrase if another installation uses it.\n" <>
        "Keep the SSH key if you use it for another server.\n" <>
-       "Keep OpenBao's key while you keep its snapshots.\n" <>
-       "Keep the key of second factors while you keep a copy of the governance database.\n" <>
+       "Keep the file that `ehosctl server recovery-kit` wrote while you keep a snapshot of " <>
+       "OpenBao or a copy of the governance database: it holds their keys. Keep each separate " <>
+       "copy of these keys as long. Then the company that owns the installation removes its " <>
+       "recovery kit.\n" <>
        "If no other installation pulls with the machine account, revoke each of its tokens. " <>
        "Remove the account, or its access to the packages. Then remove its sign-in and its " <>
        "token from the shared password manager and from the recovery kit."}

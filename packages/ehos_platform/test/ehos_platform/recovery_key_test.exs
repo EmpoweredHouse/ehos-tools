@@ -84,6 +84,31 @@ defmodule EhosPlatform.RecoveryKeyTest do
                [{"openbao-current", "ehos-1"}, {"openbao-previous", nil}, {"second-factor", nil}]
     end
 
+    test "takes an emptied previous field, which the chart names no id of, as none",
+         %{opts: opts} do
+      mock_cluster([{1, "deployed", @values}], %{
+        "ehos-openbao-seal" => %{"current" => @current, "previous" => ""},
+        "ehos-governance-second-factor-key" => %{"second-factor-key" => @second_factor}
+      })
+
+      {:ok, keys} = RecoveryKey.read(opts)
+      assert Enum.map(keys, & &1.name) == ["openbao-current", "second-factor"]
+    end
+
+    test "gives kubectl no name that is no Secret's, and takes no id that the chart refuses",
+         %{opts: opts} do
+      for {field, value} <- [{"existingSecret", "--server=x"}, {"currentKeyId", "a b"}] do
+        values = put_in(own_values(), ["secrets", "seal", field], value)
+
+        stub(CommandRunnerMock, :run, fn "helm", args ->
+          helm(args, [{1, "deployed", values}])
+        end)
+
+        assert {:error, message} = RecoveryKey.read(opts)
+        assert message =~ "cannot be read exactly from the Helm release ehos"
+      end
+    end
+
     test "names a Secret or a field that is missing, and gives no key", %{opts: opts} do
       seal = %{"current" => @current}
       factors = %{"second-factor-key" => @second_factor}

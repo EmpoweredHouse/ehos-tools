@@ -81,7 +81,8 @@ defmodule EhosPlatform.RecoveryKey do
   deployed revision of EHOS names (`EhosPlatform.Install.recovery_key_secrets/1`). It never gives
   a part of them: a Secret or a field that is missing, empty or unreadable is an error that names
   it. The previous key is there when the Secret has one, and must be there when the chart names its
-  id.
+  id. One with no id can be left from a change of the key that ended, or be of one that has not:
+  then the id of the current key can be the previous one's.
   """
   @spec read(keyword()) :: {:ok, [t()]} | {:error, Failure.message()}
   def read(opts) do
@@ -96,9 +97,16 @@ defmodule EhosPlatform.RecoveryKey do
          do: {:ok, [current | previous] ++ [second_factor]}
   end
 
-  defp previous(seal, %{previous_id: nil}) when not is_map_key(seal, "previous"), do: {:ok, []}
+  # With no id, the chart gives OpenBao no previous key, and an emptied field holds none.
+  defp previous(seal, %{previous_id: nil} = named) do
+    if seal["previous"] in [nil, ""],
+      do: {:ok, []},
+      else: previous_key(seal, named)
+  end
 
-  defp previous(seal, named) do
+  defp previous(seal, named), do: previous_key(seal, named)
+
+  defp previous_key(seal, named) do
     with {:ok, key} <- key(seal, named.seal, "previous", "openbao-previous", named.previous_id),
          do: {:ok, [key]}
   end
