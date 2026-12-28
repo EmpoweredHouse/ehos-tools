@@ -37,7 +37,9 @@ defmodule Ehosctl.Verify do
   and so on, and `eh_os_contract.lock`.
 
   They run as CI runs them: under the application's own `.tool-versions`, through `mise exec`,
-  and with `MIX_ENV=test`. They run the project's own code, as `mix test` by hand does: run
+  and with `MIX_ENV=test`. Of the secrets `ehosctl` keeps from the programs it starts, they get
+  `SMTP_PASSWORD` and `GITHUB_APP_CLIENT_SECRET`, which an application's own secrets can be
+  named, and no other. They run the project's own code, as `mix test` by hand does: run
   `verify` only in a checkout you trust. Each gate is said on stderr, numbered, and what Mix
   prints follows it there, indented, as it prints it (`Ehosctl.Output.printed/2`), so Mix's own
   `==>` lines are not read as ehosctl's. The result ends with a table of what each gate found,

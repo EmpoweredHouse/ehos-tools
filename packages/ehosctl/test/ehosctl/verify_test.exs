@@ -325,6 +325,7 @@ defmodule Ehosctl.VerifyTest do
     test "Credo locked but no task here is told apart from a lint that finds something",
          %{app: app, opts: opts} do
       File.write!(Path.join(app, "mix.lock"), ~s(%{\n  "credo": {:hex, :credo, "1.7.12"},\n}\n))
+      stub_env(%{"SMTP_PASSWORD" => "the application's"})
 
       mock_no_credo_task()
 
@@ -352,12 +353,22 @@ defmodule Ehosctl.VerifyTest do
                     mix deps.unlock --unused
                   """}
 
-      assert ran() == runs(app, Enum.take(@gates, 4))
+      secret = {"SMTP_PASSWORD", "the application's"}
+
+      assert ran() ==
+               Enum.map(runs(app, Enum.take(@gates, 4)), fn {cmd, args, env} ->
+                 {cmd, args, env ++ [secret]}
+               end)
 
       # Asked as the gate would run, under the same mise, in the application, with `MIX_ENV=test`.
       assert_received {:help_credo, "/bin/mise", args, env: env}
       assert args == ["-C", app, "exec", "--", "mix", "help", "credo"]
-      assert env == [{"MIX_ENV", "test"}, {"MISE_ACTIVATE_AGGRESSIVE", "1"}]
+
+      assert env == [
+               {"MIX_ENV", "test"},
+               {"MISE_ACTIVATE_AGGRESSIVE", "1"},
+               {"SMTP_PASSWORD", "the application's"}
+             ]
 
       mock_credo_findings()
 
