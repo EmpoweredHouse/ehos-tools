@@ -1,10 +1,12 @@
 defmodule Ehosctl.ServerImport do
   @moduledoc """
-  `ehosctl server import FILE`: opens a file that `ehosctl server export` wrote, with the person's
+  `ehosctl server import FILE`: opens a file that `ehosctl server export` or `ehosctl server
+  recovery-kit` wrote, with the person's
   SSH key for the installation or with its passphrase, and puts the copy in `~/.ehos/<name>/`
   (T-45). A copy that `export --hand-over` wrote owns the state; any other is marked as a copy, in
   which `up` and `down` refuse. `age` opens the file at the person's terminal, so that it can ask for a passphrase. The
-  copy is `Ehosctl.InstallationCopy`'s.
+  copy is `Ehosctl.InstallationCopy`'s. Of a recovery kit, it puts the copy there alone: it writes
+  no key, says that the file holds them, and gives no advice to remove it (T-64).
 
   It runs under `ehosctl server` (`c:Ehosctl.Command.mounted/0`), on the local plane: it contacts
   nothing. It refuses an installation of the same name on this computer unless `--force`, which
@@ -44,13 +46,14 @@ defmodule Ehosctl.ServerImport do
   def spec,
     do: [
       about:
-        "Open a file that ehosctl server export wrote, with your SSH key or its passphrase, and " <>
-          "put the copy of the installation in ~/.ehos. ehosctl contacts nothing.",
+        "Open a file that ehosctl server export or ehosctl server recovery-kit wrote, with your " <>
+          "SSH key or its passphrase, and put the copy of the installation in ~/.ehos. Of a " <>
+          "recovery kit, it writes no key. ehosctl contacts nothing.",
       args: [
         file: [
           value_name: "FILE",
           required: true,
-          help: "The file that the other administrator sent."
+          help: "The file that the other administrator sent, or the recovery kit."
         ]
       ],
       options: [
@@ -114,6 +117,7 @@ defmodule Ehosctl.ServerImport do
          :ok <- placed(home, name, marked(entries, owner?, key), {kept, previous}) do
       imported = %{
         name: name,
+        kit?: InstallationCopy.kit?(manifest),
         owner?: owner?,
         identities: opened.identities,
         key: key,
@@ -142,7 +146,8 @@ defmodule Ehosctl.ServerImport do
 
       {:ok, _other} ->
         {:error, :invalid,
-         "#{file} is not a file that `ehosctl server export` wrote: it is not an age file."}
+         "#{file} is not a file that `ehosctl server export` or `ehosctl server recovery-kit` " <>
+           "wrote: it is not an age file."}
 
       {:error, reason} ->
         {:error, :invalid, "ehosctl cannot read #{file}: #{:file.format_error(reason)}."}
@@ -695,15 +700,29 @@ defmodule Ehosctl.ServerImport do
                   "ehosctl login --installation #{n}"
                 ]
               ),
-              Output.commands(remove_said(imported.kept_passphrase), [
-                "rm #{Shell.word(imported.file)}"
-              ])
+              file_said(imported)
             ],
           # Each part apart: a warning, a sentence, a sentence with its commands.
           &["", &1]
         )
     )
   end
+
+  # A recovery kit is the company's only copy of the keys outside the server.
+  defp file_said(%{kit?: true} = imported),
+    do:
+      Output.warning(
+        "Keep the file #{imported.file}. It is a recovery kit, and holds the keys of the installation.",
+        "ehosctl wrote no key to this computer or to the cluster. The file holds OpenBao's key " <>
+          "and the key of second factors. If the server is lost, the company that owns the " <>
+          "installation needs them to restore the data."
+      )
+
+  defp file_said(imported),
+    do:
+      Output.commands(remove_said(imported.kept_passphrase), [
+        "rm #{Shell.word(imported.file)}"
+      ])
 
   defp reach(%{owner?: true} = imported, n, key),
     do: [
@@ -844,7 +863,7 @@ defmodule Ehosctl.ServerImport do
   defp account_said(_place), do: ""
 
   @doc """
-  What `--json` prints: the installation, where it is, the directory kept aside, who exported it
+  What `--json` prints: the installation, whether the file is a recovery kit, where it is, the directory kept aside, who exported it
   and when, and the names under which the keychain keeps passphrases. It holds no secret.
   """
   @spec json(map()) :: map()
@@ -852,6 +871,7 @@ defmodule Ehosctl.ServerImport do
     do: %{
       "installation" => imported.name,
       "owner" => imported.owner?,
+      "recovery_kit" => imported.kit?,
       "directory" => Path.join(imported.home, imported.name),
       "kept" => imported.kept,
       "exported_by" => known(imported.exported_by),
