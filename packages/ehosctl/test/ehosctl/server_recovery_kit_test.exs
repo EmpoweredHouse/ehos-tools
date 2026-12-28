@@ -212,7 +212,7 @@ defmodule Ehosctl.ServerRecoveryKitTest do
     {code, "", stderr} = kit([])
 
     assert code == Ehosctl.Output.code(:failed)
-    assert stderr =~ "The cluster did not answer `helm` in time, so this command stopped `helm`."
+    assert stderr =~ "`helm` did not get an answer from the cluster in the time that it has."
     assert stderr =~ "Is the tunnel open?"
     assert stderr =~ "ehosctl server tunnel --installation office"
     refute File.exists?(file)

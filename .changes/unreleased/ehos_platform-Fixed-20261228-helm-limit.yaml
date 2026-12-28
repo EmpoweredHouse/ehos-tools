@@ -3,8 +3,8 @@ kind: Fixed
 body: |-
     `EhosPlatform.Install` gives each read of a cluster through Helm 1 minute, and each `helm pull` 5
       minutes. It runs them through `run_bounded/3` of the `EhosPlatform.CommandRunner`, not `run/2`,
-      so a runner of your own must answer Helm there too. `helm upgrade` has no such limit. A cluster
-      that does not answer is an error, not a release that is not installed.
+      so a runner of your own must answer Helm there too. `helm upgrade` has no such limit. A read
+      of a prerequisite that fails is an error, not a release that is not installed.
       `EhosPlatform.CommandRunner.run_until/4` takes `:at_most`, the milliseconds a call can take.
 time: 2026-12-28T19:30:01.000000+01:00
 custom:

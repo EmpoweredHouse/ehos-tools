@@ -130,8 +130,8 @@ defmodule EhosPlatform.InstallTest do
   }
 
   # What a read of Helm that passed its limit says, and what to check where no tunnel is certain.
-  @no_answer "The cluster did not answer `helm` in time, so this command stopped `helm`. The " <>
-               "server can have too much load, or the connection to it can be broken."
+  @no_answer "`helm` did not get an answer from the cluster in the time that it has. The server " <>
+               "can have too much load, or the connection to it can be slow or broken."
   @check_connection " Make sure that the server runs and, if you connect through a tunnel, that " <>
                       "the tunnel is open. Then run the command again."
 
@@ -4355,31 +4355,38 @@ defmodule EhosPlatform.InstallTest do
     end
 
     # ehos-tools#1850: the chart installed then would lose the records that the release has.
-    test "installs no chart when acme-dns does not answer and Helm does not give the records in time",
+    test "installs no chart when acme-dns does not answer and Helm cannot read the records",
          %{opts: opts} do
-      calls =
-        record_calls(fn
-          "kubectl", args ->
-            case step(args) do
-              ["rollout", "status", "deployment/acme-dns" | _] ->
-                {"error: timed out waiting for the condition", 1}
+      refused = "Error: query: failed to query with labels: etcdserver: request timed out"
 
-              other ->
-                public_answer(other, %{
-                  issuer: "ehos-acme-console ehos.client.example",
-                  held?: true
-                })
-            end
+      for {answer, error} <- [
+            {{:error, :timeout}, @no_answer <> @check_connection},
+            {{refused, 1}, failed("helm", refused, @check_connection)}
+          ] do
+        calls =
+          record_calls(fn
+            "kubectl", args ->
+              case step(args) do
+                ["rollout", "status", "deployment/acme-dns" | _] ->
+                  {"error: timed out waiting for the condition", 1}
 
-          "helm", ["get", "values", "ehos" | _] ->
-            {:error, :timeout}
+                other ->
+                  public_answer(other, %{
+                    issuer: "ehos-acme-console ehos.client.example",
+                    held?: true
+                  })
+              end
 
-          _program, _args ->
-            nil
-        end)
+            "helm", ["get", "values", "ehos" | _] ->
+              answer
 
-      assert Install.server(opts) == {:error, @no_answer <> @check_connection}
-      refute Enum.any?(calls.(), &match?({"helm", ["upgrade", "--install", "ehos" | _]}, &1))
+            _program, _args ->
+              nil
+          end)
+
+        assert Install.server(opts) == {:error, error}
+        refute Enum.any?(calls.(), &match?({"helm", ["upgrade", "--install", "ehos" | _]}, &1))
+      end
     end
 
     # ehos-tools#901: the note on the network is not a change of the records.
@@ -4621,7 +4628,7 @@ defmodule EhosPlatform.InstallTest do
       assert Install.server(opts) ==
                {:error,
                 %EhosPlatform.Failure{
-                  said: "`helm` failed with exit status 1.",
+                  said: "`helm` failed with exit status 1." <> @check_connection,
                   tool_output: [{"helm", "Error: the server timed out"}],
                   applied: false
                 }}
@@ -5432,15 +5439,29 @@ defmodule EhosPlatform.InstallTest do
                )
     end
 
-    # ehos-tools#1850: Helm ends a TLS handshake after 10 seconds, before its limit here.
-    test "installs nothing when Helm cannot reach the cluster", %{target: target} do
-      unreachable = "Error: kubernetes cluster unreachable: net/http: TLS handshake timeout"
-      calls = record_calls([{{"helm", ["list"]}, {unreachable, 1}}])
+    # ehos-tools#1850: Helm ends a TLS handshake after 10 seconds, before its limit here, and says
+    # other words when the server fails once it is reached.
+    test "installs nothing when Helm cannot read what is installed", %{target: target} do
+      for printed <- [
+            "Error: kubernetes cluster unreachable: net/http: TLS handshake timeout",
+            "Error: list: failed to list: the server was unable to return a response in time"
+          ] do
+        calls = record_calls([{{"helm", ["list"]}, {printed, 1}}])
 
-      assert Install.prerequisites(target) ==
-               {:error, failed("helm", unreachable, @check_connection)}
+        assert Install.prerequisites(target) ==
+                 {:error, failed("helm", printed, @check_connection)}
 
-      refute Enum.any?(calls.(), &match?({"helm", ["upgrade" | _]}, &1))
+        refute Enum.any?(calls.(), &match?({"helm", ["upgrade" | _]}, &1))
+      end
+    end
+
+    test "says that Helm is not installed on this computer", %{target: target} do
+      record_calls(fn
+        "helm", _args -> {:error, :not_found}
+        _program, _args -> nil
+      end)
+
+      assert {:error, "`helm` is not installed" <> _rest} = Install.prerequisites(target)
     end
 
     # ehos-tools#1850: no answer does not say that a release is not installed.

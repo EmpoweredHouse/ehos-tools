@@ -1,11 +1,11 @@
 project: ehosctl
 kind: Fixed
 body: |-
-    `ehosctl` no longer waits without a limit when a cluster accepts the connection and does not
-      answer. Each read through Helm stops after 1 minute, and each download of a chart after 5
-      minutes. The message then says what to check, such as the tunnel. If the cluster does not say
-      what is installed, `ehosctl install` and `ehosctl upgrade` stop, and do not take it as not
-      installed.
+    When `ehosctl` reads a cluster through Helm and the cluster does not answer, the read stops
+      after 1 minute. The message says what to check, such as the tunnel. Each `helm pull` stops
+      after 5 minutes. `helm upgrade` has no such limit, also while it downloads a chart. If the
+      read of what is installed fails, `ehosctl install` and `ehosctl upgrade` stop, and do not
+      take it as not installed.
 time: 2026-12-28T19:30:00.000000+01:00
 custom:
     Breaking: "No"

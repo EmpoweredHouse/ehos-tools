@@ -1421,9 +1421,9 @@ defmodule EhosPlatform.Install do
   defp unchanged(%{moving_from: old}), do: "EHOS did not move, and still answers at #{old}"
   defp unchanged(_public), do: "EHOS is not installed yet"
 
-  # The records' values the running release holds, or nil when it holds none or Helm refuses the
-  # read. A read that the cluster did not answer is an error: nil would install the chart without
-  # the records that the release has (ehos-tools#1850).
+  # The records' values the running release holds, or nil when it holds none. A read that failed
+  # is an error: nil would install the chart without the records that the release has
+  # (ehos-tools#1850).
   defp release_records(target) do
     case helm_json(target, [
            "get",
@@ -4556,11 +4556,11 @@ defmodule EhosPlatform.Install do
       :error ->
         {:error, "Helm's answer about Traefik's release is not JSON. Nothing was changed"}
 
-      {:error, :timeout} = result ->
-        connection_hint(failure("helm", result))
+      {:error, :not_found} = result ->
+        failure("helm", result)
 
       result ->
-        failure("helm", result)
+        connection_hint(failure("helm", result))
     end
   end
 
@@ -4664,10 +4664,9 @@ defmodule EhosPlatform.Install do
     end
   end
 
-  # Deployed at the pinned version with the same values; anything Helm refuses, or answers
-  # otherwise, installs it again, which is what every run did before. A read that the
-  # cluster did not answer is an error: it does not say that the release is not installed
-  # (ehos-tools#1850).
+  # Deployed at the pinned version with the same values; a release that is not there, or is there
+  # otherwise, is installed again. A read that failed is an error: it does not say that the release
+  # is not installed (ehos-tools#1850).
   defp release_installed(target, release) do
     with {:ok, listed} <-
            helm_json(target, [
@@ -4698,22 +4697,29 @@ defmodule EhosPlatform.Install do
     end
   end
 
-  # What Helm printed, or `:error`, which the callers take for "not installed". A read that the
-  # cluster did not answer is `{:error, message}`, which they must not: one stopped at its limit, or
-  # one that Helm ended itself, as it does 10 seconds into a TLS handshake.
+  # What Helm printed, or `:error`, which the callers take for "not installed": no such release, no
+  # JSON, or no Helm, which the install then says. A read that failed in any other way is
+  # `{:error, message}`: one stopped at its limit, or one that Helm ended itself, as it does 10
+  # seconds into a TLS handshake.
   defp helm_json(target, args) do
     kubeconfig = if target.kubeconfig, do: ["--kubeconfig", target.kubeconfig], else: []
 
     case helm_read(target.runner, args ++ ["--kube-context", target.context | kubeconfig]) do
-      {output, 0} -> with {:error, _not_json} <- Jason.decode(output), do: :error
-      {:error, :timeout} = result -> connection_hint(failure("helm", result))
-      {output, _status} = result -> unanswered(output =~ ~r/cluster unreachable/i, result)
-      _not_run -> :error
+      {output, 0} ->
+        with {:error, _not_json} <- Jason.decode(output), do: :error
+
+      {:error, :timeout} = result ->
+        connection_hint(failure("helm", result))
+
+      {output, status} = result when is_integer(status) ->
+        if String.contains?(output, "release: not found"),
+          do: :error,
+          else: connection_hint(failure("helm", result))
+
+      _not_run ->
+        :error
     end
   end
-
-  defp unanswered(true, result), do: connection_hint(failure("helm", result))
-  defp unanswered(false, _result), do: :error
 
   @doc false
   # Helm's arguments for nested values, keys sorted so the arguments do not depend on a map's
@@ -6417,7 +6423,7 @@ defmodule EhosPlatform.Install do
   defp pull_failure(_reference, result), do: failure("helm", result)
 
   # A change to the cluster. It has no limit here: Helm, killed in the middle of a revision, leaves
-  # it pending, and `--timeout` is how Helm itself stops.
+  # it pending. Helm's own `--timeout` limits its wait for the cluster, not its download of a chart.
   defp helm(target, args) do
     kubeconfig = if target.kubeconfig, do: ["--kubeconfig", target.kubeconfig], else: []
     run(target.runner, "helm", args ++ ["--kube-context", target.context | kubeconfig])
@@ -6438,8 +6444,8 @@ defmodule EhosPlatform.Install do
   defp failure(program, {:error, :timeout}),
     do:
       {:error,
-       "The cluster did not answer `#{program}` in time, so this command stopped `#{program}`. " <>
-         "The server can have too much load, or the connection to it can be broken."}
+       "`#{program}` did not get an answer from the cluster in the time that it has. The server " <>
+         "can have too much load, or the connection to it can be slow or broken."}
 
   defp failure(program, {output, status}),
     do: {:error, Failure.exited(program, status, output)}
