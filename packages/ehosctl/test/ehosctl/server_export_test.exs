@@ -2286,6 +2286,45 @@ defmodule Ehosctl.ServerExportTest do
                JSON.decode!(json)
     end
 
+    test "says to ask for the state passphrase when the copy holds none", %{
+      receiver: receiver,
+      age: age
+    } do
+      for {none, i} <- Enum.with_index([%{}, %{"state_passphrase" => ""}]) do
+        stub_home(Path.join(receiver, "home#{i}"))
+
+        manifest =
+          Map.merge(%{"format" => 1, "installation" => "office", "exported_by" => "jan"}, none)
+
+        tar = Path.join(receiver, "crafted.tgz")
+
+        :ok =
+          :erl_tar.create(
+            String.to_charlist(tar),
+            [
+              {~c"ehos-export.json", JSON.encode!(manifest)},
+              {~c"office/installation.json", ~s({"provider":"gcp"})},
+              {~c"office/terraform.tfstate", "state"}
+            ],
+            [:compressed]
+          )
+
+        file = crafted_tgz(receiver, age, tar)
+        Hammox.expect(Ehosctl.StatePassphraseMock, :put, 0, fn _name, _passphrase -> :ok end)
+
+        {0, stdout, ""} = ehosctl(["server", "import", file, "--ssh-key", "/keys/anna"], [])
+
+        assert stdout =~
+                 """
+                 ! The copy holds no state passphrase.
+                   Ask the person who exported it for the passphrase, and set it as EHOS_STATE_PASSPHRASE for the commands of `ehosctl server`. Put it in your password manager.
+                 """
+
+        assert stdout =~ "\n\nRemove the file that you imported:\n  rm #{file}\n"
+        refute stdout =~ "ehos-export.json"
+      end
+    end
+
     test "refuses a file that is not an age file", %{receiver: receiver} do
       file = Path.join(receiver, "notes.txt")
       File.write!(file, "not a copy")

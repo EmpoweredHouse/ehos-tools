@@ -1,0 +1,9 @@
+project: ehosctl
+kind: Fixed
+body: |-
+    When a copy holds no state passphrase, `ehosctl server import` says to ask the person who
+      exported it, and not to read the passphrase from the file.
+time: 2026-12-28T22:00:02.000000+01:00
+custom:
+    Breaking: "No"
+    Issue: EmpoweredHouse/ehos-tools#1866

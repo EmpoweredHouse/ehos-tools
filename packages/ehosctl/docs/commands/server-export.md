@@ -156,11 +156,12 @@ The command opens the file with each `~/.ssh/ehos_<name>_admin`, or with the key
 gives. A file with a passphrase opens with the passphrase that age asks for. The copy goes to
 `~/.ehos/office`, readable by the person alone. The command keeps the state passphrase in macOS's
 keychain, or in the Secret Service on Linux when `secret-tool` is installed. `ehosctl server` reads
-it from there when `EHOS_STATE_PASSPHRASE` is not set. If the variable is set and the keychain
-keeps another passphrase for the installation, `ehosctl server` uses the variable, and says so: to
-compare them, it reads the keychain also when the variable is set. If the computer has no keychain
-that `ehosctl` can use, or the command cannot read it, the command says how to read the passphrase
-from the file. It then writes nothing to the keychain.
+it from there when `EHOS_STATE_PASSPHRASE` is not set. If the variable is set and the keychain keeps
+another passphrase for the installation, `ehosctl server` uses the variable, and says so: to compare
+them, it reads the keychain also when the variable is set. If the computer has no keychain that
+`ehosctl` can use, or the command cannot read it, the command says how to read the passphrase from
+the file. It then writes nothing to the keychain. If the copy holds no passphrase, the command says
+to ask the person who exported it.
 
 The keychain can have another passphrase for that name when the computer has no folder of the
 installation. This occurs after you remove or move the folder. The command then keeps that
@@ -201,13 +202,15 @@ writes no key. It then says to keep the file, because the file holds the keys
 The keychain keeps the passphrase after `ehosctl server down`, because `up` makes the server again
 from the folder. If `down` used that passphrase, it prints the command that removes it. Remove it
 when you remove the folder. Do not run that command after you import the installation again: it then
-removes the passphrase of that import. If the folder holds no state and the keychain keeps a
-passphrase for its name, that passphrase is from a folder that was removed or moved. `ehosctl server
-up` and `ehosctl server adopt` then refuse to write a state with it. Set `EHOS_STATE_PASSPHRASE` to
-a new passphrase. If no folder that you moved uses the old passphrase, remove it with the command
-that they print. If the variable is set to another passphrase, a command uses the variable, warns,
-and prints that command. If the folder holds only a backup or a copy of a state, or `ehosctl` cannot
-read the folder, the commands refuse or warn, and say to keep the passphrase.
+removes the passphrase of that import. If the folder holds no state, `down` does not print that
+command, because a folder that you moved can need the passphrase. If the folder holds no state and
+the keychain keeps a passphrase for its name, that passphrase is from a folder that was removed or
+moved. `ehosctl server up` and `ehosctl server adopt` then refuse to write a state with it. Set
+`EHOS_STATE_PASSPHRASE` to a new passphrase. If no folder that you moved uses the old passphrase,
+remove it with the command that they print. If the variable is set to another passphrase, a command
+uses the variable, warns, and prints that command. If the folder holds only a backup or a copy of a
+state, or `ehosctl` cannot read the folder, the commands refuse or warn, and say to keep the
+passphrase.
 
 The command reads the file as a file from another person. It imports nothing when the copy holds:
 
@@ -217,6 +220,7 @@ The command reads the file as a file from another person. It imports nothing whe
   exception: `import` leaves it out of the copy that it writes;
 - `installation.json`, `server.tfvars.json` or `terraform.tfstate` in other letters than `export`
   writes them;
+- a state passphrase with a NUL character, which no state passphrase can have;
 - more than 64 MiB, or more than 1000 files. A folder of an installation without `tofu/` is less
   than 1 MB.
 
