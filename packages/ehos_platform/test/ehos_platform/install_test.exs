@@ -1517,7 +1517,13 @@ defmodule EhosPlatform.InstallTest do
                ~s(ei.cursorKey.existingSecret="5678")
              ], [name: "1234"]}
           ] do
-        calls = record_calls([{pseudonym_step("1234"), {Jason.encode!(@pseudonym), 0}}])
+        name = given[:own_secrets]["ei.pseudonymKey.existingSecret"]
+
+        calls =
+          record_calls([
+            {{:helm, ["get", "values", "ehos"]}, pseudonym_named(name)},
+            {pseudonym_step("1234"), {Jason.encode!(@pseudonym), 0}}
+          ])
 
         assert opts |> Keyword.merge(given) |> Install.server() ==
                  {:ok, running(dir, ei: role)}
@@ -2319,6 +2325,26 @@ defmodule EhosPlatform.InstallTest do
         record_calls(key_answers(before, after_, "ehos-ei-pseudonym-key"))
         assert Install.server(opts) == {:ok, running(dir, ei: [new?: new?])}
       end
+    end
+
+    # A change with Helm that failed left the name out, and a recipient may have read since: EHOS
+    # then took the chart's key, and this run gives it the company's.
+    test "names the pseudonym key as new when the release named another Secret before the run",
+         %{opts: opts, dir: dir} do
+      own = %{"ei.pseudonymKey.existingSecret" => "office-key"}
+      company = put_in(@pseudonym, ["data", "key"], Base.encode64("the company's key"))
+      [_read, charted] = key_answers(nil, nil, "office-key")
+
+      record_calls([
+        {{:helm, ["get", "values", "ehos"]},
+         fn -> pseudonym_named(if Process.get(:charted), do: "office-key") end},
+        {pseudonym_step(), {Jason.encode!(@pseudonym), 0}},
+        {pseudonym_step("office-key"), {Jason.encode!(company), 0}},
+        charted
+      ])
+
+      assert opts |> Keyword.merge(ei: true, own_secrets: own) |> Install.server() ==
+               {:ok, running(dir, ei: [name: "office-key", new?: true])}
     end
 
     test "names the pseudonym key as new on the run after one that failed once the chart made it, or could not read it",
@@ -9632,6 +9658,10 @@ defmodule EhosPlatform.InstallTest do
        ]},
       second_factor_step()
     ]
+
+  # The release's values, with the Secret of the pseudonym key that they name, nil for none.
+  defp pseudonym_named(name),
+    do: {Jason.encode!(%{"ei" => %{"pseudonymKey" => %{"existingSecret" => name}}}), 0}
 
   defp second_factor_step(name \\ "ehos-governance-second-factor-key"), do: key_step(name)
   defp pseudonym_step(name \\ "ehos-ei-pseudonym-key"), do: key_step(name)

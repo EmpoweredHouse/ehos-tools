@@ -738,31 +738,37 @@ defmodule EhosPlatform.Install do
     %{
       openbao: key_secret(target, seal_name(values), &seal_hash/1),
       second_factor: second_factor_read(target, values),
-      pseudonym: pseudonym_read(target, opts)
+      pseudonym: pseudonym_read(target, values, Keyword.get(opts, :ei))
     }
   end
 
-  # Not the chart's own name when the values could not be read: the installation may name another,
-  # and the wrong key would then be the one to store.
-  defp second_factor_read(_target, :unread), do: :unread
+  defp second_factor_read(target, values) do
+    path = ["governance", "secondFactorKey", "existingSecret"]
+    named_key(target, values, path, @second_factor_key, &second_factor_hash/1)
+  end
 
-  defp second_factor_read(target, {:ok, values}) do
-    case secret_name(at(values, ["governance", "secondFactorKey", "existingSecret"])) do
+  # The pseudonym key where this run installs the role `ei`, and `:none` where it does not, though
+  # the Secret of a role turned off stays. Before the chart, the release can name another Secret
+  # than this run: a change with Helm that failed may have left the name out, and EHOS then took
+  # the key the chart made.
+  defp pseudonym_read(target, values, true) do
+    path = ["ei", "pseudonymKey", "existingSecret"]
+    named_key(target, values, path, @ei_pseudonym_key, &pseudonym_hash/1)
+  end
+
+  defp pseudonym_read(_target, _values, _off), do: :none
+
+  # The key in the Secret the release's values name at `path`, else in the one the chart makes. Not
+  # the chart's own name when the values could not be read: the installation may name another, and
+  # the wrong key would then be the one to store.
+  defp named_key(_target, :unread, _path, _chart, _hash), do: :unread
+
+  defp named_key(target, {:ok, values}, path, chart, hash) do
+    case secret_name(at(values, path)) do
       :unreadable -> :unread
-      name -> key_secret(target, name || @second_factor_key, &second_factor_hash/1)
+      name -> key_secret(target, name || chart, hash)
     end
   end
-
-  # The pseudonym key where this run installs the role `ei`, from the Secret its options name, else
-  # the chart's; `:none` where it does not, though the Secret of a role turned off stays.
-  defp pseudonym_read(target, opts) do
-    if Keyword.get(opts, :ei) == true,
-      do: key_secret(target, pseudonym_name(opts[:own_secrets]), &pseudonym_hash/1),
-      else: :none
-  end
-
-  defp pseudonym_name(own),
-    do: (own || %{})["ei.pseudonymKey.existingSecret"] || @ei_pseudonym_key
 
   defp key_secret(target, name, hash) do
     args =
@@ -1872,7 +1878,13 @@ defmodule EhosPlatform.Install do
   """
   @spec ei_pseudonym_key(own_secrets(), keyword()) :: Secret.t() | nil
   def ei_pseudonym_key(own, opts) when is_map(own),
-    do: key_held(:ei_pseudonym_key, pseudonym_name(own), &pseudonym_hash/1, opts)
+    do:
+      key_held(
+        :ei_pseudonym_key,
+        own["ei.pseudonymKey.existingSecret"] || @ei_pseudonym_key,
+        &pseudonym_hash/1,
+        opts
+      )
 
   # The chart's own Secret may not be the one that runs, so nothing is said of it.
   defp key_held(_kind, :unreadable, _hash, _opts), do: nil
