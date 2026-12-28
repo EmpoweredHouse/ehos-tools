@@ -1820,8 +1820,8 @@ defmodule EhosPlatform.Install do
   It is an error when EHOS was never deployed, when a name or an id cannot be told as the chart
   read it, and when a later revision, one that failed or that has not ended, names another Secret or
   id, or can no longer be read: EHOS or OpenBao may then use the key of that one. Options as
-  `installed/1`'s, and `:deadline`, the `System.monotonic_time(:millisecond)` at which Helm is
-  stopped. None: no limit.
+  `installed/1`'s, and `:deadline`, the time in UTC at which Helm is stopped, by the
+  `EhosPlatform.Clock` in `:clock`. None: no limit.
   """
   @spec recovery_key_secrets(keyword()) ::
           {:ok, recovery_key_secrets()} | {:error, Failure.message()}
@@ -1877,8 +1877,8 @@ defmodule EhosPlatform.Install do
       else:
         {:error,
          "Too many changes to EHOS did not succeed since Helm revision #{deployed}, and one can " <>
-           "have changed a key. Run `ehosctl upgrade` or `ehosctl install` until it succeeds " <>
-           "first"}
+           "have changed a key. Back up OpenBao's key by hand, then run `ehosctl upgrade` or " <>
+           "`ehosctl install` until it succeeds"}
   end
 
   defp same_key_secrets(later, named, read) do
@@ -2107,7 +2107,7 @@ defmodule EhosPlatform.Install do
 
   # The release's revisions, oldest first; none when there is no release.
   defp history(runner, on_release, opts) do
-    case CommandRunner.run_until(runner, "helm", ["history" | on_release], opts[:deadline]) do
+    case CommandRunner.run_until(runner, "helm", ["history" | on_release], opts) do
       {output, 0} ->
         case last_json(output) do
           {:ok, revisions} when is_list(revisions) ->
@@ -2150,7 +2150,7 @@ defmodule EhosPlatform.Install do
   defp values(runner, on_release, revision, opts) do
     args = ["get", "values" | on_release] ++ ["--revision", "#{revision}"]
 
-    case CommandRunner.run_until(runner, "helm", args, opts[:deadline]) do
+    case CommandRunner.run_until(runner, "helm", args, opts) do
       {output, 0} ->
         case last_json(output) do
           {:ok, values} when is_map(values) or is_nil(values) ->

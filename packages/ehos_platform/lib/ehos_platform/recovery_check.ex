@@ -14,10 +14,12 @@ defmodule EhosPlatform.RecoveryCheck do
   answer here knows, so each text says what was compared.
   """
 
+  alias EhosPlatform.ClockImpl
   alias EhosPlatform.Failure
   alias EhosPlatform.RecoveryKey
   alias EhosPlatform.Shell
 
+  # As `EhosPlatform.Install` matches the name of a Secret in the Helm values.
   @secret_name ~r/\A[a-z0-9]([a-z0-9.-]{0,251}[a-z0-9])?\z/
 
   @enforce_keys [:record, :keys]
@@ -37,14 +39,16 @@ defmodule EhosPlatform.RecoveryCheck do
         }
 
   # For all the calls of `read/1` together: a warning must not hold a command that has ended.
-  @most 60_000
+  @most_seconds 60
 
   @doc """
-  Reads the record and the keys through the installation's kubeconfig, within a minute. Options as `EhosPlatform.Install.installed/1`'s.
+  Reads the record and the keys through the installation's kubeconfig, within a minute. Options as
+  `EhosPlatform.Install.installed/1`'s, and `:clock`, an `EhosPlatform.Clock`.
   """
   @spec read(keyword()) :: t()
   def read(opts) do
-    opts = Keyword.put(opts, :deadline, System.monotonic_time(:millisecond) + @most)
+    clock = Keyword.get(opts, :clock, ClockImpl)
+    opts = Keyword.put(opts, :deadline, DateTime.add(clock.utc_now(), @most_seconds))
 
     case RecoveryKey.recorded(opts) do
       {:ok, record} -> %__MODULE__{record: {:ok, record}, keys: keys(opts)}

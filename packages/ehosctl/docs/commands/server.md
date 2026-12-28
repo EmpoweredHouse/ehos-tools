@@ -297,10 +297,10 @@ for 12 hours
 Kubernetes, so it shows them when EHOS is stopped.
 
 `status` also gives the date of the last [recovery kit](server-recovery-kit.md), or says that none
-is recorded. It warns when the installation uses other keys than that kit holds. Of a
-key, only its SHA-256 leaves the server. `status` compares only the keys. No warning does not mean that the kit is current, because the state of the server can have
-changed since. If `status` cannot compare the keys, it says why, and still succeeds. The
-comparison takes a minute at most.
+is recorded. It warns when the installation uses other keys than that kit holds. Of a key, only its
+SHA-256 leaves the server. `status` compares only the keys. No warning does not mean that the kit is
+current, because the state of the server can have changed since. If `status` cannot compare the keys,
+it says why, and still succeeds. The comparison takes a minute at most.
 
 ## Write a new state for a server that exists
 

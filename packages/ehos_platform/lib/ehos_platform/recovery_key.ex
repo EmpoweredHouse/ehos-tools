@@ -136,7 +136,7 @@ defmodule EhosPlatform.RecoveryKey do
   defp secret(target, name, kind, opts) do
     args = ["get", "secret", name, "-n", @namespace, "--ignore-not-found", "-o", "json"]
 
-    case kubectl(target, args, opts[:deadline]) do
+    case kubectl(target, args, opts) do
       {output, 0} -> data(output, name, kind)
       result -> failure(result)
     end
@@ -198,7 +198,7 @@ defmodule EhosPlatform.RecoveryKey do
     args = ["get", "secret", @record, "-n", @namespace, "--ignore-not-found", "-o", "json"]
 
     with {:ok, target} <- Install.lease_target(opts),
-         {output, 0} <- kubectl(target, args, opts[:deadline]),
+         {output, 0} <- kubectl(target, args, opts),
          {:ok, record} <- object(output) do
       recorded_fields(decoded(record["data"]))
     else
@@ -352,9 +352,9 @@ defmodule EhosPlatform.RecoveryKey do
   defp metadata(nil), do: %{"name" => @record, "namespace" => @namespace}
   defp metadata(version), do: Map.put(metadata(nil), "resourceVersion", version)
 
-  defp kubectl(target, args, deadline \\ nil) do
+  defp kubectl(target, args, opts \\ []) do
     args = Install.kubectl_args(target, [@request_timeout | args])
-    CommandRunner.run_until(target.runner, "kubectl", args, deadline)
+    CommandRunner.run_until(target.runner, "kubectl", args, opts)
   end
 
   defp failure({:error, :timeout}), do: {:error, "`kubectl` did not answer in time"}

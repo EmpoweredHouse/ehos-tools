@@ -3,6 +3,7 @@ defmodule EhosPlatform.RecoveryCheckTest do
 
   import Hammox
 
+  alias EhosPlatform.ClockMock
   alias EhosPlatform.CommandRunnerMock
   alias EhosPlatform.RecoveryCheck
   alias EhosPlatform.Shell
@@ -208,23 +209,24 @@ defmodule EhosPlatform.RecoveryCheckTest do
       end
     end
 
-    # Helm drops a default that is set to null, and the chart reads a number or a boolean as text.
+    # The chart reads a number or a boolean as text where it is a name or an id, and an id of the
+    # previous key that is 0 or false as none.
     test "read null, numbers and booleans in the Helm values as the chart does", context do
-      for {field, value, previous} <- [
+      # The chart's own Secret, and one of the installation's named by a number.
+      other = %{@seal => %{"current" => @other}, "123" => @secrets[@seal]}
+
+      for {field, value, secrets} <- [
             {"existingSecret", nil, %{}},
-            {"existingSecret", 123, %{}},
+            {"existingSecret", 123, other},
+            {"currentKeyId", 0, %{}},
+            {"currentKeyId", false, %{}},
             {"previousKeyId", nil, %{}},
-            {"previousKeyId", 0, %{"previous" => @previous}},
-            {"previousKeyId", false, %{"previous" => @previous}}
+            {"previousKeyId", 0, %{}},
+            {"previousKeyId", false, %{}}
           ] do
         values = put_in(@values, ["secrets", "seal", field], value)
-        seal = Map.merge(@secrets[@seal], previous)
-        secrets = Map.merge(@secrets, %{@seal => seal, "123" => seal})
-
-        kit =
-          if previous == %{}, do: @kit, else: Map.put(@kit, "openbao-previous", @previous)
-
-        cluster = cluster(revisions: [{1, "deployed", values}], secrets: secrets, kit: kit)
+        secrets = Map.merge(@secrets, secrets)
+        cluster = cluster(revisions: [{1, "deployed", values}], secrets: secrets)
         assert RecoveryCheck.warnings(both(cluster, context), "acme") == []
       end
     end
@@ -266,15 +268,17 @@ defmodule EhosPlatform.RecoveryCheckTest do
     test "gives all the calls together a minute, and says when it is over", %{opts: opts} do
       cluster = cluster()
 
-      expect(CommandRunnerMock, :run_bounded, 2, fn
-        "kubectl", args, left when left in 1..60_000 ->
-          Process.sleep(20)
-          kubectl(step(args), cluster)
+      # The start, then the time before each call: the third call would start after the minute.
+      times = [~U[2026-12-28 10:00:00Z], ~U[2026-12-28 10:00:00Z], ~U[2026-12-28 10:00:45Z]]
+      for now <- times, do: expect(ClockMock, :utc_now, fn -> now end)
+      expect(ClockMock, :utc_now, fn -> ~U[2026-12-28 10:01:00Z] end)
 
-        "helm", ["history" | _args], left when left in 1..59_980 ->
-          {:error, :timeout}
+      expect(CommandRunnerMock, :run_bounded, 2, fn
+        "kubectl", args, 60_000 -> kubectl(step(args), cluster)
+        "helm", ["history" | _args] = args, 15_000 -> helm(args, cluster.revisions)
       end)
 
+      opts = Keyword.put(opts, :clock, ClockMock)
       assert %RecoveryCheck{keys: {:error, reason}} = check = RecoveryCheck.read(opts)
       assert reason == "`helm` did not answer in time"
       assert [{"ehosctl did not compare" <> _rest, _why}] = RecoveryCheck.warnings(check, "acme")
