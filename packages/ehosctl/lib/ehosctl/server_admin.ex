@@ -22,6 +22,7 @@ defmodule Ehosctl.ServerAdmin do
   @behaviour Ehosctl.Command
 
   alias Ehosctl.PlatformReport
+  alias Ehosctl.SealedCopy
 
   @impl Ehosctl.Command
   def name, do: :admin
@@ -161,30 +162,44 @@ defmodule Ehosctl.ServerAdmin do
   # T-48: the person's SSH entry goes with their key. Only the folder that owns the state changes
   # the entries, under the lock, as `allow --remove` does.
   defp removed(administrators, server, person, platform_opts) do
-    case platform_opts |> server.entries() |> entry(person) do
+    entries = server.entries(platform_opts)
+
+    entries
+    |> entry(person)
+    |> removed(administrators, server, person, platform_opts)
+    |> Ehosctl.RecoveryCheck.reminded(platform_opts[:name], owns(entries, platform_opts))
+    |> reported()
+  end
+
+  defp owns({:ok, %{copy?: copy?}}, _platform_opts), do: if(copy?, do: :copy, else: :owner)
+
+  # Entries that cannot be read do not say whose folder it is; its record does.
+  defp owns({:error, _message}, platform_opts) do
+    place = platform_opts[:home] |> Path.join(platform_opts[:name]) |> SealedCopy.place()
+    if SealedCopy.owns_state?(place), do: :owner, else: :copy
+  end
+
+  defp removed(entry, administrators, server, person, platform_opts) do
+    case entry do
       :none ->
-        person |> administrators.remove(platform_opts) |> reported()
+        administrators.remove(person, platform_opts)
 
       :copy ->
         person
         |> administrators.remove(platform_opts)
         |> with_warning(entry_kept(person, platform_opts, "Ask the owner of the state to run:"))
-        |> reported()
 
       :last ->
         person
         |> administrators.remove(platform_opts)
         |> with_warning(entry_kept(person, platform_opts, @last_entry))
-        |> reported()
 
       :owner ->
-        platform_opts[:home]
-        |> Ehosctl.Server.with_lock(platform_opts[:name], fn ->
+        Ehosctl.Server.with_lock(platform_opts[:home], platform_opts[:name], fn ->
           person
           |> administrators.remove(platform_opts)
           |> entry_removed(server, person, platform_opts)
         end)
-        |> reported()
     end
   end
 
