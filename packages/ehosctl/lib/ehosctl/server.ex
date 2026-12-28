@@ -999,8 +999,9 @@ defmodule Ehosctl.Server do
         "The folder of the installation #{name}, #{dir}, holds no state. The state says what to " <>
           "remove.",
       advice:
-        "If you moved the folder or its state, move it back, and run the command again. " <>
-          "If the state is lost, remove the server in the console of its provider."
+        "If you moved the folder or its state, move it back, and run the command again. If the " <>
+          "console of the provider shows nothing of this installation, remove the folder. " <>
+          lost_state()
     )
   end
 
@@ -1013,9 +1014,16 @@ defmodule Ehosctl.Server do
       advice:
         "Keep the state passphrase while the folder can need it. If ehosctl cannot read the " <>
           "folder, give yourself access to it. If you moved the state, move it back. Then run " <>
-          "the command again. If the state is lost, remove the server in the console of its " <>
-          "provider."
+          "the command again. " <> lost_state()
     )
+  end
+
+  # `adopt` takes GCP and Oracle Cloud alone. AWS refuses to remove a server that it protects.
+  defp lost_state do
+    "If the state is lost on GCP or Oracle Cloud, move the folder to another place, run " <>
+      "`ehosctl server adopt`, and then this command. If it is lost on AWS or OVHcloud, remove " <>
+      "the server, its network and its public address in the console of the provider. On AWS, " <>
+      "turn off the termination protection of the server first."
   end
 
   # The passphrase came from the keychain: neither `opts` nor the variable gave one.
@@ -1033,11 +1041,12 @@ defmodule Ehosctl.Server do
   # What the folder holds: OpenTofu's state, readable or not; else a file that the keychain's
   # passphrase may be the only one to open (the state as a link to nothing, its backup, or the
   # copy in plain text that an `adopt` that stopped leaves, or a backup of the database), or a
-  # folder that cannot be looked into; else nothing.
+  # folder that cannot be looked into; else nothing. OpenTofu makes the state's file when it locks
+  # it, so one of 0 bytes, which a killed apply leaves, is not a state.
   # sobelow_skip ["Traversal.FileModule"]
   defp folder(dir) do
     cond do
-      File.exists?(Path.join(dir, "terraform.tfstate")) ->
+      match?({:ok, %{size: size}} when size > 0, File.stat(Path.join(dir, "terraform.tfstate"))) ->
         :state
 
       Enum.any?(~w(terraform.tfstate terraform.tfstate.backup adopt.tfstate), &maybe?(dir, &1)) ->

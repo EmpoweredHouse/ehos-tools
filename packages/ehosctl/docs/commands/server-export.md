@@ -213,10 +213,10 @@ removes the passphrase of that import. If the folder holds no state and the keyc
 passphrase for its name, that passphrase is from a folder that was removed or moved. `ehosctl server
 up` and `ehosctl server adopt` then refuse to write a state with it. Set `EHOS_STATE_PASSPHRASE` to
 a new passphrase. If no folder that you moved and no backup of its database uses the old passphrase,
-remove it with the command that they print. `ehosctl server down` refuses each folder with no state.
-If the variable is set to another passphrase, a command uses the variable, warns, and prints that
-command. If the folder holds only backups of the database, or a backup or a copy of a state, or
-`ehosctl` cannot read the folder, the commands refuse or warn, and say to keep the passphrase.
+remove it with the command that they print. If the variable is set to another passphrase, a command
+uses the variable, warns, and prints that command. If the folder holds only backups of the database,
+or a backup or a copy of a state, or `ehosctl` cannot read the folder, the commands refuse or warn,
+and say to keep the passphrase. `ehosctl server down` refuses each folder with no state.
 
 The command reads the file as a file from another person. It imports nothing when the copy holds:
 

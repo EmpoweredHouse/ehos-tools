@@ -1685,6 +1685,7 @@ defmodule EhosPlatform.ServerTest do
       mock_ssh("status: done\n", 0)
 
       assert Server.up(opts) == server_up()
+      state(%{dir: dir})
 
       assert place(dir) == %{
                "provider" => "oci",
@@ -1721,6 +1722,7 @@ defmodule EhosPlatform.ServerTest do
       mock_ssh("status: done\n", 0)
 
       assert Server.up(opts) == server_up()
+      state(%{dir: dir})
       assert place(dir)["ssh_key"] == "~/id_ed25519"
 
       _made = drain()
@@ -3827,6 +3829,7 @@ defmodule EhosPlatform.ServerTest do
 
       assert Server.provider_named(opts) == :ok
       assert Server.up(opts) == server_up()
+      state(%{dir: dir})
       assert Server.status(opts) == status_done()
     end
 
@@ -3976,6 +3979,7 @@ defmodule EhosPlatform.ServerTest do
       mock_tofu()
 
       assert Server.up(Keyword.merge(opts, provider: "aws")) == server_up()
+      state(%{dir: dir})
 
       env = tofu_env(dir, aws_env())
 
@@ -4295,6 +4299,7 @@ defmodule EhosPlatform.ServerTest do
          %{opts: opts, dir: dir} do
       mock_tofu()
       assert Server.up(Keyword.put(opts, :provider, "ovh")) == server_up()
+      state(%{dir: dir})
       _ = drain()
 
       # The plan that checks the scope, the one these commands make.
@@ -4487,6 +4492,8 @@ defmodule EhosPlatform.ServerTest do
   end
 
   describe "tunnel/1" do
+    setup :state
+
     setup %{opts: opts, dir: dir} do
       File.mkdir_p!(dir)
       File.write!(Path.join(dir, "server.tfvars.json"), "{}")
@@ -4712,6 +4719,7 @@ defmodule EhosPlatform.ServerTest do
       File.mkdir_p!(dir)
       File.write!(Path.join(dir, "server.tfvars.json"), "{}")
       File.write!(Path.join(dir, "installation.json"), ~s({"provider": "oci"}))
+      state(%{dir: dir})
       record_tunnel(dir, 17_443)
       mock_tofu()
       mock_tunnel(master: {"Master running (pid=42)", 0})
@@ -4812,6 +4820,7 @@ defmodule EhosPlatform.ServerTest do
       second = Keyword.put(opts, :name, "acme")
       File.write!(Path.join(acme, "server.tfvars.json"), "{}")
       File.write!(Path.join(acme, "installation.json"), ~s({"provider": "oci"}))
+      state(%{dir: acme})
 
       assert Server.tunnel(opts) == tunnel_open(dir, 16_444)
 
@@ -4947,6 +4956,7 @@ defmodule EhosPlatform.ServerTest do
       File.mkdir_p!(dir)
       File.write!(Path.join(dir, "server.tfvars.json"), "{}")
       File.write!(Path.join(dir, "installation.json"), ~s({"provider": "oci"}))
+      state(%{dir: dir})
       opts = Keyword.put(opts, :home, home)
       mock_tofu()
       socket = Path.join(dir, "tunnel.sock")
@@ -5072,6 +5082,8 @@ defmodule EhosPlatform.ServerTest do
 
   # T-45: a copy that `ehosctl server import` read, or the giver's folder after a hand-over.
   describe "a folder that does not own the state" do
+    setup :state
+
     test "takes the state over with :force, then runs as from the owner's folder", %{
       opts: opts,
       dir: dir
@@ -5228,6 +5240,8 @@ defmodule EhosPlatform.ServerTest do
   end
 
   describe "down/1" do
+    setup :state
+
     test "closes the tunnel, destroys what the module made, and forgets the host key and kubeconfig",
          %{opts: opts, dir: dir} do
       File.mkdir_p!(dir)
@@ -5408,6 +5422,8 @@ defmodule EhosPlatform.ServerTest do
 
   # eh-os D-199: an installation administrator's own key and certificate, through the CSR API.
   describe "tunnel/1 for an installation administrator" do
+    setup :state
+
     setup %{opts: opts, dir: dir} do
       File.mkdir_p!(dir)
       File.write!(Path.join(dir, "server.tfvars.json"), Jason.encode!(oci_vars()))
@@ -5920,7 +5936,33 @@ defmodule EhosPlatform.ServerTest do
     end
   end
 
+  # A destroy and a refresh with no state succeed, and write an empty one with the passphrase they
+  # were given (ehos-tools#1876).
+  describe "with no state in the folder," do
+    for command <- [:down, :status, :tunnel] do
+      test "#{command}/1 refuses, and runs nothing", %{opts: opts, dir: dir} do
+        installation(dir, "oci")
+        state = Path.join(dir, "terraform.tfstate")
+
+        refused =
+          {:error,
+           "OpenTofu finds no state of the installation trial in #{dir}, so nothing was changed. " <>
+             "If you moved the folder or its state, move it back, and run the command again"}
+
+        assert apply(Server, unquote(command), [opts]) == refused
+        refute File.exists?(state)
+
+        # The file of 0 bytes that an apply which was killed leaves.
+        File.write!(state, "")
+        assert apply(Server, unquote(command), [opts]) == refused
+        assert File.read!(state) == ""
+      end
+    end
+  end
+
   describe "status/1" do
+    setup :state
+
     setup %{dir: dir} do
       File.mkdir_p!(dir)
       File.write!(Path.join(dir, "server.tfvars.json"), "{}")
@@ -6555,6 +6597,12 @@ defmodule EhosPlatform.ServerTest do
     File.mkdir_p!(dir)
     File.write!(Path.join(dir, "server.tfvars.json"), "{}")
     File.write!(Path.join(dir, "installation.json"), Jason.encode!(%{"provider" => provider}))
+  end
+
+  # The state that `down`, `status` and `tunnel` need in the folder.
+  defp state(%{dir: dir}) do
+    File.mkdir_p!(dir)
+    File.write!(Path.join(dir, "terraform.tfstate"), "encrypted")
   end
 
   # A checkout under `root` whose Oracle module holds `variables`.

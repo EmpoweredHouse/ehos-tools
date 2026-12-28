@@ -424,8 +424,16 @@ not hold the databases of the applications. `down` removes:
 nothing until you type the name of the installation. A `y`, another name or no answer exits 1.
 
 If the folder of the installation holds no state, `down` refuses, and removes nothing: the state
-says what to remove. If you moved the folder or its state, move it back. If the state is lost,
-remove the server in the console of its provider.
+says what to remove. If you moved the folder or its state, move it back. If the console of the
+provider shows nothing of the installation, remove the folder. `status` and `tunnel` refuse such a
+folder too.
+
+If the state is lost:
+
+- On GCP and Oracle Cloud, move the folder to another place, run `ehosctl server adopt`, and then
+  `down`.
+- On AWS and OVHcloud, remove the server, its network and its public address in the console of the
+  provider. On AWS, turn off the termination protection of the server first.
 
 In a copy that another installation administrator owns, or that you handed over, `down` refuses,
 and changes nothing. `--force` takes the state over first.

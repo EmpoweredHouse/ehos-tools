@@ -1861,7 +1861,7 @@ defmodule Ehosctl.ServerTest do
          ehosctl removed nothing.
            The folder of the installation acme, #{Path.join(home, "acme")}, holds no state. The state says what to remove.
          What to do:
-           If you moved the folder or its state, move it back, and run the command again. If the state is lost, remove the server in the console of its provider.
+           If you moved the folder or its state, move it back, and run the command again. If the console of the provider shows nothing of this installation, remove the folder. If the state is lost on GCP or Oracle Cloud, move the folder to another place, run `ehosctl server adopt`, and then this command. If it is lost on AWS or OVHcloud, remove the server, its network and its public address in the console of the provider. On AWS, turn off the termination protection of the server first.
          """}
 
       assert ehosctl(command, opts) == no_state
@@ -1871,7 +1871,8 @@ defmodule Ehosctl.ServerTest do
       mock_kept_passphrase("acme")
       assert ehosctl(command, Keyword.delete(opts, :passphrase)) == no_state
 
-      File.write!(Path.join([home, "acme", "terraform.tfstate.backup"]), "{}")
+      # The file of 0 bytes that an apply which was killed leaves.
+      File.write!(Path.join([home, "acme", "terraform.tfstate"]), "")
 
       assert ehosctl(command, opts) ==
                {1, "",
@@ -1879,7 +1880,7 @@ defmodule Ehosctl.ServerTest do
                 ehosctl removed nothing.
                   ehosctl finds no state that it can use in the folder of the installation acme, #{Path.join(home, "acme")}. The folder can hold a backup of the database, a backup or a copy of a state, or files that ehosctl cannot read.
                 What to do:
-                  Keep the state passphrase while the folder can need it. If ehosctl cannot read the folder, give yourself access to it. If you moved the state, move it back. Then run the command again. If the state is lost, remove the server in the console of its provider.
+                  Keep the state passphrase while the folder can need it. If ehosctl cannot read the folder, give yourself access to it. If you moved the state, move it back. Then run the command again. If the state is lost on GCP or Oracle Cloud, move the folder to another place, run `ehosctl server adopt`, and then this command. If it is lost on AWS or OVHcloud, remove the server, its network and its public address in the console of the provider. On AWS, turn off the termination protection of the server first.
                 """}
 
       assert platform_calls() == []
