@@ -120,8 +120,8 @@ phone that a person added last.
 | This EHOS cannot check the key | The same, and it says that ehosctl cannot check the key |
 | Its key is right, and ehosctl cannot read which key it is | It refuses. Run the command again |
 
-If governance runs with the key of the kit already and its Secret does not hold that key, the command
-writes the key and does not restart governance.
+governance can run with the key of the kit while its Secret does not hold that key. The command then
+writes the key, and does not restart governance.
 
 If the Secret holds the key of the kit already, but governance did not start with it, the command only
 restarts governance. The console does not answer for a short time during the restart.
@@ -146,9 +146,9 @@ kubectl --kubeconfig ~/.ehos/office/kubeconfig --context ehos-office -n ehos-sys
 
 ## If a key is in a Secret of your own
 
-If the chart takes a key from a Secret that you made
-([Keep the other keys of EHOS in Secrets of your own](install.md#keep-the-other-keys-of-ehos-in-secrets-of-your-own)),
-ehosctl does not write it. If the Secret holds the key of the kit already, ehosctl says so. It does
+The chart can take a key from a Secret that you made
+([Keep the other keys of EHOS in Secrets of your own](install.md#keep-the-other-keys-of-ehos-in-secrets-of-your-own)).
+ehosctl does not write that Secret. If the Secret holds the key of the kit already, ehosctl says so. It does
 not ask OpenBao or governance. If not, ehosctl prints a command that puts the key of the kit in that
 Secret. Run it in bash or zsh. The command writes no key to a file. If the Secret is there, the command first
 copies it to `<name>-before-restore`. If that copy exists already, the command stops and changes
