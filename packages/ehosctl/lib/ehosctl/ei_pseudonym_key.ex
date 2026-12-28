@@ -30,7 +30,6 @@ defmodule Ehosctl.EiPseudonymKey do
   @path "/api/v1/ei-pseudonym-key"
   @look "ehosctl ei-recipients pseudonym-key"
   @fields ~w(pinned pinnedAt offered offeredAt acceptable)
-  @guide "https://github.com/EmpoweredHouse/eh-os/blob/main/docs/INSTALLING.md#back-up-the-pseudonym-key-of-the-role-ei"
 
   @impl Ehosctl.Command
   def name, do: :"pseudonym-key"
@@ -232,18 +231,16 @@ defmodule Ehosctl.EiPseudonymKey do
     ]
   end
 
-  # A person whose `accept` got no answer looks here, and may have a new key to copy. The line is
-  # below the fingerprint, which is not the key.
+  # A person whose `accept` got no answer looks here, and may have a new key that no kit holds.
   defp ending(%{"offered" => nil}, _installation),
     do: [
       "",
       "The recovery kit of the company that owns the installation must hold this key. If it does " <>
-        "not, copy the key itself from the Secret that the role uses now, and not the fingerprint."
+        "not, an installation administrator writes a new kit with `ehosctl server recovery-kit`."
     ]
 
   defp ending(_key, _installation), do: []
 
-  # The fingerprint gives nothing of the key back, so the copy is of the key in its Secret.
   defp accepted(key),
     do:
       {Output.outcome(
@@ -253,9 +250,10 @@ defmodule Ehosctl.EiPseudonymKey do
        [
          {follows(),
           "Tell the owner of each recipient. EHOS does not take a replaced key again."},
-         {"Copy the new pseudonym key to the recovery kit of the company that owns the installation.",
-          "If this key is lost too, each recipient gets new pseudonyms again. Copy the key itself " <>
-            "from the Secret that the role uses now, and not the fingerprint.\nThe installation guide says how: #{@guide}"}
+         {"Write a new recovery kit. The last kit can hold the replaced key.",
+          "If the new key is lost too, each recipient gets new pseudonyms again. An installation " <>
+            "administrator writes the kit with `ehosctl server recovery-kit`, and gives it to the " <>
+            "company that owns the installation."}
        ]}
 
   defp with_warnings(json, []), do: json

@@ -42,7 +42,7 @@ defmodule Ehosctl.EiPseudonymKeyTest do
                 EHOS takes   #{@pinned}
                 Since        15 January 2030, 10:00 UTC
 
-                The recovery kit of the company that owns the installation must hold this key. If it does not, copy the key itself from the Secret that the role uses now, and not the fingerprint.
+                The recovery kit of the company that owns the installation must hold this key. If it does not, an installation administrator writes a new kit with `ehosctl server recovery-kit`.
                 """, ""}
 
       api(provider, "GET", @path, 200, %{@key | "pinned" => nil, "pinnedAt" => nil})
@@ -131,7 +131,7 @@ defmodule Ehosctl.EiPseudonymKeyTest do
   end
 
   describe "ei-recipients pseudonym-key accept" do
-    test "takes the offered key with --yes, and says what follows and what to copy",
+    test "takes the offered key with --yes, and says what follows and to write a new kit",
          %{provider: provider, opts: opts} do
       taken = %{@key | "pinned" => @offered, "pinnedAt" => "2030-03-02T08:00:00Z"}
       api(provider, "POST", @path, 200, taken)
@@ -145,16 +145,15 @@ defmodule Ehosctl.EiPseudonymKeyTest do
                 """
                 ! Each recipient gets a new pseudonym for each person, and must read every view again from the start.
                   Tell the owner of each recipient. EHOS does not take a replaced key again.
-                ! Copy the new pseudonym key to the recovery kit of the company that owns the installation.
-                  If this key is lost too, each recipient gets new pseudonyms again. Copy the key itself from the Secret that the role uses now, and not the fingerprint.
-                  The installation guide says how: https://github.com/EmpoweredHouse/eh-os/blob/main/docs/INSTALLING.md#back-up-the-pseudonym-key-of-the-role-ei
+                ! Write a new recovery kit. The last kit can hold the replaced key.
+                  If the new key is lost too, each recipient gets new pseudonyms again. An installation administrator writes the kit with `ehosctl server recovery-kit`, and gives it to the company that owns the installation.
                 """}
 
       assert {0, json, ""} = ehosctl(argv ++ ["--json"], opts)
 
       assert {[
                 %{"head" => "Each recipient gets a new pseudonym" <> _read_again},
-                %{"head" => "Copy the new pseudonym key" <> _to_the_kit}
+                %{"head" => "Write a new recovery kit" <> _holds_the_other}
               ], ^taken} =
                json |> JSON.decode!() |> Map.pop("warnings")
 

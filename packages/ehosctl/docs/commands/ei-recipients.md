@@ -161,8 +161,9 @@ do then depends on why the key changed:
 view again from the start, so tell its owner. It cannot connect the new pseudonyms to the old ones.
 You cannot undo this. `ehosctl` asks first. Give `--yes` to accept without a question.
 
-After `accept`, copy the new key to the recovery kit, from the Secret that the role uses now. The
-fingerprint is not the key.
+After `accept`, an installation administrator writes a new recovery kit with
+`ehosctl server recovery-kit` ([Writing the recovery kit of an installation](server-recovery-kit.md)).
+The last kit can hold the replaced key.
 
 EHOS does not take a key that it replaced before. If the role offers such a key:
 
@@ -186,7 +187,7 @@ The command shows the offered key until a recipient reads again.
 - `pseudonym-key --json` and `accept --json` give `pinned`, `pinnedAt`, `offered`, `offeredAt` and
   `acceptable`. If the role offered another key, `pseudonym-key --json` also gives `warnings`, which say
   what to do. Read them before a script accepts a key. The `warnings` of `accept --json` first say what
-  changes for the recipients, and then what to copy to the recovery kit.
+  changes for the recipients, and then to write a new recovery kit.
 
 ## Next steps
 
