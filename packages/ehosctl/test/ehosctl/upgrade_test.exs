@@ -445,6 +445,38 @@ defmodule Ehosctl.UpgradeTest do
       assert Config.read(opts[:config_dir]) == {:ok, before}
     end
 
+    # T-64
+    test "compares the keys with the last recovery kit after the move, and on the version that " <>
+           "runs, and does not fail",
+         %{opts: opts} do
+      Process.put(:answer, true)
+      kit_compared(%{record: {:ok, nil}, keys: {:error, "Helm did not answer"}})
+
+      test = self()
+
+      stub(Ehosctl.ClusterLeaseMock, :replace, fn _platform, _spec, _version ->
+        send(test, {:asked, :lease_freed})
+        {:ok, "2"}
+      end)
+
+      warned = """
+      ! No recovery kit of the installation trial is recorded.
+        ehosctl cannot write one yet, because it could not read the keys. Helm did not answer. When ehosctl can read the keys, write a kit on the computer that owns the state of the server:
+          ehosctl server recovery-kit --installation trial
+      """
+
+      assert {0, _stdout, ^warned} = ehosctl(~w(upgrade), opts)
+
+      # The comparison can take a minute, so the Lease is free by then (T-58).
+      assert [{:asked, _question}, {:server, _server}, {:asked, :lease_freed}, compared] = said()
+      assert {:compared, compared} = compared
+      assert compared == Ehosctl.Install.platform_options("trial", opts)
+
+      runs(recorded("0.7.0"))
+      assert ehosctl(~w(upgrade), opts) == {0, already("0.7.0"), warned}
+      assert said() == [{:compared, compared}]
+    end
+
     test "changes nothing for the version that runs, and refuses it when its release changed", %{
       opts: opts
     } do
@@ -1390,6 +1422,7 @@ defmodule Ehosctl.UpgradeTest do
     receive do
       {:asked, question} -> [{:asked, question} | said()]
       {:server, server} -> [{:server, Keyword.delete(server, :progress)} | said()]
+      {:compared, opts} -> [{:compared, opts} | said()]
     after
       0 -> []
     end

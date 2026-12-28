@@ -190,6 +190,43 @@ defmodule Ehosctl.InstallTest do
                 """}
     end
 
+    # T-64
+    test "warns after the install when a key is not the last recovery kit's, and shows no key",
+         %{opts: opts} do
+      hashes = %{
+        "openbao-current" => String.duplicate("a", 64),
+        "second-factor" => String.duplicate("b", 64)
+      }
+
+      kit = %{written_at: ~U[2026-12-28 10:00:00Z], hashes: hashes}
+      keys = %{hashes | "openbao-current" => String.duplicate("c", 64)}
+      kit_compared(%{record: {:ok, kit}, keys: {:ok, keys}})
+      mock_lease_freed()
+
+      assert ehosctl(~w(install --installation acme), opts) ==
+               {0, installed("acme"),
+                """
+                ! The installation acme uses other keys than its last recovery kit holds.
+                  The kit is of 28 December 2026, 10:00 UTC. Different: OpenBao's key. ehosctl compared only the keys. If nobody changed a key on purpose, find the cause first, and do not restart OpenBao or EHOS: the kit can hold the only copy of the right key. Keep the old kit while you keep a snapshot of OpenBao or a copy of the governance database from before the change. If the change is right, write a new kit on the computer that owns the state of the server:
+                    ehosctl server recovery-kit --installation acme
+                """}
+
+      # The install can itself make a key, so the comparison comes after it, and it can take a
+      # minute, so the Lease is free by then (T-58).
+      {:messages, messages} = Process.info(self(), :messages)
+
+      assert for({said, _opts} when said in [:server, :freed, :compared] <- messages, do: said) ==
+               [:server, :freed, :compared]
+    end
+
+    test "does not compare the keys when the install fails", %{opts: opts} do
+      expect(Ehosctl.RecoveryCheckMock, :read, 0, fn _opts -> nil end)
+      Process.put({Platform, :answer}, {:error, "The install failed."})
+
+      assert ehosctl(~w(install --installation acme), opts) ==
+               {1, "", "ehosctl: The install failed.\n"}
+    end
+
     test "shows what a program printed when the install fails, under its name",
          %{opts: opts} do
       Process.put(
@@ -2710,5 +2747,15 @@ defmodule Ehosctl.InstallTest do
     {progress, given} = Keyword.pop!(server, :progress)
     assert is_function(progress, 1)
     Map.new(given)
+  end
+
+  # The Lease is written again only to renew it, after 30 seconds, and to free it.
+  defp mock_lease_freed do
+    test = self()
+
+    stub(Ehosctl.ClusterLeaseMock, :replace, fn _platform, spec, _version ->
+      send(test, {:freed, spec})
+      {:ok, "2"}
+    end)
   end
 end
