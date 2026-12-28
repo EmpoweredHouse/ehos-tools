@@ -1040,7 +1040,9 @@ defmodule Ehosctl.InstallTest do
           "their Secrets. First copy the Secret ehos-openbao-seal, if there is one, to a " <>
           "Secret of another name: a rollback can write an older key into it. " <>
           ended <>
-          " If the rollback changed the key in ehos-openbao-seal, put it back from the copy. " <>
+          " If the rollback took that key out of ehos-openbao-seal, put it back from the copy. " <>
+          "If no Secret has that key, take it from the recovery kit, or from the manifest that " <>
+          "Helm keeps of the revision that had it. " <>
           "If revision 34 does not give OpenBao that key under that id, then set the Secret and " <>
           "the ids of the revision that does with Helm. Keep each key until OpenBao starts, and " <>
           "do not put one key under the id of another."

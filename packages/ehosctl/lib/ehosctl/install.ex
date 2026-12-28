@@ -1960,7 +1960,9 @@ defmodule Ehosctl.Install do
 
   defp set_after(revision),
     do:
-      " If the rollback changed the key in ehos-openbao-seal, put it back from the copy. If " <>
+      " If the rollback took that key out of ehos-openbao-seal, put it back from the copy. If no " <>
+        "Secret has that key, take it from the recovery kit, or from the manifest that Helm keeps " <>
+        "of the revision that had it. If " <>
         "revision #{revision} does not give OpenBao that key under that id, then set the Secret " <>
         "and the ids of the revision that does with Helm."
 
