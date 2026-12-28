@@ -664,7 +664,7 @@ defmodule Ehosctl.InstallTest do
                                                     Make sure first that your data processing
                                                     agreement covers it. To add a recipient,
                                                     the installation needs an Enterprise
-                                                    license. Needs EHOS 0.50.0 or later.
+                                                    license. Needs EHOS 0.51.0 or later.
                  --no-ei                            Stop the role ei: no recipient can read.
                                                     The recipients, their keys and the
                                                     pseudonym key stay.
@@ -2308,8 +2308,8 @@ defmodule Ehosctl.InstallTest do
   # The role `ei` stays as the running EHOS has it, since Helm would otherwise stop it.
   describe "install's role ei" do
     setup %{github: github} do
-      FakeGitHub.releases(github, "EmpoweredHouse/eh-os", [release("0.50.0"), release("0.49.0")])
-      %{running: %{@running | "version" => "0.50.0"}}
+      FakeGitHub.releases(github, "EmpoweredHouse/eh-os", [release("0.51.0"), release("0.50.0")])
+      %{running: %{@running | "version" => "0.51.0"}}
     end
 
     test "is given to the platform, and what EHOS runs with is kept, with the names of its Secrets",
@@ -2345,10 +2345,10 @@ defmodule Ehosctl.InstallTest do
 
     test "is refused for an EHOS that has no such role", %{opts: opts} do
       for flag <- ~w(--ei --no-ei) do
-        assert ehosctl(["install", "--version", "0.49.0", flag], opts) ==
+        assert ehosctl(["install", "--version", "0.50.0", flag], opts) ==
                  {2, "",
-                  "ehosctl: EHOS 0.49.0 has no role ei, which starts in 0.50.0. Leave out " <>
-                    "#{flag}, or install 0.50.0 or later.\n"}
+                  "ehosctl: EHOS 0.50.0 has no role ei, which starts in 0.51.0. Leave out " <>
+                    "#{flag}, or install 0.51.0 or later.\n"}
       end
 
       refute_received {:server, _server}
