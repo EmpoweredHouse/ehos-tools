@@ -27,8 +27,15 @@ defmodule Ehosctl.BuildPathsTest do
   # ehos_tunnel was missing from its first day as one, with nothing failing.
   test "ci.yml's build filter lists the code of each path dependency" do
     build = filter(@ci, "build", "build")
-    packages = for {_app, opts} <- Mix.Project.config()[:deps], is_list(opts), do: opts[:path]
-    packages = for "../" <> package <- packages, do: "packages/#{package}"
+
+    packages =
+      for dep <- Mix.Project.config()[:deps],
+          opts = elem(dep, tuple_size(dep) - 1),
+          is_list(opts),
+          path = opts[:path] do
+        "../" <> package = path
+        "packages/#{package}"
+      end
 
     assert packages != []
 
@@ -47,6 +54,19 @@ defmodule Ehosctl.BuildPathsTest do
     uncovered = Enum.reject(filter(@ci, "build", "build"), &covered?(&1, ehosctl))
 
     assert uncovered == []
+  end
+
+  # A requirement raised in a path dependency's mix.exs leaves ehosctl's mix.lock out of date, and
+  # a plain `mix deps.get` resolves it again on the runner and passes.
+  test "ci.yml's check and build refuse a mix.lock that is out of date" do
+    jobs = @root |> Path.join(@ci) |> YamlElixir.read_from_file!() |> Map.fetch!("jobs")
+
+    for job <- ["check", "build"] do
+      commands = for %{"run" => "mix deps.get" <> _ = run} <- jobs[job]["steps"], do: run
+
+      assert [command] = commands
+      assert command =~ "--check-locked"
+    end
   end
 
   # The list `name` in the `dorny/paths-filter` step `id` of `workflow`, whose `filters` is YAML

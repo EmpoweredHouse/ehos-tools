@@ -16,8 +16,8 @@ You do not need Claude Code to contribute. The maintainers use it, and the revie
 
 1. Run `mix check` in each package that you changed.
 2. CI's `changelog` check names each package whose shipped code you changed. A change to the code
-   of `ehos_platform` is a change to `ehosctl` too. For each package that the check names, do one
-   of these:
+   of `ehos_platform` or `ehos_tunnel` is a change to `ehosctl` too. For each package that the
+   check names, do one of these:
    - If its users see the change, add a changelog fragment with
      [changie](https://changie.dev): `changie new --projects <package>`.
    - Otherwise, write `No changelog (<package>, …): <why>` on a line of its own in the
@@ -298,10 +298,11 @@ runners `ci.yml` uses, but `e2e` still waits, for the time it takes
 on macOS x64 it took 15 to 37 minutes in the release runs of 2 and 3 December 2026.
 A pull request that changes what goes into a binary (`packages/ehosctl`'s `lib/`, `config/`,
 `rel/`, `priv/`, `mix.exs`, `mix.lock` or `.tool-versions`, `packages/ehos_platform`'s `lib/`,
-`priv/` or `mix.exs`, which it compiles in, the stylesheets and fonts of `ehos_design` its sign-in
-page inlines, or `ci.yml`) builds them, on Linux alone; `Ehosctl.BuildPathsTest` holds that list,
-in `ci.yml`, to the one the `changelog` check reads. To try them end to end on a branch before a
-release, start CI by hand, which takes write access to the repository:
+`priv/` or `mix.exs` and `packages/ehos_tunnel`'s `lib/` or `mix.exs`, which it compiles in, the
+stylesheets and fonts of `ehos_design` its sign-in page inlines, or `ci.yml`) builds them, on
+Linux alone; `Ehosctl.BuildPathsTest` holds that list, in `ci.yml`, to the one the `changelog`
+check reads. To try them end to end on a branch before a release, start CI by hand, which takes
+write access to the repository:
 `gh workflow run CI --ref <branch>`, or "Run workflow" in the Actions tab. Do it for a change to
 how `init` runs or to what the template generates. In a release run, every job checks out the
 release's commit, and nothing is restored from a cache into what it builds and tests. Each job
@@ -310,9 +311,9 @@ proves one thing:
 | Job | Proves |
 | --- | --- |
 | `changes` | nothing: it lists the packages a pull request touches, counting the files outside a package that its tests read (the list is in `ci.yml`). Anything but a pull request lists them all |
-| `check` | `mix check` passes in every package `changes` lists, under each package's own `.tool-versions`. For `ehos_design`, with Node and the Chromium Playwright installs (`mix browser.setup`), for its browser test. For `ehos_app`, `mix check.static` passes: the gate without the tests, which `test-ehos-app` runs |
+| `check` | `mix check` passes in every package `changes` lists, under each package's own `.tool-versions`, on the versions its `mix.lock` holds: a lock that is out of date fails. For `ehos_design`, with Node and the Chromium Playwright installs (`mix browser.setup`), for its browser test. For `ehos_app`, `mix check.static` passes: the gate without the tests, which `test-ehos-app` runs |
 | `test-ehos-app` | when `changes` lists `ehos_app`: the tests of its `mix check` pass. 6 jobs, `test (ehos_app, 1/6)` to `test (ehos_app, 6/6)`, each run one part of `mix test --partitions 6`. With the tests in 1 job, `check (ehos_app)` took up to 24 minutes |
-| `build` | in a release run, a run started by hand, or a pull request that changes what goes into a binary: Linux builds all four binaries in one job (Burrito cross-compiles with Zig, macOS included), and `mix ehosctl.release_file` writes their `release.json`. In the release run of `ehosctl`, the binaries are built as a release's (`EHOSCTL_RELEASE`), of the release's commit (`EHOSCTL_COMMIT`) |
+| `build` | in a release run, a run started by hand, or a pull request that changes what goes into a binary: Linux builds all four binaries in one job (Burrito cross-compiles with Zig, macOS included), on the versions `mix.lock` holds, and `mix ehosctl.release_file` writes their `release.json`. In the release run of `ehosctl`, the binaries are built as a release's (`EHOSCTL_RELEASE`), of the release's commit (`EHOSCTL_COMMIT`) |
 | `e2e` | after `build`, in the release run of `ehosctl` or a run started by hand only: on macOS arm64, macOS x64, Linux x64 and Linux arm64, the binary built for it runs `ehosctl init shop` with only mise installed, and the generated project passes `mix ecto.setup` and `mix precommit` against PostgreSQL |
 | `pins` | on a pull request: `ehos-pins.yml`, below |
 | `ci-passed` | every job above that ran passed: none failed or was cancelled, and a job its `if` skipped counts as passed. The protection of `main` requires its check `CI passed`, `changelog`, `review section`, and `Markdown` and `Links` of `docs.yml`, below. It cannot require `check` and `test-ehos-app`: they run, each under its package's name, only for the packages a pull request touches. In a release run, a job the release needs also fails it when it was skipped, since the caller sees only this workflow's result |
