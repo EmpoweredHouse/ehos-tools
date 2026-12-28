@@ -102,6 +102,7 @@ defmodule EhosPlatform.MixProject do
       skip_undefined_reference_warnings_on: ["CHANGELOG.md"],
       groups_for_modules: [
         Installing: [EhosPlatform.Install, EhosPlatform.Source],
+        "The recovery kit": [EhosPlatform.RecoveryKey, EhosPlatform.RecoveryCheck],
         Server: [
           EhosPlatform.Server,
           EhosPlatform.Server.Provider,
