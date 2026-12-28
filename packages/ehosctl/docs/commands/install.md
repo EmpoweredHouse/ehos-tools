@@ -473,7 +473,8 @@ gives the command.
 
 `install` and `upgrade` name the Secret that holds the key while the role runs. They warn you to back
 up the key the first time that they see it from your computer. They warn you again each time that
-their run makes or changes the key.
+their run makes or changes the key. `ehosctl` does not compare this key with the last recovery kit,
+because the file does not hold it.
 
 If you restore a copy of the governance database on a new server, EHOS needs the key of the first
 read. Put it in a Secret of your own, and name the Secret in the chart's
