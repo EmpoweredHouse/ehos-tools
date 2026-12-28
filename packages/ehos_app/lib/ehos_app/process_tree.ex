@@ -29,20 +29,18 @@ defmodule EhosApp.ProcessTree do
     signal("KILL", stop(pid, System.find_executable("ps")))
   end
 
-  defp stop(pid, ps), do: stop(pid, ps, MapSet.new(), @max_readings)
+  defp stop(pid, ps), do: stop(pid, ps, [], @max_readings)
 
-  defp stop(_pid, _ps, stopped, 0), do: MapSet.to_list(stopped)
+  defp stop(_pid, _ps, stopped, 0), do: stopped
 
   defp stop(pid, ps, stopped, readings) do
-    found = MapSet.new([pid | descendants(pid, children(ps))])
-
-    case found |> MapSet.difference(stopped) |> MapSet.to_list() do
+    case Enum.uniq([pid | descendants(pid, children(ps))]) -- stopped do
       [] ->
-        MapSet.to_list(stopped)
+        stopped
 
       new ->
         signal("STOP", new)
-        stop(pid, ps, MapSet.union(stopped, found), readings - 1)
+        stop(pid, ps, stopped ++ new, readings - 1)
     end
   end
 
