@@ -1,0 +1,8 @@
+project: ehos_platform
+kind: Changed
+body: |-
+    `EhosPlatform.Server.down/1` says to keep the state passphrase while a backup of the database of EHOS opens with it. Before, its warning said to remove the passphrase unless another installation uses it, and nobody can open such a backup without it.
+time: 2026-12-27T18:00:00.000000+01:00
+custom:
+    Breaking: "No"
+    Issue: EmpoweredHouse/ehos-tools#1795

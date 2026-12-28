@@ -106,6 +106,12 @@ What occurs with another key depends on the copy of the governance database that
 
 If you restore no copy, you add the recipients again. They then get new pseudonyms with any key.
 
+Keep an old kit while you keep a copy of the governance database, such as a
+[backup of the database of EHOS](server-backup.md), or a snapshot of OpenBao from before the new kit.
+The old kit can hold the only copy of the state passphrase or of a key that they need. A new kit
+holds the present passphrase and keys. During a change of OpenBao's key, it also holds the previous
+one.
+
 After it writes the file, the command records in the cluster the date and the SHA-256 of each key.
 The record is the Secret `ehos-recovery-kit` in `ehos-system`. It holds no key. If the command cannot
 write the record, it says so. The file is good in that case. If the cluster has the record of a later
@@ -144,8 +150,8 @@ The warning gives the reason. The command itself succeeds. The most common reaso
 
 1. Find who changed the key, and why.
 2. If the change is right, write a new kit.
-3. Keep the old kit while you keep data from before the change: a snapshot of OpenBao or a copy of
-   the governance database. The old kit holds the keys that open them.
+3. Keep the old kit while you keep a copy of the governance database or a snapshot of OpenBao from
+   before the new kit ([When to write a new kit](#when-to-write-a-new-kit)).
 
 The warning can also name the pseudonym key of the role `ei`:
 

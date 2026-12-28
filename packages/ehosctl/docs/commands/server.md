@@ -93,7 +93,8 @@ machine is ready without it. `up` needs one cloud account: if doctor finds none,
   it in its exit code.
 - `psql`, version 16 or later, which `ehosctl db connect` starts. `doctor` does not count it in its
   exit code, because `up` does not need it.
-- age 1.3.2, which `ehosctl server export`, `recovery-kit` and `import` run. These commands install it with mise
+- age 1.3.2, which `ehosctl server export`, `recovery-kit`, `import` and `backup` run. These commands
+  install it with mise
   if it is missing. `doctor` does not count it in its exit code, because `up` does not need it.
 
 `doctor` exits 0 when the tools and `ssh` are there, and it finds the account of
@@ -411,7 +412,9 @@ its disk.
 
 ## Remove the server
 
-You cannot undo `down`. EHOS makes no backups yet. `down` removes:
+You cannot undo `down`. EHOS makes no backups by itself. To keep a copy of the database of EHOS, run
+`ehosctl server backup` first ([Backing up the database of EHOS](server-backup.md)). The copy does
+not hold the databases of the applications. `down` removes:
 
 - the server and its disk, with the database of EHOS and the database of each application on it;
 - its network;
@@ -447,9 +450,11 @@ folder holds the encrypted state and the variables of the server. `ehosctl serve
 server again from them. `down` gives the place of the state, and a warning with the command that
 removes the folder. If you do not make the server again:
 
-1. Remove the folder.
+1. If the folder holds backups of the database of EHOS, in `backups/`, move them to another place.
+   `down` warns you of them. Then remove the folder.
 2. Remove the copy of the folder and the state passphrase from the password manager that the
-   installation administrators share. Keep the passphrase if another installation uses it. Keep
+   installation administrators share. Keep the passphrase if another installation uses it, or if a
+   backup of the database of EHOS opens with it. Keep
    the SSH key if you use it for another server. Keep each file that `ehosctl server recovery-kit`
    wrote while you keep a snapshot of OpenBao or a copy of the governance database: it holds their
    keys. It also holds the pseudonym key of the role `ei`, if the command listed that key.
@@ -465,6 +470,7 @@ removes the folder. If you do not make the server again:
 ## Next steps
 
 - [Install EHOS on the server](install.md)
+- [Back up the database of EHOS](server-backup.md)
 - [Invite the first person](server-invite.md)
 - [Add and remove the installation administrators of the server](server-admin.md)
 - [Admit SSH from the addresses of a person](#admit-ssh-from-the-addresses-of-a-person)

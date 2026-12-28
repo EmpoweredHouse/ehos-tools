@@ -109,6 +109,48 @@ defmodule Ehosctl.InstallationCopyTest do
     end
   end
 
+  # An ehosctl that did not know the backups exported them with the folder.
+  test "leaves out the backups of an earlier export, in any case of their letters" do
+    backups = member("office/backups/a.age", "a backup") <> member("office/Backups/b.age", "")
+    files = backups <> member("office/release/backups/x", "x") <> member("office/y", "y")
+
+    assert InstallationCopy.unpack(copy(files)) ==
+             {:ok, @manifest, [{"release/backups/x", "x"}, {"y", "y"}]}
+  end
+
+  test "refuses an earlier export whose backups pass a limit" do
+    large = member("office/backups/a.age", :binary.copy(<<0>>, 64 * 1024 * 1024))
+    assert InstallationCopy.unpack(copy(large)) == InstallationCopy.too_large()
+
+    many = for n <- 1..1_000, into: "", do: member("office/backups/#{n}.age", "")
+    assert InstallationCopy.unpack(copy(many)) == too_many()
+  end
+
+  test "packs a directory whose backups pass the limits, without them", %{dir: dir} do
+    File.mkdir_p!(Path.join(dir, "backups"))
+    hollow_file(Path.join(dir, "backups/large.age"), 65 * 1024 * 1024)
+    for n <- 1..1_000, do: File.write!(Path.join(dir, "backups/#{n}.age"), "")
+    {:ok, packed} = InstallationCopy.pack(dir, "office", @manifest)
+
+    assert InstallationCopy.unpack(packed) ==
+             {:ok, @manifest, [{"release/release.json", "{}"}, {"terraform.tfstate", "state"}]}
+  end
+
+  # `ehosctl server backup` writes to a `Backups` that is there, where the file system ignores case.
+  test "packs a directory without its backups, in any case of their letters", %{dir: dir} do
+    File.mkdir_p!(Path.join(dir, "Backups"))
+    File.write!(Path.join(dir, "Backups/a.age"), "a backup")
+    {:ok, packed} = InstallationCopy.pack(dir, "office", @manifest)
+
+    assert {:ok, files} = :erl_tar.table({:binary, :zlib.gunzip(packed)})
+
+    assert files == [
+             ~c"ehos-export.json",
+             ~c"office/release/release.json",
+             ~c"office/terraform.tfstate"
+           ]
+  end
+
   # A block of a file's contents can look like a header, as in a file that is a tar itself.
   test "opens a copy with a file that is a tar with what a copy may not hold", %{dir: dir} do
     sparse = header("x", 0, "S", String.duplicate(<<0>>, 218) <> octal(1024 ** 3, 12))
@@ -278,6 +320,15 @@ defmodule Ehosctl.InstallationCopyTest do
       # A key with no format of its own would make a kit that an earlier `ehosctl` calls wrong.
       for name <- RecoveryKey.names(),
           do: assert(InstallationCopy.kit_format([%RecoveryKey{name: name, bytes: "k"}]) in 2..3)
+    end
+
+    test "leaves out the backups of the installation", %{dir: dir} do
+      File.mkdir_p!(Path.join(dir, "backups"))
+      File.write!(Path.join(dir, "backups/a.age"), "a backup")
+      {:ok, packed} = InstallationCopy.pack_kit(dir, "office", kit_manifest(), kit_keys())
+
+      assert {:ok, files} = :erl_tar.table({:binary, :zlib.gunzip(packed)})
+      assert Enum.filter(files, &(to_string(&1) =~ "backups")) == []
     end
 
     test "is not what export writes", %{dir: dir} do
