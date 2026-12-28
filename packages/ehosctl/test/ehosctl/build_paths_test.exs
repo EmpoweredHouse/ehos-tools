@@ -23,6 +23,22 @@ defmodule Ehosctl.BuildPathsTest do
     refute @ci in ehosctl_code
   end
 
+  # A path dependency is compiled in, and ehosctl's mix.lock does not name it, so the filter has to.
+  # ehos_tunnel was missing from its first day as one, with nothing failing.
+  test "ci.yml's build filter lists the code of each path dependency" do
+    build = filter(@ci, "build", "build")
+    packages = for {_app, opts} <- Mix.Project.config()[:deps], is_list(opts), do: opts[:path]
+    packages = for "../" <> package <- packages, do: "packages/#{package}"
+
+    assert packages != []
+
+    for package <- packages do
+      assert "#{package}/lib/**" in build
+      assert "#{package}/mix.exs" in build
+      assert "#{package}/priv/**" in build == File.dir?(Path.join([@root, package, "priv"]))
+    end
+  end
+
   # What goes into the binary is ehosctl's to check too, or a pull request could build a binary
   # whose tests never ran.
   test "ci.yml's ehosctl filter covers every path its build filter lists" do

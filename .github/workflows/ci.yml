@@ -86,6 +86,10 @@ jobs:
               - packages/ehos_platform/lib/**
               - packages/ehos_platform/priv/**
               - packages/ehos_platform/mix.exs
+              # A path dependency too. A requirement its mix.exs raises can also leave ehosctl's
+              # mix.lock out of date.
+              - packages/ehos_tunnel/lib/**
+              - packages/ehos_tunnel/mix.exs
               - packages/ehos_design/priv/**
               - packages/ehos_app/priv/templates/ehos_app.install/ci.yml.eex
               # Its `hex_audit/1`, whose Hex minimum Ehosctl.VerifyTest holds `verify` to.
@@ -214,6 +218,9 @@ jobs:
               - packages/ehos_platform/lib/**
               - packages/ehos_platform/priv/**
               - packages/ehos_platform/mix.exs
+              # A path dependency, compiled into the binary; it has no priv/.
+              - packages/ehos_tunnel/lib/**
+              - packages/ehos_tunnel/mix.exs
               # What Ehosctl.SignIn.Page inlines into the binary.
               - packages/ehos_design/priv/css/colors_and_type.css
               - packages/ehos_design/priv/css/components/outcome.css

@@ -4,11 +4,12 @@
 # `No changelog: <why>` when one package is missing (ehos-tools#1616). Only a release writes
 # the package's CHANGELOG.md, from its fragments (T-34). What a user sees is the code that ships: for `ehosctl` what goes into the
 # binary, as ci.yml's `build` filter lists it (its code, dependencies and toolchain, `ehos_platform`
-# with its `priv/`, a path dependency `mix.lock` does not name, and the parts of `ehos_design` its
-# sign-in page inlines); for `ehos_platform` too, its `lib/`, `priv/` and `mix.exs`, so a change
-# there asks for both lines or one `No changelog (ehosctl, ehos_platform):`, and a release of `ehos_platform` that changes
-# nothing of `ehosctl`'s but the version line of its `mix.exs` covers both; for `ehos_app`, `ehos_design`,
-# `ehos_diagrams`, `ehos_tunnel` and `ehos_bus`, which a project takes as a dependency, their `lib/`, `priv/` and `mix.exs`; for
+# with its `priv/` and `ehos_tunnel`, path dependencies `mix.lock` does not name, and the parts of
+# `ehos_design` its sign-in page inlines); for `ehos_platform` and `ehos_tunnel` too, their `lib/`,
+# `priv/` and `mix.exs`, so a change there asks for both lines or one line that names both, such as
+# `No changelog (ehosctl, ehos_platform):`, and a release of either that changes nothing of
+# `ehosctl`'s but the version line of its `mix.exs` covers both; for `ehos_app`, `ehos_design`,
+# `ehos_diagrams` and `ehos_bus`, which a project takes as a dependency, their `lib/`, `priv/` and `mix.exs`; for
 # `ehos_release` also its `mix.lock` and `.tool-versions`, the root `.tool-versions` (its Erlang and Elixir), and
 # the release's three stages, `ehos-release-*.yml`, and `ehos-pins.yml`, which its tag releases and which run it from its checkout. Tests, docs, CI, `ehos_design`'s
 # `config/` (its own tests' alone) and the draft Homebrew formula in `packaging/` are not.
@@ -93,8 +94,8 @@ jobs:
         if: ${{ !cancelled() && github.event_name == 'pull_request' }}
         uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4
         with:
-          # `<filter>_files` too, the paths apart by spaces: a release of ehos_platform covers
-          # ehosctl only where its version is all it changes of `ehosctl_code`.
+          # `<filter>_files` too, the paths apart by spaces: a release of ehos_platform or
+          # ehos_tunnel covers ehosctl only where its version is all it changes of `ehosctl_code`.
           list-files: escape
           filters: |
             # ci.yml's `build` filter, but for ci.yml itself: what goes into the binary, and the
@@ -113,6 +114,8 @@ jobs:
               - packages/ehos_platform/lib/**
               - packages/ehos_platform/priv/**
               - packages/ehos_platform/mix.exs
+              - packages/ehos_tunnel/lib/**
+              - packages/ehos_tunnel/mix.exs
               - packages/ehos_design/priv/css/colors_and_type.css
               - packages/ehos_design/priv/css/components/outcome.css
               - packages/ehos_design/priv/css/ehos_design.css
@@ -207,14 +210,14 @@ jobs:
                 fi
               done
           )
-          # ehosctl builds ehos_platform by path, so the version a release of ehos_platform sets
-          # in its mix.exs is in `ehosctl_code`, and no user of ehosctl sees it. The release covers
-          # ehosctl when its version line is all it changes there: that file is the one of
+          # ehosctl builds ehos_platform and ehos_tunnel by path, so the version a release of one
+          # sets in its mix.exs is in `ehosctl_code`, and no user of ehosctl sees it. The release
+          # covers ehosctl when its version line is all it changes there: that file is the one of
           # `ehosctl_code` it changes, its mode is the same, it has one `@version` line, and it is
           # the base's file with the base's version line replaced by that one, in the same place
           # (ehos-tools#1317, ehos-tools#1332).
           version_alone() {
-            local file=packages/ehos_platform/mix.exs version='^  @version "[0-9]+\.[0-9]+\.[0-9]+"$' line
+            local file=$1 version='^  @version "[0-9]+\.[0-9]+\.[0-9]+"$' line
             [ -z "$(git diff --summary HEAD^1 HEAD -- "$file")" ] || return 1
             line=$(git show "HEAD:$file" | grep -Ex -- "$version") || return 1
             [ "$(printf '%s\n' "$line" | wc -l)" -eq 1 ] || return 1
@@ -222,10 +225,13 @@ jobs:
               VERSION="$version" LINE="$line" awk '$0 ~ ENVIRON["VERSION"] { print ENVIRON["LINE"]; next } { print }' |
               cmp -s - <(git show "HEAD:$file")
           }
-          if printf '%s\n' "$projects" | grep -Fx release:ehos_platform >/dev/null &&
-            [ "$EHOSCTL_CODE_FILES" = packages/ehos_platform/mix.exs ] && version_alone; then
-            projects+=$'\nehosctl'
-          fi
+          for package in ehos_platform ehos_tunnel; do
+            file=packages/$package/mix.exs
+            if printf '%s\n' "$projects" | grep -Fx "release:$package" >/dev/null &&
+              [ "$EHOSCTL_CODE_FILES" = "$file" ] && version_alone "$file"; then
+              projects+=$'\nehosctl'
+            fi
+          done
           missing=()
           check() {
             if [ "$2" != "true" ]; then
