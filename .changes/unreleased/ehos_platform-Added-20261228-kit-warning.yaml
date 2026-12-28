@@ -1,0 +1,11 @@
+project: ehos_platform
+kind: Added
+body: |-
+    `EhosPlatform.RecoveryCheck` compares the keys that an installation uses with its last recovery
+      kit, through the kubeconfig or on the server, where only the SHA-256 of each key leaves it.
+      `EhosPlatform.Install.recovery_key_secrets/1` takes `:helm_timeout`, a time limit for each call
+      of Helm.
+time: 2026-12-28T18:40:02.000000+01:00
+custom:
+    Breaking: "No"
+    Issue: EmpoweredHouse/ehos-tools#1820

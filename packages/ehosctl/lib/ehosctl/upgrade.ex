@@ -229,6 +229,8 @@ defmodule Ehosctl.Upgrade do
     if env["GITHUB_APP_CLIENT_SECRET"] not in [nil, ""],
       do: Ehosctl.Output.warn("ehosctl did not write GITHUB_APP_CLIENT_SECRET.")
 
+    Ehosctl.RecoveryCheck.warn(name, Install.platform_options(name, opts))
+
     report = %EhosPlatform.Report{
       outcome: "#{name} runs EHOS #{from.version} already. ehosctl changed nothing.",
       ending: :unchanged,
@@ -308,6 +310,8 @@ defmodule Ehosctl.Upgrade do
          :ok <- Install.unmoved_after_app(installed, name, opts, registered),
          {:ok, done} <- Install.install_with_app(name, wanted, host, opts, registered) do
       Install.warn_failed_before(installed)
+      # T-64: after the move, which can itself make or change a key.
+      Ehosctl.RecoveryCheck.warn(name, Install.platform_options(name, opts))
       {:ok, done}
     end
   end

@@ -1,0 +1,384 @@
+defmodule EhosPlatform.RecoveryCheck do
+  @moduledoc """
+  Says if the keys that an installation uses now are those of its last recovery kit (ehos-tools
+  T-64), and what to do when they are not, or when no kit is recorded.
+
+  The keys and the record are read in one of two ways. `read/1` reads them through the kubeconfig
+  that `ehosctl server tunnel` wrote. `script/0` reads them on the server, for a command that is
+  there over SSH, and `answered/1` takes what it printed. The script takes no value: it finds the
+  names of the Secrets in the values of the deployed Helm release, as
+  `EhosPlatform.Install.recovery_key_secrets/1` does. Only the SHA-256 of each key leaves the
+  server.
+
+  Only the keys are compared. A kit is also old once the state of the server changed, which no
+  answer here knows, so each text says what was compared.
+  """
+
+  alias EhosPlatform.Failure
+  alias EhosPlatform.RecoveryKey
+  alias EhosPlatform.Shell
+
+  @enforce_keys [:record, :keys]
+  defstruct [:record, :keys]
+
+  @typedoc "The hash of each key, by the key's name, one of `EhosPlatform.RecoveryKey.names/0`."
+  @type hashes :: %{String.t() => String.t()}
+
+  @typedoc """
+  What was read: the record of the last kit, `nil` for none, and the keys of the cluster, each an
+  error with its reason when it could not be read. `:not_installed` when no EHOS is there, and
+  `:not_asked` when the record could not be read.
+  """
+  @type t :: %__MODULE__{
+          record: {:ok, RecoveryKey.recorded() | nil} | {:error, String.t()},
+          keys: {:ok, hashes()} | {:error, String.t()} | :not_installed | :not_asked
+        }
+
+  # Helm has no time limit of its own, and a warning must not hold a command that has ended.
+  @helm_timeout 30_000
+
+  @doc """
+  Reads the record and the keys through the installation's kubeconfig. Each call of a program has
+  a time limit. Options as `EhosPlatform.Install.installed/1`'s.
+  """
+  @spec read(keyword()) :: t()
+  def read(opts) do
+    case RecoveryKey.recorded(opts) do
+      {:ok, record} -> %__MODULE__{record: {:ok, record}, keys: keys(opts)}
+      {:error, message} -> unread(reason(message))
+    end
+  end
+
+  defp keys(opts) do
+    case RecoveryKey.read(Keyword.put(opts, :helm_timeout, @helm_timeout)) do
+      {:ok, keys} -> {:ok, Map.new(keys, &{&1.name, RecoveryKey.sha256(&1)})}
+      {:error, message} -> {:error, reason(message)}
+    end
+  end
+
+  defp unread(reason), do: %__MODULE__{record: {:error, reason}, keys: :not_asked}
+
+  # The words alone: what a program printed after them can be long, and the kit's own command
+  # shows it.
+  defp reason(message) do
+    {said, _tool_output} = Failure.parts(message)
+
+    said
+    |> String.split(":\n", parts: 2)
+    |> hd()
+    |> String.replace("\n", " ")
+    |> String.trim()
+    |> String.trim_trailing(".")
+  end
+
+  # Runs under `python3 -c '…'`, so it holds no single quote. Python is on each server: cloud-init,
+  # which makes the first boot, is written in it. It prints one line of JSON once it has read
+  # everything, and no value that it does not know the form of. As `Install.recovery_key_secrets/1`,
+  # it reads the last deployed revision and each one after it.
+  @python ~S"""
+  import base64, gzip, hashlib, json, re, subprocess
+
+  class Stop(Exception):
+      pass
+
+  def get(*args):
+      run = subprocess.run(
+          ["sudo", "k3s", "kubectl", "get", "--request-timeout=10s", "-n", "ehos-system",
+           "--ignore-not-found", *args],
+          stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, timeout=15)
+      if run.returncode != 0:
+          raise Stop("kubernetes")
+      return run.stdout
+
+  def secret(name):
+      printed = get("secret", name, "-o", "json")
+      return (json.loads(printed).get("data") or {}) if printed.strip() else None
+
+  def recorded():
+      data = secret("ehos-recovery-kit")
+      if data is None:
+          return None
+      fields = {}
+      for field, form in FORMS.items():
+          if field in data:
+              text = base64.b64decode(data[field]).decode("ascii", "replace")
+              if not re.fullmatch(form, text):
+                  raise Stop("record")
+              fields[field] = text
+      return fields
+
+  HASH = "[0-9a-f]{64}"
+  FORMS = {"written-at": "[0-9TZ:.+-]{1,40}", "openbao-current-sha256": HASH,
+           "openbao-previous-sha256": HASH, "second-factor-sha256": HASH}
+
+  def revisions():
+      columns = "custom-columns=N:.metadata.name,V:.metadata.labels.version,S:.metadata.labels.status"
+      listed = get("secret", "-l", "owner=helm,name=ehos", "--no-headers", "-o", columns)
+      rows = [line.split() for line in listed.decode().splitlines()]
+      return sorted((int(version), status, name) for name, version, status in rows)
+
+  def merged(given, default):
+      if not (isinstance(given, dict) and isinstance(default, dict)):
+          return given
+      both = {**default, **given}
+      return {key: merged(value, default.get(key)) for key, value in both.items() if value is not None}
+
+  def values(name):
+      packed = base64.b64decode(base64.b64decode(secret(name)["release"]))
+      release = json.loads(gzip.decompress(packed) if packed[:2] == b"\x1f\x8b" else packed)
+      return merged(release.get("config") or {}, release["chart"].get("values") or {})
+
+  def named(values, path, form, default, empty=(None, "", 0, False)):
+      for key in path.split("."):
+          values = values.get(key) if isinstance(values, dict) else None
+      if any(values is one or (type(values) is type(one) and values == one) for one in empty):
+          return default
+      if isinstance(values, bool) or (isinstance(values, int) and abs(values) < 2 ** 53):
+          values = str(values).lower()
+      if not isinstance(values, str) or not re.fullmatch(form, values):
+          raise Stop("names")
+      return values
+
+  def names(release):
+      found = values(release)
+      object_name = "[a-z0-9]([a-z0-9.-]{0,251}[a-z0-9])?"
+      key_id = "[A-Za-z0-9][A-Za-z0-9._-]{0,63}"
+      return (
+          named(found, "secrets.seal.existingSecret", object_name, "ehos-openbao-seal"),
+          named(found, "secrets.seal.currentKeyId", key_id, "ehos-1", (None, "")),
+          named(found, "secrets.seal.previousKeyId", key_id, None),
+          named(found, "governance.secondFactorKey.existingSecret", object_name,
+                "ehos-governance-second-factor-key"))
+
+  def hashed(data, name, field, key):
+      value = base64.b64decode(data.get(field) or "")
+      if not 0 < len(value) <= 4096:
+          raise Stop("field", name, field, key)
+      return hashlib.sha256(value).hexdigest()
+
+  def keys():
+      listed = revisions()
+      deployed = [row for row in listed if row[1] == "deployed"]
+      if not deployed:
+          raise Stop("not_installed")
+      last = deployed[-1]
+      later = [row for row in listed if row[0] > last[0]]
+      if len(later) > 20 or len(later) != listed[-1][0] - last[0]:
+          raise Stop("revisions")
+      used = names(last[2])
+      for row in later:
+          if names(row[2]) != used:
+              raise Stop("change", str(row[0]))
+      seal, _current_id, previous_id, factors = used
+      held = secret(seal)
+      if held is None:
+          raise Stop("missing", seal, "openbao")
+      found = {"openbao-current-sha256": hashed(held, seal, "current", "openbao-current")}
+      if held.get("previous") or previous_id is not None:
+          found["openbao-previous-sha256"] = hashed(held, seal, "previous", "openbao-previous")
+      held = secret(factors)
+      if held is None:
+          raise Stop("missing", factors, "second_factor")
+      found["second-factor-sha256"] = hashed(held, factors, "second-factor-key", "second-factor")
+      return found
+
+  answer = {}
+  try:
+      answer["record"] = recorded()
+      answer["keys"] = keys()
+  except Stop as stop:
+      answer["stopped"] = list(stop.args)
+  except subprocess.TimeoutExpired:
+      answer["stopped"] = ["kubernetes"]
+  except Exception:
+      answer["stopped"] = ["unread"]
+  print(json.dumps(answer))
+  """
+
+  # `timeout`, so that the script never holds the command that runs it.
+  @script "timeout 60 python3 -I -c '#{@python}' 2>/dev/null || " <>
+            ~S(echo '{"stopped": ["script"]}')
+
+  @doc """
+  The shell line that reads the record and the keys on the server, with the `kubectl` of k3s. It
+  is fixed, ends 0 whatever Kubernetes did, within a minute, and prints one line of JSON for
+  `answered/1`: hashes, the time of the kit and the names of Secrets, never a key.
+  """
+  @spec script() :: String.t()
+  def script, do: @script
+
+  @doc """
+  What `script/0` printed. An answer in another form is one that could not be read, and it is not
+  repeated.
+
+      iex> EhosPlatform.RecoveryCheck.answered(~s({"record": null, "stopped": ["not_installed"]}))
+      %EhosPlatform.RecoveryCheck{record: {:ok, nil}, keys: :not_installed}
+  """
+  @spec answered(String.t()) :: t()
+  def answered(printed) do
+    case Jason.decode(printed) do
+      {:ok, %{"record" => fields} = answer} ->
+        case RecoveryKey.recorded_fields(fields) do
+          {:ok, record} -> %__MODULE__{record: {:ok, record}, keys: answered_keys(answer)}
+          {:error, message} -> unread(message)
+        end
+
+      {:ok, %{"stopped" => stopped}} ->
+        unread(stopped(stopped))
+
+      _other ->
+        unread(stopped(:other))
+    end
+  end
+
+  defp answered_keys(%{"keys" => %{} = fields}), do: hashes(RecoveryKey.hashes(fields))
+  defp answered_keys(%{"stopped" => ["not_installed"]}), do: :not_installed
+  defp answered_keys(%{"stopped" => stopped}), do: {:error, stopped(stopped)}
+  defp answered_keys(_other), do: {:error, stopped(:other)}
+
+  defp hashes({:ok, hashes}), do: {:ok, hashes}
+  defp hashes(:error), do: {:error, stopped(:other)}
+
+  defp stopped(["kubernetes"]), do: "Kubernetes on the server did not answer"
+  defp stopped(["record"]), do: RecoveryKey.not_a_record()
+
+  defp stopped(["names"]),
+    do:
+      "The names of the Secrets of OpenBao's key and of the key of second factors, or the ids of " <>
+        "OpenBao's keys, cannot be read exactly from the Helm release ehos. Set each again as " <>
+        "text with Helm and --set-string"
+
+  defp stopped(["revisions"]),
+    do:
+      "Too many changes to EHOS did not succeed since the one that runs, and one can have " <>
+        "changed a key. Run `ehosctl upgrade` or `ehosctl install` until it succeeds first"
+
+  defp stopped(["change", revision]) when is_binary(revision),
+    do:
+      "A change to EHOS, revision #{revision} of Helm, names another Secret or id for OpenBao's " <>
+        "key or the key of second factors, and it did not succeed or has not ended. EHOS can use " <>
+        "either key. Finish that change first"
+
+  defp stopped(["missing", secret, "openbao"]) when is_binary(secret),
+    do: RecoveryKey.missing(secret, :openbao)
+
+  defp stopped(["missing", secret, "second_factor"]) when is_binary(secret),
+    do: RecoveryKey.missing(secret, :second_factor)
+
+  defp stopped(["field", secret, field, name]) when is_binary(secret) and is_binary(field),
+    do: RecoveryKey.no_key(secret, field, name)
+
+  defp stopped(["script"]),
+    do: "The script that compares the keys did not run on the server, or took more than a minute"
+
+  defp stopped(_other), do: "The server gave something other than the hashes of the keys"
+
+  @doc """
+  The last kit as a value of a report: its date, or that none is recorded, and what the
+  comparison found. It says that only the keys were compared.
+  """
+  @spec value(t()) :: {String.t(), String.t()}
+  def value(%__MODULE__{} = check), do: {"Recovery kit", said(check)}
+
+  defp said(%{record: {:error, _reason}}), do: "not read"
+
+  defp said(%{record: {:ok, nil}, keys: :not_installed}),
+    do: "none recorded. EHOS is not installed there"
+
+  defp said(%{record: {:ok, nil}}), do: "none recorded"
+
+  defp said(%{record: {:ok, record}} = check),
+    do: "written #{date(record.written_at)}. " <> compared(differences(check))
+
+  defp compared([]),
+    do:
+      "Its keys are the keys that the installation uses. ehosctl compared only the keys, not " <>
+        "the state"
+
+  defp compared([_ | _]), do: "The installation uses other keys now"
+  defp compared(:not_compared), do: "ehosctl did not compare the keys"
+
+  # As `ehosctl` writes each moment a person reads.
+  defp date(written_at),
+    do:
+      written_at
+      |> DateTime.shift_zone!("Etc/UTC")
+      |> Calendar.strftime("%-d %B %Y, %H:%M UTC")
+
+  @doc """
+  What the operator of the installation `name` must know, as the warnings of an
+  `EhosPlatform.Report`: that a key is not the last kit's, that no kit is recorded, or that the
+  keys were not compared, with the reason. None when the keys are the same, which does not say
+  that the kit is current, and none for a server with no EHOS and no kit.
+  """
+  @spec warnings(t(), String.t()) :: [{String.t(), String.t()}]
+  def warnings(%__MODULE__{record: {:error, reason}}, _name), do: [not_compared(reason)]
+  def warnings(%__MODULE__{record: {:ok, nil}, keys: :not_installed}, _name), do: []
+
+  def warnings(%__MODULE__{record: {:ok, nil}, keys: {:ok, _hashes}}, name),
+    do: [
+      {"No recovery kit of the installation #{name} is recorded.",
+       "Without a kit, the company that owns the installation can lose the secret values and " <>
+         "the second factors with the server. If a person has a kit that ehosctl could not " <>
+         "record, keep it. Write a kit, and give it to the company:\n  " <> command(name)}
+    ]
+
+  # The reason says what to do first: an EHOS before 0.48.0 has no key of second factors, and the
+  # command refuses it.
+  def warnings(%__MODULE__{record: {:ok, nil}, keys: {:error, reason}}, name),
+    do: [
+      {"No recovery kit of the installation #{name} is recorded.",
+       "ehosctl cannot write one yet, because it could not read the keys. #{reason}. When " <>
+         "ehosctl can read the keys, write a kit:\n  " <> command(name)}
+    ]
+
+  def warnings(%__MODULE__{keys: {:error, reason}}, _name), do: [not_compared(reason)]
+
+  def warnings(%__MODULE__{keys: :not_installed}, _name),
+    do: [not_compared("Helm deployed no EHOS there")]
+
+  def warnings(%__MODULE__{record: {:ok, record}} = check, name) do
+    case differences(check) do
+      [] -> []
+      differences -> [differ(differences, date(record.written_at), name)]
+    end
+  end
+
+  defp not_compared(reason),
+    do:
+      {"ehosctl did not compare the keys of the installation with the last recovery kit.",
+       "#{reason}. A key can have changed since the last kit."}
+
+  # A key can be wrong in the cluster, and the kit then holds the last copy of the right one: the
+  # text does not send the person to replace it before they know.
+  defp differ(differences, date, name),
+    do:
+      {"The installation #{name} uses other keys than its last recovery kit holds.",
+       "The kit is of #{date}. Different: #{Enum.join(differences, "; ")}. ehosctl compared " <>
+         "only the keys. If nobody changed a key on purpose, find the cause first, and do not " <>
+         "restart OpenBao or EHOS: the kit can hold the only copy of the right key. Keep the " <>
+         "old kit while you keep a snapshot of OpenBao or a copy of the governance database " <>
+         "from before the change. If the change is right, write a new kit:\n  " <> command(name)}
+
+  defp command(name), do: "ehosctl server recovery-kit --installation #{Shell.word(name)}"
+
+  # What differs, in words, in the order of the keys' names.
+  defp differences(%{record: {:ok, %{hashes: kit}}, keys: {:ok, cluster}}) do
+    for name <- RecoveryKey.names(), kit[name] != cluster[name] do
+      difference(name, kit[name], cluster[name])
+    end
+  end
+
+  defp differences(_not_read), do: :not_compared
+
+  defp difference("openbao-current", _kit, _cluster), do: "OpenBao's key"
+  defp difference("second-factor", _kit, _cluster), do: "the key of second factors"
+
+  defp difference("openbao-previous", nil, _cluster),
+    do: "OpenBao's previous key, which the kit does not hold"
+
+  defp difference("openbao-previous", _kit, nil),
+    do: "OpenBao's previous key, which the cluster no longer holds"
+
+  defp difference("openbao-previous", _kit, _cluster), do: "OpenBao's previous key"
+end

@@ -13,7 +13,7 @@ Most `server` commands read the state passphrase of the installation:
 ehosctl doctor                        # the tools and cloud account these commands need
 ehosctl server up --provider oci      # make the server; wait until k3s runs on it
 ehosctl server tunnel                 # an SSH tunnel to its Kubernetes API, and a kubeconfig
-ehosctl server status                 # its address, CPUs, memory and load, first boot and node
+ehosctl server status                 # its address, CPUs, memory and load, first boot, node and last recovery kit
 ehosctl server admin list             # the installation administrators, each with a key of their own
 ehosctl server adopt --provider gcp   # a new state for a server that this machine has no state of
 ehosctl server down                   # remove it and all on it, after you type its name
@@ -283,6 +283,10 @@ folder. `ehosctl` refuses to remove the last entry.
 
 `ehosctl server admin remove` also removes the entry of the person whose name it is.
 
+After `up`, `allow` and `allow --remove` succeed, they say to write a new
+[recovery kit](server-recovery-kit.md#when-to-write-a-new-kit): the last one holds an earlier
+state of the server.
+
 ## Reach and read the server
 
 `tunnel` opens an SSH tunnel to the Kubernetes API of the server, and writes its kubeconfig. It
@@ -291,6 +295,11 @@ name as an installation administrator. The kubeconfig holds a key of your own an
 for 12 hours
 ([The certificate in the kubeconfig](server-admin.md#the-certificate-in-the-kubeconfig)). `status` reads the CPUs, the memory and the load of the node before it asks
 Kubernetes, so it shows them when EHOS is stopped.
+
+`status` also gives the date of the last [recovery kit](server-recovery-kit.md), or says that none
+is recorded. It warns when the installation uses other keys than that kit holds. Only the
+SHA-256 of each key leaves the server, never a key. `status` compares only the keys. No warning does not mean that the kit is current, because the state of the server can have
+changed since. If `status` cannot compare the keys, it says why, and still succeeds.
 
 ## Write a new state for a server that exists
 

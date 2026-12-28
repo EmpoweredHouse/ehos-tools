@@ -15,6 +15,7 @@ defmodule Ehosctl.Mocks do
   Hammox.defmock(Ehosctl.HereMock, for: Ehosctl.Here)
   Hammox.defmock(Ehosctl.HTTPMock, for: Ehosctl.HTTP)
   Hammox.defmock(Ehosctl.OSMock, for: Ehosctl.OS)
+  Hammox.defmock(Ehosctl.RecoveryCheckMock, for: Ehosctl.RecoveryCheck)
   Hammox.defmock(Ehosctl.RunnerMock, for: Ehosctl.Runner)
   Hammox.defmock(Ehosctl.ServerAdministratorsMock, for: Ehosctl.ServerAdministrators)
   Hammox.defmock(Ehosctl.ServerStateMock, for: Ehosctl.ServerState)

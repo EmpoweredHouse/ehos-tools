@@ -1743,6 +1743,8 @@ defmodule Ehosctl.Install do
          :ok <- unmoved_after_app(installed, name, opts, registered),
          {:ok, done} <- install_with_app(name, wanted, host, install_opts, registered) do
       warn_failed_before(installed)
+      # T-64: after the install, which can itself make or change a key.
+      Ehosctl.RecoveryCheck.warn(name, platform_options(name, opts))
       {:ok, done}
     end
   end

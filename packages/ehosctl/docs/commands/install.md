@@ -392,8 +392,12 @@ company that owns the installation
 ([Writing the recovery kit of an installation](server-recovery-kit.md)). Do not keep it beside a
 copy of the governance database.
 
-`ehosctl` sees a new key only when its own run makes or changes the key. If you change the key or
-name another Secret with Helm, write a new recovery kit yourself.
+After `install` or `upgrade` succeeds, `ehosctl` compares the keys that EHOS uses with the last
+recovery kit. It warns when they differ, when no kit is recorded, and when it cannot compare them.
+The warning does not make the command fail. If you change a key with Helm or `kubectl`, `ehosctl`
+sees it at the next `install`, `upgrade` or `ehosctl server status`. So write a new kit at once.
+`ehosctl` compares only the keys: no warning does not mean that the kit is current
+([When to write a new kit](server-recovery-kit.md#when-to-write-a-new-kit)).
 
 ## Keep the key of second factors in a Secret of your own
 

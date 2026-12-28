@@ -445,6 +445,28 @@ defmodule Ehosctl.UpgradeTest do
       assert Config.read(opts[:config_dir]) == {:ok, before}
     end
 
+    # T-64
+    test "compares the keys with the last recovery kit after the move, and on the version that " <>
+           "runs, and does not fail",
+         %{opts: opts} do
+      Process.put(:answer, true)
+      kit_compared(%{record: {:ok, nil}, keys: {:error, "Helm did not answer"}})
+
+      warned = """
+      ! No recovery kit of the installation trial is recorded.
+        ehosctl cannot write one yet, because it could not read the keys. Helm did not answer. When ehosctl can read the keys, write a kit:
+          ehosctl server recovery-kit --installation trial
+      """
+
+      assert {0, _stdout, ^warned} = ehosctl(~w(upgrade), opts)
+      assert [{:asked, _question}, {:server, _server}, {:compared, compared}] = said()
+      assert compared == Ehosctl.Install.platform_options("trial", opts)
+
+      runs(recorded("0.7.0"))
+      assert ehosctl(~w(upgrade), opts) == {0, already("0.7.0"), warned}
+      assert said() == [{:compared, compared}]
+    end
+
     test "changes nothing for the version that runs, and refuses it when its release changed", %{
       opts: opts
     } do
@@ -1390,6 +1412,7 @@ defmodule Ehosctl.UpgradeTest do
     receive do
       {:asked, question} -> [{:asked, question} | said()]
       {:server, server} -> [{:server, Keyword.delete(server, :progress)} | said()]
+      {:compared, opts} -> [{:compared, opts} | said()]
     after
       0 -> []
     end

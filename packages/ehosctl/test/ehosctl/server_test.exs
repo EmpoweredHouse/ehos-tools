@@ -469,8 +469,10 @@ defmodule Ehosctl.ServerTest do
         ~w(server up --provider oci --ssh-from 192.0.2.1 --ssh-from 198.51.100.0/24 --ocpus 1 --replace --move-address --force --public-certificates)
 
       assert ehosctl(argv, opts) ==
-               {0, "✓ up done.\n\n" <> ssh_from_notice("trial", ["192.0.2.1", "198.51.100.0/24"]),
-                ""}
+               {0,
+                "✓ up done.\n\n" <>
+                  ssh_from_notice("trial", ["192.0.2.1", "198.51.100.0/24"]) <>
+                  kit_reminder("trial"), ""}
 
       # Planned from where it was checked, and kept once `up` succeeded.
       assert platform_calls() == [
@@ -501,7 +503,7 @@ defmodule Ehosctl.ServerTest do
       serve_releases(github, [release("0.6.0", modules(dir))])
 
       assert ehosctl(~w(server up --provider oci --oci-profile WRITER), opts) ==
-               {0, "✓ up done.\n", ""}
+               {0, "✓ up done.\n" <> kit_reminder("trial"), ""}
 
       assert platform_calls() == [
                up:
@@ -522,7 +524,8 @@ defmodule Ehosctl.ServerTest do
       serve_releases(github, [release("0.6.0", modules(dir))])
       current!(opts, "acme")
 
-      assert ehosctl(~w(server up --provider oci), opts) == {0, "✓ up done.\n", ""}
+      assert ehosctl(~w(server up --provider oci), opts) ==
+               {0, "✓ up done.\n" <> kit_reminder("acme"), ""}
 
       assert platform_calls() == [
                up:
@@ -542,7 +545,7 @@ defmodule Ehosctl.ServerTest do
       serve_releases(github, [release("0.6.0", modules(dir)), release("0.5.0", modules(dir))])
 
       assert ehosctl(~w(server up --provider oci --version 0.5.0), opts) ==
-               {0, "✓ up done.\n", ""}
+               {0, "✓ up done.\n" <> kit_reminder("trial"), ""}
 
       assert kept(home) == "0.5.0"
 
@@ -582,7 +585,7 @@ defmodule Ehosctl.ServerTest do
       answer_platform(:up, nil)
 
       assert ehosctl(~w(server up --provider oci --version 0.6.0), opts) ==
-               {0, "✓ up done.\n", ""}
+               {0, "✓ up done.\n" <> kit_reminder("trial"), ""}
 
       assert kept(home) == "0.6.0"
     end
@@ -603,7 +606,7 @@ defmodule Ehosctl.ServerTest do
       File.rm!(Path.join([home, "trial", "release", "modules.sha256"]))
 
       assert ehosctl(~w(server up --provider oci --version 0.6.0), opts) ==
-               {0, "✓ up done.\n", ""}
+               {0, "✓ up done.\n" <> kit_reminder("trial"), ""}
 
       assert platform_calls() == [
                up:
@@ -628,7 +631,7 @@ defmodule Ehosctl.ServerTest do
       File.rm!(Path.join([home, "trial", "release", "ehos-modules.tar.gz"]))
 
       assert ehosctl(~w(server up --provider oci --version 0.5.0), opts) ==
-               {0, "✓ up done.\n", ""}
+               {0, "✓ up done.\n" <> kit_reminder("trial"), ""}
 
       assert platform_calls() == [
                up:
@@ -711,7 +714,10 @@ defmodule Ehosctl.ServerTest do
       serve_releases(github, [release("0.6.0", modules(dir)), release("0.5.0", modules(dir))])
 
       {0, _stdout, ""} = ehosctl(~w(server up --provider oci --version 0.5.0), opts)
-      assert ehosctl(~w(server up --provider oci), opts) == {0, "✓ up done.\n", ""}
+
+      assert ehosctl(~w(server up --provider oci), opts) ==
+               {0, "✓ up done.\n" <> kit_reminder("trial"), ""}
+
       assert kept(home) == "0.5.0"
     end
 
@@ -753,7 +759,7 @@ defmodule Ehosctl.ServerTest do
       assert platform_calls() == []
 
       assert ehosctl(~w(server up --provider oci --installation acme), opts) ==
-               {0, "✓ up done.\n", ""}
+               {0, "✓ up done.\n" <> kit_reminder("acme"), ""}
 
       assert platform_calls() == [
                up:
@@ -783,7 +789,7 @@ defmodule Ehosctl.ServerTest do
       assert platform_calls() == []
 
       assert ehosctl(~w(server up --provider oci --installation trial), opts) ==
-               {0, "✓ up done.\n", ""}
+               {0, "✓ up done.\n" <> kit_reminder("trial"), ""}
 
       assert platform_calls() == [
                up:
@@ -814,7 +820,8 @@ defmodule Ehosctl.ServerTest do
       refute File.exists?(Path.join([home, "trial", "release.next"]))
       assert kept(home) == nil
 
-      assert ehosctl(~w(server up --provider aws), opts) == {0, "✓ up done.\n", ""}
+      assert ehosctl(~w(server up --provider aws), opts) ==
+               {0, "✓ up done.\n" <> kit_reminder("trial"), ""}
 
       assert platform_calls() == [
                up:
@@ -850,7 +857,7 @@ defmodule Ehosctl.ServerTest do
       ])
 
       assert ehosctl(~w(server up --provider oci --version 0.5.0), opts) ==
-               {0, "✓ up done.\n", ""}
+               {0, "✓ up done.\n" <> kit_reminder("trial"), ""}
 
       _up = platform_calls()
 
@@ -866,7 +873,9 @@ defmodule Ehosctl.ServerTest do
 
       # And the kept release still makes the server, with no download.
       FakeHTTP.down(github)
-      assert ehosctl(~w(server up --provider oci), opts) == {0, "✓ up done.\n", ""}
+
+      assert ehosctl(~w(server up --provider oci), opts) ==
+               {0, "✓ up done.\n" <> kit_reminder("trial"), ""}
     end
 
     test "refuses to guess which release to plan with when the kept one cannot be read", %{
@@ -895,7 +904,7 @@ defmodule Ehosctl.ServerTest do
       _calls = platform_calls()
 
       assert ehosctl(~w(server up --provider oci --version 0.5.0), opts) ==
-               {0, "✓ up done.\n", ""}
+               {0, "✓ up done.\n" <> kit_reminder("trial"), ""}
 
       # ehos-tools#1467: the platform is told that the kept modules cannot be read.
       assert platform_calls() == [
@@ -983,7 +992,8 @@ defmodule Ehosctl.ServerTest do
 
       serve_releases(github, [release("0.6.0", modules(dir))])
 
-      assert ehosctl(~w(server up --force), opts) == {0, "✓ up done.\n", ""}
+      assert ehosctl(~w(server up --force), opts) ==
+               {0, "✓ up done.\n" <> kit_reminder("trial"), ""}
 
       assert platform_calls() == [
                up:
@@ -1053,7 +1063,9 @@ defmodule Ehosctl.ServerTest do
       File.write!(state, "{}")
       File.chmod!(state, 0o000)
 
-      assert ehosctl(~w(server up --installation office), opts) == {0, "✓ up done.\n", ""}
+      assert ehosctl(~w(server up --installation office), opts) ==
+               {0, "✓ up done.\n" <> kit_reminder("office"), ""}
+
       assert [up: up] = platform_calls()
       assert up[:passphrase] == "kept passphrase!!"
 
@@ -1061,7 +1073,8 @@ defmodule Ehosctl.ServerTest do
 
       stub_env(%{"EHOS_STATE_PASSPHRASE" => @passphrase})
 
-      {0, "✓ up done.\n", stderr} = ehosctl(~w(server up --installation office), opts)
+      {0, stdout, stderr} = ehosctl(~w(server up --installation office), opts)
+      assert stdout == "✓ up done.\n" <> kit_reminder("office")
 
       assert stderr ==
                "! EHOS_STATE_PASSPHRASE differs from the state passphrase that the Secret " <>
@@ -1110,7 +1123,7 @@ defmodule Ehosctl.ServerTest do
       stub_env(%{"EHOS_STATE_PASSPHRASE" => @passphrase})
 
       assert ehosctl(~w(server up --installation office), opts) ==
-               {0, "✓ up done.\n",
+               {0, "✓ up done.\n" <> kit_reminder("office"),
                 "! EHOS_STATE_PASSPHRASE differs from the state passphrase that the Secret " <>
                   "Service keeps for the installation office.\n" <>
                   "  ehosctl finds no state that it can use in the folder of the installation. " <>
@@ -1164,7 +1177,7 @@ defmodule Ehosctl.ServerTest do
                {0, "✓ Done.\n", ""}
 
       assert ehosctl(~w(server admin remove shared --ssh-key /keys/ada), opts) ==
-               {0, "✓ Done.\n", ""}
+               {0, "✓ Done.\n" <> kit_reminder("trial"), ""}
 
       assert ehosctl(~w(server admin list), opts) == {0, "✓ Done.\n", ""}
 
@@ -1182,7 +1195,7 @@ defmodule Ehosctl.ServerTest do
       home: home
     } do
       assert ehosctl(~w(server up --administrator ada --provisioning-key /keys/ada.pub), opts) ==
-               {0, "✓ up done.\n", ""}
+               {0, "✓ up done.\n" <> kit_reminder("trial"), ""}
 
       assert platform_calls() == [
                up:
@@ -1207,7 +1220,7 @@ defmodule Ehosctl.ServerTest do
             {%{}, ""}
           ] do
         stub_env(env)
-        assert ehosctl(~w(server up), opts) == {0, "✓ up done.\n", ""}
+        assert ehosctl(~w(server up), opts) == {0, "✓ up done.\n" <> kit_reminder("trial"), ""}
 
         assert platform_calls() == [
                  up:
@@ -1256,7 +1269,7 @@ defmodule Ehosctl.ServerTest do
 
                 ! SSH still admits addresses of 198.51.100.4/32.
                   An entry holds them.
-                """, ""}
+                """ <> kit_reminder("trial"), ""}
 
       kept = platform_opts(home, "trial", source: source(home, "trial", "release"))
       assert administrators_calls() == [{{:remove, "ana"}, kept}]
@@ -1271,7 +1284,8 @@ defmodule Ehosctl.ServerTest do
     } do
       entries([%{name: "ana", blocks: ["198.51.100.4/32"], changed_at: nil}], false)
 
-      assert ehosctl(~w(server admin remove bob), opts) == {0, "✓ Done.\n", ""}
+      assert ehosctl(~w(server admin remove bob), opts) ==
+               {0, "✓ Done.\n" <> kit_reminder("trial"), ""}
 
       kept = platform_opts(home, "trial", source: source(home, "trial", "release"))
       assert platform_calls() == [entries: kept]
@@ -1297,7 +1311,7 @@ defmodule Ehosctl.ServerTest do
                 ! SSH to the server still admits the addresses of the entry ana.
                   Ask the owner of the state to run:
                     ehosctl server allow --installation trial --remove ana
-                """, ""}
+                """ <> copy_reminder("trial"), ""}
 
       kept = platform_opts(home, "trial", source: source(home, "trial", "release"))
       assert platform_calls() == [entries: kept]
@@ -1327,6 +1341,7 @@ defmodule Ehosctl.ServerTest do
                 ! SSH to the server still admits the addresses of the entry ana.
                   The plan failed. To remove it later, run:
                     ehosctl server allow --installation trial --remove ana
+                #{String.trim_trailing(kit_reminder("trial"))}
 
                 tofu printed:
                   Error: expired token
@@ -1355,7 +1370,7 @@ defmodule Ehosctl.ServerTest do
                 ! The firewall may already have stopped admitting the addresses of the entry ana.
                   The entries were not written. To see the entries that are left, run:
                     ehosctl server allow --installation trial --list
-                """, ""}
+                """ <> kit_reminder("trial"), ""}
     end
 
     test "remove from a copy that holds only the person's entry asks the owner, whose entries " <>
@@ -1371,7 +1386,7 @@ defmodule Ehosctl.ServerTest do
                 ! SSH to the server still admits the addresses of the entry ana.
                   Ask the owner of the state to run:
                     ehosctl server allow --installation trial --remove ana
-                """, ""}
+                """ <> copy_reminder("trial"), ""}
 
       assert [entries: listed] = platform_calls()
       assert listed[:aws_profile] == "ops"
@@ -1391,7 +1406,7 @@ defmodule Ehosctl.ServerTest do
                 ! SSH to the server still admits the addresses of the entry ana.
                   It is the last entry, and ehosctl keeps at least one. Once another entry admits SSH, run:
                     ehosctl server allow --installation trial --remove ana
-                """, ""}
+                """ <> kit_reminder("trial"), ""}
 
       kept = platform_opts(home, "trial", source: source(home, "trial", "release"))
       assert platform_calls() == [entries: kept]
@@ -2312,10 +2327,12 @@ defmodule Ehosctl.ServerTest do
                  ! The shared SSH key gives a shell on the server, as root, to each person who holds it.
                    Keep it in the password manager that the installation administrators share. Move to keys of your own: `ehosctl server admin add` for each person, then `ehosctl server admin remove shared`.
                    The installation guide says how: #{share}
-                 """
+                 """ <> kit_reminder("trial")
 
       Process.put(:changed?, false)
-      assert ehosctl(~w(server up --provider oci), opts) == {0, values, ""}
+
+      assert ehosctl(~w(server up --provider oci), opts) ==
+               {0, values <> kit_reminder("trial"), ""}
     end
 
     test "a failure shows what the program printed under its name", %{
@@ -2398,7 +2415,8 @@ defmodule Ehosctl.ServerTest do
                {1, "",
                 not_kept(
                   home,
-                  "ehosctl made the server with `up`:\n✓ The server ehos-trial is up, with k3s."
+                  "ehosctl made the server with `up`:\n✓ The server ehos-trial is up, with k3s.\n" <>
+                    String.trim_trailing(kit_reminder("trial"))
                 )}
     end
 
@@ -2457,9 +2475,10 @@ defmodule Ehosctl.ServerTest do
       assert ehosctl(
                ~w(server allow --name office --address 192.0.2.0/24 --address 198.51.100.4),
                opts
-             ) == {0, "✓ allow done.\n", ""}
+             ) == {0, "✓ allow done.\n" <> kit_reminder("trial"), ""}
 
-      assert ehosctl(~w(server allow --aws-profile ana), opts) == {0, "✓ allow done.\n", ""}
+      assert ehosctl(~w(server allow --aws-profile ana), opts) ==
+               {0, "✓ allow done.\n" <> kit_reminder("trial"), ""}
 
       kept = platform_opts(home, "trial", source: source(home, "trial", "release"))
 
@@ -2485,7 +2504,7 @@ defmodule Ehosctl.ServerTest do
 
     test "--remove gives the entry to remove to the platform", %{opts: opts, home: home} do
       assert ehosctl(~w(server allow --remove 192.0.2.0/24), opts) ==
-               {0, "✓ remove_entry done.\n", ""}
+               {0, "✓ remove_entry done.\n" <> kit_reminder("trial"), ""}
 
       assert platform_calls() == [
                entries: platform_opts(home, "trial", []),
@@ -2636,7 +2655,7 @@ defmodule Ehosctl.ServerTest do
           {:ok, %EhosPlatform.Report{outcome: "#{fun} done."}}
         end)
 
-        assert ehosctl(argv, opts) == {0, "✓ #{fun} done.\n", ""}
+        assert ehosctl(argv, opts) == {0, "✓ #{fun} done.\n" <> kit_reminder("trial"), ""}
         assert_received {:export, export}
         assert export == {:error, :failed, busy(home, "trial")}
       end
@@ -2682,14 +2701,17 @@ defmodule Ehosctl.ServerTest do
       home: home
     } do
       assert ehosctl(~w(server up --provider oci --ssh-from 192.0.2.1), opts) ==
-               {0, "✓ up done.\n\n" <> ssh_from_notice("trial", ["192.0.2.1"]), ""}
+               {0,
+                "✓ up done.\n\n" <>
+                  ssh_from_notice("trial", ["192.0.2.1"]) <> kit_reminder("trial"), ""}
 
       assert [up: %{ssh_from: ["192.0.2.1"]}] = platform_calls()
       assert File.exists?(Path.join([home, "trial", "release"]))
     end
 
     test "says nothing without --ssh-from, nor when up fails", %{opts: opts} do
-      assert ehosctl(~w(server up --provider oci), opts) == {0, "✓ up done.\n", ""}
+      assert ehosctl(~w(server up --provider oci), opts) ==
+               {0, "✓ up done.\n" <> kit_reminder("trial"), ""}
 
       answer_platform(:up, {:error, "The plan failed."})
 
@@ -2704,6 +2726,23 @@ defmodule Ehosctl.ServerTest do
     ! The next release of ehosctl removes --ssh-from from up.
       Give the blocks of each entry to allow in its place. NAME is the name of the installation administrator or range:
         ehosctl server allow --installation #{name} --name NAME#{Enum.map_join(blocks, &" --address #{&1}")}
+    """
+
+  # What a command that changed the server says last: the last kit holds an earlier state.
+  defp kit_reminder(name),
+    do: """
+
+    ! The last recovery kit of the installation #{name} can be old now.
+      It does not hold this change of the server. The command that writes a kit needs an open tunnel, and EHOS 0.48.0 or later on the server. If an earlier EHOS runs, first back up OpenBao's key by hand, as the installation guide of EHOS says in "Backing up and restoring OpenBao", and then upgrade EHOS. If EHOS runs on the server, write a new kit, and give it to the company that owns the installation:
+        ehosctl server recovery-kit --installation #{name}
+    """
+
+  # The same from a copy, whose state can be old: only the owner writes a kit.
+  defp copy_reminder(name),
+    do: """
+
+    ! The last recovery kit of the installation #{name} can be old now.
+      It does not hold this change of the server. This computer does not own the state of the server: ask the person who owns it to write a new kit.
     """
 
   # T-47: the commands that change the state hold the installation's lock from their start to
@@ -2733,7 +2772,8 @@ defmodule Ehosctl.ServerTest do
           {:ok, %EhosPlatform.Report{outcome: "#{command} done."}}
         end)
 
-        assert ehosctl(argv, opts) == {0, "✓ #{command} done.\n", ""}
+        reminder = if command == :up, do: kit_reminder(name), else: ""
+        assert ehosctl(argv, opts) == {0, "✓ #{command} done.\n" <> reminder, ""}
         assert_received {:export, export}
         assert export == {:error, :failed, busy(home, name)}
         refute File.exists?(Path.join(dir, "#{name}.age"))
@@ -2848,7 +2888,9 @@ defmodule Ehosctl.ServerTest do
       File.mkdir_p!(home)
       File.write!(Path.join(home, "trial.lock"), dead_pid() <> " tag")
 
-      assert ehosctl(~w(server up --provider oci), opts) == {0, "✓ up done.\n", ""}
+      assert ehosctl(~w(server up --provider oci), opts) ==
+               {0, "✓ up done.\n" <> kit_reminder("trial"), ""}
+
       refute File.exists?(Path.join(home, "trial.lock"))
     end
   end
@@ -3013,8 +3055,8 @@ defmodule Ehosctl.ServerTest do
                             administrator, the kubeconfig holds a key of your own
                             and a certificate for 12 hours.
         status              Show the address, CPUs, memory and load of the server,
-                            its first boot and its node. It works when EHOS is
-                            stopped.
+                            its first boot, its node and its last recovery kit. It
+                            works when EHOS is stopped.
         down                Remove the server and all that was made with it, after
                             you type the name of the installation. You cannot get
                             back what it removes.

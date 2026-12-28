@@ -161,30 +161,39 @@ defmodule Ehosctl.ServerAdmin do
   # T-48: the person's SSH entry goes with their key. Only the folder that owns the state changes
   # the entries, under the lock, as `allow --remove` does.
   defp removed(administrators, server, person, platform_opts) do
-    case platform_opts |> server.entries() |> entry(person) do
+    entries = server.entries(platform_opts)
+
+    entries
+    |> entry(person)
+    |> removed(administrators, server, person, platform_opts)
+    |> Ehosctl.RecoveryCheck.reminded(platform_opts[:name], owns(entries))
+    |> reported()
+  end
+
+  defp owns({:ok, %{copy?: true}}), do: :copy
+  defp owns(_owner_or_unread), do: :owner
+
+  defp removed(entry, administrators, server, person, platform_opts) do
+    case entry do
       :none ->
-        person |> administrators.remove(platform_opts) |> reported()
+        administrators.remove(person, platform_opts)
 
       :copy ->
         person
         |> administrators.remove(platform_opts)
         |> with_warning(entry_kept(person, platform_opts, "Ask the owner of the state to run:"))
-        |> reported()
 
       :last ->
         person
         |> administrators.remove(platform_opts)
         |> with_warning(entry_kept(person, platform_opts, @last_entry))
-        |> reported()
 
       :owner ->
-        platform_opts[:home]
-        |> Ehosctl.Server.with_lock(platform_opts[:name], fn ->
+        Ehosctl.Server.with_lock(platform_opts[:home], platform_opts[:name], fn ->
           person
           |> administrators.remove(platform_opts)
           |> entry_removed(server, person, platform_opts)
         end)
-        |> reported()
     end
   end
 

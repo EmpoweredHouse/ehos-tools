@@ -1819,7 +1819,8 @@ defmodule EhosPlatform.Install do
   It is an error when EHOS was never deployed, when a name or an id cannot be told as the chart
   read it, and when a later revision, one that failed or that has not ended, names another Secret or
   id, or can no longer be read: EHOS or OpenBao may then use the key of that one. Options as
-  `installed/1`'s.
+  `installed/1`'s, and `:helm_timeout`, the most milliseconds that each call of Helm may take. None:
+  no limit.
   """
   @spec recovery_key_secrets(keyword()) ::
           {:ok, recovery_key_secrets()} | {:error, Failure.message()}
@@ -2105,7 +2106,7 @@ defmodule EhosPlatform.Install do
 
   # The release's revisions, oldest first; none when there is no release.
   defp history(runner, on_release, opts) do
-    case runner.run("helm", ["history" | on_release]) do
+    case helm(runner, ["history" | on_release], opts) do
       {output, 0} ->
         case last_json(output) do
           {:ok, revisions} when is_list(revisions) ->
@@ -2123,6 +2124,14 @@ defmodule EhosPlatform.Install do
 
       result ->
         failure("helm", result)
+    end
+  end
+
+  # Helm has no time limit of its own for a read.
+  defp helm(runner, args, opts) do
+    case opts[:helm_timeout] do
+      nil -> runner.run("helm", args)
+      timeout -> runner.run_bounded("helm", args, timeout)
     end
   end
 
@@ -2146,7 +2155,7 @@ defmodule EhosPlatform.Install do
   end
 
   defp values(runner, on_release, revision, opts) do
-    case runner.run("helm", ["get", "values" | on_release] ++ ["--revision", "#{revision}"]) do
+    case helm(runner, ["get", "values" | on_release] ++ ["--revision", "#{revision}"], opts) do
       {output, 0} ->
         case last_json(output) do
           {:ok, values} when is_map(values) or is_nil(values) ->
@@ -6347,6 +6356,9 @@ defmodule EhosPlatform.Install do
     do:
       {:error,
        "`#{program}` is not installed, or not at the version EHOS pins: `ehosctl doctor` says what is missing (`mix ehos.doctor` in eh-os)"}
+
+  defp failure(program, {:error, :timeout}),
+    do: {:error, "`#{program}` did not answer in time"}
 
   defp failure(program, {output, status}),
     do: {:error, Failure.exited(program, status, output)}

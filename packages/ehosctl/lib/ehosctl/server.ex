@@ -55,6 +55,7 @@ defmodule Ehosctl.Server do
   alias Ehosctl.Failure
   alias Ehosctl.FileLock
   alias Ehosctl.Output
+  alias Ehosctl.RecoveryCheck
   alias Ehosctl.ServerRelease
   alias EhosPlatform.Install
   alias EhosPlatform.Report
@@ -267,8 +268,8 @@ defmodule Ehosctl.Server do
         status: [
           name: "status",
           about:
-            "Show the address, CPUs, memory and load of the server, its first boot and its " <>
-              "node. It works when EHOS is stopped.",
+            "Show the address, CPUs, memory and load of the server, its first boot, its node " <>
+              "and its last recovery kit. It works when EHOS is stopped.",
           options: @where
         ],
         down: [
@@ -1039,7 +1040,13 @@ defmodule Ehosctl.Server do
   # the new modules when the kept ones cannot be read (`lift_source/5`, ehos-tools#1467).
   defp run(:up, server, parsed, platform_opts, pending, _opts) do
     dir = Platform.dir(platform_opts)
-    up = platform_opts |> server.up() |> ssh_from_notice(parsed.options[:ssh_from], platform_opts)
+
+    up =
+      platform_opts
+      |> server.up()
+      |> ssh_from_notice(parsed.options[:ssh_from], platform_opts)
+      |> RecoveryCheck.reminded(platform_opts[:name])
+
     result = platform(up)
 
     cond do

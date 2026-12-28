@@ -77,6 +77,40 @@ The record is the Secret `ehos-recovery-kit` in `ehos-system`. It holds no key. 
 write the record, it says so. The file is good in that case. If the cluster has the record of a later
 kit, that record stays.
 
+These commands help you to see that a kit is old:
+
+| Command | What it says about the kit |
+| --- | --- |
+| `ehosctl server status` | The date of the last kit, and a warning when the installation uses other keys |
+| `ehosctl install`, `ehosctl upgrade` | A warning when the installation uses other keys than the last kit holds |
+| `ehosctl server up`, `allow`, `admin remove` | After they succeed, that the last kit can be old |
+
+`status`, `install` and `upgrade` also warn when no kit is recorded.
+
+> **No warning does not mean that the kit is current.** `ehosctl` compares only the keys. It does
+> not see that the state of the server changed after the kit.
+
+### Why does `ehosctl` say that it did not compare the keys?
+
+The warning gives the reason. The command itself succeeds. These are the reasons:
+
+- Kubernetes or Helm did not answer.
+- `ehosctl` cannot read the record or a key. The warning names the Secret.
+- A change to EHOS did not succeed, and it names another Secret or id for a key. Finish the change
+  first.
+- EHOS before 0.48.0 runs, and it has no key of second factors. First back up OpenBao's key by hand,
+  then upgrade EHOS, then write the kit ([Before you start](#before-you-start)).
+
+### What do I do when the keys differ?
+
+> **Do not restart OpenBao or EHOS before you know why a key differs.** If nobody changed the key on
+> purpose, the kit can hold the only copy of the right key.
+
+1. Find who changed the key, and why.
+2. If the change is right, write a new kit.
+3. Keep the old kit while you keep data from before the change: a snapshot of OpenBao or a copy of
+   the governance database. The old kit holds the keys that open them.
+
 ## Open the kit
 
 On another computer, run:
