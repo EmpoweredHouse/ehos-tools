@@ -421,7 +421,9 @@ defmodule Ehosctl.ServerTest do
                   "folder that was removed or moved, and a new state must not use it.\n" <>
                   "What to do:\n" <>
                   "  Set EHOS_STATE_PASSPHRASE to a new passphrase, and run the command again. " <>
-                  "If no folder that you moved uses the old passphrase, remove it:\n" <>
+                  "Do not run the next command after you import office again: it then removes " <>
+                  "the passphrase of that import. If no folder that you moved and no backup of its " <>
+                  "database uses the old passphrase, remove it:\n" <>
                   "  secret-tool clear service ehosctl-state-passphrase account office\n"}
 
       assert platform_calls() == []
@@ -1046,7 +1048,9 @@ defmodule Ehosctl.ServerTest do
                   "folder that was removed or moved, and a new state must not use it.\n" <>
                   "What to do:\n" <>
                   "  Set EHOS_STATE_PASSPHRASE to a new passphrase, and run the command again. " <>
-                  "If no folder that you moved uses the old passphrase, remove it:\n" <>
+                  "Do not run the next command after you import office again: it then removes " <>
+                  "the passphrase of that import. If no folder that you moved and no backup of its " <>
+                  "database uses the old passphrase, remove it:\n" <>
                   "  secret-tool clear service ehosctl-state-passphrase account office\n"}
 
       assert platform_calls() == []
@@ -1080,8 +1084,9 @@ defmodule Ehosctl.ServerTest do
                "! EHOS_STATE_PASSPHRASE differs from the state passphrase that the Secret " <>
                  "Service keeps for the installation office.\n" <>
                  "  The folder of the installation holds no state, so that passphrase is from a " <>
-                 "folder that was removed or moved. ehosctl uses EHOS_STATE_PASSPHRASE. If no " <>
-                 "folder that you moved uses that passphrase, remove it:\n" <>
+                 "folder that was removed or moved. ehosctl uses EHOS_STATE_PASSPHRASE. Do not run " <>
+                 "the next command after you import office again: it then removes the passphrase " <>
+                 "of that import. If no folder that you moved and no backup of its database uses that passphrase, remove it:\n" <>
                  "    secret-tool clear service ehosctl-state-passphrase account office\n"
 
       assert [up: up] = platform_calls()
@@ -1098,8 +1103,9 @@ defmodule Ehosctl.ServerTest do
       made(home, "office")
       mock_kept_passphrase("office")
 
-      for file <- ~w(terraform.tfstate.backup adopt.tfstate) do
+      for file <- ~w(terraform.tfstate.backup adopt.tfstate backups/ehos-office.age) do
         path = Path.join([home, "office", file])
+        File.mkdir_p!(Path.dirname(path))
         File.write!(path, "{}")
 
         assert ehosctl(~w(server up --installation office), opts) ==
@@ -1107,7 +1113,7 @@ defmodule Ehosctl.ServerTest do
                   "ehosctl changed nothing.\n" <>
                     "  The Secret Service keeps a state passphrase for the installation office, " <>
                     "but ehosctl finds no state that it can use in the folder of the " <>
-                    "installation. The folder can hold a backup or a copy of a state, or files " <>
+                    "installation. The folder can hold a backup of the database, a backup or a copy of a state, or files " <>
                     "that ehosctl cannot read. ehosctl does not make a new state with that " <>
                     "passphrase.\n" <>
                     "What to do:\n" <>
@@ -1119,6 +1125,14 @@ defmodule Ehosctl.ServerTest do
         File.rm!(path)
       end
 
+      # Backups that cannot be looked at may need the passphrase too.
+      backups = Path.join([home, "office", "backups"])
+      File.chmod!(backups, 0o000)
+      on_exit(fn -> File.chmod(backups, 0o700) end)
+      assert {1, "", stderr} = ehosctl(~w(server up --installation office), opts)
+      assert stderr =~ "Keep that passphrase while the folder can need it."
+      File.rmdir!(backups)
+
       File.write!(Path.join([home, "office", "terraform.tfstate.backup"]), "{}")
       stub_env(%{"EHOS_STATE_PASSPHRASE" => @passphrase})
 
@@ -1127,7 +1141,7 @@ defmodule Ehosctl.ServerTest do
                 "! EHOS_STATE_PASSPHRASE differs from the state passphrase that the Secret " <>
                   "Service keeps for the installation office.\n" <>
                   "  ehosctl finds no state that it can use in the folder of the installation. " <>
-                  "The folder can hold a backup or a copy of a state, or files that ehosctl " <>
+                  "The folder can hold a backup of the database, a backup or a copy of a state, or files that ehosctl " <>
                   "cannot read. ehosctl uses EHOS_STATE_PASSPHRASE. Keep the other passphrase " <>
                   "while the folder can need it.\n"}
 
@@ -1148,7 +1162,7 @@ defmodule Ehosctl.ServerTest do
                "! EHOS_STATE_PASSPHRASE differs from the state passphrase that the Secret " <>
                  "Service keeps for the installation office.\n" <>
                  "  ehosctl finds no state that it can use in the folder of the installation. " <>
-                 "The folder can hold a backup or a copy of a state, or files that ehosctl " <>
+                 "The folder can hold a backup of the database, a backup or a copy of a state, or files that ehosctl " <>
                  "cannot read. ehosctl uses EHOS_STATE_PASSPHRASE. Keep the other passphrase " <>
                  "while the folder can need it.\n"
     end
@@ -1730,7 +1744,9 @@ defmodule Ehosctl.ServerTest do
                  - its network;
                  - its public address, which goes back to AWS, who can give it to anyone:
                    remove it from each rule that admits it, such as the rule of a mail relay.
-               EHOS makes no backups yet, so you cannot get back what this removes.
+               You cannot get back what this removes. EHOS makes no backups by itself.
+               `ehosctl server backup --installation acme` writes a copy of the database of EHOS to this
+               computer. The copy does not hold the databases of the applications.
                The installation acme serves https://ehos.example.org.
 
                """ <> "Type the name of the installation, acme, to remove its server: "
@@ -1772,10 +1788,36 @@ defmodule Ehosctl.ServerTest do
              ]
     end
 
+    test "down says to move the backups in the folder before the folder is removed",
+         %{github: github, opts: opts, home: home, tmp_dir: dir} do
+      made(home, "acme")
+      mock_no_question()
+      serve_releases(github, [release("0.5.0", modules(dir))])
+      backups = Path.join([home, "acme", "backups"])
+      File.mkdir_p!(backups)
+      File.write!(Path.join(backups, "ehos-acme-0.48.0-20261226T100000Z.age"), "")
+      kept = {"The folder stays on this computer.", "To remove it: rm -r acme"}
+      answer_platform(:down, {:ok, %EhosPlatform.Report{outcome: "Removed.", warnings: [kept]}})
+
+      assert ehosctl(~w(server down --installation acme --yes), opts) ==
+               {0,
+                """
+                ✓ Removed.
+
+                ! If you remove the folder of the installation, you remove the backups of the database of EHOS in #{backups} with it.
+                  Move them to another place first. Keep the state passphrase, or the private key of --to, as long as you keep them.
+
+                ! The folder stays on this computer.
+                  To remove it: rm -r acme
+                """, ""}
+    end
+
     test "down says that the keychain keeps the state passphrase, and how to remove it with " <>
            "the folder",
          %{github: github, opts: opts, home: home, tmp_dir: dir} do
       made(home, "acme")
+      opts = Keyword.delete(opts, :passphrase)
+      stub_env(%{})
       mock_no_question()
       serve_releases(github, [release("0.5.0", modules(dir))])
       Hammox.stub(Ehosctl.StatePassphraseMock, :get, fn "acme" -> {:ok, "kept passphrase!!"} end)
@@ -1792,9 +1834,33 @@ defmodule Ehosctl.ServerTest do
 
       assert stdout =~
                "! The Secret Service keeps the state passphrase of the installation acme.\n" <>
-                 "  ehosctl server up reads it there to make the server again. If you remove " <>
-                 "the folder, remove the passphrase too:\n" <>
+                 "  ehosctl server up reads it there to make the server again. Do not run " <>
+                 "the next command after you import acme again: it then removes the passphrase " <>
+                 "of that import. If you remove the folder, and no backup of its database needs the passphrase, remove the passphrase too:\n" <>
                  "    secret-tool clear service ehosctl-state-passphrase account acme\n"
+    end
+
+    test "down does not say to remove a passphrase of the keychain that it did not use",
+         %{github: github, opts: opts, home: home, tmp_dir: dir} do
+      made(home, "acme")
+      mock_no_question()
+      serve_releases(github, [release("0.5.0", modules(dir))])
+      opts = Keyword.delete(opts, :passphrase)
+      stub_env(%{"EHOS_STATE_PASSPHRASE" => @passphrase})
+      Hammox.stub(Ehosctl.StatePassphraseMock, :get, fn "acme" -> {:ok, "kept passphrase!!"} end)
+      Hammox.stub(Ehosctl.StatePassphraseMock, :where, fn -> "the Secret Service" end)
+
+      Hammox.stub(Ehosctl.StatePassphraseMock, :commands, fn "acme" ->
+        %{
+          read: "secret-tool lookup service ehosctl-state-passphrase account acme",
+          remove: "secret-tool clear service ehosctl-state-passphrase account acme"
+        }
+      end)
+
+      {0, stdout, _warned} = ehosctl(~w(server down --installation acme --yes), opts)
+
+      assert stdout =~ "✓ down done."
+      refute stdout =~ "secret-tool clear"
     end
 
     # A server made before Stage 13 is under `trial`, while the installation signed in to, and
@@ -1920,7 +1986,9 @@ defmodule Ehosctl.ServerTest do
                    - its network;
                    - its public address, which goes back to Oracle Cloud, who can give it to anyone:
                      remove it from each rule that admits it, such as the rule of a mail relay.
-                 EHOS makes no backups yet, so you cannot get back what this removes.
+                 You cannot get back what this removes. EHOS makes no backups by itself.
+                 `ehosctl server backup --installation acme` writes a copy of the database of EHOS to this
+                 computer. The copy does not hold the databases of the applications.
 
                  """ <> "Type the name of the installation, acme, to remove its server: "
       end
@@ -2752,7 +2820,7 @@ defmodule Ehosctl.ServerTest do
     do: """
 
     ! A recovery kit of the installation #{name} from before this command can be old.
-      A kit holds a copy of the state of the server, which this command can change. Keep the old kit while you keep data from before: a snapshot of OpenBao or a copy of the governance database. The command that writes a kit needs an open tunnel, and EHOS 0.48.0 or later on the server. If an earlier EHOS runs, first back up OpenBao's key by hand, as the installation guide of EHOS says in "Backing up and restoring OpenBao", and then upgrade EHOS. If EHOS runs on the server, write a new kit on the computer that owns the state of the server, and give it to the company that owns the installation:
+      A kit holds a copy of the state of the server, which this command can change. Keep the old kit while you keep a snapshot of OpenBao or a copy of the governance database from before the new kit. The command that writes a kit needs an open tunnel, and EHOS 0.48.0 or later on the server. If an earlier EHOS runs, first back up OpenBao's key by hand, as the installation guide of EHOS says in "Backing up and restoring OpenBao", and then upgrade EHOS. If EHOS runs on the server, write a new kit on the computer that owns the state of the server, and give it to the company that owns the installation:
         ehosctl server recovery-kit --installation #{name}
     """
 
@@ -3106,6 +3174,12 @@ defmodule Ehosctl.ServerTest do
                             the state passphrase and a sign-in to the cloud
                             account, as up does. Only the owner of the state changes
                             the entries.
+        backup              Write an encrypted copy of EHOS's own database to
+                            ~/.ehos/<NAME>/backups, and check that it arrived whole.
+                            The state passphrase opens it, or the SSH keys of --to.
+                            The copy does not hold the databases of the
+                            applications. It needs the tunnel (ehosctl server
+                            tunnel).
         handover            Print what another installation administrator needs to
                             take over the installation, and the commands that each
                             of you runs. ehosctl contacts nothing, changes nothing

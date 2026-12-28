@@ -1173,7 +1173,7 @@ defmodule Ehosctl.ServerExportTest do
       assert stdout =~
                """
                ! The state passphrase is not kept on this computer.
-                 This computer has no keychain that ehosctl can use. Read it from the file, and set it as EHOS_STATE_PASSPHRASE for the commands of `ehosctl server`. Put it in your password manager.
+                 This computer has no keychain that ehosctl can use. Read the passphrase of the copy from the file, and set it as EHOS_STATE_PASSPHRASE for the commands of `ehosctl server`. Put it in your password manager.
 
                This prints the manifest of the copy, which holds state_passphrase:
                  #{age} -d -i /keys/anna #{file} | tar -xzOf - ehos-export.json
@@ -1182,6 +1182,242 @@ defmodule Ehosctl.ServerExportTest do
       assert stdout =~ "ehosctl server tunnel --installation office\n"
       assert stdout =~ "Once you keep the passphrase, remove the file that you imported:"
       refute stdout =~ @passphrase
+    end
+
+    test "keeps apart another passphrase that the keychain has for the name, when no folder is there",
+         %{
+           giver: giver,
+           receiver: receiver,
+           age: age
+         } do
+      file = exported(giver, age)
+      stub_home(receiver)
+      mock_age_found(age)
+      mock_open(age, file)
+      kept = "office.before-import-#{DateTime.to_unix(@now)}"
+      mock_get("office", {:ok, "the earlier one"})
+      mock_get(kept, :none)
+      mock_put(kept, "the earlier one", :ok)
+      mock_put("office", @passphrase, :ok)
+      stub_keychain()
+
+      assert ehosctl(["server", "import", file, "--ssh-key", "/keys/anna"], []) ==
+               {0,
+                """
+                ✓ ehosctl imported the installation office.
+                  Directory            ~/.ehos/office
+                  Exported by          jan
+                  Exported             3 December 2026, 10:00 UTC
+                  State passphrase     Kept in macOS's keychain
+                  Earlier passphrase   In macOS's keychain, as #{kept}
+
+                The keychain had another state passphrase for the name office. ehosctl kept it apart as #{kept}. A folder that you moved, or a copy of that installation or a backup of its database, can need it. This prints it:
+                  security find-generic-password -s ehosctl-state-passphrase -a #{kept} -w
+
+                If nothing needs that passphrase, remove it:
+                  security delete-generic-password -s ehosctl-state-passphrase -a #{kept}
+
+                This is a copy: jan owns the state, and runs `ehosctl server up` and `ehosctl server down`.
+
+                Send them your public IPv4 address, for their `ehosctl server allow` to admit it on SSH under your name. If they have not added you as an installation administrator, send them the public key that this prints too:
+                  ehosctl server admin key --installation office
+
+                Then write a kubeconfig with a certificate of your own:
+                  ehosctl server tunnel --installation office
+
+                Add the installation to ehosctl. If the cluster pulls with the token of a machine account, set it as GHCR_TOKEN. VERSION is the version of EHOS that runs. `ehosctl versions --installation office` shows it:
+                  ehosctl install --installation office --version VERSION
+                  ehosctl login --installation office
+
+                Remove the file that you imported:
+                  rm #{file}
+                """, ""}
+    end
+
+    test "gives the name of an earlier passphrase kept apart in JSON, when no folder is there", %{
+      giver: giver,
+      receiver: receiver,
+      age: age
+    } do
+      file = exported(giver, age)
+      stub_home(receiver)
+      mock_age_found(age)
+      mock_open(age, file)
+      kept = "office.before-import-#{DateTime.to_unix(@now)}"
+      mock_get("office", {:ok, "the earlier one"})
+      mock_get(kept, :none)
+      mock_put(kept, "the earlier one", :ok)
+      mock_put("office", @passphrase, :ok)
+      stub_keychain()
+
+      {0, json, ""} = ehosctl(["server", "import", file, "--ssh-key", "/keys/anna", "--json"], [])
+
+      assert JSON.decode!(json) == %{
+               "installation" => "office",
+               "owner" => false,
+               "recovery_kit" => false,
+               "directory" => Path.join(receiver, ".ehos/office"),
+               "kept" => nil,
+               "exported_by" => "jan",
+               "exported_at" => "2026-12-03T10:00:00Z",
+               "state_passphrase_kept_in" => "macOS's keychain",
+               "kept_state_passphrase_as" => kept
+             }
+    end
+
+    test "writes nothing to the keychain when the keychain has the copy's own passphrase already",
+         %{
+           giver: giver,
+           receiver: receiver,
+           age: age
+         } do
+      file = exported(giver, age)
+      stub_home(receiver)
+      mock_age_found(age)
+      mock_open(age, file)
+      mock_get("office", {:ok, @passphrase})
+      Hammox.expect(Ehosctl.StatePassphraseMock, :put, 0, fn _name, _passphrase -> :ok end)
+      stub_keychain()
+
+      {0, stdout, ""} = ehosctl(["server", "import", file, "--ssh-key", "/keys/anna"], [])
+
+      assert stdout =~ "  State passphrase   Kept in macOS's keychain\n"
+      refute stdout =~ "before-import"
+    end
+
+    test "imports and writes nothing to the keychain when it cannot say what it keeps for the name",
+         %{
+           giver: giver,
+           receiver: receiver,
+           age: age
+         } do
+      file = exported(giver, age)
+      stub_home(receiver)
+      mock_age_found(age)
+      mock_open(age, file)
+      mock_get("office", {:error, "macOS's keychain did not answer (status 36)"})
+      Hammox.expect(Ehosctl.StatePassphraseMock, :put, 0, fn _name, _passphrase -> :ok end)
+
+      {0, stdout, ""} = ehosctl(["server", "import", file, "--ssh-key", "/keys/anna"], [])
+
+      assert stdout =~
+               """
+               ! The state passphrase is not kept on this computer.
+                 ehosctl cannot read whether the keychain keeps an earlier passphrase for the name office: macOS's keychain did not answer (status 36). ehosctl wrote nothing there. If the keychain keeps one, keep it while a folder that you moved, or a backup of its database, can need it. Read the passphrase of the copy from the file, and set it as EHOS_STATE_PASSPHRASE for the commands of `ehosctl server`. Put it in your password manager.
+               """
+
+      assert File.exists?(Path.join(receiver, ".ehos/office/terraform.tfstate"))
+    end
+
+    test "imports and does not write over an earlier passphrase that it cannot keep apart", %{
+      giver: giver,
+      receiver: receiver,
+      age: age
+    } do
+      file = exported(giver, age)
+      stub_home(receiver)
+      mock_age_found(age)
+      mock_open(age, file)
+      kept = "office.before-import-#{DateTime.to_unix(@now)}"
+      mock_get("office", {:ok, "the earlier one"})
+      mock_get(kept, :none)
+      mock_put(kept, "the earlier one", {:error, "the keychain is locked"})
+
+      {0, stdout, ""} = ehosctl(["server", "import", file, "--ssh-key", "/keys/anna"], [])
+
+      assert stdout =~
+               """
+               ! The state passphrase is not kept on this computer.
+                 The keychain keeps another passphrase for the name office, and ehosctl cannot keep it apart: the keychain is locked. ehosctl did not write over it. That passphrase does not open this copy. Keep it while a folder that you moved, or a backup of its database, can need it. Read the passphrase of the copy from the file, and set it as EHOS_STATE_PASSPHRASE for the commands of `ehosctl server`. Put it in your password manager.
+               """
+
+      refute stdout =~ "the earlier one"
+      assert File.exists?(Path.join(receiver, ".ehos/office/terraform.tfstate"))
+    end
+
+    test "imports and writes nothing to the keychain when the name to keep a passphrase apart is taken",
+         %{
+           giver: giver,
+           receiver: receiver,
+           age: age
+         } do
+      file = exported(giver, age)
+      stub_home(receiver)
+      mock_age_found(age)
+      mock_open(age, file)
+      kept = "office.before-import-#{DateTime.to_unix(@now)}"
+      mock_get("office", {:ok, "the earlier one"})
+      mock_get(kept, {:ok, "another one"})
+      Hammox.expect(Ehosctl.StatePassphraseMock, :put, 0, fn _name, _passphrase -> :ok end)
+
+      {0, stdout, ""} = ehosctl(["server", "import", file, "--ssh-key", "/keys/anna"], [])
+
+      assert stdout =~
+               "ehosctl cannot keep it apart: it keeps a passphrase as #{kept} already. " <>
+                 "ehosctl did not write over it."
+
+      assert File.exists?(Path.join(receiver, ".ehos/office/terraform.tfstate"))
+    end
+
+    test "says where the earlier passphrase is when no folder is there and it keeps no new one",
+         %{
+           giver: giver,
+           receiver: receiver,
+           age: age
+         } do
+      file = exported(giver, age)
+      stub_home(receiver)
+      mock_age_found(age)
+      mock_open(age, file)
+      kept = "office.before-import-#{DateTime.to_unix(@now)}"
+      mock_get("office", {:ok, "the earlier one"})
+      mock_get(kept, :none)
+      mock_put(kept, "the earlier one", :ok)
+      mock_put("office", @passphrase, {:error, "the keychain is locked"})
+      stub_keychain()
+
+      {0, stdout, ""} = ehosctl(["server", "import", file, "--ssh-key", "/keys/anna"], [])
+
+      assert stdout =~
+               "ehosctl could not keep it: the keychain is locked. The keychain still holds " <>
+                 "the earlier passphrase for the name office, which does not open this copy. Read "
+
+      assert stdout =~
+               """
+               Do not run the next command after you import office again: it then removes the passphrase of that import. Remove the earlier passphrase from the name office, so that `ehosctl server` does not read it:
+                 security delete-generic-password -s ehosctl-state-passphrase -a office
+               """
+
+      assert stdout =~
+               "  security find-generic-password -s ehosctl-state-passphrase -a #{kept} -w\n"
+    end
+
+    test "gives the name of the earlier passphrase without commands when none can be pasted", %{
+      giver: giver,
+      receiver: receiver,
+      age: age
+    } do
+      file = exported(giver, age)
+      stub_home(receiver)
+      mock_age_found(age)
+      mock_open(age, file)
+      kept = "office.before-import-#{DateTime.to_unix(@now)}"
+      mock_get("office", {:ok, "the earlier one"})
+      mock_get(kept, :none)
+      mock_put(kept, "the earlier one", :ok)
+      mock_put("office", @passphrase, :ok)
+      Hammox.stub(Ehosctl.StatePassphraseMock, :where, fn -> "macOS's keychain" end)
+      Hammox.expect(Ehosctl.StatePassphraseMock, :commands, fn ^kept -> nil end)
+
+      {0, stdout, ""} = ehosctl(["server", "import", file, "--ssh-key", "/keys/anna"], [])
+
+      assert stdout =~ "  Earlier passphrase   In macOS's keychain, as #{kept}\n"
+
+      assert stdout =~
+               "\n\nThe keychain had another state passphrase for the name office. ehosctl kept " <>
+                 "it apart as #{kept}. A folder that you moved, or " <>
+                 "a copy of that installation or a backup of its database, can need it. If nothing needs that passphrase, " <>
+                 "remove it.\n\n"
     end
 
     test "refuses an installation that is there, and with --force keeps it under another name", %{
@@ -1228,7 +1464,7 @@ defmodule Ehosctl.ServerExportTest do
       # Each read and write of the keychain is a moment at which an `up`, a tunnel or a hand-over
       # of office, which takes the same lock, would run beside the import: the first is before the
       # folder there moves, the last after the copy took its place.
-      Hammox.expect(Ehosctl.StatePassphraseMock, :get, 2, fn
+      Hammox.expect(Ehosctl.StatePassphraseMock, :get, 3, fn
         "office" -> {:ok, "the earlier one"}
         _moved_aside_name -> :none
       end)
@@ -1315,7 +1551,7 @@ defmodule Ehosctl.ServerExportTest do
       mock_open(age, file)
       kept = "office.before-import-#{DateTime.to_unix(@now)}"
 
-      Hammox.expect(Ehosctl.StatePassphraseMock, :get, 2, fn
+      Hammox.expect(Ehosctl.StatePassphraseMock, :get, 3, fn
         "office" -> {:ok, "the earlier one"}
         _moved_aside_name -> :none
       end)
@@ -1343,17 +1579,17 @@ defmodule Ehosctl.ServerExportTest do
                {0,
                 """
                 ✓ ehosctl imported the installation office.
-                  Directory          ~/.ehos/office
-                  Exported by        jan
-                  Exported           3 December 2026, 10:00 UTC
-                  Kept               ~/.ehos/#{kept}
-                  State passphrase   Kept in macOS's keychain
-                  Its passphrase     In macOS's keychain, as #{kept}
+                  Directory            ~/.ehos/office
+                  Exported by          jan
+                  Exported             3 December 2026, 10:00 UTC
+                  Kept                 ~/.ehos/#{kept}
+                  State passphrase     Kept in macOS's keychain
+                  Earlier passphrase   In macOS's keychain, as #{kept}
 
-                If you put the installation that was there back in its place, set EHOS_STATE_PASSPHRASE to the passphrase that this prints:
+                If you put the installation that was there back in its place, set EHOS_STATE_PASSPHRASE to the passphrase that was kept apart. It can be of another folder that you moved before. This prints it:
                   security find-generic-password -s ehosctl-state-passphrase -a #{kept} -w
 
-                If you remove the folder that was moved, remove the passphrase of that installation too:
+                If you remove the folder that was moved, and no other folder, copy or backup of its database needs that passphrase, remove the passphrase too:
                   security delete-generic-password -s ehosctl-state-passphrase -a #{kept}
 
                 This is a copy: jan owns the state, and runs `ehosctl server up` and `ehosctl server down`.
@@ -1385,7 +1621,7 @@ defmodule Ehosctl.ServerExportTest do
       mock_open(age, file)
       kept = "office.before-import-#{DateTime.to_unix(@now)}"
 
-      Hammox.expect(Ehosctl.StatePassphraseMock, :get, 2, fn
+      Hammox.expect(Ehosctl.StatePassphraseMock, :get, 3, fn
         "office" -> {:ok, "the earlier one"}
         _moved_aside_name -> :none
       end)
@@ -1438,7 +1674,7 @@ defmodule Ehosctl.ServerExportTest do
       mock_open(age, file)
       kept = "office.before-import-#{DateTime.to_unix(@now)}"
 
-      Hammox.expect(Ehosctl.StatePassphraseMock, :get, 2, fn
+      Hammox.expect(Ehosctl.StatePassphraseMock, :get, 3, fn
         "office" -> {:ok, "the earlier one"}
         _moved_aside_name -> :none
       end)
@@ -1459,14 +1695,14 @@ defmodule Ehosctl.ServerExportTest do
                {0,
                 """
                 ✓ ehosctl imported the installation office.
-                  Directory          ~/.ehos/office
-                  Exported by        jan
-                  Exported           3 December 2026, 10:00 UTC
-                  Kept               ~/.ehos/#{kept}
-                  State passphrase   Kept in macOS's keychain
-                  Its passphrase     In macOS's keychain, as #{kept}
+                  Directory            ~/.ehos/office
+                  Exported by          jan
+                  Exported             3 December 2026, 10:00 UTC
+                  Kept                 ~/.ehos/#{kept}
+                  State passphrase     Kept in macOS's keychain
+                  Earlier passphrase   In macOS's keychain, as #{kept}
 
-                If you put the installation that was there back in its place, set EHOS_STATE_PASSPHRASE to its passphrase. If you remove the folder that was moved, remove its passphrase too.
+                If you put the installation that was there back in its place, set EHOS_STATE_PASSPHRASE to the passphrase that was kept apart. It can be of another folder that you moved before. If you remove the folder that was moved, and no other folder, copy or backup of its database needs that passphrase, remove the passphrase too.
 
                 This is a copy: jan owns the state, and runs `ehosctl server up` and `ehosctl server down`.
 
@@ -1498,19 +1734,49 @@ defmodule Ehosctl.ServerExportTest do
       kept = "office.before-import-#{DateTime.to_unix(@now)}"
 
       # An import stopped after the move would leave the name free, and this the one copy.
-      Hammox.expect(Ehosctl.StatePassphraseMock, :get, 2, fn
+      Hammox.expect(Ehosctl.StatePassphraseMock, :get, 3, fn
         "office" -> {:ok, @passphrase}
         _moved_aside_name -> :none
       end)
 
+      # The name holds the copy's passphrase already, so nothing is written there: a write that
+      # failed would say that it does not open this copy.
       Hammox.expect(Ehosctl.StatePassphraseMock, :put, fn ^kept, @passphrase -> :ok end)
-      Hammox.expect(Ehosctl.StatePassphraseMock, :put, fn "office", @passphrase -> :ok end)
       Hammox.stub(Ehosctl.StatePassphraseMock, :where, fn -> "macOS's keychain" end)
 
       {0, stdout, ""} =
         ehosctl(["server", "import", file, "--ssh-key", "/keys/anna", "--force"], [])
 
-      assert stdout =~ "  Its passphrase     In macOS's keychain, as #{kept}\n"
+      assert stdout =~ "  State passphrase     Kept in macOS's keychain\n"
+      assert stdout =~ "  Earlier passphrase   In macOS's keychain, as #{kept}\n"
+      refute stdout =~ "does not open this copy"
+    end
+
+    test "with --force, writes nothing under the name when the keychain stops answering after the folder moved",
+         %{giver: giver, receiver: receiver, age: age} do
+      file = exported(giver, age)
+      stub_home(receiver)
+      File.mkdir_p!(Path.join(receiver, ".ehos/office"))
+      mock_age_found(age)
+      mock_open(age, file)
+      kept = "office.before-import-#{DateTime.to_unix(@now)}"
+      mock_kept_apart(kept, @passphrase)
+      # The name holds the copy's own passphrase, which ehosctl can no longer read.
+      mock_get("office", {:error, "the keychain is locked"})
+      stub_keychain()
+
+      {0, stdout, ""} =
+        ehosctl(["server", "import", file, "--ssh-key", "/keys/anna", "--force"], [])
+
+      assert stdout =~
+               "ehosctl cannot read whether the keychain keeps an earlier passphrase for the " <>
+                 "name office: the keychain is locked. ehosctl wrote nothing there."
+
+      assert stdout =~
+               "  security find-generic-password -s ehosctl-state-passphrase -a #{kept} -w\n"
+
+      refute stdout =~ "does not open this copy"
+      refute stdout =~ "-a office\n"
     end
 
     test "with --force, moves nothing when the keychain keeps a passphrase under the new name",
@@ -1595,8 +1861,7 @@ defmodule Ehosctl.ServerExportTest do
       assert code == Ehosctl.Output.code(:failed)
 
       assert stderr =~
-               "The keychain keeps the state passphrase of the installation office that is on " <>
-                 "this computer, and ehosctl cannot keep it apart: the keychain is locked. " <>
+               "The keychain keeps a state passphrase for the name office, and ehosctl cannot keep it apart: the keychain is locked. " <>
                  "ehosctl moved nothing and imported nothing."
 
       assert File.read!(Path.join(receiver, ".ehos/office/terraform.tfstate")) == "theirs"
@@ -1616,7 +1881,7 @@ defmodule Ehosctl.ServerExportTest do
       mock_open(age, file)
       kept = "office.before-import-#{DateTime.to_unix(@now)}"
 
-      Hammox.expect(Ehosctl.StatePassphraseMock, :get, 2, fn
+      Hammox.expect(Ehosctl.StatePassphraseMock, :get, 3, fn
         "office" -> {:ok, "the earlier one"}
         _moved_aside_name -> :none
       end)
@@ -1641,9 +1906,13 @@ defmodule Ehosctl.ServerExportTest do
       # setting EHOS_STATE_PASSPHRASE alone would warn on every command that it differs.
       assert stdout =~
                "ehosctl could not keep it: the keychain is locked. The keychain still holds " <>
-                 "the passphrase of the installation that was there, which does not open this " <>
-                 "copy. Remove it, so that `ehosctl server` does not read it: " <>
-                 "security delete-generic-password -s ehosctl-state-passphrase -a office"
+                 "the earlier passphrase for the name office, which does not open this copy. Read "
+
+      assert stdout =~
+               """
+               Do not run the next command after you import office again: it then removes the passphrase of that import. Remove the earlier passphrase from the name office, so that `ehosctl server` does not read it:
+                 security delete-generic-password -s ehosctl-state-passphrase -a office
+               """
 
       # Where the moved installation's passphrase is, although the copy's was not kept.
       assert stdout =~
@@ -1771,7 +2040,7 @@ defmodule Ehosctl.ServerExportTest do
 
       assert stderr ==
                """
-               ehosctl cannot write #{Path.join(receiver, ".ehos/office")}: other users can write to it. It imported nothing. The installation that was there is in its place again. A copy of its state passphrase stays in macOS's keychain as #{kept}, which nothing reads.
+               ehosctl cannot write #{Path.join(receiver, ".ehos/office")}: other users can write to it. It imported nothing. The installation that was there is in its place again. A copy of the state passphrase for its name stays in macOS's keychain as #{kept}, which nothing reads.
                What to do:
                  Remove that copy:
                  security delete-generic-password -s ehosctl-state-passphrase -a #{kept}
@@ -1816,7 +2085,7 @@ defmodule Ehosctl.ServerExportTest do
 
       assert stderr ==
                """
-               ehosctl cannot write #{Path.join(receiver, ".ehos/office")}: other users can write to it. It imported nothing. The installation that was there is in its place again. Its state passphrase is in macOS's keychain as #{kept}. ehosctl could not read the same passphrase under the name office, which `ehosctl server` reads. Keep it. If `ehosctl server` cannot open the installation, set EHOS_STATE_PASSPHRASE to it.
+               ehosctl cannot write #{Path.join(receiver, ".ehos/office")}: other users can write to it. It imported nothing. The installation that was there is in its place again. The state passphrase that the keychain had for its name is in macOS's keychain as #{kept}. ehosctl could not read the same passphrase under the name office, which `ehosctl server` reads. Keep it. If `ehosctl server` cannot open the installation, set EHOS_STATE_PASSPHRASE to it.
                What to do:
                  This prints it:
                  security find-generic-password -s ehosctl-state-passphrase -a #{kept} -w
@@ -1857,7 +2126,7 @@ defmodule Ehosctl.ServerExportTest do
 
       assert stderr ==
                """
-               ehosctl cannot write #{Path.join(receiver, ".ehos/office")}: other users can write to it. It imported nothing. The installation that was there is in its place again. Its state passphrase is in macOS's keychain as #{kept}. ehosctl could not read the same passphrase under the name office, which `ehosctl server` reads. Keep it. If `ehosctl server` cannot open the installation, set EHOS_STATE_PASSPHRASE to it.
+               ehosctl cannot write #{Path.join(receiver, ".ehos/office")}: other users can write to it. It imported nothing. The installation that was there is in its place again. The state passphrase that the keychain had for its name is in macOS's keychain as #{kept}. ehosctl could not read the same passphrase under the name office, which `ehosctl server` reads. Keep it. If `ehosctl server` cannot open the installation, set EHOS_STATE_PASSPHRASE to it.
                """
 
       assert File.read!(Path.join(receiver, ".ehos/office/terraform.tfstate")) == "theirs"
@@ -1899,7 +2168,7 @@ defmodule Ehosctl.ServerExportTest do
 
       assert stderr ==
                """
-               ehosctl cannot write #{Path.join(receiver, ".ehos/office")}: other users can write to it. It imported nothing. The installation that was there is in its place again. Its state passphrase is in macOS's keychain as #{kept}. ehosctl could not read the same passphrase under the name office, which `ehosctl server` reads. Keep it. If `ehosctl server` cannot open the installation, set EHOS_STATE_PASSPHRASE to it.
+               ehosctl cannot write #{Path.join(receiver, ".ehos/office")}: other users can write to it. It imported nothing. The installation that was there is in its place again. The state passphrase that the keychain had for its name is in macOS's keychain as #{kept}. ehosctl could not read the same passphrase under the name office, which `ehosctl server` reads. Keep it. If `ehosctl server` cannot open the installation, set EHOS_STATE_PASSPHRASE to it.
                What to do:
                  This prints it:
                  security find-generic-password -s ehosctl-state-passphrase -a #{kept} -w
@@ -1941,7 +2210,7 @@ defmodule Ehosctl.ServerExportTest do
       # it: the item kept apart may be the only copy, so no command removes it.
       assert stderr ==
                """
-               ehosctl cannot write #{target}: other users can write to it. It imported nothing. The installation that was there is in ~/.ehos/#{kept}. ehosctl cannot move it back to ~/.ehos/office: file already exists. Move it back when nothing else is there. Its state passphrase is in macOS's keychain as #{kept} too. Keep it until `ehosctl server` opens the installation in its place again with EHOS_STATE_PASSPHRASE not set. If `ehosctl server` cannot open it there, set EHOS_STATE_PASSPHRASE to it.
+               ehosctl cannot write #{target}: other users can write to it. It imported nothing. The installation that was there is in ~/.ehos/#{kept}. ehosctl cannot move it back to ~/.ehos/office: file already exists. Move it back when nothing else is there. The state passphrase that the keychain had for its name is in macOS's keychain as #{kept} too. Keep it until `ehosctl server` opens the installation in its place again with EHOS_STATE_PASSPHRASE not set. If `ehosctl server` cannot open it there, set EHOS_STATE_PASSPHRASE to it.
                What to do:
                  This prints it:
                  security find-generic-password -s ehosctl-state-passphrase -a #{kept} -w
@@ -2354,8 +2623,9 @@ defmodule Ehosctl.ServerExportTest do
                "! EHOS_STATE_PASSPHRASE differs from the state passphrase that macOS's " <>
                  "keychain keeps for the installation office.\n" <>
                  "  The folder of the installation holds no state, so that passphrase is from a " <>
-                 "folder that was removed or moved. ehosctl uses EHOS_STATE_PASSPHRASE. If no " <>
-                 "folder that you moved uses that passphrase, remove it:\n" <>
+                 "folder that was removed or moved. ehosctl uses EHOS_STATE_PASSPHRASE. Do not run " <>
+                 "the next command after you import office again: it then removes the passphrase " <>
+                 "of that import. If no folder that you moved and no backup of its database uses that passphrase, remove it:\n" <>
                  "    security delete-generic-password -s ehosctl-state-passphrase -a office\n"
 
       Hammox.stub(Ehosctl.StatePassphraseMock, :commands, fn "office" -> nil end)
@@ -2367,7 +2637,7 @@ defmodule Ehosctl.ServerExportTest do
                  "keychain keeps for the installation office.\n" <>
                  "  The folder of the installation holds no state, so that passphrase is from a " <>
                  "folder that was removed or moved. ehosctl uses EHOS_STATE_PASSPHRASE. If no " <>
-                 "folder that you moved uses that passphrase, remove it from macOS's keychain.\n"
+                 "folder that you moved and no backup of its database uses that passphrase, remove it from macOS's keychain.\n"
     end
 
     test "names the commands of the system's tool that read and remove an item" do
@@ -2480,6 +2750,8 @@ defmodule Ehosctl.ServerExportTest do
     File.write!(Path.join(dir, "tofu/providers/registry.opentofu.org/provider"), "binary")
     File.write!(Path.join(dir, "kubeconfig"), "admin")
     File.write!(Path.join(dir, "tunnel.pid"), "123")
+    File.mkdir_p!(Path.join(dir, "backups"))
+    File.write!(Path.join(dir, "backups/ehos-office-0.48.0-20261203T090000Z.age"), "a backup")
     # What a command that stopped can leave.
     File.write!(Path.join(dir, "adopt.tfstate"), "plain state")
     File.write!(Path.join(dir, "up.tfplan"), "plan")
@@ -2702,6 +2974,20 @@ defmodule Ehosctl.ServerExportTest do
     mock_get("office", {:ok, passphrase})
     mock_get(kept, :none)
     Hammox.expect(Ehosctl.StatePassphraseMock, :put, fn ^kept, ^passphrase -> :ok end)
+  end
+
+  defp mock_put(name, passphrase, answer),
+    do: Hammox.expect(Ehosctl.StatePassphraseMock, :put, fn ^name, ^passphrase -> answer end)
+
+  defp stub_keychain do
+    Hammox.stub(Ehosctl.StatePassphraseMock, :where, fn -> "macOS's keychain" end)
+
+    Hammox.stub(Ehosctl.StatePassphraseMock, :commands, fn name ->
+      %{
+        read: "security find-generic-password -s ehosctl-state-passphrase -a #{name} -w",
+        remove: "security delete-generic-password -s ehosctl-state-passphrase -a #{name}"
+      }
+    end)
   end
 
   defp mock_get(name, answer),

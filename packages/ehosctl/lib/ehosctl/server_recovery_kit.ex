@@ -215,7 +215,7 @@ defmodule Ehosctl.ServerRecoveryKit do
            "`secrets.seal.currentKeyId` is the id of the current key. If it is not, set it, and " <>
            "set `secrets.seal.previousKeyId` to the id of the previous key in the same change. " <>
            "Then write a new kit. The file holds both keys. Keep it while you keep a snapshot of " <>
-           "OpenBao from before the change of the key."}
+           "OpenBao or a copy of the governance database from before the new kit."}
       ],
       else: []
   end

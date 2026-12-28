@@ -87,9 +87,9 @@ defmodule Ehosctl.InstallLeaseTest do
 
       for {renewed, refusal} <- [
             {DateTime.add(@now, -30),
-             "Another install of acme runs: abc other@desk holds the installation's Lease " <>
+             "Another ehosctl command runs on acme: abc other@desk holds the installation's Lease " <>
                "until 17 December 2026, 10:01 UTC, unless it renews it. ehosctl changed nothing. " <>
-               "Run the command again once that install ended."},
+               "Run the command again once that command ended."},
             {DateTime.add(@now, 600),
              Ehosctl.Failure.new("ehosctl changed nothing.",
                reason:
@@ -97,8 +97,8 @@ defmodule Ehosctl.InstallLeaseTest do
                    "later than the clock of this computer.",
                advice:
                  "Set the clocks of both computers to the right time, then run the command " <>
-                   "again. If the install on that computer ended without freeing the Lease, " <>
-                   "delete the Lease first. Kubernetes refuses this delete once that install " <>
+                   "again. If the command on that computer ended without freeing the Lease, " <>
+                   "delete the Lease first. Kubernetes refuses this delete once that command " <>
                    "renewed the Lease again:",
                to_do: [
                  ~s[printf '%s' '{"apiVersion":"v1","kind":"DeleteOptions",] <>
@@ -153,7 +153,7 @@ defmodule Ehosctl.InstallLeaseTest do
             assert result == @done
 
           :refused ->
-            assert {:error, :refused, "Another install of acme runs: " <> _} = result
+            assert {:error, :refused, "Another ehosctl command runs on acme: " <> _} = result
 
           :failed ->
             assert result ==
@@ -198,7 +198,7 @@ defmodule Ehosctl.InstallLeaseTest do
         end)
 
       assert said =~ "ehosctl could not free the Lease of acme."
-      assert said =~ "Another install of acme is refused until it expires, in 2 minutes."
+      assert said =~ "Another ehosctl command on acme is refused until it expires, in 2 minutes."
     end
 
     # A renewal that went through with no answer leaves ehosctl a version behind its own Lease.
@@ -277,9 +277,44 @@ defmodule Ehosctl.InstallLeaseTest do
         assert InstallLease.check(lease) ==
                  {:error,
                   "This run lost the installation's Lease: it could not renew it in time, and " <>
-                    "another install may run now."}
+                    "another ehosctl command may run now."}
 
         @done
+      end)
+    end
+
+    test "confirm/1 answers no for a Lease of this run that expired", %{opts: opts} do
+      Ehosctl.FakeLease.stub()
+
+      InstallLease.held("acme", opts, fn lease ->
+        # Awake again after a sleep, before the next renewal: any run can take the Lease now.
+        stub(ClockMock, :now, fn -> DateTime.add(@now, 120) end)
+        assert InstallLease.confirm(lease) == :ok
+        stub(ClockMock, :now, fn -> DateTime.add(@now, 121) end)
+
+        assert {:error, :failed, "This run lost the installation's Lease" <> _} =
+                 InstallLease.confirm(lease)
+
+        @done
+      end)
+    end
+
+    test "confirm/1 asks the cluster who holds the Lease", %{opts: opts} do
+      agent = Ehosctl.FakeLease.stub()
+
+      InstallLease.held("acme", opts, fn lease ->
+        assert InstallLease.confirm(lease) == :ok
+
+        Ehosctl.FakeLease.taken(agent, "abc other@desk")
+        # Its own clock, which stops while a Mac sleeps, does not know it yet.
+        assert InstallLease.check(lease) == :ok
+
+        assert {:error, :failed, "This run lost the installation's Lease" <> _} =
+                 InstallLease.confirm(lease)
+
+        stub(Ehosctl.ClusterLeaseMock, :read, fn _platform -> {:error, "no answer"} end)
+        assert {:error, :failed, _message} = InstallLease.confirm(lease)
+        {:ok, ""}
       end)
     end
 

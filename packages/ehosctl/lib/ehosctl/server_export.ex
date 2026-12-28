@@ -168,62 +168,8 @@ defmodule Ehosctl.ServerExport do
         "ehosctl wrote nothing. With --to in place of --passphrase, the command needs no terminal."
       )
 
-  defp sealed(keys, %{passphrase: false}) do
-    keys
-    |> Enum.reduce_while({:ok, []}, fn given, {:ok, acc} ->
-      case recipient(given) do
-        {:ok, key} -> {:cont, {:ok, acc ++ [key]}}
-        error -> {:halt, error}
-      end
-    end)
-    |> then(fn
-      {:ok, keys} -> {:ok, {:to, Enum.uniq(keys)}}
-      error -> error
-    end)
-  end
-
-  # A `.pub` file, or the key's line itself. A value that does not start with a key's type is a
-  # file, and one that is not there is said to be missing (ehos-tools#1410).
-  # sobelow_skip ["Traversal.FileModule"]
-  defp recipient(given) do
-    path = Path.expand(given)
-
-    with {:ok, text} <- key_text(given, path),
-         {:ok, {"ssh-ed25519", _blob} = key} <- AuthorizedKeys.public_key(text) do
-      {:ok, key}
-    else
-      {:ok, {type, _blob}} ->
-        {:error, :invalid,
-         "--to #{given}: the key is of the type #{type}. age encrypts only to an ssh-ed25519 key."}
-
-      {:error, :enoent} ->
-        {:error, :invalid, "--to #{given}: ehosctl cannot find the file #{path}."}
-
-      {:error, :not_a_file} ->
-        {:error, :invalid, "--to #{given}: #{path} is not a file. Give the .pub file of the key."}
-
-      {:error, message} when is_binary(message) ->
-        {:error, :invalid, "--to #{given}: #{message}"}
-
-      {:error, reason} ->
-        {:error, :invalid,
-         "--to #{given}: ehosctl cannot read it: #{:file.format_error(reason)}."}
-    end
-  end
-
-  # sobelow_skip ["Traversal.FileModule"]
-  defp key_text(given, path) do
-    cond do
-      File.regular?(path) -> File.read(path)
-      key_line?(given) -> {:ok, given}
-      File.exists?(path) -> {:error, :not_a_file}
-      true -> {:error, :enoent}
-    end
-  end
-
-  # The line of a key starts with its type, such as ssh-ed25519 or ecdsa-sha2-nistp256.
-  defp key_line?(given),
-    do: given |> String.trim_leading() |> String.match?(~r/^(ssh|ecdsa|sk)-\S+\s/)
+  defp sealed(keys, %{passphrase: false}),
+    do: with({:ok, keys} <- Ehosctl.Age.recipients(keys), do: {:ok, {:to, keys}})
 
   # T-45: only the folder that owns the state hands it over; a copy, or a folder that handed it
   # over already, would give a state that misses the owner's changes.
