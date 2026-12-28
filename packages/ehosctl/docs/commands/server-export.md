@@ -162,6 +162,14 @@ compare them, it reads the keychain also when the variable is set. If the comput
 that `ehosctl` can use, or the command cannot read it, the command says how to read the passphrase
 from the file. It then writes nothing to the keychain.
 
+The keychain can have another passphrase for that name when the computer has no folder of the
+installation. This occurs after you remove or move the folder. The command then keeps that
+passphrase apart, under the name `office.before-import-<time>`, before it writes the one of the
+copy. It prints how to read that passphrase with the tool of the system, and how to remove it.
+Remove it only if no folder that you moved and no copy of that installation needs it. If the
+keychain cannot keep it apart, the command imports the copy, and does not write over that
+passphrase. It then says how to read the passphrase of the copy from the file.
+
 If the computer has an installation of that name, the command imports nothing. With `--force`, it
 moves the one there to `~/.ehos/office.before-import-<time>`, and imports the copy. Before it
 moves the folder, it keeps the state passphrase of that installation in the keychain under the
@@ -175,10 +183,10 @@ Otherwise, as when another import wrote there, it prints how to read the copy. K
 `ehosctl server` cannot open the installation, set `EHOS_STATE_PASSPHRASE` to it. If the command
 cannot put the installation back, it prints where the installation is, and how to read its
 passphrase. Move the folder back to `~/.ehos/office` when nothing else is there. Keep the passphrase
-until `ehosctl server` opens the installation there with `EHOS_STATE_PASSPHRASE` not set. Another
-import of that name can write over the passphrase under its own name. The command prints each of
-these commands only if it is safe to paste into a shell. Otherwise it prints only the name under
-which the keychain keeps the passphrase.
+until `ehosctl server` opens the installation there with `EHOS_STATE_PASSPHRASE` not set. An
+import of that name by an earlier version of `ehosctl` can write over the passphrase under its own
+name. The command prints each of these commands only if it is safe to paste into a shell. Otherwise
+it prints only the name under which the keychain keeps the passphrase.
 
 `import` also opens a recovery kit. It writes the copy of the installation in the same way, and
 writes no key. It then says to keep the file, because the file holds the keys
@@ -270,9 +278,9 @@ open it: the fingerprint of each key, or `passphrase`. `import` prints the insta
 directory, whether it owns the state, the directory that it kept aside, who exported it and when,
 and the keychain that keeps the state passphrase. `recovery_kit` is true when the file is a
 [recovery kit](server-recovery-kit.md). `kept_state_passphrase_as` is the name under
-which the keychain keeps the passphrase of the installation that `import --force` moved aside. It
-is null without `--force`, and when the keychain kept no passphrase for that installation.
-Neither prints a secret.
+which the keychain keeps an earlier passphrase apart. That passphrase is of the installation that
+`import --force` moved aside, or is another one that the keychain had for the name. The field is
+null when the command kept no passphrase apart. Neither prints a secret.
 
 ## Next steps
 
