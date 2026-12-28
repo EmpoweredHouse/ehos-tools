@@ -1,0 +1,8 @@
+project: ehosctl
+kind: Security
+body: |-
+    `ehosctl` is built with Mint 1.12.2, which fixes EEF-CVE-2026-155482 in its HTTP client: an unbounded content-length cost CPU on every body fragment of a response.
+time: 2026-12-28T17:46:26.363209+01:00
+custom:
+    Breaking: "No"
+    Issue: EmpoweredHouse/ehos-tools#1003
