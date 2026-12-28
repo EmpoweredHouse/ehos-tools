@@ -93,7 +93,7 @@ machine is ready without it. `up` needs one cloud account: if doctor finds none,
   it in its exit code.
 - `psql`, version 16 or later, which `ehosctl db connect` starts. `doctor` does not count it in its
   exit code, because `up` does not need it.
-- age 1.3.2, which `ehosctl server export` and `import` run. These commands install it with mise
+- age 1.3.2, which `ehosctl server export`, `recovery-kit` and `import` run. These commands install it with mise
   if it is missing. `doctor` does not count it in its exit code, because `up` does not need it.
 
 `doctor` exits 0 when the tools and `ssh` are there, and it finds the account of
@@ -155,8 +155,8 @@ it. `ehosctl` reads the releases of EHOS with a GitHub token if one is set, as `
 does.
 
 `up`, `down`, `adopt`, `allow`, `admin remove` and `tunnel` run one at a time for an installation
-on this computer. Each holds the file `~/.ehos/<name>.lock` while it runs, as `import` and
-`export --hand-over` do. If another of these commands runs, the command refuses at once and
+on this computer. Each holds the file `~/.ehos/<name>.lock` while it runs, as `import`,
+`recovery-kit` and `export --hand-over` do. If another of these commands runs, the command refuses at once and
 changes nothing. `status` and `tunnel --close` hold no lock. If the refusal names lock files
 but no `ehosctl` runs, remove those files, and then run the command again.
 
@@ -392,7 +392,8 @@ added it.
 ([Get in when no installation administrator is left](https://github.com/EmpoweredHouse/eh-os/blob/main/docs/INSTALLING.md#get-in-when-no-installation-administrator-is-left)).
 On Oracle Cloud, give `up` a profile that may change the server with `--oci-profile`, unless that
 profile is `DEFAULT`.
-Then put the new folder and the new passphrase in the recovery kit, in place of the old copy.
+Then write a new recovery kit with
+[`ehosctl server recovery-kit`](server-recovery-kit.md), in place of the old one.
 
 `adopt` refuses AWS and OVHcloud. On these providers, a new SSH key makes the server again, without
 its disk.
@@ -434,10 +435,11 @@ removes the folder. If you do not make the server again:
 
 1. Remove the folder.
 2. Remove the copy of the folder and the state passphrase from the password manager that the
-   installation administrators share, and from the recovery kit of the company that owns the
-   installation. Keep the passphrase if another installation uses it. Keep
-   the SSH key if you use it for another server. Keep OpenBao's key while you keep its snapshots.
-   Keep the key of second factors while you keep a copy of the governance database.
+   installation administrators share. Keep the passphrase if another installation uses it. Keep
+   the SSH key if you use it for another server. Keep the file that `ehosctl server recovery-kit`
+   wrote while you keep a snapshot of OpenBao or a copy of the governance database: it holds their
+   keys. Keep each separate copy of these keys as long. Then the company that owns the
+   installation removes its recovery kit.
    If no other installation pulls with the machine account that the cluster pulls images with,
    revoke each of its tokens. Remove the account, or its access to the packages. Then remove its
    sign-in and its token from the shared password manager and from the recovery kit.

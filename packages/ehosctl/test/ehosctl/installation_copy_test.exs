@@ -58,7 +58,7 @@ defmodule Ehosctl.InstallationCopyTest do
       assert InstallationCopy.unpack(bytes) ==
                {:error,
                 "The file opened, but it is not a copy of an installation that ehosctl server " <>
-                  "export wrote."}
+                  "export or ehosctl server recovery-kit wrote."}
     end
   end
 
@@ -235,13 +235,100 @@ defmodule Ehosctl.InstallationCopyTest do
   end
 
   test "names the format of a later ehosctl, and not a number that no format has" do
-    later = ~s({"format":2,"installation":"office"})
+    later = ~s({"format":3,"installation":"office"})
     {:error, message} = InstallationCopy.unpack(packed(member("ehos-export.json", later)))
-    assert message =~ "The copy is of format 2, which a later ehosctl wrote."
+    assert message =~ "The copy is of format 3, which a later ehosctl wrote."
 
     absurd = ~s({"format":#{String.duplicate("9", 50_000)},"installation":"office"})
     assert_not_a_copy(packed(member("ehos-export.json", absurd)))
   end
+
+  describe "a recovery kit" do
+    test "opens with the exact bytes of its keys, and its manifest has none of them", %{dir: dir} do
+      keys = kit_keys()
+      {:ok, packed} = InstallationCopy.pack_kit(dir, "office", kit_manifest(), keys)
+
+      assert {:ok, manifest, entries, ^keys} = InstallationCopy.unpack_kit(packed)
+      assert InstallationCopy.kit?(manifest)
+      assert InstallationCopy.unpack(packed) == {:ok, manifest, entries}
+
+      assert manifest["keys"] == [
+               %{"name" => "openbao-current", "id" => "ehos-1"},
+               %{"name" => "second-factor", "id" => nil}
+             ]
+    end
+
+    test "is not what export writes", %{dir: dir} do
+      {:ok, packed} = InstallationCopy.pack(dir, "office", kit_manifest())
+
+      assert InstallationCopy.unpack_kit(packed) ==
+               {:error,
+                "The file holds a copy of an installation without its keys, as ehosctl server " <>
+                  "export writes it. It is not a recovery kit."}
+    end
+
+    test "is not packed without a key that each installation has", %{dir: dir} do
+      for missing <- 0..1 do
+        keys = List.delete_at(kit_keys(), missing)
+
+        assert InstallationCopy.pack_kit(dir, "office", kit_manifest(), keys) ==
+                 {:error, "ehosctl server import would refuse the copy: " <> wrong_keys()}
+      end
+    end
+
+    test "is refused when its keys are not the ones of its manifest" do
+      current = %{"name" => "openbao-current", "id" => "ehos-1"}
+      factors = %{"name" => "second-factor", "id" => nil}
+      other = %{"name" => "another", "id" => nil}
+
+      both = [
+        member("ehos-keys.d/openbao-current", "k"),
+        member("ehos-keys.d/second-factor", "f")
+      ]
+
+      for {listed, members} <- [
+            {[], both},
+            {"no list", both},
+            {[current], both},
+            {[current, factors], tl(both)},
+            {[current, factors], both ++ [member("ehos-keys.d/another", "x")]},
+            {[current, factors, other], both ++ [member("ehos-keys.d/another", "x")]},
+            {[current, factors, factors], both ++ [member("ehos-keys.d/second-factor", "g")]},
+            {[current, factors], [hd(both), member("ehos-keys.d/second-factor", "")]},
+            {[current, factors],
+             [hd(both), member("ehos-keys.d/second-factor", String.duplicate("k", 4097))]},
+            {[%{current | "id" => "a\e[2J"}, factors], both},
+            {[%{"name" => "openbao-current"}, factors], both}
+          ] do
+        manifest = JSON.encode!(%{"format" => 2, "installation" => "office", "keys" => listed})
+        packed = packed(Enum.join([member("ehos-export.json", manifest) | members]))
+
+        assert InstallationCopy.unpack(packed) == {:error, wrong_keys()}
+        assert InstallationCopy.unpack_kit(packed) == {:error, wrong_keys()}
+      end
+    end
+
+    test "a copy of the first format holds no keys" do
+      manifest = JSON.encode!(%{"format" => 1, "installation" => "office"})
+
+      packed =
+        packed(member("ehos-export.json", manifest) <> member("ehos-keys.d/second-factor", "f"))
+
+      assert {:error, "The copy holds a file outside the directory of the installation" <> _rest} =
+               InstallationCopy.unpack(packed)
+    end
+  end
+
+  defp kit_manifest, do: %{"installation" => "office", "state_passphrase" => "a passphrase"}
+
+  defp kit_keys,
+    do: [
+      %EhosPlatform.RecoveryKey{name: "openbao-current", id: "ehos-1", bytes: <<0, 255, 10>>},
+      %EhosPlatform.RecoveryKey{name: "second-factor", id: nil, bytes: "a2V5"}
+    ]
+
+  defp wrong_keys,
+    do: "The keys in the file are not the ones that its manifest names. ehosctl reads none of it."
 
   defp over(dir, limit),
     do:
@@ -272,7 +359,7 @@ defmodule Ehosctl.InstallationCopyTest do
     assert InstallationCopy.unpack(packed) ==
              {:error,
               "The file opened, but it is not a copy of an installation that ehosctl server " <>
-                "export wrote."}
+                "export or ehosctl server recovery-kit wrote."}
   end
 
   # The manifest and `members`, as someone who writes a tar by hand would pack them.
