@@ -149,7 +149,7 @@ A finding is sent only once it holds:
 | Part | Repository |
 | --- | --- |
 | `ehos_contract`, `ehos_contract_auth`, the `ehos-contract` plugin | `EmpoweredHouse/ehos_contract` |
-| `ehos_app` (the template), `ehosctl`, `ehos_design`, `ehos_diagrams`, `ehos_platform`, `ehos_tunnel`, the `ehos-core`, `ehos-dev` and `ehos-app` plugins | `EmpoweredHouse/ehos-tools` |
+| `ehos_app` (the template), `ehosctl`, `ehos_design`, `ehos_diagrams`, `ehos_platform`, `ehos_tunnel`, `ehos_bus`, `ehos_release`, the `ehos-core`, `ehos-dev` and `ehos-app` plugins | `EmpoweredHouse/ehos-tools` |
 | EHOS itself (environments, secrets, egress, people, grants) | `EmpoweredHouse/eh-os` |
 | This repository's own rules: `AGENTS.md`, `.claude/review.md`, `CONTRIBUTING.md`, its docs | here, step 4 |
 
