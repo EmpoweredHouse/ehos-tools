@@ -172,9 +172,9 @@ key, look for that key in another kit.
 
 ### If the role runs and its Secret has no key
 
-The pods of the role can then hold the last copy of the key that EHOS took last. That copy goes with them
-if you stop or restart the role, or run `ehosctl install` or `ehosctl upgrade`. First copy the key. Log in to
-the server, and run these commands there. The key does not leave the server.
+The pods of the role can then be the only place that still has the key that EHOS took last. The key goes
+with them if you stop or restart the role, or if you run `ehosctl install` or `ehosctl upgrade`. First copy
+the key. Log in to the server, and run these commands there. The key does not leave the server.
 
 ```sh
 uid=$(sudo k3s kubectl -n ehos-system get pods -l app.kubernetes.io/name=ehos,app.kubernetes.io/component=ei --field-selector=status.phase=Running -o jsonpath='{.items[0].metadata.uid}')

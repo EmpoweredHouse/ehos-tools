@@ -667,9 +667,9 @@ defmodule Ehosctl.ServerRestoreKeysTest do
         "If EHOS took the key of the kit last, keep the role ei off until that key is back."
 
       last_copy =
-        "The pods of the role ei can hold the last copy of that one: copy it first, as the page " <>
-          "of this command says. Before that, do not stop or restart the role, and do not run " <>
-          "`ehosctl install` or `ehosctl upgrade`."
+        "The pods of the role ei can be the only place that still has it. Copy it from there " <>
+          "first, as the page of this command says. Before that, do not stop or restart the " <>
+          "role, and do not run `ehosctl install` or `ehosctl upgrade`."
 
       for {secret, state, first} <- [
             {%{}, %{}, keep_off},

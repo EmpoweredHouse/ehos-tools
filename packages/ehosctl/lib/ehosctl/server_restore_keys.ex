@@ -349,9 +349,9 @@ defmodule Ehosctl.ServerRestoreKeys do
 
   defp first(true, _no_key),
     do:
-      "The pods of the role ei can hold the last copy of that one: copy it first, as the page of " <>
-        "this command says. Before that, do not stop or restart the role, and do not run " <>
-        "`ehosctl install` or `ehosctl upgrade`."
+      "The pods of the role ei can be the only place that still has it. Copy it from there " <>
+        "first, as the page of this command says. Before that, do not stop or restart the role, " <>
+        "and do not run `ehosctl install` or `ehosctl upgrade`."
 
   defp module(:openbao), do: RestoredOpenBao
   defp module(:second_factor), do: RestoredSecondFactor
