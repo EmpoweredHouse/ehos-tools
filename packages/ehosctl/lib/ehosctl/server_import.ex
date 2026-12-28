@@ -611,6 +611,7 @@ defmodule Ehosctl.ServerImport do
   defp kept_passphrase(previous, %{"installation" => name, "state_passphrase" => passphrase})
        when is_binary(passphrase) do
     case earlier_passphrase(previous, name, passphrase) do
+      :kept -> {:none, {:ok, Ehosctl.StatePassphrase.current().where(), :none}}
       {:ok, earlier} -> {earlier, put_passphrase(earlier, name, passphrase)}
       {:error, why} -> {:none, {:error, why}}
     end
@@ -630,7 +631,7 @@ defmodule Ehosctl.ServerImport do
 
     case store.get(name) do
       :none -> {:ok, :none}
-      {:ok, ^passphrase} -> {:ok, :none}
+      {:ok, ^passphrase} -> :kept
       {:ok, earlier} -> earlier_apart(store, name, earlier)
       {:error, message} -> {:error, not_read_said(name, message)}
     end
@@ -646,12 +647,14 @@ defmodule Ehosctl.ServerImport do
   defp not_read_said(name, message),
     do:
       "ehosctl cannot read whether the keychain keeps an earlier passphrase for the name " <>
-        "#{name}: #{message}. ehosctl wrote nothing there."
+        "#{name}: #{message}. ehosctl wrote nothing there. If the keychain keeps one, keep it while " <>
+        "a folder that you moved can need it."
 
   defp not_replaced_said(name, message),
     do:
       "The keychain keeps another passphrase for the name #{name}, and ehosctl cannot keep it " <>
-        "apart: #{message}. ehosctl did not write over it. That passphrase does not open this copy."
+        "apart: #{message}. ehosctl did not write over it. That passphrase does not open this " <>
+        "copy. Keep it while a folder that you moved can need it."
 
   defp put_passphrase(earlier, name, passphrase) do
     store = Ehosctl.StatePassphrase.current()

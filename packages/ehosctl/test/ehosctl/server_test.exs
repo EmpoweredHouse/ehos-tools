@@ -1742,6 +1742,8 @@ defmodule Ehosctl.ServerTest do
            "the folder",
          %{github: github, opts: opts, home: home, tmp_dir: dir} do
       made(home, "acme")
+      opts = Keyword.delete(opts, :passphrase)
+      stub_env(%{})
       mock_no_question()
       serve_releases(github, [release("0.5.0", modules(dir))])
       Hammox.stub(Ehosctl.StatePassphraseMock, :get, fn "acme" -> {:ok, "kept passphrase!!"} end)
@@ -1761,6 +1763,29 @@ defmodule Ehosctl.ServerTest do
                  "  ehosctl server up reads it there to make the server again. If you remove " <>
                  "the folder, remove the passphrase too:\n" <>
                  "    secret-tool clear service ehosctl-state-passphrase account acme\n"
+    end
+
+    test "down does not say to remove a passphrase of the keychain that it did not use",
+         %{github: github, opts: opts, home: home, tmp_dir: dir} do
+      made(home, "acme")
+      mock_no_question()
+      serve_releases(github, [release("0.5.0", modules(dir))])
+      opts = Keyword.delete(opts, :passphrase)
+      stub_env(%{"EHOS_STATE_PASSPHRASE" => @passphrase})
+      Hammox.stub(Ehosctl.StatePassphraseMock, :get, fn "acme" -> {:ok, "kept passphrase!!"} end)
+      Hammox.stub(Ehosctl.StatePassphraseMock, :where, fn -> "the Secret Service" end)
+
+      Hammox.stub(Ehosctl.StatePassphraseMock, :commands, fn "acme" ->
+        %{
+          read: "secret-tool lookup service ehosctl-state-passphrase account acme",
+          remove: "secret-tool clear service ehosctl-state-passphrase account acme"
+        }
+      end)
+
+      {0, stdout, _warned} = ehosctl(~w(server down --installation acme --yes), opts)
+
+      assert stdout =~ "✓ down done."
+      refute stdout =~ "secret-tool clear"
     end
 
     # A server made before Stage 13 is under `trial`, while the installation signed in to, and

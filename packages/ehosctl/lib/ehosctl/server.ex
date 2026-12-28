@@ -898,9 +898,10 @@ defmodule Ehosctl.Server do
   end
 
   # Only `ehosctl server import` keeps a passphrase in the keychain, and it writes a state beside
-  # it: with no file of a state in the folder, the keychain's passphrase is from a folder removed
-  # after `down`, or moved aside, as `adopt` asks, and unsetting the variable would make the new
-  # state with it (ehos-tools#1423). A moved folder may still need it, so it is removed only then.
+  # it, or beside one of another folder that it could not keep apart: with no file of a state in
+  # the folder, the keychain's passphrase is from a folder removed after `down`, or moved aside,
+  # as `adopt` asks, and unsetting the variable would make the new state with it
+  # (ehos-tools#1423). A moved folder may still need it, so it is removed only then.
   defp differs_advice(name, :none),
     do:
       "The folder of the installation holds no state, so that passphrase is from a folder " <>
@@ -1075,7 +1076,7 @@ defmodule Ehosctl.Server do
       platform_opts
       |> server.down()
       |> forget_warning(platform_opts[:name], opts)
-      |> keychain_warning(platform_opts[:name])
+      |> keychain_warning(platform_opts[:name], platform_opts[:passphrase])
       |> platform()
 
   # T-48: `--ssh-from` goes over two releases. This one still takes it, and says what replaces it.
@@ -1121,11 +1122,13 @@ defmodule Ehosctl.Server do
 
   # The folder stays after `down`, and `up` reads its passphrase from the keychain, so the item
   # stays too; a warning says how to remove it with the folder. Else a later installation of the
-  # same name reads it, and its state does not open (ehos-tools#1389).
-  defp keychain_warning({:ok, %Report{} = report}, name) do
+  # same name reads it, and its state does not open (ehos-tools#1389). An item that is not the
+  # passphrase `down` used can be the only one of a folder that was moved, which an import could
+  # not keep apart: nothing offers to remove it.
+  defp keychain_warning({:ok, %Report{} = report}, name, passphrase) do
     store = Ehosctl.StatePassphrase.current()
 
-    with {:ok, _passphrase} <- store.get(name),
+    with {:ok, ^passphrase} <- store.get(name),
          %{remove: remove} <- store.commands(name),
          true <- Output.pastable?(remove) do
       warning =
@@ -1139,7 +1142,7 @@ defmodule Ehosctl.Server do
     end
   end
 
-  defp keychain_warning(result, _name), do: result
+  defp keychain_warning(result, _name, _passphrase), do: result
 
   defp upcase_first(<<first::utf8, rest::binary>>), do: String.upcase(<<first::utf8>>) <> rest
 

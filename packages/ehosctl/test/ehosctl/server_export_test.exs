@@ -1186,17 +1186,18 @@ defmodule Ehosctl.ServerExportTest do
              }
     end
 
-    test "keeps nothing apart when the keychain has the copy's own passphrase already", %{
-      giver: giver,
-      receiver: receiver,
-      age: age
-    } do
+    test "writes nothing to the keychain when the keychain has the copy's own passphrase already",
+         %{
+           giver: giver,
+           receiver: receiver,
+           age: age
+         } do
       file = exported(giver, age)
       stub_home(receiver)
       mock_age_found(age)
       mock_open(age, file)
       mock_get("office", {:ok, @passphrase})
-      mock_put("office", @passphrase, :ok)
+      Hammox.expect(Ehosctl.StatePassphraseMock, :put, 0, fn _name, _passphrase -> :ok end)
       stub_keychain()
 
       {0, stdout, ""} = ehosctl(["server", "import", file, "--ssh-key", "/keys/anna"], [])
@@ -1223,7 +1224,7 @@ defmodule Ehosctl.ServerExportTest do
       assert stdout =~
                """
                ! The state passphrase is not kept on this computer.
-                 ehosctl cannot read whether the keychain keeps an earlier passphrase for the name office: macOS's keychain did not answer (status 36). ehosctl wrote nothing there. Read the passphrase of the copy from the file, and set it as EHOS_STATE_PASSPHRASE for the commands of `ehosctl server`. Put it in your password manager.
+                 ehosctl cannot read whether the keychain keeps an earlier passphrase for the name office: macOS's keychain did not answer (status 36). ehosctl wrote nothing there. If the keychain keeps one, keep it while a folder that you moved can need it. Read the passphrase of the copy from the file, and set it as EHOS_STATE_PASSPHRASE for the commands of `ehosctl server`. Put it in your password manager.
                """
 
       assert File.exists?(Path.join(receiver, ".ehos/office/terraform.tfstate"))
@@ -1248,10 +1249,34 @@ defmodule Ehosctl.ServerExportTest do
       assert stdout =~
                """
                ! The state passphrase is not kept on this computer.
-                 The keychain keeps another passphrase for the name office, and ehosctl cannot keep it apart: the keychain is locked. ehosctl did not write over it. That passphrase does not open this copy. Read the passphrase of the copy from the file, and set it as EHOS_STATE_PASSPHRASE for the commands of `ehosctl server`. Put it in your password manager.
+                 The keychain keeps another passphrase for the name office, and ehosctl cannot keep it apart: the keychain is locked. ehosctl did not write over it. That passphrase does not open this copy. Keep it while a folder that you moved can need it. Read the passphrase of the copy from the file, and set it as EHOS_STATE_PASSPHRASE for the commands of `ehosctl server`. Put it in your password manager.
                """
 
       refute stdout =~ "the earlier one"
+      assert File.exists?(Path.join(receiver, ".ehos/office/terraform.tfstate"))
+    end
+
+    test "imports and writes nothing to the keychain when the name to keep a passphrase apart is taken",
+         %{
+           giver: giver,
+           receiver: receiver,
+           age: age
+         } do
+      file = exported(giver, age)
+      stub_home(receiver)
+      mock_age_found(age)
+      mock_open(age, file)
+      kept = "office.before-import-#{DateTime.to_unix(@now)}"
+      mock_get("office", {:ok, "the earlier one"})
+      mock_get(kept, {:ok, "another one"})
+      Hammox.expect(Ehosctl.StatePassphraseMock, :put, 0, fn _name, _passphrase -> :ok end)
+
+      {0, stdout, ""} = ehosctl(["server", "import", file, "--ssh-key", "/keys/anna"], [])
+
+      assert stdout =~
+               "ehosctl cannot keep it apart: it keeps a passphrase as #{kept} already. " <>
+                 "ehosctl did not write over it."
+
       assert File.exists?(Path.join(receiver, ".ehos/office/terraform.tfstate"))
     end
 
