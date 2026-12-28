@@ -413,8 +413,10 @@ Paths: `packages/ehosctl/` and `packages/ehos_platform/`.
   hold for each key in the backup and in each state of the data. The first words on an earlier
   recovery kit said to keep it until a recipient of the role `ei` reads. On a database from before
   the first read, that read is the one that takes the wrong key, for good, and the earlier kit also
-  holds the only key of an older snapshot. In the same way, a command that writes a backup with less
-  in it than the one before does not write over that one, also with `--force` (ehos_contract#808).
+  holds the only key of an older snapshot. In the same way, a command that writes a backup keeps the
+  file that has the name already, also with `--force`: it cannot see which keys only that file holds.
+  A refusal that depends on what the command knows of the lost key ends when it knows no more of it
+  (ehos_contract#808).
 
 ### Pins, releases and workflows
 

@@ -33,8 +33,10 @@ ehosctl server recovery-kit --installation office
    prints it. Keep the passphrase: without it, nobody can open the file.
 
 The command writes `ehos-office-recovery-kit-<date>.age` in this directory, readable by you alone.
-It prints the keys that the file holds. `--output` gives another path. The command does not write
-over a file unless you give `--force`. You then lose each key that only the old file holds.
+It prints the keys that the file holds. `--output` gives another path.
+
+If a file has that name already, the command writes nothing. With `--force`, it gives that file another
+name, `<file>.before-<time>`, and prints it. Keep that file: it can hold the only copy of a key.
 
 Then do these steps:
 
@@ -66,8 +68,6 @@ An installation can run without the pseudonym key, so the command does not refus
 - If the key must be there and is missing, the command writes the file and warns you. This occurs
   when the role runs, when EHOS names a Secret of your own for the key, and when the last kit holds the
   key. Do what the warning says. Then write a new kit.
-- With this warning, the command does not write over a file, also with `--force`. That file can hold
-  the key.
 
 **Do not give the pseudonym key, or this file, to a recipient.** With the key and a list of the
 identifiers of people, a person can tell who is behind each pseudonym.
@@ -237,12 +237,12 @@ Secret.
 
 ## JSON
 
-With `--json`, the command prints one object: `installation`, `file`, `opened_by`, `keys` with the
-`name` and the `id` of each key, `recorded` and `warnings`. `recorded` is `false` when the cluster has no
-record of this kit. age asks for the passphrase on standard error, which must be a
-terminal. `warnings` also says when the state in the kit can be old, and when a pseudonym key that must
-be there is missing. The command exits 0 with a warning. The object does not say to keep each earlier
-kit. Do that each time.
+With `--json`, the command prints one object: `installation`, `file`, `kept`, `opened_by`, `keys`
+with the `name` and the `id` of each key, `recorded` and `warnings`. `kept` is the new path of the
+file that `--force` kept, or `null`. `recorded` is `false` when the cluster has no record of this
+kit. age asks for the passphrase on standard error, which must be a terminal. `warnings` also says
+when the state in the kit can be old, and when a pseudonym key that must be there is missing. The
+command exits 0 with a warning. The object does not say to keep each earlier kit. Do that each time.
 
 ## Next steps
 

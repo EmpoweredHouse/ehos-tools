@@ -95,7 +95,11 @@ defmodule Ehosctl.ServerExport do
     with {:ok, sealed} <- sealed(parsed.options.to, parsed.flags.passphrase),
          {:ok, name} <- Ehosctl.Server.installation(parsed.options[:installation], opts),
          {:ok, output} <-
-           SealedCopy.output(parsed.options.output, "ehos-#{name}", parsed.flags.force) do
+           SealedCopy.output(
+             parsed.options.output,
+             "ehos-#{name}",
+             {:replace, parsed.flags.force}
+           ) do
       held(parsed.flags.hand_over, Ehosctl.Server.home(opts), name, fn ->
         exported(name, sealed, output, parsed, opts)
       end)
@@ -325,10 +329,11 @@ defmodule Ehosctl.ServerExport do
   # The plain copy stays in memory, and goes to age through a pipe.
   defp written(age, copy) do
     with {:ok, packed} <- packed(copy),
-         do:
-           SealedCopy.write(packed, age, copy.sealed, copy.output, copy.force?, fn ->
+         {:ok, _none} <-
+           SealedCopy.write(packed, age, copy.sealed, copy.output, {:replace, copy.force?}, fn ->
              unchanged(copy)
-           end)
+           end),
+         do: :ok
   end
 
   defp packed(copy) do

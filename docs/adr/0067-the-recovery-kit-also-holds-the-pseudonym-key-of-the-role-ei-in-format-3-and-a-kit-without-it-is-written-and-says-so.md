@@ -52,10 +52,16 @@ For the file:
 2. **Format 2 for both, with one more name.**
 3. **Format 3 for every kit.**
 
+For `--force`, where a file has the name of the new kit:
+
+1. **Keep that file under another name.**
+2. **Refuse where the new kit lacks the pseudonym key, and else write over the file.**
+3. **Write over the file, as `server export --force` does.**
+
 ## Decision outcome
 
-Chosen: **write the kit, say so, and warn where the key must be there**, and **format 3 for a kit with
-the key alone**.
+Chosen: **write the kit, say so, and warn where the key must be there**, **format 3 for a kit with the
+key alone**, and **keep the file that is there under another name**.
 
 **The key.** The member `ehos-keys.d/ei-pseudonym` has the exact bytes of the field `key` of the
 Secret that `ei.pseudonymKey.existingSecret` names, else of the chart's, `ehos-ei-pseudonym-key`. It is
@@ -69,14 +75,18 @@ there, and the record in the cluster names no such key in the last kit, the comm
 no pseudonym key. Everywhere else, a missing key is a warning, which `--json` has too. It names the
 Secret, and says to put the key back: before an `install` or an `upgrade` where the role runs, and before
 the role runs again where it is off. Without the key, the chart makes another one in its own Secret, and
-the role does not start where the release names a Secret. A kit with this warning is not written over
-a file, also with `--force`, because that file can hold the key.
+the role does not start where the release names a Secret.
 
 **The earlier kit.** The command gives no time after which a person can remove it: it can hold the only key
 that opens an older snapshot of OpenBao or an older copy of the governance database. On a new server, the
 command says to put its pseudonym key back before a recipient reads. The chart makes another key there. EHOS
 refuses that key where the database holds the fingerprint of the first. A database from before the first
 read holds none, so EHOS takes the new key with no refusal, and each recipient gets new pseudonyms.
+
+**The file that is there.** The command cannot see what an encrypted file holds, and it can be the one kit
+with a key. So `--force` gives it the name `<file>.before-<unix time>`, as `server import --force` keeps an
+installation, and prints that name, which `--json` has as `kept`. The command looks for the file after
+`age` asked, so one that came meanwhile is kept too.
 
 **The comparison.** `server status`, `install` and `upgrade` compare this key with the last kit as they do
 the others, through the kubeconfig and on the server. A missing key of the others ends the comparison, and
@@ -103,6 +113,8 @@ that it holds no pseudonym key where it has none.
   ran the role, unless the last kit holds the key. The record then says so, and the command warns. It
   warns once: the next record says what the new kit holds, as T-64 has it, so a kit after that one has only
   the words on the earlier kit.
+- Bad, because a person who gives `--force` each time gathers files. Each is encrypted, and each can hold
+  a key that an older backup needs.
 - Neutral: the key alone does not keep the pseudonyms. EHOS also makes them from the id of the recipient,
   which is in the governance database. After a restore with no copy of it, each recipient is added again and
   gets new pseudonyms with any key.
@@ -117,7 +129,8 @@ that it holds no pseudonym key where it has none.
   off, a missing key, one that the last kit holds, a name that cannot be read, and a `kubectl` that fails.
 - `EhosPlatform.RecoveryCheckTest`: the same answer through the kubeconfig and from the script on the server,
   for a key that is new, changed or gone, and for one that must be there and is missing.
-- `Ehosctl.ServerRecoveryKitTest`: a kit that lacks the key is not written over a file with `--force`.
+- `Ehosctl.ServerRecoveryKitTest`: with `--force`, the file that is there stays under another name, also
+  one that came while `age` asked.
 
 ## Pros and cons of the options
 
@@ -143,6 +156,18 @@ that it holds no pseudonym key where it has none.
 
 - Good, because one format is simpler.
 - Bad, because a kit with nothing new in it stops opening with an `ehosctl` that could read it.
+
+### Refuse only where the new kit lacks the key
+
+- Good, because no other file stays beside the kit.
+- Bad, because it guards one kit alone: the record of a kit without the key no longer names the key.
+- Bad, because it does not guard a new server, whose cluster has no record, nor a cluster where the chart
+  made another key. That kit lacks nothing, and goes over the one file with the key that EHOS takes.
+
+### Write over the file
+
+- Good, because it is what `--force` means for `server export`, whose file is a copy of this computer.
+- Bad, because the only copy of a key can go, and the command cannot say so.
 
 ## More information
 

@@ -19,6 +19,7 @@ defmodule Ehosctl.ServerRecoveryKitTest do
   @second_factor_key Base.encode64(:binary.copy(<<9>>, 32))
   @pseudonym_key Base.encode64(:binary.copy(<<11>>, 32))
   @file_name "ehos-office-recovery-kit-2026-12-28.age"
+  @kept_name "#{@file_name}.before-#{DateTime.to_unix(~U[2026-12-28 10:00:00Z])}"
 
   @seal ~s("secrets":{"seal":{"currentKeyId":"ehos-2","previousKeyId":"ehos-1"}})
   @values "{#{@seal}}"
@@ -202,24 +203,106 @@ defmodule Ehosctl.ServerRecoveryKitTest do
            ]
   end
 
-  # The file that is there can be the one kit with the key.
-  test "writes no kit that lacks the pseudonym key over a file, also with --force",
+  # In each of these states, that file can be the one kit with the pseudonym key that EHOS takes.
+  test "with --force, keeps the file that is there under another name, and names it",
        %{dir: dir, sealed: file} do
-    mock_cluster(%{values: @with_ei})
-    File.write!(file, "the kit before")
+    kept = Path.join(dir, @kept_name)
 
-    assert {code, "", stderr} = kit(["--force"])
+    for {state, answers} <- [
+          {"the role runs without its key", %{values: @with_ei}},
+          {"the chart made another key",
+           %{
+             :values => @with_ei,
+             "ehos-ei-pseudonym-key" => secret(%{"key" => @pseudonym_key})
+           }},
+          {"the server is new", %{}}
+        ] do
+      mock_cluster(answers)
+      File.write!(file, "the kit before")
+
+      {0, stdout, _stderr} = kit(["--force"])
+
+      assert stdout =~ "\n  File           #{@file_name}\n  Earlier file   #{@kept_name}\n", state
+      assert File.read!(kept) == "the kit before", state
+      assert {:ok, _manifest, _entries, _keys} = InstallationCopy.unpack_kit(File.read!(file))
+      File.rm!(kept)
+
+      {0, stdout, _stderr} = kit(["--force", "--json"])
+      assert %{"file" => @file_name, "kept" => @kept_name} = JSON.decode!(stdout)
+      File.rm!(kept)
+    end
+  end
+
+  test "with --force and no file there, keeps none", %{dir: dir, sealed: file} do
+    mock_cluster()
+
+    {0, stdout, ""} = kit(["--force"])
+    refute stdout =~ "Earlier file"
+    assert Path.wildcard(Path.join(dir, "*.age*")) == [file]
+
+    {0, stdout, ""} = kit(["--output", "another.age", "--force", "--json"])
+    assert %{"kept" => nil} = JSON.decode!(stdout)
+  end
+
+  test "does not lose a file that takes the name while age asks", %{dir: dir, sealed: file} do
+    mock_cluster()
+
+    stub(Ehosctl.RunnerMock, :foreground, fn _age, ["-p", "-o", out, pipe], [] ->
+      File.write!(out, File.read!(pipe))
+      File.write!(file, "another kit")
+      0
+    end)
+
+    {code, "", stderr} = kit([])
     assert code == Ehosctl.Output.code(:invalid)
+    assert stderr =~ "#{@file_name} is there. ehosctl wrote nothing."
+    assert File.read!(file) == "another kit"
+    File.rm!(file)
 
-    assert stderr == """
-           ehosctl: #{@file_name} is there. ehosctl wrote no recovery kit.
-             The cluster does not have the pseudonym key of the role ei, so a new kit does not hold it. The file that is there can hold it.
-           What to do:
-             Give another --output.
-           """
+    {0, _stdout, ""} = kit(["--force"])
+    assert File.read!(Path.join(dir, @kept_name)) == "another kit"
+    assert {:ok, _manifest, _entries, _keys} = InstallationCopy.unpack_kit(File.read!(file))
+  end
+
+  test "with --force, writes no kit when the file that is there cannot get another name",
+       %{dir: dir, sealed: file} do
+    mock_cluster()
+    File.write!(file, "the kit before")
+    File.write!(Path.join(dir, @kept_name), "an earlier kit")
+
+    {code, "", stderr} = kit(["--force"])
+    assert code == Ehosctl.Output.code(:failed)
+    assert stderr =~ "ehosctl cannot make #{@kept_name}, the other name of the file that is there"
+    assert File.read!(Path.join(dir, @kept_name)) == "an earlier kit"
+
+    File.rm!(Path.join(dir, @kept_name))
+    expect(Ehosctl.FileSystemMock, :rename, fn _file, _kept -> {:error, :eacces} end)
+
+    {code, "", stderr} = kit(["--force"])
+    assert code == Ehosctl.Output.code(:failed)
+    assert stderr =~ "ehosctl cannot give #{@file_name} another name: permission denied."
 
     assert File.read!(file) == "the kit before"
     assert Path.wildcard(Path.join(dir, "*.age*")) == [file]
+    refute_received {:recorded, _record}
+  end
+
+  test "with --force, says where the file that was there is, when the kit cannot take its name",
+       %{dir: dir, sealed: file} do
+    mock_cluster()
+    File.write!(file, "the kit before")
+    expect(Ehosctl.FileSystemMock, :rename, &Ehosctl.FileSystemImpl.rename/2)
+    expect(Ehosctl.FileSystemMock, :rename, fn _part, _file -> {:error, :eacces} end)
+
+    {code, "", stderr} = kit(["--force"])
+    assert code == Ehosctl.Output.code(:failed)
+
+    assert stderr =~
+             "ehosctl cannot write #{@file_name}: permission denied. The file that was there is " <>
+               "now #{@kept_name}."
+
+    assert File.read!(Path.join(dir, @kept_name)) == "the kit before"
+    assert Path.wildcard(Path.join(dir, "*.part")) == []
     refute_received {:recorded, _record}
   end
 
@@ -237,6 +320,7 @@ defmodule Ehosctl.ServerRecoveryKitTest do
     assert JSON.decode!(stdout) == %{
              "installation" => "office",
              "file" => @file_name,
+             "kept" => nil,
              "opened_by" => "passphrase",
              "keys" => [
                %{"name" => "openbao-current", "id" => "ehos-2"},
@@ -340,7 +424,7 @@ defmodule Ehosctl.ServerRecoveryKitTest do
       assert stderr =~ said
       assert stderr =~ "ehosctl wrote no recovery kit."
       assert File.read!(file) == "the kit before"
-      assert Path.wildcard(Path.join(dir, "*.part")) == []
+      assert Path.wildcard(Path.join(dir, "*.age*")) == [file]
       refute_received {:recorded, _record}
     end
   end
@@ -357,17 +441,19 @@ defmodule Ehosctl.ServerRecoveryKitTest do
              "The state does not open. ehosctl writes a recovery kit only when it reads the server"
   end
 
-  test "does not write over a file, unless --force", %{sealed: file} do
+  test "writes nothing where a file has the name, and says what --force does", %{sealed: file} do
     File.write!(file, "another kit")
 
     {code, "", stderr} = kit([])
     assert code == Ehosctl.Output.code(:invalid)
-    assert stderr =~ "#{@file_name} is there. ehosctl wrote nothing."
-    assert File.read!(file) == "another kit"
 
-    mock_cluster()
-    assert {0, _stdout, ""} = kit(["--force"])
-    assert {:ok, _manifest, _entries, _keys} = InstallationCopy.unpack_kit(File.read!(file))
+    assert stderr == """
+           ehosctl: #{@file_name} is there. ehosctl wrote nothing.
+           What to do:
+             Give another --output, or --force to keep that file under another name.
+           """
+
+    assert File.read!(file) == "another kit"
   end
 
   test "refuses while another command holds the installation's lock", %{dir: dir} do

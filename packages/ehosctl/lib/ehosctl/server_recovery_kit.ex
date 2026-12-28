@@ -10,7 +10,7 @@ defmodule Ehosctl.ServerRecoveryKit do
   keys through the kubeconfig that `ehosctl server tunnel` wrote (`EhosPlatform.RecoveryKey.read/1`),
   and refuses when one is missing, so that no kit silently lacks a key. An installation can do
   without the pseudonym key, so a kit without it says so. Where the key must be there, the command
-  warns, and writes that kit over no other file (T-67).
+  warns (T-67).
 
   A key is in memory alone until `age` has encrypted it (`Ehosctl.SealedCopy`), and no output names
   more of it than its id.
@@ -72,7 +72,7 @@ defmodule Ehosctl.ServerRecoveryKit do
           force: [
             long: "--force",
             help:
-              "Write over the file if it is there. Each key that only that file holds is then lost."
+              "Write the kit also if the file is there. ehosctl keeps that file under another name."
           ]
         ] ++ Output.json_flag()
     ]
@@ -90,7 +90,7 @@ defmodule Ehosctl.ServerRecoveryKit do
            SealedCopy.output(
              parsed.options.output,
              "ehos-#{name}-recovery-kit",
-             parsed.flags.force
+             {:keep, parsed.flags.force}
            ) do
       home = Ehosctl.Server.home(opts)
       Ehosctl.Server.with_lock(home, name, fn -> written(name, home, output, parsed, opts) end)
@@ -124,24 +124,24 @@ defmodule Ehosctl.ServerRecoveryKit do
              Keyword.put(opts, :passphrase, passphrase)
            ),
          {:ok, keys, lacking} = read <- keys(cluster),
-         :ok <- not_over(output, lacking),
          {:ok, age} <- Ehosctl.Age.executable("encrypt the file"),
          # A kit does not take the state from the folder that owns it.
          manifest = SealedCopy.manifest(dir, name, passphrase, false),
          {:ok, packed} <- packed(dir, name, manifest, keys),
-         :ok <-
+         {:ok, kept} <-
            SealedCopy.write(
              packed,
              age,
              sealed(parsed.flags.json),
              output,
-             parsed.flags.force,
+             {:keep, parsed.flags.force},
              fn -> same_keys(read, cluster) end
            ) do
       {:ok,
        result(%{
          name: name,
          output: output,
+         kept: kept,
          keys: keys,
          lacking: lacking,
          owns?: SealedCopy.owns_state?(SealedCopy.place(dir)),
@@ -169,21 +169,6 @@ defmodule Ehosctl.ServerRecoveryKit do
             |> PlatformReport.failure()
             |> stopped()
             |> Failure.added(" ehosctl wrote no recovery kit.")}
-  end
-
-  # With `--force`: the file that is there can be the one kit with the key that this one lacks.
-  # sobelow_skip ["Traversal.FileModule"]
-  defp not_over(output, lacking) do
-    if lacking && File.exists?(output),
-      do:
-        {:error, :invalid,
-         Failure.new("#{output} is there. ehosctl wrote no recovery kit.",
-           reason:
-             "The cluster does not have the pseudonym key of the role ei, so a new kit does not " <>
-               "hold it. The file that is there can hold it.",
-           advice: "Give another --output."
-         )},
-      else: :ok
   end
 
   # age waits for a person, and an install or an upgrade can give EHOS another key meanwhile: the
@@ -286,11 +271,14 @@ defmodule Ehosctl.ServerRecoveryKit do
   def text(kit) do
     Output.lines([
       Output.outcome(:done, "ehosctl wrote the recovery kit of the installation #{kit.name}."),
-      Output.values([
-        {"File", kit.output},
-        {"Opened by", "The passphrase that you gave age"},
-        {"Keys", Enum.join(Enum.map(kit.keys, &key/1) ++ no_pseudonym(kit), "\n")}
-      ]),
+      Output.values(
+        [{"File", kit.output}] ++
+          earlier_file(kit.kept) ++
+          [
+            {"Opened by", "The passphrase that you gave age"},
+            {"Keys", Enum.join(Enum.map(kit.keys, &key/1) ++ no_pseudonym(kit), "\n")}
+          ]
+      ),
       Output.warning(
         "The file holds the state passphrase and the keys of the installation.",
         "Anyone who opens it can change or remove the server. With a copy of the data, they can " <>
@@ -323,6 +311,9 @@ defmodule Ehosctl.ServerRecoveryKit do
         "key and each recipient gets new pseudonyms, for good."
     ])
   end
+
+  defp earlier_file(nil), do: []
+  defp earlier_file(kept), do: [{"Earlier file", kept}]
 
   defp key(%{name: "openbao-current", id: id}), do: "OpenBao's key, #{id}"
   defp key(%{name: "openbao-previous", id: nil}), do: "OpenBao's previous key"
@@ -362,11 +353,12 @@ defmodule Ehosctl.ServerRecoveryKit do
       "Then write a new kit:"
   end
 
-  # The names, the ids and the file. Neither a key nor its hash.
+  # The names, the ids and the files. Neither a key nor its hash.
   defp json(kit, warnings),
     do: %{
       "installation" => kit.name,
       "file" => kit.output,
+      "kept" => kit.kept,
       "opened_by" => "passphrase",
       "keys" => Enum.map(kit.keys, &%{"name" => &1.name, "id" => &1.id}),
       "recorded" => kit.record == :ok,
