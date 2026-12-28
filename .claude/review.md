@@ -415,8 +415,15 @@ Paths: `packages/ehosctl/` and `packages/ehos_platform/`.
   the first read, that read is the one that takes the wrong key, for good, and the earlier kit also
   holds the only key of an older snapshot. In the same way, a command that writes a backup keeps the
   file that has the name already, also with `--force`: it cannot see which keys only that file holds.
-  A refusal that depends on what the command knows of the lost key ends when it knows no more of it
-  (ehos_contract#808).
+  A refusal that depends on what the command knows of the lost key ends when it knows no more of it.
+  A step that must come before another system acts on its own schedule says how to hold that system
+  back: "before a recipient reads" gave no way to be sure of it (ehos_contract#808).
+- A sentence that several commands share is read in each of them, after what that command itself
+  did. "The last recovery kit holds the key" was true in `server status`, and false in the command
+  that had just written the next kit (ehos_contract#808).
+- An error of a rename, or of another write, does not say that the disk did nothing: the server of a
+  network disk can do it, and its answer get lost. A clean-up after such an error looks at what is
+  there before it removes it. One removed the only file with a key by its name (ehos_contract#808).
 
 ### Pins, releases and workflows
 
