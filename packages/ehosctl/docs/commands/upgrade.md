@@ -6,7 +6,6 @@ the installation administrator. The
 defines the words of this page.
 
 ```sh
-export GHCR_TOKEN=…                                # as for install
 ehosctl server tunnel --installation acme
 ehosctl upgrade --installation acme                # to the newest release, after its notes
 ehosctl upgrade --installation acme --to 0.6.0     # to the release that --to names
@@ -17,7 +16,8 @@ ehosctl upgrade --installation acme --to 0.6.0     # to the release that --to na
 1. `upgrade` reads what runs, as `install` does.
 2. It prints the notes of each release after the one that runs, up to the target, as `changelog`
    prints them.
-3. It installs the target, as `install` does.
+3. It installs the target, as `install` does. It needs `GHCR_TOKEN` only for
+   [private packages](install.md#give-a-token-for-private-packages).
 
 `upgrade` keeps these settings of the EHOS that runs, unless you give others:
 
@@ -38,6 +38,11 @@ ehosctl upgrade --installation acme --to 0.6.0     # to the release that --to na
 - the GitHub App through which people link their GitHub accounts, from EHOS 0.40.0. `upgrade`
   refuses to move to an older EHOS while the installation has one. `--github-app` registers a new
   app on GitHub after you confirm the move.
+- the Secret of your own that holds the key of second factors, from EHOS 0.48.0. No option changes
+  it: name it in the chart's `governance.secondFactorKey.existingSecret` with Helm.
+- your own Secrets for the other keys of EHOS, and the ids of the keys of OpenBao.
+  [Installing EHOS on the server](install.md#keep-the-other-keys-of-ehos-in-secrets-of-your-own)
+  lists them.
 
 [Installing EHOS on the server](install.md) says what each of these settings does.
 
@@ -49,10 +54,16 @@ Before `upgrade` changes anything:
   so the older code meets the database that the newer code left.
 - If the target is the version that runs, `upgrade` changes nothing. To install it again, run
   `install`, which also takes `--sign-in-*`, `--four-eyes`, `--no-four-eyes`, the mail options,
-  the allowed domains and `--github-app`.
+  the allowed domains and `--github-app`. It also gives the warning of
+  [the key of second factors](install.md#back-up-the-key-of-second-factors) if `ehosctl` did not
+  give it on this computer, or if an earlier run made a new key and stopped before it said so. The
+  warning repeats until the configuration of `ehosctl` on this computer has the installation, which
+  `login` or `install` adds.
 - It asks first when a release on the way changes the governance database, because EHOS keeps no
   backup of that database. The `release.json` of a release says this with `migrates`. A release that
-  does not say counts as a change. `upgrade` also asks before each downgrade.
+  does not say counts as a change. `upgrade` also asks before each downgrade, and when it could not
+  check each failed change with Helm
+  ([Keep the other keys of EHOS](install.md#keep-the-other-keys-of-ehos-in-secrets-of-your-own)).
 - `--yes` answers the question. A run with no answer changes nothing.
 - After its question, `upgrade` takes the lock of the installation, a Lease in the cluster, and
   holds it until it ends. While another install of the installation holds it, from any computer,

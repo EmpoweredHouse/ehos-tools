@@ -19,6 +19,7 @@ defmodule Ehosctl.Api do
   alias Ehosctl.AtCount
   alias Ehosctl.Config
   alias Ehosctl.Credentials
+  alias Ehosctl.EnterpriseWarning
   alias Ehosctl.Failure
   alias Ehosctl.HTTP
   alias Ehosctl.Refusal
@@ -339,8 +340,13 @@ defmodule Ehosctl.Api do
   defp routed({_name, installation} = named, method, path, body, opts) do
     with {:ok, credential} <- Credentials.fetch(named, :ehos, opts) do
       case HTTP.current().request(method, installation["url"] <> path, credential, body, opts) do
-        {:ok, answer} -> routed_answer(named, method, path, answer, opts)
-        result -> result
+        {:ok, answer} ->
+          # eh-os D-247: the warning before the Enterprise license ends, said after the command.
+          :ok = EnterpriseWarning.seen(installation["url"], answer.headers)
+          routed_answer(named, method, path, answer, opts)
+
+        result ->
+          result
       end
     end
   end

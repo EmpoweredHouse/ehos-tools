@@ -53,24 +53,24 @@ defmodule Ehosctl.DeployTest do
   · What a deployment of ledger to staging would do. ehosctl deployed nothing.
     Manifest digest    #{@manifest_digest}
     Authority digest   #{@authority_digest}
-    In force now       #{@in_force}
+    Current version    #{@in_force}
 
   """
   @preview_head_unknown """
   · What a deployment of ledger to staging would do. ehosctl deployed nothing.
     Manifest digest    #{@manifest_digest}
     Authority digest   #{@authority_digest}
-    In force now       <none>
+    Current version    <none>
 
   EHOS does not know ledger yet. This deployment registers it, with this application manifest as its first version.
 
   """
   @register_held """
-  This deployment puts another authority in force in staging, so it also needs ehos.application.register there. You hold it.
+  This deployment changes the authority in staging, so it also needs ehos.application.register there. You hold it.
 
   """
   @grows """
-  What its authority adds and removes, compared with the version in force:
+  What its authority adds and removes, compared with the current version:
     capabilities added: ledger.close_month
     roles that grow, giving everyone bound to them more: ledger.clerk (ledger.close_month)
 
@@ -701,7 +701,7 @@ defmodule Ehosctl.DeployTest do
                 waited([]) <>
                   "ehosctl: Deployment d-1 is no longer among the newest deployments in staging: " <>
                   "EHOS decided others after it, and one may have replaced it.\nWhat to do:\n" <>
-                  "  To see what is in force there, run:\n" <>
+                  "  To see the current deployment there, run:\n" <>
                   "  ehosctl apps history ledger --env staging --installation local\n"}
 
       {5, stdout, ""} = ehosctl(deploy(file, ["--json"]), opts)
@@ -1059,11 +1059,27 @@ defmodule Ehosctl.DeployTest do
                 @preview_head_unknown <>
                   @register_held <>
                   """
-                  Nothing is in force in staging. What the authority of this version adds:
+                  No version is current in staging. What the authority of this version adds:
                     capabilities added: ledger.close_month
                     roles that grow, giving everyone bound to them more: ledger.clerk (ledger.close_month)
 
                   """ <> to_deploy(file), ""}
+    end
+
+    test "names what a first deployment opens to an AI assistant, with no deployment that hides it",
+         %{provider: provider, opts: opts, manifest: file} do
+      diff = Map.put(preview()["diff"], "capabilities_opened", ["ledger.post"])
+      preview_answer(provider, 200, preview(%{"in_force" => nil, "diff" => diff}))
+
+      {0, stdout, ""} = ehosctl(preview_of(file), opts)
+
+      assert stdout =~ "No version is current in staging."
+
+      assert stdout =~
+               "\nThis deployment opens these capabilities to an AI assistant in staging:\n" <>
+                 "  ledger.post\n"
+
+      refute stdout =~ "current deployment"
     end
 
     test "says a first manifest that names no capability or role names none, with nothing to differ from",
@@ -1087,7 +1103,7 @@ defmodule Ehosctl.DeployTest do
                {0,
                 @preview_head_unknown <>
                   @register_held <>
-                  "Nothing is in force in staging, and the authority of this application " <>
+                  "No version is current in staging, and the authority of this application " <>
                   "manifest names no capability and no role.\n\n" <>
                   @needs_bound <> to_deploy(file), ""}
     end
@@ -1109,7 +1125,7 @@ defmodule Ehosctl.DeployTest do
                 @preview_head <>
                   @register_held <>
                   """
-                  What its authority adds and removes, compared with the version in force:
+                  What its authority adds and removes, compared with the current version:
                     capabilities added: ledger.close_month
                     roles that grow, giving everyone bound to them more: ledger.clerk (ledger.close_month)
                     hosts outside the installation added: api.example.com:443
@@ -1137,7 +1153,7 @@ defmodule Ehosctl.DeployTest do
                 @preview_head_unknown <>
                   @register_held <>
                   """
-                  Nothing is in force in staging. What the authority of this version adds:
+                  No version is current in staging. What the authority of this version adds:
                     hosts outside the installation added: api.example.com:443
 
                   """ <> @needs_bound <> to_deploy(file), ""}
@@ -1393,12 +1409,12 @@ defmodule Ehosctl.DeployTest do
                  {0,
                   @preview_head <>
                     """
-                    This deployment puts another authority in force in staging and opens capabilities to an AI assistant, so it also needs ehos.application.register there. You hold it.
+                    This deployment changes the authority in staging and opens capabilities to an AI assistant, so it also needs ehos.application.register there. You hold it.
 
                     """ <>
                     @grows <>
                     """
-                    What its assistant document opens to an AI assistant, which the deployment in force in staging hides:
+                    This deployment opens these capabilities to an AI assistant in staging:
                       ledger.post
 
                     """ <> String.trim_trailing(@needs_bound, "\n") <> "\n" <> sep(offered), ""}
@@ -1491,12 +1507,12 @@ defmodule Ehosctl.DeployTest do
                {0,
                 @preview_head <>
                   """
-                  This deployment puts another authority in force in staging and opens capabilities to an AI assistant, so it also needs ehos.application.register there. You hold it.
+                  This deployment changes the authority in staging and opens capabilities to an AI assistant, so it also needs ehos.application.register there. You hold it.
 
                   """ <>
                   @grows <>
                   """
-                  What its assistant document opens to an AI assistant, which the deployment in force in staging hides:
+                  This deployment opens these capabilities to an AI assistant in staging:
                     ledger.post, ledger.list
 
                   """ <> @needs_bound <> to_deploy(file), ""}
@@ -1524,9 +1540,9 @@ defmodule Ehosctl.DeployTest do
                   """
                   This deployment opens capabilities to an AI assistant in staging, so it also needs ehos.application.register there. You hold it.
 
-                  This application manifest grants what the version in force grants. The deployment changes the authority of no one in staging.
+                  This application manifest grants what the current version grants. The deployment changes the authority of no one in staging.
 
-                  What its assistant document opens to an AI assistant, which the deployment in force in staging hides:
+                  This deployment opens these capabilities to an AI assistant in staging:
                     ledger.post
 
                   """ <> @needs_bound <> to_deploy(file), ""}
@@ -1552,7 +1568,7 @@ defmodule Ehosctl.DeployTest do
       assert ehosctl(preview_of(file), opts) ==
                {0,
                 @preview_head <>
-                  "This application manifest grants what the version in force grants. The " <>
+                  "This application manifest grants what the current version grants. The " <>
                   "deployment changes the authority of no one in staging.\n\n" <>
                   @needs_bound <> to_deploy(file), ""}
     end
@@ -1598,8 +1614,9 @@ defmodule Ehosctl.DeployTest do
                {0,
                 printed_preview(
                   file,
-                  "This deployment stops reading the people of the company. The deployment in " <>
-                    "force in staging asks to read them, and this one does not.\n\n"
+                  "A deployment of ledger that runs or starts in staging asks to read the " <>
+                    "company's people with people: read, and this one does not. Once this " <>
+                    "deployment is active, ledger cannot read them.\n\n"
                 ), ""}
 
       preview_answer(provider, 200, preview(%{"people" => %{"adds" => false}}))
@@ -1608,8 +1625,10 @@ defmodule Ehosctl.DeployTest do
                {0,
                 printed_preview(
                   file,
-                  "This deployment reads the people of the company, as the deployment in force " <>
-                    "there does, after a person who manages people agrees.\n\n"
+                  "This deployment asks to read the company's people, as a deployment of ledger " <>
+                    "that runs or starts in staging does. ledger reads the people only while a " <>
+                    "people agreement for it holds there. A people agreement that holds now also " <>
+                    "covers this deployment.\n\n"
                 ), ""}
     end
 
@@ -1624,10 +1643,20 @@ defmodule Ehosctl.DeployTest do
 
       internal = %{"level" => "internal", "reply_domains" => []}
 
+      together = %{
+        "level" => "external",
+        "reply_domains" => ["b.example.com", "a.example.com"]
+      }
+
       agree =
         "A person who holds ehos.mail.manage agrees in staging, on the Installation page or " <>
           "with `ehosctl mail agree --installation local`. The workload sends only as far as that mail agreement " <>
           "allows."
+
+      counted =
+        "EHOS counts together what each deployment of ledger that runs or starts in staging asks."
+
+      limits = "The mail agreement in staging still limits what the workload sends."
 
       cases = [
         {external, nil,
@@ -1637,23 +1666,37 @@ defmodule Ehosctl.DeployTest do
          "This deployment asks to send mail through EHOS only to the people of the company. " <>
            agree},
         {nil, internal,
-         "This deployment asks to send no mail. The deployment in force in staging asks to send " <>
-           "mail through EHOS only to the people of the company, so the workload stops sending."},
+         "This deployment asks to send no mail. Now, ledger asks in staging to send mail " <>
+           "through EHOS only to the people of the company. #{counted} Once this deployment is " <>
+           "active, the workload cannot send mail through EHOS."},
         {external,
          %{"level" => "internal", "reply_domains" => ["example.com", "old.example.com"]},
          "This deployment asks to send mail through EHOS to any address, with replies to " <>
-           "example.com, support.example.com: wider than the deployment in force, which writes " <>
-           "only to the people of the company; adds replies to support.example.com; drops " <>
-           "replies to old.example.com. The workload sends only as far as the mail agreement " <>
-           "in staging allows."},
+           "example.com, support.example.com. That is wider than what ledger asks in staging " <>
+           "now: mail only to the people of the company. It adds replies to " <>
+           "support.example.com, which ledger does not ask for in staging now. It drops " <>
+           "replies to old.example.com, which ledger asks for in staging now. " <>
+           "#{counted} #{limits}"},
         {internal, %{"level" => "external", "reply_domains" => []},
-         "This deployment asks to send mail through EHOS only to the people of the company: " <>
-           "narrower than the deployment in force, which writes to any address. The workload " <>
-           "sends only as far as the mail agreement in staging allows."},
+         "This deployment asks to send mail through EHOS only to the people of the company. " <>
+           "That is narrower than what ledger asks in staging now: mail to any address. " <>
+           "#{counted} #{limits}"},
         {internal, internal,
-         "This deployment asks to send mail through EHOS only to the people of the company: as " <>
-           "the deployment in force there does. The workload sends only as far as the mail " <>
-           "agreement in staging allows."}
+         "This deployment asks to send mail through EHOS only to the people of the company. " <>
+           "That is the same as what ledger asks in staging now. #{counted} #{limits}"},
+        # Two deployments that overlap: one asks for any address with replies to a.example.com, the
+        # other for internal mail with replies to b.example.com. EHOS gives the widest they ask
+        # together, which neither asks alone.
+        {nil, together,
+         "This deployment asks to send no mail. Now, ledger asks in staging to send mail " <>
+           "through EHOS to any address, with replies to a.example.com, b.example.com. " <>
+           "#{counted} Once this deployment is active, the workload cannot send mail through " <>
+           "EHOS."},
+        {%{"level" => "internal", "reply_domains" => ["b.example.com"]}, together,
+         "This deployment asks to send mail through EHOS only to the people of the company, " <>
+           "with replies to b.example.com. That is narrower than what ledger asks in staging " <>
+           "now: mail to any address. It drops replies to a.example.com, which ledger asks for " <>
+           "in staging now. #{counted} #{limits}"}
       ]
 
       for {mail, in_force, said} <- cases do
@@ -1692,6 +1735,18 @@ defmodule Ehosctl.DeployTest do
 
       {0, json, ""} = ehosctl(preview_of(file, ["--json"]), opts)
       assert JSON.decode!(json) == kept(preview(%{"mail" => mail}))
+
+      # So is one that a deployment there asks for.
+      preview_answer(provider, 200, preview(%{"mail" => internal, "mail_in_force" => mail}))
+
+      assert ehosctl(preview_of(file), opts) ==
+               {0,
+                printed_preview(
+                  file,
+                  "This deployment asks to send mail through EHOS only to the people of the " <>
+                    ~S(company. It drops replies to "ex\e[2Jample.com", which ledger asks for ) <>
+                    "in staging now. #{counted} #{limits}\n\n"
+                ), ""}
     end
 
     # eh-os D-143: the CPU and memory its containers ask for, and whether the environment's quota

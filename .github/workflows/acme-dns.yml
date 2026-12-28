@@ -53,12 +53,16 @@ jobs:
         with:
           driver-opts: image=moby/buildkit:v0.34.2@sha256:c5f8862f52499773af85bc07695b2379ef08e8002352b0df2c4864c91d78dabe
 
+      # The stage `upgrade` is built without the cache, here and for both layouts below: what it
+      # gets depends on Alpine's package repository that day, which is no part of the cache's key,
+      # so an old layer would keep a fix from the scan, and the image from being published.
       - name: Build both architectures
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: packaging/acme-dns
           platforms: linux/amd64,linux/arm64
           cache-from: type=gha,scope=acme-dns
+          no-cache-filters: upgrade
           cache-to: type=gha,scope=acme-dns,mode=max
 
       # Each architecture from the same cache, as an OCI layout of its own that Trivy reads as files
@@ -72,6 +76,7 @@ jobs:
           platforms: linux/amd64
           outputs: type=oci,dest=${{ runner.temp }}/acme-dns-amd64,tar=false
           cache-from: type=gha,scope=acme-dns
+          no-cache-filters: upgrade
 
       - name: Scan the amd64 image
         run: |
@@ -89,6 +94,7 @@ jobs:
           platforms: linux/arm64
           outputs: type=oci,dest=${{ runner.temp }}/acme-dns-arm64,tar=false
           cache-from: type=gha,scope=acme-dns
+          no-cache-filters: upgrade
 
       - name: Scan the arm64 image
         run: |

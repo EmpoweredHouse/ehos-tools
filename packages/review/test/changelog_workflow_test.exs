@@ -2,8 +2,8 @@ defmodule ChangelogWorkflowTest do
   # The step of `changelog.yml` that asks a change a user can see for its fragment, run as GitHub
   # runs it (`bash -eo pipefail`) on a commit of a throwaway repository whose first parent stands
   # for the base of the merge, with the outputs of the paths filter as its environment. A release
-  # of ehos_platform covers ehosctl, which builds it by path, only when the version line is all it
-  # changes of ehosctl's code (ehos-tools#1317).
+  # of ehos_platform or ehos_tunnel covers ehosctl, which builds both by path, only when the
+  # version line is all it changes of ehosctl's code (ehos-tools#1317).
   use ExUnit.Case, async: true
 
   @moduletag :tmp_dir
@@ -75,6 +75,50 @@ defmodule ChangelogWorkflowTest do
               ehos_bus: nothing a user sees changes.
               ehos_release: nothing a user sees changes.
               """, 0}
+  end
+
+  describe "a release of ehos_tunnel, which ehosctl builds by path too" do
+    @tunnel_mix_exs @mix_exs
+                    |> String.replace("EhosPlatform", "EhosTunnel")
+                    |> String.replace("ehos_platform", "ehos_tunnel")
+
+    @tunnel_released [
+      {"EHOSCTL_CODE_FILES", "packages/ehos_tunnel/mix.exs"},
+      {"EHOS_PLATFORM_CODE", "false"},
+      {"EHOS_TUNNEL_CODE", "true"}
+    ]
+
+    setup %{repo: repo} do
+      write!(repo, "packages/ehos_tunnel/mix.exs", @tunnel_mix_exs)
+      commit!(repo, "ehos_tunnel on main")
+      :ok
+    end
+
+    test "covers ehosctl when it changes its version alone", %{repo: repo} do
+      release!(repo, @tunnel_mix_exs, "ehos_tunnel")
+
+      assert run(repo, @tunnel_released) ==
+               {"""
+                ehosctl: a fragment has the change.
+                ehos_app: nothing a user sees changes.
+                ehos_design: nothing a user sees changes.
+                ehos_diagrams: nothing a user sees changes.
+                ehos_platform: nothing a user sees changes.
+                ehos_tunnel: a fragment has the change.
+                ehos_bus: nothing a user sees changes.
+                ehos_release: nothing a user sees changes.
+                """, 0}
+    end
+
+    test "asks ehosctl for its fragment when it changes another line of its mix.exs",
+         %{repo: repo} do
+      changed = String.replace(@tunnel_mix_exs, "warnings_as_errors: true", "debug_info: false")
+      release!(repo, changed, "ehos_tunnel")
+
+      assert {output, 1} = run(repo, @tunnel_released)
+      assert output =~ "ehos_tunnel: a fragment has the change."
+      assert output =~ "::error::This pull request changes what a user of ehosctl sees."
+    end
   end
 
   test "a release of ehos_platform that changes another line of its mix.exs asks ehosctl for its fragment",
@@ -466,10 +510,10 @@ defmodule ChangelogWorkflowTest do
 
   # A release's pull request sets the version in mix.exs, given here with any other change, and
   # adds the section of its notes.
-  defp release!(repo, mix_exs) do
-    write!(repo, "packages/ehos_platform/mix.exs", String.replace(mix_exs, "0.22.0", "0.23.0"))
-    write!(repo, ".changes/ehos_platform/0.23.0.md", "## 0.23.0\n")
-    commit!(repo, "Release ehos_platform 0.23.0")
+  defp release!(repo, mix_exs, package \\ "ehos_platform") do
+    write!(repo, "packages/#{package}/mix.exs", String.replace(mix_exs, "0.22.0", "0.23.0"))
+    write!(repo, ".changes/#{package}/0.23.0.md", "## 0.23.0\n")
+    commit!(repo, "Release #{package} 0.23.0")
   end
 
   # What the paths filter gives the step for a change to ehos_platform's mix.exs alone, but for

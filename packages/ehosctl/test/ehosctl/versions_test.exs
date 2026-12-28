@@ -111,7 +111,7 @@ defmodule Ehosctl.VersionsTest do
 
   # `@review` as `apps review` prints it.
   @reviewed """
-  · What version sha256:abababababab of ledger in staging changes, compared with sha256:cdcdcdcdcdcd in force:
+  · What version sha256:abababababab of ledger in staging changes, compared with the current version sha256:cdcdcdcdcdcd:
     capabilities added: ledger.close_month
     roles that grow, giving everyone bound to them more: ledger.clerk (ledger.close_month)
   """
@@ -141,7 +141,7 @@ defmodule Ehosctl.VersionsTest do
       assert ehosctl(["apps", "register", file], opts) ==
                {0,
                 """
-                ✓ Registered a version of ledger; echo hi. It is in force in no environment yet.
+                ✓ Registered a version of ledger; echo hi. It is not the current version in any environment yet.
                   Version   #{@new}
 
                 Next:
@@ -164,7 +164,7 @@ defmodule Ehosctl.VersionsTest do
       assert ehosctl(["apps", "register", file], opts) ==
                {0,
                 """
-                ✓ Registered a version of ledger. It is in force in no environment yet.
+                ✓ Registered a version of ledger. It is not the current version in any environment yet.
                   Version   #{@new}
 
                 Next:
@@ -245,7 +245,7 @@ defmodule Ehosctl.VersionsTest do
         assert ehosctl(["apps", "register", file], opts) ==
                  {0,
                   """
-                  ✓ Registered a version of invoice-pdf. It is in force in no environment yet.
+                  ✓ Registered a version of invoice-pdf. It is not the current version in any environment yet.
                     Version   #{@new}
 
                   Next:
@@ -331,7 +331,7 @@ defmodule Ehosctl.VersionsTest do
       assert ehosctl(["apps", "show", "ledger"], opts) ==
                {0,
                 shown("""
-                ENVIRONMENT  IN FORCE             STATE
+                ENVIRONMENT  CURRENT              STATE
                 staging      sha256:cdcdcdcdcdcd  active
                 production   <none>               <none>
                 """), ""}
@@ -372,7 +372,7 @@ defmodule Ehosctl.VersionsTest do
       assert ehosctl(["apps", "show", "ledger"], opts) ==
                {0,
                 shown("""
-                ENVIRONMENT  IN FORCE             STATE
+                ENVIRONMENT  CURRENT              STATE
                 staging      sha256:cdcdcdcdcdcd  #{cut}
                 production   <none>               activating
                 """), ""}
@@ -393,7 +393,7 @@ defmodule Ehosctl.VersionsTest do
       assert ehosctl(["apps", "show", "ledger"], opts) ==
                {0,
                 shown("""
-                ENVIRONMENT  IN FORCE             STATE
+                ENVIRONMENT  CURRENT              STATE
                 staging      sha256:cdcdcdcdcdcd  #{cut}
                 production   <none>               #{cut}
                 """), ""}
@@ -433,11 +433,11 @@ defmodule Ehosctl.VersionsTest do
       assert ehosctl(["apps", "show", "ledger"], opts) ==
                {0,
                 shown("""
-                ENVIRONMENT  IN FORCE             STATE
+                ENVIRONMENT  CURRENT              STATE
                 dev          sha256:cdcdcdcdcdcd  active
                 staging      sha256:cdcdcdcdcdcd  active
                 production   <none>               active
-                Where the deployment in force came from:
+                Where the current deployment came from:
                   staging: from GitHub's token: example/ledger, branch main, commit #{String.duplicate("0a", 20)}, run 18512345678 (attempt 2)
                   production: stated by ada@example.com: commit #{String.duplicate("1b", 20)}, ref refs/tags/v1.2.0
                 """), ""}
@@ -471,7 +471,7 @@ defmodule Ehosctl.VersionsTest do
       history(provider, "production", nil)
 
       active = """
-      ENVIRONMENT  IN FORCE             STATE
+      ENVIRONMENT  CURRENT              STATE
       staging      sha256:cdcdcdcdcdcd  active
       production   <none>               <none>
       """
@@ -537,7 +537,7 @@ defmodule Ehosctl.VersionsTest do
       assert ehosctl(["apps", "show", "ledger"], opts) ==
                {0,
                 shown("""
-                ENVIRONMENT  IN FORCE             STATE
+                ENVIRONMENT  CURRENT              STATE
                 staging      sha256:cdcdcdcdcdcd  failed: it failed
                 production   <none>               active
                 """), ""}
@@ -559,7 +559,7 @@ defmodule Ehosctl.VersionsTest do
       history(provider, "production", nil)
 
       environments = """
-      ENVIRONMENT  IN FORCE             STATE
+      ENVIRONMENT  CURRENT              STATE
       staging      sha256:cdcdcdcdcdcd  active
       production   <none>               <none>
       """
@@ -627,7 +627,7 @@ defmodule Ehosctl.VersionsTest do
                {0,
                 shown(
                   """
-                  ENVIRONMENT  IN FORCE             STATE
+                  ENVIRONMENT  CURRENT              STATE
                   staging      sha256:cdcdcdcdcdcd  active
                   production   <none>               <none>
                   """,
@@ -693,7 +693,7 @@ defmodule Ehosctl.VersionsTest do
       assert ehosctl(["apps", "show", "ledger"], opts) ==
                {0,
                 shown("""
-                ENVIRONMENT  IN FORCE             STATE
+                ENVIRONMENT  CURRENT              STATE
                 staging      sha256:cdcdcdcdcdcd  unknown
                 production   <none>               unknown
                 """),
@@ -728,7 +728,7 @@ defmodule Ehosctl.VersionsTest do
       assert ehosctl(["apps", "show", "ledger"], opts) ==
                {0,
                 shown("""
-                ENVIRONMENT  IN FORCE             STATE
+                ENVIRONMENT  CURRENT              STATE
                 staging      sha256:cdcdcdcdcdcd  unknown
                 production   <none>               unknown
                 """),
@@ -766,7 +766,7 @@ defmodule Ehosctl.VersionsTest do
       assert ehosctl(["apps", "show", "ledger"], opts) ==
                {0,
                 shown("""
-                ENVIRONMENT  IN FORCE             STATE
+                ENVIRONMENT  CURRENT              STATE
                 staging      sha256:cdcdcdcdcdcd  active
                 production   <none>               unknown
                 ..           <none>               unknown
@@ -975,7 +975,7 @@ defmodule Ehosctl.VersionsTest do
       assert ehosctl(["apps", "review", "ledger", @new, "--env", "staging"], opts) ==
                {0,
                 """
-                · What version sha256:abababababab of ledger in staging changes, compared with sha256:cdcdcdcdcdcd in force:
+                · What version sha256:abababababab of ledger in staging changes, compared with the current version sha256:cdcdcdcdcdcd:
                   hosts outside the installation added: api.example.com:443
                 """, ""}
 
@@ -1041,7 +1041,7 @@ defmodule Ehosctl.VersionsTest do
       assert ehosctl(["apps", "review", "ledger", @new, "--env", "staging"], opts) ==
                {0,
                 """
-                · What version sha256:abababababab of ledger in staging changes, compared with sha256:cdcdcdcdcdcd in force:
+                · What version sha256:abababababab of ledger in staging changes, compared with the current version sha256:cdcdcdcdcdcd:
                   No capability or role is added, removed or relabelled, but its authority changes: what a capability runs, or what the application needs, differs.
                 """, ""}
     end
@@ -1119,7 +1119,7 @@ defmodule Ehosctl.VersionsTest do
       assert ehosctl(["apps", "review", "ledger", @new, "--env", "staging"], opts) ==
                {0,
                 """
-                · What version sha256:abababababab of ledger in staging changes, compared with nothing in force:
+                · What version sha256:abababababab of ledger in staging changes, with no current version to compare with:
                   capabilities added: ledger.close_month
                   roles that grow, giving everyone bound to them more: ledger.clerk (ledger.close_month)
                 """, ""}

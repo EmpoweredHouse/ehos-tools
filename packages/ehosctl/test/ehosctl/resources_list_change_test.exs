@@ -213,11 +213,14 @@ defmodule Ehosctl.ResourcesListChangeTest do
     end
 
     # A tunnel that closed after the install: the command fails, and says how to delete it.
-    test "fails when the Secret cannot be deleted, and says how to delete it", %{opts: opts} do
+    test "fails when the Secret cannot be deleted, and says how to delete it and what the install said",
+         %{opts: opts} do
       Process.put({Platform, :deleted}, {:error, "kubectl could not reach the cluster"})
 
-      assert {1, _stdout, stderr} =
+      assert {1, stdout, stderr} =
                ehosctl(~w(resources remove-database ledger --installation acme --yes), opts)
+
+      assert stdout =~ "EHOS is running at https://ehos.acme.example.org."
 
       kubeconfig = EhosPlatform.Shell.word(Path.join([opts[:home], "acme", "kubeconfig"]))
 
@@ -344,7 +347,11 @@ defmodule Ehosctl.ResourcesListChangeTest do
            external_under_development: true,
            github_app: nil,
            github_app_owner: nil,
+           second_factor_key_secret: nil,
+           own_secrets: %{},
            warnings: [],
+           failed_seal: nil,
+           unchecked: [],
            revision: 3,
            last: nil
          }}

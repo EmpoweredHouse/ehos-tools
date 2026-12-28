@@ -140,7 +140,7 @@ the image came from, and both digests of the application manifest:
   Authority digest   sha256:…
 ```
 
-`ehosctl apps show` shows the same for the deployment in force in each environment.
+`ehosctl apps show` shows the same for the current deployment in each environment.
 
 ## Wait until the deployment is active
 
@@ -162,7 +162,7 @@ The wait ends in one of these ways:
 
 | Outcome | Exit code |
 | --- | --- |
-| EHOS says that the deployment is `active`. If a deployment that EHOS decided after it is in force, `ehosctl` says so. | 0 |
+| EHOS says that the deployment is `active`. If the current deployment is one that EHOS decided after it, `ehosctl` says so. | 0 |
 | The deployment `failed`. `ehosctl` prints the failure. | 1 |
 | Another deployment `superseded` it. | 1 |
 | The deployment was `withdrawn`: EHOS removed its ephemeral environment while it rolled out. | 1 |
@@ -199,19 +199,22 @@ ehosctl deploy ledger --env staging --manifest manifest.json --preview
 `--preview` deploys nothing. It shows what the deployment would do, as the deploy page shows it
 before you confirm:
 
-- both digests of the application manifest, and the version in force;
+- both digests of the application manifest, and the current version;
 - that the deployment registers the application, if EHOS does not know it yet;
 - what the authority adds and removes, in the words of `ehosctl apps review`, or that it changes the
   authority of no one;
 - that the deployment also needs `ehos.application.register`, if you hold it, and why;
-- what the assistant document of a bundle opens to an AI assistant that the deployment in force
-  hides;
+- what the assistant document of a bundle opens to an AI assistant;
 - the resource that each need would bind to, or why it cannot bind;
 - the hosts outside the installation that the application reaches;
 - what the deployment changes in sign-in and in reading the people of the company;
-- the mail that it asks to send through EHOS, compared with what the deployment in force asks;
+- the mail that it asks to send through EHOS, compared with what the application asks there now;
 - the CPU and memory that its containers ask for, and if the quota of the environment has room;
 - each reason that EHOS would refuse the deployment.
+
+For mail and for the people of the company, EHOS compares with each deployment of the application
+there that is pending, activating or active. For mail, it takes the widest that these deployments
+ask together.
 
 The exit code is 0 if EHOS would accept the deployment. It is 1 if EHOS would refuse it. In both
 cases, `ehosctl` prints the whole preview. `--json` prints the preview with its `refusals`, empty

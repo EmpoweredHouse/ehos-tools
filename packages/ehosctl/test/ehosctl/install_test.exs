@@ -53,7 +53,11 @@ defmodule Ehosctl.InstallTest do
            external_under_development: nil,
            github_app: nil,
            github_app_owner: nil,
+           second_factor_key_secret: nil,
+           own_secrets: %{},
            warnings: [],
+           failed_seal: nil,
+           unchecked: [],
            revision: nil,
            last: nil
          }}
@@ -227,7 +231,7 @@ defmodule Ehosctl.InstallTest do
         OpenBao's key   ehos-system/ehos-openbao-seal
 
       ! Without OpenBao's key, nobody can read the secret values in OpenBao or in its snapshots.
-        Give it to the recovery kit of the company that owns the installation. Do not keep it in the password manager that the installation administrators share. Keep it in another place than the snapshots.
+        Give it to the recovery kit of the company that owns the installation. Do not keep it in the password manager that the installation administrators share. `ehosctl server recovery-kit` writes it in the encrypted file of the recovery kit. Keep it in another place than the snapshots. The command needs EHOS 0.48.0 or later. With an earlier one, first back up the key by hand, then upgrade EHOS.
         The installation guide says how: https://github.com/EmpoweredHouse/eh-os/blob/main/docs/INSTALLING.md#backing-up-and-restoring-openbao
 
       Next:
@@ -274,6 +278,42 @@ defmodule Ehosctl.InstallTest do
       {:ok, before} = Config.read(opts[:config_dir])
       {0, _said, _stderr} = ehosctl(~w(install --installation acme), opts)
       assert Config.read(opts[:config_dir]) == {:ok, before}
+    end
+
+    test "warns of the key of second factors once, on a machine told of OpenBao's key before",
+         %{opts: opts} do
+      :ok =
+        Config.write(
+          Config.put_warned(
+            Config.put(%Config{}, "acme", "https://ehos.192-0-2-7.sslip.io"),
+            "acme",
+            :openbao_key_owner
+          ),
+          opts[:config_dir]
+        )
+
+      Process.put({Platform, :report}, %EhosPlatform.Report{
+        outcome: "EHOS is running at https://ehos.acme.example.",
+        secrets: [
+          %EhosPlatform.Secret{kind: :openbao_key, place: "ehos-system/ehos-openbao-seal"},
+          %EhosPlatform.Secret{
+            kind: :second_factor_key,
+            place: "ehos-system/ehos-governance-second-factor-key"
+          }
+        ]
+      })
+
+      {0, first, ""} = ehosctl(~w(install --installation acme), opts)
+      {0, second, ""} = ehosctl(~w(install --installation acme), opts)
+
+      warning = "! If you restore the governance database without the key of second factors"
+      assert first =~ warning
+      refute first =~ "! Without OpenBao's key"
+      refute second =~ warning
+
+      {:ok, config} = Config.read(opts[:config_dir])
+
+      assert config.installations["acme"]["warned"] == ["openbao_key_owner", "second_factor_key"]
     end
 
     test "tells a machine that T-30's warning marked where OpenBao's key goes now, once",
@@ -379,6 +419,12 @@ defmodule Ehosctl.InstallTest do
       stub_env(Map.put(@env, "GHCR_USERNAME", "octocat"))
       {0, _stdout, ""} = ehosctl(~w(install --host ehos.acme.example.org), opts)
       assert_server(opts, %{host: "ehos.acme.example.org", username: "octocat"})
+    end
+
+    test "installs without GHCR_TOKEN, and gives the platform no token", %{opts: opts} do
+      stub_env(Map.delete(@env, "GHCR_TOKEN"))
+      {0, _stdout, ""} = ehosctl(~w(install), opts)
+      assert_server(opts, %{token: nil})
     end
 
     test "installs the release --version names, and refuses one EHOS does not have", %{opts: opts} do
@@ -594,7 +640,7 @@ defmodule Ehosctl.InstallTest do
 
       assert help == """
              ehosctl #{Ehosctl.version()}
-             Install a release of EHOS on the server of an installation, through the tunnel to the server. Needs GHCR_TOKEN, and SMTP_PASSWORD for a user of an SMTP server.
+             Install a release of EHOS on the server of an installation, through the tunnel to the server. Needs GHCR_TOKEN only for private packages, and SMTP_PASSWORD for a user of an SMTP server.
 
              USAGE:
                  ehosctl install [--four-eyes] [--no-four-eyes] [--no-mail] [--switch-traefik] [--public-certificates] [--skip-port-53-check] [--no-allowed-domains] [--no-allowed-image-prefixes] [--no-ingress-uncapped] [--github-app] [--yes] [--installation NAME] [--version V] [--host HOST] [--sign-in-absolute DURATION] [--sign-in-idle DURATION] [--smtp-host HOST] [--smtp-port PORT] [--smtp-username USER] [--mail-from ADDRESS] [--ssh-key PATH] [--allowed-domain DOMAIN] [--allowed-image-prefix PREFIX] [--remove-allowed-image-prefix PREFIX] [--github-app-owner ORG] [--ingress-uncapped ADDRESS]
@@ -652,10 +698,11 @@ defmodule Ehosctl.InstallTest do
                                                     then links a GitHub account by signing
                                                     in with GitHub. Needs EHOS 0.40.0 or
                                                     later.
-                 --yes                              With --github-app, answer yes to its
-                                                    questions: replace the GitHub App, and
-                                                    use the app of any GitHub account when
-                                                    --github-app-owner names none.
+                 --yes                              Do not ask for confirmation. With
+                                                    --github-app, this also replaces the
+                                                    GitHub App, and uses the app of any
+                                                    GitHub account when --github-app-owner
+                                                    names none.
 
              OPTIONS:
 
@@ -2247,6 +2294,102 @@ defmodule Ehosctl.InstallTest do
     end
   end
 
+  # eh-os D-257: as `upgrade` keeps it.
+  test "install keeps the Secret the installation names for the key of second factors",
+       %{opts: opts} do
+    runs(%{running: @running, second_factor_key_secret: "ehos-second-factor-key-restored"})
+
+    assert {0, _installed, ""} = ehosctl(~w(install), opts)
+    assert_server(opts, %{second_factor_key_secret: "ehos-second-factor-key-restored"})
+  end
+
+  # ehos-tools#1804: with another key or id, OpenBao cannot read its data.
+  test "install keeps the other Secrets of the installation's own", %{opts: opts} do
+    own = %{
+      "secrets.seal.existingSecret" => "office-seal",
+      "secrets.seal.currentKeyId" => "ehos-2"
+    }
+
+    runs(%{running: @running, own_secrets: own})
+
+    assert {0, _installed, ""} = ehosctl(~w(install), opts)
+    assert_server(opts, %{own_secrets: own})
+  end
+
+  # ehos-tools#1805: dropped, EHOS would run with a key the chart makes.
+  test "install refuses a Secret's name it cannot read, and changes nothing", %{opts: opts} do
+    runs(%{
+      running: @running,
+      second_factor_key_secret: :unreadable,
+      own_secrets: %{"secrets.seal.existingSecret" => :unreadable}
+    })
+
+    assert ehosctl(~w(install), opts) ==
+             {2, "",
+              "ehosctl cannot read governance.secondFactorKey.existingSecret and " <>
+                "secrets.seal.existingSecret of the Helm release ehos exactly, and without the " <>
+                "exact text EHOS would run with another key. Set the text again with Helm and " <>
+                "--set-string. ehosctl changed nothing.\n"}
+
+    refute_received {:server, _server}
+  end
+
+  # ehos-tools#1805: OpenBao may have moved to the key of the change that failed.
+  test "install refuses after a failed change to OpenBao's key, and changes nothing", %{
+    opts: opts
+  } do
+    runs(%{running: @running, failed_seal: 5})
+
+    assert ehosctl(~w(install), opts) ==
+             {2, "",
+              "ehosctl: A change to the key of OpenBao, revision 5 of Helm, did not succeed. " <>
+                "ehosctl changed nothing.\n  OpenBao can use the key of that change already. " <>
+                "ehosctl keeps the settings of the last revision that Helm deployed, and OpenBao " <>
+                "could then not open its data.\nWhat to do:\n  Finish the change with Helm, and " <>
+                "keep both keys and both ids until it ends. Go back with helm rollback only if " <>
+                "OpenBao did not start with the new key: its data names the id of the key. Do " <>
+                "not put one key under the id of another. If that change set no new key, and " <>
+                "only left out your Secret or an id by mistake, set the values of the last " <>
+                "deployed revision again with Helm. " <>
+                "Then run this command again.\n"}
+
+    refute_received {:server, _server}
+  end
+
+  # ehos-tools#1805: a revision that was not read may have changed OpenBao's key.
+  test "install asks before it goes on over revisions it did not check", %{opts: opts} do
+    warning = {"ehosctl did not check revision 5 of Helm.", "Finish that change first."}
+    runs(%{running: @running, unchecked: [5], warnings: [warning]})
+
+    stub(Ehosctl.TerminalMock, :gets, fn question ->
+      send(self(), {:asked, question})
+      "n\n"
+    end)
+
+    assert {0, stdout, stderr} = ehosctl(~w(install), opts)
+    assert stdout =~ "ehosctl changed nothing."
+    assert stderr =~ "ehosctl did not check revision 5 of Helm."
+    assert_received {:asked, "Install EHOS all the same? [y/N] "}
+    refute_received {:server, _server}
+
+    assert {0, _installed, _warned} = ehosctl(~w(install --yes), opts)
+    refute_received {:asked, _question}
+    assert_received {:server, _server}
+  end
+
+  test "install refuses when another command changed the release while it asked", %{opts: opts} do
+    runs(%{running: @running, unchecked: [5], mark: %{revision: 6}})
+
+    stub(Ehosctl.TerminalMock, :gets, fn _question ->
+      runs(%{running: @running, mark: %{revision: 7}})
+      "y\n"
+    end)
+
+    assert {1, "", stderr} = ehosctl(~w(install), opts)
+    assert stderr =~ "Run this command again."
+    refute_received {:server, _server}
+  end
+
   # eh-os D-155, ehos-tools#853: the company's domains a person may map an application to, kept
   # from the running EHOS, since Helm would otherwise empty the list.
   describe "install's allowed domains" do
@@ -2471,7 +2614,11 @@ defmodule Ehosctl.InstallTest do
              external_under_development: nil,
              github_app: nil,
              github_app_owner: nil,
+             second_factor_key_secret: nil,
+             own_secrets: %{},
              warnings: [],
+             failed_seal: nil,
+             unchecked: [],
              revision: nil,
              last: nil
            },
@@ -2540,6 +2687,8 @@ defmodule Ehosctl.InstallTest do
         ingress_uncapped: nil,
         external_databases: nil,
         external_under_development: nil,
+        second_factor_key_secret: nil,
+        own_secrets: %{},
         smtp_password: nil,
         token: "ghp_token",
         username: nil,

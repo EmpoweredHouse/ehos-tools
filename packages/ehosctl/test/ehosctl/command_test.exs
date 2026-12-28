@@ -17,6 +17,7 @@ defmodule Ehosctl.CommandTest do
     assistants: :governed,
     "assistant-clients": :governed,
     license: :governed,
+    "second-factor": :governed,
     roles: :governed,
     apps: :governed,
     credential: :governed,
@@ -66,7 +67,8 @@ defmodule Ehosctl.CommandTest do
     [:server, :allow] => :platform,
     [:server, :handover] => :local,
     [:server, :export] => :local,
-    [:server, :import] => :local
+    [:server, :import] => :local,
+    [:server, :"recovery-kit"] => :platform
   }
 
   # Where `ehosctl --help` lists each command. A new command fails here until it is listed with
@@ -81,6 +83,7 @@ defmodule Ehosctl.CommandTest do
     assistants: :sign_in,
     "assistant-clients": :access,
     license: :installation,
+    "second-factor": :installation,
     installations: :sign_in,
     link: :sign_in,
     unlink: :sign_in,

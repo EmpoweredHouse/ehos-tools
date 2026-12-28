@@ -50,7 +50,7 @@ defmodule Ehosctl.ApproveTest do
                Manifest                       #{@manifest}
 
                In production
-               Version in force now           <none>
+               Current version                <none>
                What it changes in authority   No capability or role is added, removed or relabelled, but its authority changes: what a capability runs, or what the application needs, differs.
 
                Approve promotion #{@promotion}? EHOS then deploys the candidate to production. [y/N] ==> Waiting until the deployment is active, for at most 10 minutes
@@ -107,7 +107,7 @@ defmodule Ehosctl.ApproveTest do
                "· Promote sha256:a1a1a1a1a1a1 from ledger-try to production.\n"
              )
 
-      assert stdout =~ ~r/\nVersion in force now +<none>\n/
+      assert stdout =~ ~r/\nCurrent version      +<none>\n/
       assert stderr == "Installation: local (#{provider.issuer}), the current installation\n\n"
     end
 
@@ -237,7 +237,7 @@ defmodule Ehosctl.ApproveTest do
 
       assert String.ends_with?(
                plain(stderr),
-               "\nVersion in force now           <none>\n" <>
+               "\nCurrent version                <none>\n" <>
                  "What it changes in authority   No capability or role is added, removed or " <>
                  "relabelled, but its authority changes: what a capability runs, or what the " <>
                  "application needs, differs.\n\n" <>

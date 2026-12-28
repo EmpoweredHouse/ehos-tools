@@ -79,14 +79,15 @@ file is not there, the command says so. age encrypts only to an `ssh-ed25519` ke
 
 `--passphrase`, in place of `--to`, encrypts the file with a passphrase. age asks for it at the
 terminal. If you give none, age makes one and prints it. Tell the person the passphrase by another
-channel than the file. The copy for the recovery kit of the company that owns the installation is
-such a file.
+channel than the file. For the recovery kit of the company that owns the installation, use
+[`ehosctl server recovery-kit`](server-recovery-kit.md). Its file also holds the keys of the
+installation.
 
 Before it writes the file, `export` reads the server from the state with the state passphrase. If
 the passphrase does not open the state, or the state has no server, the command writes nothing.
 
-`export --hand-over` refuses while a `server up`, `down`, `adopt`, `allow`, `admin remove`, `tunnel`
-or `import` of the installation runs on this computer. While the export runs, those commands
+`export --hand-over` refuses while a `server up`, `down`, `adopt`, `allow`, `admin remove`, `tunnel`,
+`recovery-kit` or `import` of the installation runs on this computer. While the export runs, those commands
 refuse. When the other command has finished, run your command again. Each of these commands
 holds the file `~/.ehos/<installation>.lock` while it runs. If a command stopped, the next
 command removes its lock file.
@@ -133,6 +134,16 @@ next commands of the person write again, and what holds a credential of this com
   (`*.tfplan`), the lock file of OpenTofu (`.terraform.tfstate.lock.info`), and a directory
   `.<file>.<random>.tmp` of a write that did not finish.
 
+`export` makes the copy in memory and gives it to age through a named pipe. `import` reads what age
+opens in the same way. Neither command writes the unencrypted archive to the disk. After age opens
+the file, `import` writes the files of the installation to `~/.ehos/office/`.
+
+A copy holds at most 64 MiB and 1000 files, and one of them is the manifest that `export` adds.
+`installation.json` and `server.tfvars.json` hold at most
+1 MiB each. If the installation passes a limit, `export` writes no file, and says which limit it is.
+Move the files that do not belong to the installation out of the directory, then run `export` again.
+`export` also refuses each other thing that `import` refuses, such as a file named `Kubeconfig`.
+
 ## Import the file
 
 The person runs this on their computer:
@@ -168,6 +179,10 @@ until `ehosctl server` opens the installation there with `EHOS_STATE_PASSPHRASE`
 import of that name can write over the passphrase under its own name. The command prints each of
 these commands only if it is safe to paste into a shell. Otherwise it prints only the name under
 which the keychain keeps the passphrase.
+
+`import` also opens a recovery kit. It writes the copy of the installation in the same way, and
+writes no key. It then says to keep the file, because the file holds the keys
+([Open the kit](server-recovery-kit.md#open-the-kit)).
 
 The keychain keeps the passphrase after `ehosctl server down`, because `up` makes the server again
 from the folder. `down` prints the command that removes it. Remove it when you remove the folder.
@@ -253,7 +268,8 @@ every other copy is stale. Do this only when the owner agrees, or when no owner 
 With `--json`, `export` prints the installation, the file, whether it is a hand-over, and who may
 open it: the fingerprint of each key, or `passphrase`. `import` prints the installation, the
 directory, whether it owns the state, the directory that it kept aside, who exported it and when,
-and the keychain that keeps the state passphrase. `kept_state_passphrase_as` is the name under
+and the keychain that keeps the state passphrase. `recovery_kit` is true when the file is a
+[recovery kit](server-recovery-kit.md). `kept_state_passphrase_as` is the name under
 which the keychain keeps the passphrase of the installation that `import --force` moved aside. It
 is null without `--force`, and when the keychain kept no passphrase for that installation.
 Neither prints a secret.

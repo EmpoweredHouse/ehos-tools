@@ -108,8 +108,8 @@ defmodule Ehosctl.Apps do
         register: [
           name: "register",
           about:
-            "Register an application manifest as a version. The version is in force in no " <>
-              "environment yet.",
+            "Register an application manifest as a version. The version is not the current " <>
+              "version in any environment yet.",
           args: [
             manifest: [
               value_name: "FILE",
@@ -125,7 +125,7 @@ defmodule Ehosctl.Apps do
         show: [
           name: "show",
           about:
-            "Show the versions of an application, and the version in force in each " <>
+            "Show the versions of an application, and the current version in each " <>
               "environment with the state of its deployment.",
           args: [application: app],
           flags: Output.json_flag()
@@ -133,7 +133,7 @@ defmodule Ehosctl.Apps do
         history: [
           name: "history",
           about:
-            "Show the deployments of an application in an environment: the one in force, and " <>
+            "Show the deployments of an application in an environment: the current one, and " <>
               "each one before it, with how it ended and what came after it.",
           args: [application: app],
           options: [env: env],
@@ -142,8 +142,8 @@ defmodule Ehosctl.Apps do
         review: [
           name: "review",
           about:
-            "Show what a version changes, compared with the version in force in an " <>
-              "environment. A deployment of the version puts these changes in force.",
+            "Show what a version changes, compared with the current version in an " <>
+              "environment. A deployment of the version applies these changes.",
           args: [application: app, version: version],
           options: [env: env],
           flags: Output.json_flag()
@@ -302,7 +302,7 @@ defmodule Ehosctl.Apps do
     Output.lines([
       Output.outcome(
         :done,
-        "Registered a version of #{app}. It is in force in no environment yet."
+        "Registered a version of #{app}. It is not the current version in any environment yet."
       ),
       Output.values([{"Version", digest}]),
       "",
@@ -509,7 +509,7 @@ defmodule Ehosctl.Apps do
     end)
     |> case do
       [] -> []
-      lines -> ["Where the deployment in force came from:" | lines]
+      lines -> ["Where the current deployment came from:" | lines]
     end
   end
 
@@ -539,11 +539,11 @@ defmodule Ehosctl.Apps do
     |> Enum.map(fn env ->
       %{
         "ENVIRONMENT" => Refusal.shown(env["name"]),
-        "IN FORCE" => if(env["in_force"], do: short(env["in_force"]), else: Output.none()),
+        "CURRENT" => if(env["in_force"], do: short(env["in_force"]), else: Output.none()),
         "STATE" => state(env)
       }
     end)
-    |> Output.table(["ENVIRONMENT", "IN FORCE", "STATE"])
+    |> Output.table(["ENVIRONMENT", "CURRENT", "STATE"])
   end
 
   defp listed([]),
@@ -631,19 +631,19 @@ defmodule Ehosctl.Apps do
 
     compared =
       case review["in_force"] do
-        nil -> "nothing"
-        in_force -> short(in_force)
+        nil -> "with no current version to compare with"
+        in_force -> "compared with the current version #{short(in_force)}"
       end
 
     changes =
       case Review.lines(review) do
-        [] -> "It changes the authority of no one: it grants what the version in force grants."
+        [] -> "It changes the authority of no one: it grants what the current version grants."
         lines -> Enum.join(lines, "\n")
       end
 
     Output.outcome(
       :unchanged,
-      "What version #{version} of #{where} changes, compared with #{compared} in force:",
+      "What version #{version} of #{where} changes, #{compared}:",
       changes
     )
   end
@@ -676,7 +676,7 @@ defmodule Ehosctl.Apps do
   end
 
   defp grants([]),
-    do: "nothing: the application no longer has the role, or no version is in force there"
+    do: "nothing: the application no longer has the role, or no version is current there"
 
   defp grants(capabilities) do
     width = capabilities |> Enum.map(&String.length(Refusal.shown(&1["name"]))) |> Enum.max()

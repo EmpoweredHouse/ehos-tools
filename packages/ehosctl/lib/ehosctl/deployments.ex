@@ -294,7 +294,7 @@ defmodule Ehosctl.Deployments do
         Failure.new(
           "Deployment #{Refusal.shown(id)} is no longer among the newest deployments in " <>
             "#{Refusal.shown(env)}: EHOS decided others after it, and one may have replaced it.",
-          advice: "To see what is in force there, run:",
+          advice: "To see the current deployment there, run:",
           to_do: [history_command(application, env, installation)]
         )
       )

@@ -39,12 +39,12 @@ jobs:
     timeout-minutes: 20
     permissions:
       contents: read
-      # acme-dns's image is a private package of the organisation, which this repository reads.
+      # The job pulls acme-dns's image with its own token, which a private package needs.
       packages: read
     defaults:
       run:
         working-directory: packages/ehos_platform
-    # Actions by commit, since the job's token reads the organisation's private packages.
+    # Actions by commit, since the job's token reads the organisation's packages.
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

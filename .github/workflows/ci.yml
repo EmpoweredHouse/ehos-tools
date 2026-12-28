@@ -86,6 +86,10 @@ jobs:
               - packages/ehos_platform/lib/**
               - packages/ehos_platform/priv/**
               - packages/ehos_platform/mix.exs
+              # A path dependency too. A requirement its mix.exs raises can also leave ehosctl's
+              # mix.lock out of date, which `check` refuses.
+              - packages/ehos_tunnel/lib/**
+              - packages/ehos_tunnel/mix.exs
               - packages/ehos_design/priv/**
               - packages/ehos_app/priv/templates/ehos_app.install/ci.yml.eex
               # Its `hex_audit/1`, whose Hex minimum Ehosctl.VerifyTest holds `verify` to.
@@ -214,6 +218,9 @@ jobs:
               - packages/ehos_platform/lib/**
               - packages/ehos_platform/priv/**
               - packages/ehos_platform/mix.exs
+              # A path dependency, compiled into the binary; it has no priv/.
+              - packages/ehos_tunnel/lib/**
+              - packages/ehos_tunnel/mix.exs
               # What Ehosctl.SignIn.Page inlines into the binary.
               - packages/ehos_design/priv/css/colors_and_type.css
               - packages/ehos_design/priv/css/components/outcome.css
@@ -255,7 +262,8 @@ jobs:
           persist-credentials: false
       # Each package's toolchain: `packages/ehosctl/.tool-versions` for the CLI, the root
       # one for the template, the design system and the review gate, with
-      # `packages/ehos_release/.tool-versions`' changie beside it for ehos_release's tests.
+      # `packages/ehos_release/.tool-versions`' changie beside it for ehos_release's tests. The
+      # CLI's has age too, for the tests of `server export` that run it.
       - uses: jdx/mise-action@c2a87611a18de5b3828c5652fe268e992400cb5c # v4.3.0
         with:
           working_directory: packages/${{ matrix.package }}
@@ -282,7 +290,9 @@ jobs:
           key: playwright-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('packages/ehos_design/test/browser/package-lock.json') }}
       # `--force` without `--if-missing`: the check's audit needs Hex 2.6.0 or later.
       - run: mix local.hex --force
-      - run: mix deps.get
+      # Without `--check-locked`, a mix.lock that a path dependency's new requirement left out of
+      # date is resolved again here, and the check passes on versions no commit locks.
+      - run: mix deps.get --check-locked
       - if: matrix.package == 'ehos_design'
         run: mix browser.setup
       # ehos_app's gate without its tests, which `test-ehos-app` runs.
@@ -379,7 +389,8 @@ jobs:
           # setup-zig restores the compiler itself from its own cache whatever this says.
           use-cache: ${{ !inputs.release }}
       - run: mix local.hex --force --if-missing
-      - run: mix deps.get --only prod
+      # A binary holds the versions its commit locks, or is not built.
+      - run: mix deps.get --only prod --check-locked
       # Cross-built: the macOS targets too come from this Linux host.
       - run: mix release
       # What the release says about itself, written here from the code these binaries were

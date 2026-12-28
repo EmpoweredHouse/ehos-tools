@@ -31,9 +31,14 @@ command and records the refusal.
 - the identifier of the installation. A license names it, so a license works on one installation
   only;
 - the state: unregistered, Community or Enterprise. After the last Enterprise license ends, the
-  state is Community, and the Enterprise features are off;
+  state is Community. The Enterprise features then add nothing new, and what they set up still
+  holds;
 - the license in force: the organization, the features, the end and how often the installation
   reports;
+- the day the Enterprise licenses end, and the number of days until then, or the day they ended;
+- the warning of EHOS before an Enterprise feature ends, from 30 days before, and for 30 days
+  after it ended;
+- each day on which Enterprise features ended, the latest first, for 30 days;
 - the license server that the installation calls, if the chart names one;
 - the content of the report: full, or only its minimum, and the time of the next report;
 - the last registration;
@@ -44,6 +49,12 @@ command and records the refusal.
 
 The last report itself is a signed token that a person cannot read. `ehosctl license show --json`
 prints it whole, as `report.last.body`.
+
+While the Enterprise license of an installation ends in 30 days or fewer, or ended in the last 30
+days, `ehosctl` says so after a command that used the installation, at most once a day. The line
+gives the day and names `ehosctl license show`, which lists the features. It does not follow
+`ehosctl license`, which shows the warning itself. Like the update notice, it goes to a terminal
+only, and never with `--json`, in CI, or after `ehosctl versions` and `ehosctl changelog`.
 
 If the installation has no request for an Enterprise license, `ehosctl` prints the command that
 asks for one under `Next:`.

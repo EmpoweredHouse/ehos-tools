@@ -34,6 +34,7 @@ own version and its own tags:
 | `ehos_platform` | `ehos_platform-vX.Y.Z` |
 | `ehos_tunnel` | `ehos_tunnel-vX.Y.Z` |
 | `ehos_bus` | `ehos_bus-vX.Y.Z` |
+| `ehos_release` | `ehos_release-vX.Y.Z` |
 | The Claude Code plugins `ehos-core`, `ehos-app` and `ehos-dev` | `ehos-core-vX.Y.Z`, `ehos-app-vX.Y.Z`, `ehos-dev-vX.Y.Z` |
 
 To get a fix of `ehos_app` into an application, its developer moves the `ehos_app` dependency to

@@ -51,9 +51,9 @@ defmodule Ehosctl.TrustsTest do
       {0, stdout, ""} = ehosctl(["trusts", "list", "--app", "ledger"], opts)
 
       assert stdout == """
-             REPOSITORY   REFS                                ONLY                                                            STATE     ID
-             acme/ledger  refs/heads/main, refs/pull/*/merge                                                                  in force  3f2a1b0c-9d8e-4f7a-8b6c-5d4e3f2a1b0c
-             acme/ledger  refs/heads/main, refs/pull/*/merge  environments preview; protected refs; .github/workflows/ci.yml  in force  t-2
+             REPOSITORY   REFS                                ONLY                                                            STATE    ID
+             acme/ledger  refs/heads/main, refs/pull/*/merge                                                                  current  3f2a1b0c-9d8e-4f7a-8b6c-5d4e3f2a1b0c
+             acme/ledger  refs/heads/main, refs/pull/*/merge  environments preview; protected refs; .github/workflows/ci.yml  current  t-2
              """
 
       {0, json, ""} = ehosctl(["trusts", "list", "--app", "ledger", "--json"], opts)
@@ -293,7 +293,8 @@ defmodule Ehosctl.TrustsTest do
       assert ehosctl(~w(trusts add --app ledger --repo acme/ledger --ref refs/heads/main), opts) ==
                {1, "",
                 "ehosctl: GitHub refused the request because the limit of requests is reached " <>
-                  "(HTTP 403). Try again later.\n"}
+                  "(HTTP 403). Without a token, GitHub allows 60 requests an hour from one address. " <>
+                  "Try again later, or set MISE_GITHUB_TOKEN or GITHUB_TOKEN.\n"}
     end
 
     test "prints EHOS's refusal in its words", %{provider: provider, opts: opts} do

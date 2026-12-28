@@ -18,7 +18,10 @@ defmodule Ehosctl.RefusalTest do
   # (ehos-tools#1164). The codes of a link of a GitHub account are later still, from eh-os D-222
   # (ehos-tools#1581): `not_yours`, `not_permitted` and `denied` Refused, `no_github_app` a
   # Conflict, and `github_unavailable` and `too_many_attempts` Unavailable. `image_not_allowed`,
-  # Invalid, is later still, from eh-os D-237 (ehos-tools#1662).
+  # Invalid, is later still, from eh-os D-237 (ehos-tools#1662). `enterprise_required`, a
+  # Conflict, is later still, from eh-os D-247 (EmpoweredHouse/eh-os#2907). The requirement of a
+  # second factor's `no_second_factor`, a Conflict, and `date_passed`, Invalid, are later still,
+  # from eh-os D-257 (EmpoweredHouse/eh-os#2952).
   @refusals_md %{
     not_signed_in:
       ~w(bad_signature disabled expired malformed missing no_actor no_credential no_keys
@@ -28,7 +31,7 @@ defmodule Ehosctl.RefusalTest do
                  unscoped_grant workload not_agreed beyond_agreement not_a_person not_yours
                  not_permitted denied),
     failed:
-      ~w(not_outside already_bound already_linked already_registered already_requested already_set
+      ~w(enterprise_required not_outside already_bound already_linked already_registered already_requested already_set
                 binding_moved build_not_found candidate_gone changed conflict database_kept
                 default_taken host_too_long idempotency_key_reused in_use joined
                 last_administrator mail_required name_taken name_too_long no_application
@@ -41,7 +44,7 @@ defmodule Ehosctl.RefusalTest do
                 unknown_audience unknown_scope used would_be_refused wider_than_asked domain_not_asked
                 no_route too_many_entries too_many_callers no_hosts hosts_changed callers_changed
                 callers_not_held already_open already_ended too_many_sessions no_database
-                outside_installation session_refused binding_ends no_github_app),
+                outside_installation session_refused binding_ends no_github_app no_second_factor),
     invalid: ~w(across_the_line application_required body_is_not_a_json_object
                  confirmation_required correlation_id_is_not_a_uuid ephemeral expiry_too_long
                  idempotency_key_invalid idempotency_key_required invalid invalid_email
@@ -50,7 +53,7 @@ defmodule Ehosctl.RefusalTest do
                  production_only rejected repository_required schema_reserved schema_too_long
                  schema_too_long_elsewhere too_large unknown_role unreadable_body value_in_query
                  wrong_application platform_role environment_only reason_required
-                 invalid_reason invalid_duration not_expiring image_not_allowed),
+                 invalid_reason invalid_duration not_expiring image_not_allowed date_passed),
     unreachable: ~w(being_removed cluster_refused ehos_unavailable logs_unavailable not_mailed
                      not_supplied secrets_unavailable temporarily_unavailable too_many_calls
                      too_many_invitations too_many_tails mail_disabled too_many_messages
@@ -236,17 +239,89 @@ defmodule Ehosctl.RefusalTest do
               )}
   end
 
-  test "an error's own advice joins its words, and the added commands are what to do" do
-    advised = Failure.new("Not a project.", advice: "Run the command in the project's directory.")
+  test "an error's own advice comes after its reason, first in what to do, and the added commands follow it" do
+    advised =
+      Failure.new("Not a project.",
+        reason: "It has no mix.exs.",
+        advice: "Run the command in the project's directory."
+      )
+
     more = Failure.new(" Decided.", advice: "To see its state, run:", to_do: ["ehosctl apps"])
 
     assert Refusal.added({:error, :failed, advised}, more) ==
              {:error, :failed,
-              Failure.new(
-                "Not a project. Decided. Run the command in the project's directory.",
-                advice: "To see its state, run:",
+              Failure.new("Not a project. Decided.",
+                reason: "It has no mix.exs.",
+                advice: "Run the command in the project's directory. To see its state, run:",
                 to_do: ["ehosctl apps"]
               )}
+
+    assert to_string(elem(Refusal.added({:error, :failed, advised}, more), 2)) ==
+             "Not a project. Decided. It has no mix.exs. Run the command in the project's " <>
+               "directory. To see its state, run: `ehosctl apps`."
+  end
+
+  test "an error's own advice leads the added commands when they come with no advice" do
+    advised = Failure.new("Not a project.", advice: "Run the command in the project's directory.")
+    more = Failure.new(" Decided.", to_do: ["ehosctl apps"])
+    added = Refusal.added({:error, :failed, advised}, more)
+
+    assert added ==
+             {:error, :failed,
+              Failure.new("Not a project. Decided.",
+                advice: "Run the command in the project's directory. Run:",
+                to_do: ["ehosctl apps"]
+              )}
+
+    assert to_string(elem(added, 2)) ==
+             "Not a project. Decided. Run the command in the project's directory. Run: `ehosctl apps`."
+  end
+
+  test "an error's own advice is followed by added advice that needs no command" do
+    advised = Failure.new("Not a project.", advice: "Run the command in the project's directory.")
+
+    more =
+      Failure.new(" Decided.", advice: "Open the console.", to_do: ["ehosctl env show 'x\e'"])
+
+    assert Refusal.added({:error, :failed, advised}, more) ==
+             {:error, :failed,
+              Failure.new("Not a project. Decided.",
+                advice: "Run the command in the project's directory. Open the console."
+              )}
+  end
+
+  test "an error's own advice stays alone when the added advice introduces commands that cannot be printed" do
+    advised = Failure.new("Not a project.", advice: "Run the command in the project's directory.")
+    more = Failure.new(" Decided.", advice: "To see it, run:", to_do: ["ehosctl env show 'x\e'"])
+
+    assert Refusal.added({:error, :failed, advised}, more) ==
+             {:error, :failed,
+              Failure.new("Not a project. Decided.",
+                advice: "Run the command in the project's directory."
+              )}
+  end
+
+  test "an Enterprise feature that is off is a Conflict, said in EHOS's words, with the feature and its state for --json" do
+    message =
+      "The example feature sso is an Enterprise feature, and the license in force does not " <>
+        "turn it on. Ask an administrator of EHOS for an Enterprise license that names it."
+
+    body = %{
+      "error" => "enterprise_required",
+      "feature" => "sso",
+      "state" => "not_licensed",
+      "message" => message
+    }
+
+    assert Refusal.ehos(%{status: 409, body: body}, "EHOS") ==
+             {:error, :failed, message,
+              %{"code" => "enterprise_required", "feature" => "sso", "state" => "not_licensed"}}
+
+    # A state outside the three EHOS gives, and a feature that is no string, are left out.
+    odd = %{body | "state" => "gold", "feature" => ["sso"]}
+
+    assert Refusal.ehos(%{status: 409, body: odd}, "EHOS") ==
+             {:error, :failed, message, %{"code" => "enterprise_required"}}
   end
 
   test "every code refusals.md names has its kind" do
