@@ -224,8 +224,11 @@ defmodule EhosApp.Review do
 
   A command that does not open a pull request passes. One that does, as `gh pr create` or its
   alias `gh pr new`, passes only when the working tree it runs in has its `HEAD` marked as
-  reviewed. One that names a branch or a repository other than that tree's (`--head`, `--repo`,
-  `GH_REPO`) is refused, since the mark covers the tree's `HEAD` alone; so is one where anything
+  reviewed. The gate reads a word without the quotes and backslashes in it, so `gh pr cre''ate`
+  opens a pull request too, and it reads a word after `gh pr` that is neither a flag nor one of
+  gh's subcommands as an opening, since the shell may build `create` from it (`cr$()eate`). One
+  that names a branch or a repository other than that tree's (`--head`, `--repo`, `GH_REPO`) is
+  refused, since the mark covers the tree's `HEAD` alone; so is one where anything
   after the command opens names such a flag, a later command or the body's text included.
   Anything the gate cannot understand is refused rather than let through: the hook exists to stop
   unreviewed pull requests, not to guess.
@@ -255,9 +258,12 @@ defmodule EhosApp.Review do
   `GIT_DIR` or `GIT_WORK_TREE`, is refused too: the gate reads HEAD before the command runs. So
   is one that names `gh` and is longer than 64 KiB, or too intricate for its regexes to read.
 
+  A `gh api` call that POSTs to a repository's `pulls`, or sends a `createPullRequest` mutation
+  written in the command, is refused whatever the mark: it names its branch itself, which the mark
+  of HEAD does not cover. A mutation read from a file (`-F query=@file`, `--input`) is not seen.
+
   The gate reads shell text, so it guards against an honest mistake, not an adversary: a pull
-  request opened through the API (`gh api`) or a tool other than Bash, and a push to an open
-  pull request, are not seen.
+  request opened by a tool other than Bash, and a push to an open pull request, are not seen.
   """
   @spec gate(String.t(), [option()]) :: :ok | {:error, String.t()}
   def gate(json, opts \\ []) do
@@ -268,10 +274,78 @@ defmodule EhosApp.Review do
   end
 
   defp gate_command(json, input, command, opts) do
-    with :ok <- not_too_long(command) do
+    with :ok <- not_too_long(command),
+         :ok <- not_through_api(command) do
       gate_opening({json, input}, command, openings(command), opts)
     end
   end
+
+  # A pull request opened through gh's REST or GraphQL API names its branch itself, so the mark
+  # of the checked-out HEAD says nothing about it (ehos-tools#1832): a `gh api` call that POSTs to
+  # a repository's `pulls`, or sends a `createPullRequest` mutation, is refused, reviewed or not.
+  # The words are read per line, not per simple command: a value such as `--jq '.a | .b'` holds a
+  # `|` in quotes, and the fields after it are still gh's.
+  defp not_through_api(command) do
+    lines =
+      command
+      |> EhosApp.Review.Shell.mask()
+      |> String.replace("\\\n", "  ")
+      |> String.split("\n")
+
+    if Enum.any?(lines, &api_opening?/1),
+      do:
+        {:error,
+         "a pull request opened through `gh api` names its branch itself, so the review mark " <>
+           "of HEAD does not cover it; open it with `gh pr create` from a checkout of its branch"},
+      else: :ok
+  end
+
+  defp api_opening?(line) do
+    ~r/[^\s;&|()`<>]+/
+    |> Regex.scan(line)
+    |> Enum.map(fn [word] -> bare(word) end)
+    |> api_calls()
+    |> Enum.any?(&posts_pull_request?/1)
+  end
+
+  # The arguments after each `gh api`, gh by any path.
+  defp api_calls([gh, "api" | rest]) do
+    if Path.basename(gh) == "gh", do: [rest | api_calls(rest)], else: api_calls(["api" | rest])
+  end
+
+  defp api_calls([_word | rest]), do: api_calls(rest)
+  defp api_calls([]), do: []
+
+  # A GraphQL query written in the command is split into words at its spaces, so the mutation's
+  # name is looked for in each word of a call to `graphql`. A REST endpoint is a repository's
+  # `pulls` itself, not a pull request's comments under it, nor a word of a body that names it.
+  defp posts_pull_request?(args) do
+    ("graphql" in args and Enum.any?(args, &String.contains?(&1, "createPullRequest"))) or
+      (Enum.any?(
+         args,
+         &matches?(~r{^(https?://[^/]+(/api/v3)?)?/?repos/[^/]+/[^/]+/pulls/?(\?.*)?$}, &1)
+       ) and
+         posts?(args))
+  end
+
+  # gh sends a GET unless `--method` names another, or a field or an input gives a body.
+  defp posts?(args) do
+    case method(args, nil) do
+      nil -> Enum.any?(args, &matches?(~r/^(-[fF]|--field|--raw-field|--input)/, &1))
+      method -> String.upcase(method) == "POST"
+    end
+  end
+
+  # The last method given, as gh takes it; `-X=POST` is `POST`.
+  defp method(["-X", method | rest], _method), do: method(rest, method)
+  defp method(["--method", method | rest], _method), do: method(rest, method)
+  defp method(["--method=" <> method | rest], _method), do: method(rest, method)
+
+  defp method(["-X" <> method | rest], _method),
+    do: method(rest, String.trim_leading(method, "="))
+
+  defp method([_arg | rest], method), do: method(rest, method)
+  defp method([], method), do: method
 
   defp gate_opening(_hook, _command, [], _opts), do: :ok
 
@@ -460,12 +534,15 @@ defmodule EhosApp.Review do
   # subcommand's, with the words after it as its value (`gh pr --title "review it" create`), so
   # the subcommand cannot be told from a value without parsing the shell. So the first word
   # after `pr` is gh's subcommand only when no flag comes before it and it is one of gh's
-  # (`create`, `new`, `checkout`, `view`, …); otherwise the command opens a pull request if
-  # `create` or `new` comes anywhere after `gh pr` in it. That errs towards refusing. Text the
+  # (`create`, `new`, `checkout`, `view`, …). A first word that is no flag and none of gh's
+  # subcommands opens one, since the shell may build `create` from it. After a flag, the command
+  # opens a pull request if `create` or `new` comes anywhere after `gh pr` in it. That errs
+  # towards refusing. Text the
   # command only writes, such as a quoted heredoc that `cat` writes to a file, is blanked first
   # (`EhosApp.Review.Shell.mask/1`, ehos-tools#1803), at the same positions.
-  @pr_subcommands ~w(create new checkout view list status diff merge close reopen edit comment
-                     review ready checks lock unlock revert update-branch)
+  # gh's own aliases included: `new`, `co` and `ls`.
+  @pr_subcommands ~w(create new checkout co view list ls status diff merge close reopen edit
+                     comment review ready checks lock unlock revert update-branch help)
 
   defp openings(command) do
     for words <- command |> EhosApp.Review.Shell.mask() |> simple_commands(),
@@ -474,11 +551,14 @@ defmodule EhosApp.Review do
         do: at
   end
 
-  # `gh pr checkout`, which checks out the pull request's branch.
+  # `gh pr checkout`, or its alias `gh pr co`, which checks out the pull request's branch. As for
+  # an opening, a first word after `gh pr` that gh does not know reads as one, since the shell may
+  # build `checkout` from it: text that only names `gh pr` and a word before the opening, as a
+  # commit's message may, is refused too.
   defp pr_checkout?(text) do
     Enum.any?(simple_commands(text), fn words ->
-      Enum.any?(gh_pr(words, ["checkout"]), fn {at, after_pr, last} ->
-        subcommand?(after_pr, ["checkout"], at, last)
+      Enum.any?(gh_pr(words, ["checkout", "co"]), fn {at, after_pr, last} ->
+        subcommand?(after_pr, ["checkout", "co"], at, last)
       end)
     end)
   end
@@ -502,15 +582,23 @@ defmodule EhosApp.Review do
   end
 
   # Whether gh's subcommand, after the `gh pr` at `at`, is one of `names`: the first word, when
-  # no flag comes before it and it is one of gh's subcommands; otherwise, whether one of
-  # `names` comes after `at` (`last`, the position of the last one, is past it).
+  # it is one of gh's subcommands; after a flag, or with no word, whether one of `names` comes
+  # after `at` (`last`, the position of the last one, is past it).
   defp subcommand?([{_at, sub} | _rest], names, _at_pr, _last) when sub in @pr_subcommands,
     do: sub in names
 
-  defp subcommand?(_after_pr, _names, at, last), do: last > at
+  defp subcommand?([{_at, "-" <> _flag} | _rest], _names, at, last), do: last > at
+
+  # A first word that is neither a flag nor one of gh's subcommands is one gh refuses, or one the
+  # shell builds from what it expands, as `cr$()eate`, `$'cre\x61te'` or `cre` on a line that a
+  # `\` continues: read as one of `names` (ehos-tools#1832).
+  defp subcommand?([_word | _rest], _names, _at, _last), do: true
+
+  defp subcommand?([], _names, at, last), do: last > at
 
   # The words of each simple command, with where each starts in the command. A word is read
-  # without the quotes, `$(`, parentheses and backticks around it, and a `\` before it.
+  # without the quotes in it, the `$(`, parentheses and backticks around it, and a `\` before
+  # any of its bytes.
   defp simple_commands(command) do
     # Same length: a `\` continuation becomes two spaces, so positions stay the command's.
     text = String.replace(command, "\\\n", "  ")
@@ -523,9 +611,24 @@ defmodule EhosApp.Review do
     |> Enum.map(fn words -> Enum.map(words, fn {at, word} -> {at, bare(word)} end) end)
   end
 
+  # The shell joins the parts of a word, quoted or not, so `cre''ate` and `cr\eate` run
+  # `create` (ehos-tools#1832). Quotes inside a word are dropped, and a `\` before a byte keeps
+  # the byte alone; a `\` inside single quotes, which the shell keeps, is dropped too, which can
+  # only read more words as gh's.
   defp bare(word) do
-    word |> strip_quotes() |> String.reverse() |> strip_quotes() |> String.reverse()
+    word
+    |> unquote_word()
+    |> strip_quotes()
+    |> String.reverse()
+    |> strip_quotes()
+    |> String.reverse()
   end
+
+  defp unquote_word(word), do: unquote_word(word, [])
+  defp unquote_word(<<?\\, c, rest::binary>>, acc), do: unquote_word(rest, [acc, c])
+  defp unquote_word(<<c, rest::binary>>, acc) when c in ~c"'\"", do: unquote_word(rest, acc)
+  defp unquote_word(<<c, rest::binary>>, acc), do: unquote_word(rest, [acc, c])
+  defp unquote_word(<<>>, acc), do: IO.iodata_to_binary(acc)
 
   # The command up to the last one that opens a pull request: a directory change, or a move of
   # HEAD, anywhere before it decides where that one, or an earlier one, runs, and what it sends.
