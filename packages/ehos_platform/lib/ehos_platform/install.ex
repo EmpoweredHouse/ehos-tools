@@ -1983,9 +1983,12 @@ defmodule EhosPlatform.Install do
   It is an error when EHOS was never deployed, when a name or an id cannot be told as the chart
   read it, and when a later revision, one that failed or that has not ended, names another Secret or
   id, or can no longer be read: EHOS or OpenBao may then use the key of that one. Options as
-  `installed/1`'s, and `:deadline`, the time at which Helm is stopped, of
-  `c:EhosPlatform.Clock.monotonic/0` of the `:clock`. Each read of Helm also has a
-  limit of its own.
+  `installed/1`'s, and:
+
+    * `:same`, the names that a later revision must not change, for a caller that needs some of them
+      alone, such as `[:seal, :current_id, :previous_id]`. All by default.
+    * `:deadline`, the time at which Helm is stopped, of `c:EhosPlatform.Clock.monotonic/0` of the
+      `:clock`. Each read of Helm also has a limit of its own.
   """
   @spec recovery_key_secrets(keyword()) ::
           {:ok, recovery_key_secrets()} | {:error, Failure.message()}
@@ -1997,7 +2000,8 @@ defmodule EhosPlatform.Install do
          {:ok, values} <- values(target.runner, on_release, deployed, opts),
          {:ok, named} <- key_secrets(values),
          {:ok, later} <- later_revisions(revisions, deployed),
-         :ok <- same_key_secrets(later, named, &values(target.runner, on_release, &1, opts)) do
+         same = Map.take(named, opts[:same] || Map.keys(named)),
+         :ok <- same_key_secrets(later, same, &values(target.runner, on_release, &1, opts)) do
       %{ei: runs?, own_secrets: own} = recorded(values)
 
       {:ok,
@@ -2055,14 +2059,15 @@ defmodule EhosPlatform.Install do
            "`ehosctl install` until it succeeds"}
   end
 
-  defp same_key_secrets(later, named, read) do
+  defp same_key_secrets(later, same, read) do
     Enum.reduce_while(later, :ok, fn revision, :ok ->
       with {:ok, values} <- read.(revision),
-           {:ok, ^named} <- key_secrets(values) do
+           {:ok, named} <- key_secrets(values),
+           ^same <- Map.take(named, Map.keys(same)) do
         {:cont, :ok}
       else
-        {:ok, _others} -> {:halt, {:error, other_key(revision)}}
-        error -> {:halt, error}
+        {:error, _message} = error -> {:halt, error}
+        _others -> {:halt, {:error, other_key(revision)}}
       end
     end)
   end

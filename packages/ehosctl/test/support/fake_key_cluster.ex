@@ -11,6 +11,7 @@ defmodule Ehosctl.FakeKeyCluster do
 
   @doc """
   Starts one. `state` replaces parts of the default: `:secrets`, `:values` (Helm's, as JSON),
+  `:later` (those of a later change that failed, or `nil`),
   `:data_key` (the one that opens OpenBao's data), `:openbao` and `:governance` (`:key`, `:running?`),
   `:mounted` (the fields of the file, or `nil`), `:check` (governance's answer from the key it runs
   with), `:starts?` (whether a restarted pod starts), and `:fail`, what a verb answers instead.
@@ -20,6 +21,7 @@ defmodule Ehosctl.FakeKeyCluster do
     default = %{
       secrets: %{},
       values: ~s({"secrets":{"seal":{"currentKeyId":"ehos-1"}}}),
+      later: nil,
       data_key: nil,
       openbao: %{key: nil, running?: true},
       governance: %{key: nil, running?: true},
@@ -134,10 +136,18 @@ defmodule Ehosctl.FakeKeyCluster do
 
   defp read(args), do: args |> List.last() |> File.read!() |> JSON.decode!()
 
-  defp answer("helm", ["history" | _args], _object, state),
-    do: {{~s([{"revision":1,"status":"deployed","updated":"","description":""}]), 0}, state}
+  defp answer("helm", ["history" | _args], _object, state) do
+    revisions = [{1, "deployed"} | if(state.later, do: [{2, "failed"}], else: [])]
 
-  defp answer("helm", ["get", "values" | _args], _object, state), do: {{state.values, 0}, state}
+    listed =
+      for {revision, status} <- revisions,
+          do: %{"revision" => revision, "status" => status, "updated" => "", "description" => ""}
+
+    {{JSON.encode!(listed), 0}, state}
+  end
+
+  defp answer("helm", ["get", "values" | args], _object, state),
+    do: {{if("2" in args, do: state.later, else: state.values), 0}, state}
 
   defp answer("tofu", args, _object, state) do
     output = if "output" in args, do: ~s({"public_ip":{"value":"203.0.113.10"}}), else: ""

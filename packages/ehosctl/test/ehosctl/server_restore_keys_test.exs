@@ -359,6 +359,23 @@ defmodule Ehosctl.ServerRestoreKeysTest do
       assert FakeKeyCluster.changes(cluster) == []
     end
 
+    # With OpenBao sealed, nobody can finish a change of the role that failed.
+    test "is written when only the role ei changed meanwhile, or in a change that failed", %{
+      sealed: file
+    } do
+      seal = ~s("secrets":{"seal":{"currentKeyId":"ehos-1"}})
+      ei = ~s({#{seal},"ei":{"enabled":true,"pseudonymKey":{"existingSecret":"our-pseudonyms"}}})
+
+      for {state, meanwhile} <- [{%{}, %{values: ei}}, {%{later: ei}, %{}}] do
+        cluster = cluster(right_factor(state))
+        answer([fn -> FakeKeyCluster.change(cluster, &Map.merge(&1, meanwhile)) end])
+
+        {0, stdout, _stderr} = restore(file)
+        assert stdout =~ "The Secret ehos-system/#{@seal} holds OpenBao's key of the kit."
+        assert FakeKeyCluster.secrets(cluster)[@seal] == %{"current" => @openbao_key}
+      end
+    end
+
     test "with no OpenBao answer, changes nothing", %{sealed: file} do
       cluster = cluster(%{fail: %{"exec" => {"error: unable to upgrade connection\n", 1}}})
       {1, "", stderr} = restore(file)

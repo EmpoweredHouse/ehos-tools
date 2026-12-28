@@ -4,6 +4,7 @@ defmodule EhosPlatform.RecoveryKeyTest do
   import Hammox
 
   alias EhosPlatform.CommandRunnerMock
+  alias EhosPlatform.Install
   alias EhosPlatform.RecoveryKey
 
   doctest RecoveryKey
@@ -41,6 +42,18 @@ defmodule EhosPlatform.RecoveryKeyTest do
         name: "acme"
       ]
     }
+  end
+
+  test "a caller that needs some of the names alone is not refused for another one", %{opts: opts} do
+    later = Map.put(@values, "ei", ei(true, "own-pseudonyms"))
+    mock_cluster([{1, "deployed", @values}, {2, "failed", later}], %{})
+    read = &Install.recovery_key_secrets(opts ++ [same: &1])
+
+    assert {:ok, %{seal: "ehos-openbao-seal", pseudonym: "ehos-ei-pseudonym-key"}} =
+             read.([:seal, :current_id, :previous_id, :second_factor])
+
+    assert {:error, message} = read.([:seal, :pseudonym])
+    assert message =~ "revision 2 of Helm, names another Secret or id"
   end
 
   describe "read/1" do

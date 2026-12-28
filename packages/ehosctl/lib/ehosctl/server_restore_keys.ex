@@ -168,8 +168,12 @@ defmodule Ehosctl.ServerRestoreKeys do
   defp unpacked({:error, message}),
     do: {:error, :failed, message <> " ehosctl changed nothing."}
 
+  # A change of the role `ei` that failed must not keep OpenBao's key out: with OpenBao sealed,
+  # nobody can finish that change.
   defp names(name, opts, limit \\ []) do
-    with {:error, message} <- Install.recovery_key_secrets(cluster(name, opts) ++ limit),
+    read = cluster(name, opts) ++ [same: RestoredKey.names()] ++ limit
+
+    with {:error, message} <- Install.recovery_key_secrets(read),
          do: {:error, message |> PlatformReport.failure() |> sentence()}
   end
 
