@@ -924,10 +924,25 @@ defmodule Ehosctl.Server do
     store = Ehosctl.StatePassphrase.current()
 
     case remove_command(name) do
-      nil -> "If no folder that you moved uses that passphrase, remove it from #{store.where()}."
-      remove -> "If no folder that you moved uses that passphrase, remove it:\n  #{remove}"
+      nil ->
+        "If no folder that you moved uses that passphrase, remove it from #{store.where()}."
+
+      remove ->
+        removes_by_name(name) <>
+          " If no folder that you moved uses that passphrase, remove it:\n  #{remove}"
     end
   end
+
+  @doc """
+  What to say before a command that removes the keychain's passphrase of the installation `name`.
+  The command names the item and not the passphrase, so once an import has written its own there, a
+  command printed earlier removes that one, which can be the only copy.
+  """
+  @spec removes_by_name(String.t()) :: String.t()
+  def removes_by_name(name),
+    do:
+      "Do not run the next command after you import #{name} again: it then removes the " <>
+        "passphrase of that import."
 
   # The command that removes the keychain's item of `name`, when a person can paste it.
   defp remove_command(name) do
@@ -1026,7 +1041,8 @@ defmodule Ehosctl.Server do
       remove ->
         Failure.new("ehosctl changed nothing.",
           reason: reason,
-          advice: "#{set} If no folder that you moved uses the old passphrase, remove it:",
+          advice:
+            "#{set} #{removes_by_name(name)} If no folder that you moved uses the old passphrase, remove it:",
           to_do: [remove]
         )
     end
@@ -1133,8 +1149,8 @@ defmodule Ehosctl.Server do
          true <- Output.pastable?(remove) do
       warning =
         {"#{upcase_first(store.where())} keeps the state passphrase of the installation #{name}.",
-         "ehosctl server up reads it there to make the server again. If you remove the " <>
-           "folder, remove the passphrase too:\n  #{remove}"}
+         "ehosctl server up reads it there to make the server again. #{removes_by_name(name)} " <>
+           "If you remove the folder, remove the passphrase too:\n  #{remove}"}
 
       {:ok, %{report | warnings: report.warnings ++ [warning]}}
     else

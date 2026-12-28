@@ -421,7 +421,9 @@ defmodule Ehosctl.ServerTest do
                   "folder that was removed or moved, and a new state must not use it.\n" <>
                   "What to do:\n" <>
                   "  Set EHOS_STATE_PASSPHRASE to a new passphrase, and run the command again. " <>
-                  "If no folder that you moved uses the old passphrase, remove it:\n" <>
+                  "Do not run the next command after you import office again: it then removes " <>
+                  "the passphrase of that import. If no folder that you moved uses the old " <>
+                  "passphrase, remove it:\n" <>
                   "  secret-tool clear service ehosctl-state-passphrase account office\n"}
 
       assert platform_calls() == []
@@ -1036,7 +1038,9 @@ defmodule Ehosctl.ServerTest do
                   "folder that was removed or moved, and a new state must not use it.\n" <>
                   "What to do:\n" <>
                   "  Set EHOS_STATE_PASSPHRASE to a new passphrase, and run the command again. " <>
-                  "If no folder that you moved uses the old passphrase, remove it:\n" <>
+                  "Do not run the next command after you import office again: it then removes " <>
+                  "the passphrase of that import. If no folder that you moved uses the old " <>
+                  "passphrase, remove it:\n" <>
                   "  secret-tool clear service ehosctl-state-passphrase account office\n"}
 
       assert platform_calls() == []
@@ -1067,8 +1071,9 @@ defmodule Ehosctl.ServerTest do
                "! EHOS_STATE_PASSPHRASE differs from the state passphrase that the Secret " <>
                  "Service keeps for the installation office.\n" <>
                  "  The folder of the installation holds no state, so that passphrase is from a " <>
-                 "folder that was removed or moved. ehosctl uses EHOS_STATE_PASSPHRASE. If no " <>
-                 "folder that you moved uses that passphrase, remove it:\n" <>
+                 "folder that was removed or moved. ehosctl uses EHOS_STATE_PASSPHRASE. Do not run " <>
+                 "the next command after you import office again: it then removes the passphrase " <>
+                 "of that import. If no folder that you moved uses that passphrase, remove it:\n" <>
                  "    secret-tool clear service ehosctl-state-passphrase account office\n"
 
       assert [up: up] = platform_calls()
@@ -1760,8 +1765,9 @@ defmodule Ehosctl.ServerTest do
 
       assert stdout =~
                "! The Secret Service keeps the state passphrase of the installation acme.\n" <>
-                 "  ehosctl server up reads it there to make the server again. If you remove " <>
-                 "the folder, remove the passphrase too:\n" <>
+                 "  ehosctl server up reads it there to make the server again. Do not run " <>
+                 "the next command after you import acme again: it then removes the passphrase " <>
+                 "of that import. If you remove the folder, remove the passphrase too:\n" <>
                  "    secret-tool clear service ehosctl-state-passphrase account acme\n"
     end
 

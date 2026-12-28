@@ -383,7 +383,7 @@ defmodule Ehosctl.ServerImport do
 
     to_do(
       said <>
-        " A copy of its state passphrase stays in #{store.where()} as #{as}, which nothing reads.",
+        " A copy of the state passphrase for its name stays in #{store.where()} as #{as}, which nothing reads.",
       "Remove that copy:",
       store.commands(as),
       :remove
@@ -397,7 +397,7 @@ defmodule Ehosctl.ServerImport do
 
     to_do(
       said <>
-        " Its state passphrase is in #{store.where()} as #{as}. ehosctl could not read the same " <>
+        " The state passphrase that the keychain had for its name is in #{store.where()} as #{as}. ehosctl could not read the same " <>
         "passphrase under the name #{name}, which `ehosctl server` reads. Keep it. If " <>
         "`ehosctl server` cannot open the installation, set EHOS_STATE_PASSPHRASE to it.",
       "This prints it:",
@@ -414,7 +414,7 @@ defmodule Ehosctl.ServerImport do
 
     to_do(
       said <>
-        " Its state passphrase is in #{store.where()} as #{as} too. Keep it until " <>
+        " The state passphrase that the keychain had for its name is in #{store.where()} as #{as} too. Keep it until " <>
         "`ehosctl server` opens the installation in its place again with EHOS_STATE_PASSPHRASE " <>
         "not set. If `ehosctl server` cannot open it there, set EHOS_STATE_PASSPHRASE to it.",
       "This prints it:",
@@ -602,8 +602,7 @@ defmodule Ehosctl.ServerImport do
   defp not_kept_apart(name, message),
     do:
       {:error, :failed,
-       "The keychain keeps the state passphrase of the installation #{name} that is on this " <>
-         "computer, and ehosctl cannot keep it apart: #{message}. ehosctl moved nothing and " <>
+       "The keychain keeps a state passphrase for the name #{name}, and ehosctl cannot keep it apart: #{message}. ehosctl moved nothing and " <>
          "imported nothing."}
 
   # T-45: the passphrase goes to the system's keychain, where `ehosctl server` reads it. It answers
@@ -611,7 +610,7 @@ defmodule Ehosctl.ServerImport do
   defp kept_passphrase(previous, %{"installation" => name, "state_passphrase" => passphrase})
        when is_binary(passphrase) do
     case earlier_passphrase(previous, name, passphrase) do
-      :kept -> {:none, {:ok, Ehosctl.StatePassphrase.current().where(), :none}}
+      {:kept, earlier} -> {earlier, {:ok, Ehosctl.StatePassphrase.current().where(), earlier}}
       {:ok, earlier} -> {earlier, put_passphrase(earlier, name, passphrase)}
       {:error, why} -> {:none, {:error, why}}
     end
@@ -620,18 +619,25 @@ defmodule Ehosctl.ServerImport do
   defp kept_passphrase(previous, _manifest),
     do: {previous, {:error, "The copy holds no state passphrase."}}
 
-  # With no folder moved aside, the keychain can still have a passphrase for the name, of a folder
-  # that was removed or moved by hand. It may be the only copy, so `put` replaces it only once it
-  # is kept apart. The copy is in its place already: a keychain that does not answer, as on a
-  # Linux computer with no session, does not stop the import.
-  defp earlier_passphrase({:moved, _as} = previous, _name, _passphrase), do: {:ok, previous}
+  # `--force` kept the earlier one apart before the folder moved. With no folder moved aside, the
+  # keychain can still have a passphrase for the name, of a folder that was removed or moved by hand.
+  # It may be the only copy, so `put` replaces it only once it is kept apart. The copy is in its
+  # place already: a keychain that does not answer, as on a Linux computer with no session, does not
+  # stop the import. A name that holds the copy's passphrase already is not written again: if that
+  # write failed, ehosctl would say to remove the passphrase that opens the copy.
+  defp earlier_passphrase({:moved, _as} = previous, name, passphrase) do
+    case Ehosctl.StatePassphrase.current().get(name) do
+      {:ok, ^passphrase} -> {:kept, previous}
+      _another -> {:ok, previous}
+    end
+  end
 
   defp earlier_passphrase(:none, name, passphrase) do
     store = Ehosctl.StatePassphrase.current()
 
     case store.get(name) do
       :none -> {:ok, :none}
-      {:ok, ^passphrase} -> :kept
+      {:ok, ^passphrase} -> {:kept, :none}
       {:ok, earlier} -> earlier_apart(store, name, earlier)
       {:error, message} -> {:error, not_read_said(name, message)}
     end
@@ -667,33 +673,20 @@ defmodule Ehosctl.ServerImport do
         {:error, "This computer has no keychain that ehosctl can use."}
 
       {:error, message} ->
-        {:error, "ehosctl could not keep it: #{message}.#{stale(earlier, name)}"}
+        not_put(earlier, name, "ehosctl could not keep it: #{message}.")
     end
   end
 
   # The keychain still holds the earlier passphrase under the name of this copy. That one is kept
-  # under another name too, so the item under `name` is only a copy of it, and removing it is safe
-  # until another import writes its own passphrase there: the command names the item, not the
-  # passphrase, so the advice says when it stops being safe.
-  defp stale(:none, _name), do: ""
+  # under another name too, so the item under `name` is only a copy of it: `stale_said/1` offers to
+  # remove it.
+  defp not_put(:none, _name, why), do: {:error, why}
 
-  defp stale({_moved_or_earlier, _as}, name) do
-    said =
-      " The keychain still holds the earlier passphrase for the name #{name}, which does not " <>
-        "open this copy."
-
-    said <> stale_removed(name, Ehosctl.StatePassphrase.current().commands(name))
-  end
-
-  defp stale_removed(name, %{remove: remove}) do
-    if Output.pastable?(remove),
-      do:
-        " Remove it before you import #{name} again, so that `ehosctl server` does not read it. " <>
-          "After another import, this command removes the passphrase of that import: #{remove}",
-      else: ""
-  end
-
-  defp stale_removed(_name, nil), do: ""
+  defp not_put({_moved_or_earlier, _as}, name, why),
+    do:
+      {:stale,
+       "#{why} The keychain still holds the earlier passphrase for the name #{name}, which does " <>
+         "not open this copy."}
 
   # The sender writes the manifest: a value with a character a terminal would act on, such as an
   # escape sequence, is not known rather than shown (ehos-tools#1392).
@@ -842,16 +835,14 @@ defmodule Ehosctl.ServerImport do
       {"Earlier passphrase", "In #{where}, as #{as}"}
     ]
 
-  defp passphrase_value({:error, _why}), do: []
+  defp passphrase_value({_not_kept, _why}), do: []
 
-  # The passphrase of the installation that `--force` moved aside is read by the name of its
-  # folder, which no `--installation` reaches: the system's tool reads it, and removes it with the
-  # folder, since nothing else does (ehos-tools#1389, ehos-tools#1451).
-  # Said whether or not the copy's passphrase was kept: the moved installation's is where it is
-  # either way, and only these lines say so.
-  # ehosctl cannot tell whether that passphrase opens the moved folder. An import that could not
-  # keep an earlier one apart left it under the name, and it can be the only one of a folder that
-  # was moved by hand: the advice never says to remove it with the moved folder alone.
+  # The keychain had this passphrase for the name, and ehosctl cannot tell which folder it opens. It
+  # can be of the installation that `--force` moved aside, or the only one of a folder that was moved
+  # by hand before, so the advice never says to remove it with the moved folder alone. No
+  # `--installation` reaches the name it is kept under: the system's tool reads it, and removes it,
+  # since nothing else does (ehos-tools#1389, ehos-tools#1451). Said whether or not the copy's
+  # passphrase was kept, since only these lines say where it is.
   defp moved_said(%{previous: {:moved, as}}),
     do: kept_apart_said(Ehosctl.StatePassphrase.current().commands(as))
 
@@ -883,8 +874,8 @@ defmodule Ehosctl.ServerImport do
     do: [
       Output.commands(
         "If you put the installation that was there back in its place, set " <>
-          "EHOS_STATE_PASSPHRASE to the passphrase that this prints. It can be of another " <>
-          "folder that you moved before:",
+          "EHOS_STATE_PASSPHRASE to the passphrase that was kept apart. It can be of another " <>
+          "folder that you moved before. This prints it:",
         [read]
       ),
       Output.commands(
@@ -910,7 +901,7 @@ defmodule Ehosctl.ServerImport do
   # The person reads the passphrase from the file themself, at their terminal, and keeps it, with
   # the keys that opened it here: those that `--ssh-key` gave, or each `~/.ssh/ehos_<NAME>_admin`,
   # and the age that opened it, which needs neither mise nor the network again.
-  defp passphrase_warning(%{kept_passphrase: {:error, why}} = imported) do
+  defp passphrase_warning(%{kept_passphrase: {_not_kept, why}} = imported) do
     identity = Enum.map_join(imported.identities, &" -i #{Shell.word(&1)}")
 
     [
@@ -923,8 +914,27 @@ defmodule Ehosctl.ServerImport do
         "#{Shell.word(imported.age)} -d#{identity} #{Shell.word(imported.file)} | " <>
           "tar -xzOf - #{InstallationCopy.manifest_name()}"
       ])
+      | stale_said(imported)
     ]
   end
+
+  defp stale_said(%{kept_passphrase: {:stale, _why}, name: name}) do
+    case Ehosctl.StatePassphrase.current().commands(name) do
+      %{remove: remove} ->
+        [
+          Output.commands(
+            "#{Ehosctl.Server.removes_by_name(name)} Remove the earlier passphrase from the name " <>
+              "#{name}, so that `ehosctl server` does not read it:",
+            [remove]
+          )
+        ]
+
+      nil ->
+        []
+    end
+  end
+
+  defp stale_said(_imported), do: []
 
   defp remove_said({:ok, _where, _previous}), do: "Remove the file that you imported:"
 

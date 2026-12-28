@@ -176,23 +176,23 @@ over that passphrase.
 
 If the computer has an installation of that name, the command imports nothing. With `--force`, it
 moves the one there to `~/.ehos/office.before-import-<time>`, and imports the copy. Before it moves
-the folder, it keeps the state passphrase of that installation in the keychain under the name of the
+the folder, it keeps the state passphrase that the keychain has for `office` under the name of the
 new folder. If the command cannot read the keychain, the keychain cannot keep the passphrase, or
 that folder exists, the command moves nothing. The command prints how to read that passphrase with
 the tool of the system, and how to remove it. No ehosctl command removes it. `ehosctl` cannot check
-that the passphrase opens the moved folder. If an earlier import could not keep a passphrase apart,
-it can be of another folder that you moved before. Remove it when you remove the moved folder, and
-only if no other folder or copy needs it. If the copy cannot be written, the command puts the
-installation that was there back. If the keychain keeps the same passphrase under the name of the
-installation, the command prints how to remove the copy that it kept. Otherwise, as when another
-import wrote there, it prints how to read the copy. Keep the copy. If `ehosctl server` cannot open
-the installation, set `EHOS_STATE_PASSPHRASE` to it. If the command cannot put the installation
-back, it prints where the installation is, and how to read its passphrase. Move the folder back to
-`~/.ehos/office` when nothing else is there. Keep the passphrase until `ehosctl server` opens the
-installation there with `EHOS_STATE_PASSPHRASE` not set. An import of that name by an earlier
-version of `ehosctl` can write over the passphrase under its own name. The command prints each of
-these commands only if it is safe to paste into a shell. Otherwise it prints only the name under
-which the keychain keeps the passphrase.
+that the passphrase opens the moved folder. The keychain can have had it for another folder that you
+moved before. Remove it when you remove the moved folder, and only if no other folder or copy needs
+it. If the copy cannot be written, the command puts the installation that was there back. If the
+keychain keeps the same passphrase under the name of the installation, the command prints how to
+remove the copy that it kept. Otherwise, as when another import wrote there, it prints how to read
+the copy. Keep the copy. If `ehosctl server` cannot open the installation, set
+`EHOS_STATE_PASSPHRASE` to it. If the command cannot put the installation back, it prints where the
+installation is, and how to read the passphrase. Move the folder back to `~/.ehos/office` when
+nothing else is there. Keep the passphrase until `ehosctl server` opens the installation there with
+`EHOS_STATE_PASSPHRASE` not set. An import of that name by an earlier version of `ehosctl` can write
+over the passphrase under its own name. The command prints each of these commands only if it is safe
+to paste into a shell. Otherwise it prints only the name under which the keychain keeps the
+passphrase.
 
 `import` also opens a recovery kit. It writes the copy of the installation in the same way, and
 writes no key. It then says to keep the file, because the file holds the keys
@@ -200,13 +200,14 @@ writes no key. It then says to keep the file, because the file holds the keys
 
 The keychain keeps the passphrase after `ehosctl server down`, because `up` makes the server again
 from the folder. If `down` used that passphrase, it prints the command that removes it. Remove it
-when you remove the folder. If the folder holds no state and the keychain keeps a passphrase for its
-name, that passphrase is from a folder that was removed or moved. `ehosctl server up` and `ehosctl
-server adopt` then refuse to write a state with it. Set `EHOS_STATE_PASSPHRASE` to a new passphrase.
-If no folder that you moved uses the old passphrase, remove it with the command that they print. If
-the variable is set to another passphrase, a command uses the variable, warns, and prints that
-command. If the folder holds only a backup or a copy of a state, or `ehosctl` cannot read the
-folder, the commands refuse or warn, and say to keep the passphrase.
+when you remove the folder. Do not run that command after you import the installation again: it then
+removes the passphrase of that import. If the folder holds no state and the keychain keeps a
+passphrase for its name, that passphrase is from a folder that was removed or moved. `ehosctl server
+up` and `ehosctl server adopt` then refuse to write a state with it. Set `EHOS_STATE_PASSPHRASE` to
+a new passphrase. If no folder that you moved uses the old passphrase, remove it with the command
+that they print. If the variable is set to another passphrase, a command uses the variable, warns,
+and prints that command. If the folder holds only a backup or a copy of a state, or `ehosctl` cannot
+read the folder, the commands refuse or warn, and say to keep the passphrase.
 
 The command reads the file as a file from another person. It imports nothing when the copy holds:
 
