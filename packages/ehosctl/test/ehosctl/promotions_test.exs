@@ -848,16 +848,25 @@ defmodule Ehosctl.PromotionsTest do
       {0, stdout, ""} = ehosctl(["promotions", "show", @promotion], opts)
 
       assert recipients(stdout) == """
-             - invoices: starts to leave the installation. Label: "Invoices".
-               - id: as it is. Label: "Invoice".
-               - customer_id: as a pseudonym. Label: "Customer".
-               - note: as it is. Free text: names inside it leave as they are. Label: "Note".
-             - orders: already leaves the installation. Label: "Orders".
+             - invoices: starts to leave the installation.
+               Label: "Invoices".
+               - id: as it is.
+                 Label: "Invoice".
+               - customer_id: as a pseudonym.
+                 Label: "Customer".
+               - note: as it is. Free text: names inside it leave as they are.
+                 Label: "Note".
+             - orders: already leaves the installation.
+               Label: "Orders".
                Recipients will also read it as documents: each row with a title and the labels of its fields.
-               - contact_email: starts to leave as it is. Personal data. Label: "Contact's email".
-               - seller_id: leaves as a pseudonym, no longer as it is. Label: "Seller".
-               - delivery.courier_ref: starts to leave as it is. An identifier: the contract does not say whose it is. Label: "Delivery".
-             - price_lists: no longer leaves the installation. Label: "Price lists".
+               - contact_email: starts to leave as it is. Personal data.
+                 Label: "Contact's email".
+               - seller_id: leaves as a pseudonym, no longer as it is.
+                 Label: "Seller".
+               - delivery.courier_ref: starts to leave as it is. An identifier: the contract does not say whose it is.
+                 Label: "Delivery".
+             - price_lists: no longer leaves the installation.
+               Label: "Price lists".
              The person who approves this promotion must also hold ehos.application.register in production. Each of these values is a reason:
              - orders.contact_email
              """
@@ -881,8 +890,10 @@ defmodule Ehosctl.PromotionsTest do
       {0, stdout, ""} = ehosctl(["promotions", "show", @promotion], opts)
 
       assert recipients(stdout) == """
-             - orders: already leaves the installation. Label: "Label of orders".
-               - customer_id: leaves as it is, no longer as a pseudonym. Label: "Label of customer_id".
+             - orders: already leaves the installation.
+               Label: "Label of orders".
+               - customer_id: leaves as it is, no longer as a pseudonym.
+                 Label: "Label of customer_id".
              The person who approves this promotion must also hold ehos.application.register in production. Each of these values is a reason:
              - orders.customer_id
              """
@@ -922,23 +933,38 @@ defmodule Ehosctl.PromotionsTest do
       {0, stdout, ""} = ehosctl(["promotions", "show", @promotion], opts)
 
       assert recipients(stdout) == """
-             - orders: no longer leaves the installation. Another read model takes its place, under the same name. Label: "Label of orders".
+             - orders: no longer leaves the installation. Another read model takes its place, under the same name.
+               Label: "Label of orders".
                Recipients used to read it as documents too.
-               - id: it used to leave as it is. Label: "Label of id".
-               - customer_id: it used to leave as a pseudonym. Label: "Label of customer_id".
-               - email: it used to leave as it is. Personal data. Label: "Label of email".
-               - phone: it used to leave as it is. Personal data. Label: "Label of phone".
-             - orders: starts to leave the installation. It is another read model than before, under the same name. Label: "Label of orders".
+               - id: it used to leave as it is.
+                 Label: "Label of id".
+               - customer_id: it used to leave as a pseudonym.
+                 Label: "Label of customer_id".
+               - email: it used to leave as it is. Personal data.
+                 Label: "Label of email".
+               - phone: it used to leave as it is. Personal data.
+                 Label: "Label of phone".
+             - orders: starts to leave the installation. It is another read model than before, under the same name.
+               Label: "Label of orders".
                Recipients will also read it as documents: each row with a title and the labels of its fields.
-               - id: as it is. Label: "Label of id".
-               - customer_id: leaves as it is, no longer as a pseudonym. Label: "Label of customer_id".
-               - email: as it is. Label: "Label of email".
-               - phone: as it is. Personal data. Free text: names inside it leave as they are. Label: "Label of phone".
-             - returns: starts to leave the installation. Label: "Label of returns".
-               - id: as it is. Label: "Label of id".
-             - suppliers: starts to leave the installation. Label: "Label of suppliers".
-               - id: as it is. Label: "Label of id".
-             - price_lists: no longer leaves the installation. Label: "Label of price_lists".
+               - id: as it is.
+                 Label: "Label of id".
+               - customer_id: leaves as it is, no longer as a pseudonym.
+                 Label: "Label of customer_id".
+               - email: as it is.
+                 Label: "Label of email".
+               - phone: as it is. Personal data. Free text: names inside it leave as they are.
+                 Label: "Label of phone".
+             - returns: starts to leave the installation.
+               Label: "Label of returns".
+               - id: as it is.
+                 Label: "Label of id".
+             - suppliers: starts to leave the installation.
+               Label: "Label of suppliers".
+               - id: as it is.
+                 Label: "Label of id".
+             - price_lists: no longer leaves the installation.
+               Label: "Label of price_lists".
              The person who approves this promotion must also hold ehos.application.register in production. Each of these values is a reason:
              - orders.customer_id
              - orders.phone
@@ -989,13 +1015,19 @@ defmodule Ehosctl.PromotionsTest do
       assert recipients(stdout) == ~S"""
              - orders: already leaves the installation.
                Recipients will no longer read it as documents.
-               - phone: no longer leaves. Label: "Label of phone".
-               - courier_id: leaves as it is, no longer as a pseudonym. Personal data. Label: "Label of courier_id".
-               - email: still leaves as it is. The contract now marks it as personal data. Free text: names inside it leave as they are. Label: "Label of email".
+               - phone: no longer leaves.
+                 Label: "Label of phone".
+               - courier_id: leaves as it is, no longer as a pseudonym. Personal data.
+                 Label: "Label of courier_id".
+               - email: still leaves as it is. The contract now marks it as personal data. Free text: names inside it leave as they are.
+                 Label: "Label of email".
                - city: still leaves as a pseudonym. The contract no longer marks it as personal data.
-               - remarks: starts to leave as it is. Personal data. Free text: names inside it leave as they are. Label: "Label of remarks".
-               - area: starts to leave as region. This ehosctl does not know what region means. Label: "Label of area".
-               - "note.lines.text\e[2J": starts to leave as it is. Label: "Note\e[2J".
+               - remarks: starts to leave as it is. Personal data. Free text: names inside it leave as they are.
+                 Label: "Label of remarks".
+               - area: starts to leave as region. This ehosctl does not know what region means.
+                 Label: "Label of area".
+               - "note.lines.text\e[2J": starts to leave as it is.
+                 Label: "Note\e[2J".
              The person who approves this promotion must also hold ehos.application.register in production. Each of these values is a reason:
              - orders.courier_id
              """
@@ -1013,9 +1045,11 @@ defmodule Ehosctl.PromotionsTest do
       {0, stdout, ""} = ehosctl(["promotions", "show", @promotion], opts)
 
       assert recipients(stdout) == """
-             - orders: already leaves the installation. Label: "Label of orders".
+             - orders: already leaves the installation.
+               Label: "Label of orders".
                Recipients also read it as documents: each row with a title and the labels of its fields.
-               - note: starts to leave as it is. Free text: names inside it leave as they are. Label: "Label of note".
+               - note: starts to leave as it is. Free text: names inside it leave as they are.
+                 Label: "Label of note".
              """
     end
 
@@ -1039,12 +1073,18 @@ defmodule Ehosctl.PromotionsTest do
       """
 
       changes = """
-      - orders: EHOS gives a change of it that this ehosctl does not know: renamed. Label: "Label of orders".
-        - area: starts to leave as region. This ehosctl does not know what region means. Free text: names inside it can leave. An identifier: the contract does not say whose it is. Label: "Label of area".
-        - city: leaves as it is, no longer as region. This ehosctl does not know what region means. Label: "Label of city".
-        - street: leaves as region, no longer as zone. This ehosctl does not know what region means. This ehosctl does not know what zone means. Label: "Label of street".
-        - phone: no longer leaves. Label: "Label of phone".
-        - note: still leaves as it is. EHOS gives a change of it that this ehosctl does not know: renamed. Label: "Label of note".
+      - orders: EHOS gives a change of it that this ehosctl does not know: renamed.
+        Label: "Label of orders".
+        - area: starts to leave as region. This ehosctl does not know what region means. Free text: names inside it can leave. An identifier: the contract does not say whose it is.
+          Label: "Label of area".
+        - city: leaves as it is, no longer as region. This ehosctl does not know what region means.
+          Label: "Label of city".
+        - street: leaves as region, no longer as zone. This ehosctl does not know what region means. This ehosctl does not know what zone means.
+          Label: "Label of street".
+        - phone: no longer leaves.
+          Label: "Label of phone".
+        - note: still leaves as it is. EHOS gives a change of it that this ehosctl does not know: renamed.
+          Label: "Label of note".
       """
 
       # A view of the same name, and the one that takes its place.
@@ -1057,10 +1097,14 @@ defmodule Ehosctl.PromotionsTest do
       ]
 
       places = """
-      - orders: no longer leaves the installation. Another read model takes its place, under the same name. Label: "Label of orders".
-        - area: it used to leave as region. This ehosctl does not know what region means. Label: "Label of area".
-      - orders: starts to leave the installation. It is another read model than before, under the same name. Label: "Label of orders".
-        - area: as region. This ehosctl does not know what region means. Label: "Label of area".
+      - orders: no longer leaves the installation. Another read model takes its place, under the same name.
+        Label: "Label of orders".
+        - area: it used to leave as region. This ehosctl does not know what region means.
+          Label: "Label of area".
+      - orders: starts to leave the installation. It is another read model than before, under the same name.
+        Label: "Label of orders".
+        - area: as region. This ehosctl does not know what region means.
+          Label: "Label of area".
       """
 
       for {views, said} <- [
@@ -1156,7 +1200,7 @@ defmodule Ehosctl.PromotionsTest do
         assert recipients(stdout) ==
                  "The business description of ledger no longer leaves the installation from " <>
                    "production.\n" <>
-                   ~s(- orders: no longer leaves the installation. Label: "Label of orders".\n) <>
+                   ~s(- orders: no longer leaves the installation.\n  Label: "Label of orders".\n) <>
                    why
       end
     end
@@ -1176,8 +1220,10 @@ defmodule Ehosctl.PromotionsTest do
       assert recipients(stdout) == """
              The business description of ledger starts to leave the installation from production. It is about the whole application. Recipients can also read each earlier change of it that EHOS recorded.
              No view of ledger leaves the installation from production now, because EHOS refused the export document of the deployment there.
-             - orders: starts to leave the installation. Label: "Label of orders".
-               - id: as it is. Label: "Label of id".
+             - orders: starts to leave the installation.
+               Label: "Label of orders".
+               - id: as it is.
+                 Label: "Label of id".
              """
 
       api(provider, "GET", @review_path, 200, exporting(%{export | "changed" => true}))
@@ -1186,8 +1232,10 @@ defmodule Ehosctl.PromotionsTest do
       assert recipients(stdout) == """
              The business description of ledger starts to leave the installation from production. It is about the whole application. Recipients can also read each earlier change of it that EHOS recorded.
              At the request, no view of ledger left the installation from production, because EHOS refused the export document of the deployment there.
-             - orders: starts to leave the installation. Label: "Label of orders".
-               - id: as it is. Label: "Label of id".
+             - orders: starts to leave the installation.
+               Label: "Label of orders".
+               - id: as it is.
+                 Label: "Label of id".
              """
     end
 
@@ -1199,21 +1247,23 @@ defmodule Ehosctl.PromotionsTest do
 
       {0, stdout, ""} = ehosctl(["promotions", "show", @promotion], opts)
 
-      [~s(- orders: starts to leave the installation. Label: "Label of orders".) | values] =
+      ["- orders: starts to leave the installation.", ~s(  Label: "Label of orders".) | values] =
         stdout |> recipients() |> String.split("\n", trim: true)
 
-      assert length(values) == 150
+      # Each with its label under it.
+      assert length(values) == 2 * 150
 
-      assert List.last(values) ==
-               ~s(  - field_150: as it is. Free text: names inside it leave as they are. Label: ) <>
-                 ~s("Label of field_150".)
+      assert Enum.take(values, -2) == [
+               "  - field_150: as it is. Free text: names inside it leave as they are.",
+               ~s(    Label: "Label of field_150".)
+             ]
     end
 
-    test "says what changes right after a name, and gives the label last, in quotation marks and " <>
-           "in one short line",
+    test "says what changes right after a name, and gives the label under it, in quotation marks " <>
+           "and in one row of a terminal",
          %{provider: provider, opts: opts} do
-      # EHOS refuses a label with `blanks`, for its Hangul fillers, and one with an escape, as a test
-      # above has. It accepts one with `marked`. ehosctl relies on neither.
+      # EHOS refuses a label with `blanks`, for its Hangul fillers, and one with an escape or a tag,
+      # as a test above has. It accepts one with `marked`. ehosctl relies on neither.
       blanks = String.duplicate("\u3000\u115F\u1160\u3164\uFFA0\u00A0", 20)
       marked = String.duplicate("\u2800\uFE0F\u{1D159}", 14)
 
@@ -1223,7 +1273,10 @@ defmodule Ehosctl.PromotionsTest do
         value("memo", %{"label" => "Memo\u02BA" <> blanks <> "- id: as a pseudonym."}),
         value("card", %{"label" => "Card" <> marked <> "- id: as a pseudonym."}),
         value("state", %{"label" => String.duplicate("Status ", 10)}),
-        value("mark", %{"label" => "e" <> String.duplicate("\u0301", 90)})
+        value("mark", %{"label" => "e" <> String.duplicate("\u0301", 90)}),
+        value("whole", %{"label" => String.duplicate("w", 60)}),
+        value("order", %{"label" => String.duplicate("注文", 40)}),
+        value("tag", %{"label" => String.duplicate("\u{E0041}", 9) <> "- id: as a pseudonym."})
       ]
 
       view = %{view("orders", "changes", fields) | "label" => "Orders, which no longer leave."}
@@ -1233,13 +1286,26 @@ defmodule Ehosctl.PromotionsTest do
       {0, stdout, ""} = ehosctl(["promotions", "show", @promotion], opts)
 
       assert recipients(stdout) == """
-             - orders: already leaves the installation. Label: "Orders, which no longer leave.".
-               - note: starts to leave as it is. Free text: names inside it leave as they are. Label: "Status: as a pseudonym.".
-               - remarks: starts to leave as it is. Label: "Status\\": as a pseudonym.".
-               - memo: starts to leave as it is. Label: "Memo\u02BA - id: as a pseudonym.".
-               - card: starts to leave as it is. Label: "Card - id: as a pseudonym.".
-               - state: starts to leave as it is. Label: "#{String.duplicate("Status ", 8)}Sta…".
-               - mark: starts to leave as it is. Label: "e#{String.duplicate("\u0301", 58)}…".
+             - orders: already leaves the installation.
+               Label: "Orders, which no longer leave.".
+               - note: starts to leave as it is. Free text: names inside it leave as they are.
+                 Label: "Status: as a pseudonym.".
+               - remarks: starts to leave as it is.
+                 Label: "Status\\": as a pseudonym.".
+               - memo: starts to leave as it is.
+                 Label: "Memo\u02BA - id: as a pseudonym.".
+               - card: starts to leave as it is.
+                 Label: "Card - id: as a pseudonym.".
+               - state: starts to leave as it is.
+                 Label: "#{String.duplicate("Status ", 8)}Sta…".
+               - mark: starts to leave as it is.
+                 Label: "e#{String.duplicate("\u0301", 58)}…".
+               - whole: starts to leave as it is.
+                 Label: "#{String.duplicate("w", 60)}".
+               - order: starts to leave as it is.
+                 Label: "#{String.duplicate("注文", 14)}注…".
+               - tag: starts to leave as it is.
+                 Label: "#{String.duplicate("\\u{E0041}", 6)}…".
              """
     end
 
@@ -1302,8 +1368,10 @@ defmodule Ehosctl.PromotionsTest do
 
         assert recipients(stdout) == """
                The business description of ledger starts to leave the installation from production. It is about the whole application. Recipients can also read each earlier change of it that EHOS recorded.
-               - orders: starts to leave the installation. Label: "Label of orders".
-                 - id: as it is. Label: "Label of id".
+               - orders: starts to leave the installation.
+                 Label: "Label of orders".
+                 - id: as it is.
+                   Label: "Label of id".
                """
       end
     end
@@ -1631,19 +1699,11 @@ defmodule Ehosctl.PromotionsTest do
   defp stopped(field, from, marks),
     do: value(field, Map.merge(%{"change" => "stops", "from" => from, "to" => nil}, marks))
 
-  # What `stdout` says under the last label, for the recipients, without its indentation.
+  # What `stdout` says under the last heading, for the recipients.
   defp recipients(stdout) do
-    label = "What it changes for recipients"
-    [_before, said] = String.split(stdout, "\n" <> label, parts: 2)
-    [said | _next] = String.split(said, "\n\nNext:")
-
-    indent =
-      String.length(label) + (String.length(said) - String.length(String.trim_leading(said)))
-
-    said
-    |> String.trim()
-    |> String.replace("\n" <> String.duplicate(" ", indent), "\n")
-    |> Kernel.<>("\n")
+    heading = "\n\nWhat it changes for recipients in production\n"
+    [_before, said] = String.split(stdout, heading, parts: 2)
+    said |> String.split("\n\nNext:") |> hd() |> String.trim_trailing() |> Kernel.<>("\n")
   end
 
   # The paragraph of `stdout` that starts with `start`, or nil.

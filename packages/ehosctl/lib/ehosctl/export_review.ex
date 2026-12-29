@@ -17,6 +17,7 @@ defmodule Ehosctl.ExportReview do
   the text neither passes over it nor takes it for another.
   """
 
+  alias Ehosctl.Output
   alias Ehosctl.Refusal
 
   # What this ehosctl knows of eh-os D-260.
@@ -24,8 +25,9 @@ defmodule Ehosctl.ExportReview do
   @value_changes ~w(starts stops exit personal)
   @exits ~w(plain pseudonym)
 
-  # As many code points of a label as are shown.
-  @label_shown 60
+  # As many columns of a terminal as are shown of a label: with what stands before and after it, it
+  # fits in a row of 80.
+  @label_columns 60
   # Blank characters, some of which Unicode counts as letters or symbols, each with the marks on it.
   @blanks ~r/(?:[\p{Z}\x{115F}\x{1160}\x{2800}\x{3164}\x{FFA0}\x{1D159}]\p{M}*)+/u
 
@@ -214,9 +216,9 @@ defmodule Ehosctl.ExportReview do
   defp old_view(%{"document" => %{"from" => documents}, "fields" => values} = view) do
     said = [left("stops"), "Another read model takes its place, under the same name."]
 
-    ["- " <> line([view["view"]], said, view["label"])] ++
+    named_first("- ", [view["view"]], said, view["label"]) ++
       if(documents, do: ["  Recipients used to read it as documents too."], else: []) ++
-      Enum.map(values, &("  - " <> old_value(&1)))
+      Enum.flat_map(values, &old_value/1)
   end
 
   defp old_value(%{"from" => from} = value) do
@@ -224,13 +226,13 @@ defmodule Ehosctl.ExportReview do
       ["it used to leave #{how(from)}." | unknown([from])] ++
         personal(value) ++ later_changes(value["change"])
 
-    line([value["field"] | value["path"]], said, value["label"])
+    named_first("  - ", [value["field"] | value["path"]], said, value["label"])
   end
 
   defp view(%{"change" => change, "fields" => values} = view, place) do
-    ["- " <> line([view["view"]], [left(change) | place], view["label"])] ++
+    named_first("- ", [view["view"]], [left(change) | place], view["label"]) ++
       Enum.map(documents(change, view["document"]), &("  " <> &1)) ++
-      Enum.map(values, &("  - " <> value(change, &1)))
+      Enum.flat_map(values, &value(change, &1))
   end
 
   defp left("starts"), do: "starts to leave the installation."
@@ -261,7 +263,7 @@ defmodule Ehosctl.ExportReview do
       [leaves(view_change, value) | later_exits(value)] ++
         marks(value) ++ later_changes(value["change"])
 
-    line([value["field"] | value["path"]], said, value["label"])
+    named_first("  - ", [value["field"] | value["path"]], said, value["label"])
   end
 
   # Of the ways out that the line names: it names none of a value that no longer leaves.
@@ -332,29 +334,54 @@ defmodule Ehosctl.ExportReview do
       ]
   end
 
-  # What the review says comes right after the name, and the label last. A label is any text of the
-  # application: before those words, one such as "Status: as a pseudonym." would read as them. EHOS
-  # holds a name to letters, digits and underscores.
-  defp line(names, said, label),
-    do: Enum.join(["#{named(names)}:" | said] ++ labelled(label), " ")
+  # What the review says comes right after the name, and the label below it, on a line of its own. A
+  # label is any text of the application: before those words, one such as "Status: as a pseudonym."
+  # would read as them. EHOS holds a name to letters, digits and underscores.
+  defp named_first(mark, names, said, label),
+    do: [
+      mark <> Enum.join(["#{named(names)}:" | said], " ")
+      | labelled(label, String.duplicate(" ", String.length(mark)))
+    ]
 
   defp named(names), do: names |> Enum.join(".") |> Refusal.shown()
 
-  defp labelled(nil), do: []
-  defp labelled(label), do: ["Label: #{quoted(label)}."]
+  defp labelled(nil, _indent), do: []
+  defp labelled(label, indent), do: [indent <> ~s(Label: "#{cut(label)}".)]
 
-  # A long label, or a run of blanks in one, could put its words at the start of a later row of the
-  # terminal, where they read as a line of the review. A short one still can, where it crosses the
-  # end of a row. To `String.length/1`, a run of combining marks is one character, so the cut counts
-  # code points.
-  defp quoted(label) do
-    label = String.replace(label, @blanks, " ")
+  # A label that crosses the end of a row could put its words at the start of the next one, where
+  # they read as a line of the review. So a label takes at most a part of a row, each character
+  # counted as it is printed.
+  defp cut(label) do
+    characters =
+      label |> String.replace(@blanks, " ") |> String.codepoints() |> Enum.map(&printed/1)
 
-    case label |> String.codepoints() |> Enum.split(@label_shown) do
-      {_whole, []} -> inspect(label)
-      {shown, _rest} -> inspect(Enum.join(Enum.drop(shown, -1)) <> "…")
-    end
+    if columns(characters) <= @label_columns,
+      do: Enum.join(characters),
+      else: characters |> fitting(@label_columns - columns("…")) |> Enum.join() |> Kernel.<>("…")
   end
+
+  defp fitting([character | more], room) do
+    room = room - columns(character)
+    if room < 0, do: [], else: [character | fitting(more, room)]
+  end
+
+  # As `inspect/1` prints it, so that a quotation mark does not end the label. It leaves some
+  # characters that a terminal must not get, such as a tag: `Output.render/2` would then escape the
+  # whole line.
+  defp printed(character) do
+    escaped = inspect(character, binaries: :as_strings)
+
+    if Output.printable?(escaped),
+      do: binary_part(escaped, 1, byte_size(escaped) - 2),
+      else: "\\u{#{character |> String.to_charlist() |> hd() |> Integer.to_string(16)}}"
+  end
+
+  # A terminal gives 2 columns to a character of East Asia and to a picture.
+  defp columns(characters) when is_list(characters),
+    do: characters |> Enum.map(&columns/1) |> Enum.sum()
+
+  defp columns(<<code::utf8>>) when code in 0x1100..0x11FF or code >= 0x2300, do: 2
+  defp columns(text), do: String.length(text)
 
   defp texts?(list), do: is_list(list) and Enum.all?(list, &is_binary/1)
   defp text_or_nil?(value), do: is_nil(value) or is_binary(value)

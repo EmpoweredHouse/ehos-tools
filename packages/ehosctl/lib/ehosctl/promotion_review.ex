@@ -289,7 +289,8 @@ defmodule Ehosctl.PromotionReview do
   (`Ehosctl.Output.outcome/2`), then what an approver must know before deciding, three points of
   it marked as warnings (`Ehosctl.Output.warning/2`): what EHOS did not or could not check, and a
   mail server of the installation that the candidate can reach; then the record and production's
-  side as fields (`Ehosctl.Output.fields/1`), or that production's side is not shown.
+  side as fields (`Ehosctl.Output.fields/1`), and what changes for recipients there
+  (`Ehosctl.ExportReview.text/3`), or that production's side is not shown.
   """
   @spec text(t()) :: Output.text()
   def text(review) do
@@ -300,6 +301,7 @@ defmodule Ehosctl.PromotionReview do
       [heading(promotion)],
       notices(review, promotion, to),
       [fields(review, promotion, to)],
+      recipients(review, promotion, to),
       unseen(review, to)
     ]
     |> Enum.reject(&(&1 == []))
@@ -730,8 +732,7 @@ defmodule Ehosctl.PromotionReview do
            code(review["compare"]),
            commits(review["compare"], review["changes"]),
            authority(review),
-           assistants(review),
-           recipients(review, promotion, to)
+           assistants(review)
          ],
          &is_tuple/1
        )}
@@ -787,12 +788,15 @@ defmodule Ehosctl.PromotionReview do
   defp guidance(%{"guidance" => nil}), do: Output.none()
   defp guidance(%{"guidance" => guidance}), do: Refusal.shown(guidance)
 
+  # Not a field of the record: its lines start at the left edge, where a label of the application
+  # fits in one row of a terminal (`Ehosctl.ExportReview`).
   defp recipients(%{"ei_export" => %{} = export}, promotion, to),
-    do:
-      {"What it changes for recipients",
-       ExportReview.text(export, Refusal.shown(promotion["application"]), to)}
+    do: [
+      Owl.Data.tag("What it changes for recipients in #{to}", :bright),
+      ExportReview.text(export, Refusal.shown(promotion["application"]), to)
+    ]
 
-  defp recipients(_review, _promotion, _to), do: nil
+  defp recipients(_review, _promotion, _to), do: []
 
   # eh-os D-146: what the candidate changes in production's code, or what is missing to compare
   # them, and the commits between as the candidate's pipeline stated them, never checked.

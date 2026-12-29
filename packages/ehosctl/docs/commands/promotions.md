@@ -126,7 +126,8 @@ the same parts as the review in the console, in this order:
    no capability or role, it lists the hosts outside the installation that it adds or removes.
    While the promotion waits, it also lists each capability whose exposure to AI assistants,
    confirmation or guidance differs from production. For each one, it shows the guidance before
-   and after, and if the contract or the domain opens the capability. Last, it shows
+   and after, and if the contract or the domain opens the capability.
+5. Under a heading of its own,
    [what the promotion changes for recipients](#what-a-promotion-changes-for-recipients).
 
 EHOS shows the part about production only to a person who can deploy, register or approve in that
@@ -149,15 +150,21 @@ promotion waits, the review compares the views of the candidate with the views t
 at the request. It shows each view that changes and, under it, each value that changes:
 
 ```text
-- orders: already leaves the installation. Label: "Orders".
+What it changes for recipients in production
+- orders: already leaves the installation.
+  Label: "Orders".
   Recipients will also read it as documents: each row with a title and the labels of its fields.
-  - contact_email: starts to leave as it is. Personal data. Label: "Contact's email".
-  - seller_id: leaves as a pseudonym, no longer as it is. Label: "Seller".
-  - note: starts to leave as it is. Free text: names inside it leave as they are. Label: "Note".
+  - contact_email: starts to leave as it is. Personal data.
+    Label: "Contact's email".
+  - seller_id: leaves as a pseudonym, no longer as it is.
+    Label: "Seller".
+  - note: starts to leave as it is. Free text: names inside it leave as they are.
+    Label: "Note".
 ```
 
 The label is the text that the application gives to the view or the value. `ehosctl` cuts a label
-that is longer than 60 characters. `--json` gives the whole label.
+that takes more than 60 columns of the terminal. So a label stays in one row of a terminal with 80
+columns or more. `--json` gives the whole label.
 
 Read the values that have a mark first:
 
@@ -175,12 +182,18 @@ that name: the old view, which stops, and the new view, which starts. Each one h
 that you can compare them:
 
 ```text
-- orders: no longer leaves the installation. Another read model takes its place, under the same name. Label: "Orders".
-  - id: it used to leave as it is. Label: "Order".
-  - customer_id: it used to leave as a pseudonym. Label: "Customer".
-- orders: starts to leave the installation. It is another read model than before, under the same name. Label: "Orders".
-  - id: as it is. Label: "Order".
-  - customer_id: leaves as it is, no longer as a pseudonym. Label: "Customer".
+- orders: no longer leaves the installation. Another read model takes its place, under the same name.
+  Label: "Orders".
+  - id: it used to leave as it is.
+    Label: "Order".
+  - customer_id: it used to leave as a pseudonym.
+    Label: "Customer".
+- orders: starts to leave the installation. It is another read model than before, under the same name.
+  Label: "Orders".
+  - id: as it is.
+    Label: "Order".
+  - customer_id: leaves as it is, no longer as a pseudonym.
+    Label: "Customer".
 ```
 
 This also occurs when the team of the application only gave the contract or the read model another
