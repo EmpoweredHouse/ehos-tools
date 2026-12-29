@@ -168,15 +168,26 @@ defmodule EhosPlatform.RecoveryKeyTest do
          %{opts: opts} do
       last_kit = %{"ehos-recovery-kit" => %{"second-factor-sha256" => hash(@second_factor)}}
 
-      # The chart of an EHOS from before the role ei ignores the setting that turns it on.
-      before_the_role = %{"enabled" => true}
-
-      for values <- [
-            @values | Enum.map([ei(false), before_the_role], &Map.put(@values, "ei", &1))
-          ],
-          record <- [%{}, last_kit] do
+      for values <- [@values, Map.put(@values, "ei", ei(false))], record <- [%{}, last_kit] do
         mock_cluster([{1, "deployed", values}], Map.merge(chart_secrets(), record))
         assert {:ok, [_current, _second_factor], nil} = RecoveryKey.read(opts)
+      end
+    end
+
+    # A chart from before the role ignores the setting that turns it on. Helm can also keep the
+    # defaults of such a chart in one that runs the role (`--reuse-values`).
+    test "tells by the Deployment if the role ei runs, where the values have nothing for its key",
+         %{opts: opts} do
+      values = Map.put(@values, "ei", %{"enabled" => true})
+      lacks = %{secret: "ehos-ei-pseudonym-key", empty: false, ei: true, own: false}
+
+      for {deployments, lacking} <- [
+            {["ehos-governance"], nil},
+            {["ehos-governance", "ehos-ei"], lacks},
+            {:unread, lacks}
+          ] do
+        mock_cluster([{1, "deployed", values}], chart_secrets(), deployments)
+        assert {:ok, [_current, _second_factor], ^lacking} = RecoveryKey.read(opts)
       end
     end
 
@@ -486,11 +497,21 @@ defmodule EhosPlatform.RecoveryKeyTest do
      }), 0}
   end
 
-  # The cluster with the Helm `revisions` of EHOS and `secrets`, each with its fields' bytes.
-  defp mock_cluster(revisions, secrets) do
+  # The cluster with the Helm `revisions` of EHOS and `secrets`, each with its fields' bytes. A test
+  # that does not name the Deployments does not ask for them.
+  defp mock_cluster(revisions, secrets, deployments \\ nil) do
     stub(CommandRunnerMock, :run_bounded, fn "helm", args, 60_000 -> helm(args, revisions) end)
-    stub(CommandRunnerMock, :run, fn "kubectl", args -> secret(step(args), secrets) end)
+
+    stub(CommandRunnerMock, :run, fn "kubectl", args ->
+      if "deployments" in args, do: listed(deployments), else: secret(step(args), secrets)
+    end)
   end
+
+  defp listed(:unread), do: {"Unable to connect", 1}
+
+  defp listed([_ | _] = names),
+    do:
+      {Jason.encode!(%{"items" => for(name <- names, do: %{"metadata" => %{"name" => name}})}), 0}
 
   defp helm(["history" | _args], revisions) do
     listed =

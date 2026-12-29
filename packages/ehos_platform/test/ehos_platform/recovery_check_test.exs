@@ -160,13 +160,32 @@ defmodule EhosPlatform.RecoveryCheckTest do
       refute explanation =~ @by_hand
     end
 
-    test "miss no pseudonym key where the chart is from before the role ei, which it ignores",
+    # A chart from before the role ignores the setting that turns it on. Helm can also keep the
+    # defaults of such a chart in one that runs the role (`--reuse-values`).
+    test "tell by the Deployment if the role ei runs, where the values have nothing for its key",
          context do
       revisions = [{1, "deployed", Map.put(@values, "ei", %{"enabled" => true})}]
-      check = both(cluster(revisions: revisions), context)
+      lacks = %{secret: @pseudonyms, empty: false, ei: true, own: false}
 
-      assert check.lacking == nil
-      assert RecoveryCheck.warnings(check, "acme") == []
+      for {deployments, lacking} <- [
+            {["ehos-governance"], nil},
+            {["ehos-governance", "ehos-ei"], lacks},
+            {:unread, lacks}
+          ] do
+        check = both(cluster(revisions: revisions, deployments: deployments), context)
+
+        assert check.lacking == lacking
+        assert {:ok, _hashes} = check.keys
+
+        assert RecoveryCheck.warnings(check, "acme") ==
+                 if(lacking,
+                   do: [
+                     {"The cluster does not have the pseudonym key of the role ei.",
+                      RecoveryKey.lacking(lacking)}
+                   ],
+                   else: []
+                 )
+      end
     end
 
     # T-67: the other keys are compared all the same.
@@ -577,6 +596,7 @@ defmodule EhosPlatform.RecoveryCheckTest do
     %{
       revisions: Keyword.get(change, :revisions, [{1, "deployed", @values}]),
       secrets: Keyword.get(change, :secrets, @secrets),
+      deployments: change[:deployments],
       record: kit && record(kit)
     }
   end
@@ -634,6 +654,14 @@ defmodule EhosPlatform.RecoveryCheckTest do
     {Jason.encode!(values), 0}
   end
 
+  # The arguments of a list of the Deployments, which has the time limit after the namespace.
+  defp kubectl(["--request-timeout=10s", "-o", "json"], %{deployments: :unread}),
+    do: {"Unable to connect", 1}
+
+  defp kubectl(["--request-timeout=10s", "-o", "json"], %{deployments: [_ | _] = names}),
+    do:
+      {Jason.encode!(%{"items" => for(name <- names, do: %{"metadata" => %{"name" => name}})}), 0}
+
   defp kubectl(["--request-timeout=10s", "get", "secret", name | _rest], cluster) do
     case fields(cluster)[name] do
       nil -> {"", 0}
@@ -678,11 +706,20 @@ defmodule EhosPlatform.RecoveryCheckTest do
     test "$1" = timeout || exit 1
     shift 2
     test "$1 $2 $3" = "k3s kubectl get" || exit 1
-    test "$4 $5 $6 $7 $8" = "--request-timeout=10s -n ehos-system --ignore-not-found secret" || exit 1
+    test "$4 $5 $6 $7" = "--request-timeout=10s -n ehos-system --ignore-not-found" || exit 1
+    if test "$8 $9" = "deployment ehos-ei"; then #{deployment(cluster.deployments)}; fi
+    test "$8" = secret || exit 1
     if test "$9" = -l; then exec cat revisions; fi
     if test -e "$9"; then exec cat "$9"; fi
     """
   end
+
+  # What the server says of the Deployment of the role `ei`. With none given, the test does not
+  # expect the question.
+  defp deployment([_ | _] = names),
+    do: if("ehos-ei" in names, do: "echo deployment.apps/ehos-ei; exit 0", else: "exit 0")
+
+  defp deployment(_unread), do: "exit 1"
 
   # The script as the server's shell runs it, with `sudo` in place of the server's.
   defp run_script(sudo, tmp_dir) do

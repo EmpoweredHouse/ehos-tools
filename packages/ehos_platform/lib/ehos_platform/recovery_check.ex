@@ -207,6 +207,17 @@ defmodule EhosPlatform.RecoveryCheck do
           raise Stop("field", name, field, key)
       return hashlib.sha256(value).hexdigest()
 
+  def ei_runs(running):
+      if given(running, "ei.enabled") is not True:
+          return False
+      if isinstance(given(running, "ei.pseudonymKey"), dict):
+          return True
+      # As `Install.recovery_key_secrets/1`: the Deployment tells, and with no answer the role runs.
+      try:
+          return get("deployment", "ehos-ei", "-o", "name").strip() != b""
+      except Stop:
+          return True
+
   def keys():
       listed = revisions()
       deployed = [row for row in listed if row[1] == "deployed"]
@@ -237,9 +248,7 @@ defmodule EhosPlatform.RecoveryCheck do
       if is_pseudonym(value):
           found["ei-pseudonym-sha256"] = hashlib.sha256(value).hexdigest()
           return found
-      # A chart from before the role has no values for its key, and ignores ei.enabled.
-      runs = given(running, "ei.enabled") is True and isinstance(
-          given(running, "ei.pseudonymKey"), dict)
+      runs = ei_runs(running)
       own = named(running, PSEUDONYM, OBJECT_NAME, None) is not None
       if held is not None or runs or own or "ei-pseudonym-sha256" in (answer["record"] or {}):
           answer["lacking"] = {

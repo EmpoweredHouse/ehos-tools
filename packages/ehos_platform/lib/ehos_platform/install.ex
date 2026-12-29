@@ -2248,8 +2248,8 @@ defmodule EhosPlatform.Install do
 
     * `:same`, the names that must be told and that a later revision must not change, for a caller
       that needs some of them alone, such as `[:seal, :current_id, :previous_id]`. All by default.
-    * `:deadline`, the time at which Helm is stopped, of `c:EhosPlatform.Clock.monotonic/0` of the
-      `:clock`. Each read of Helm also has a limit of its own.
+    * `:deadline`, the time at which Helm and `kubectl` are stopped, of
+      `c:EhosPlatform.Clock.monotonic/0` of the `:clock`. Each read of Helm also has a limit of its own.
   """
   @spec recovery_key_secrets(keyword()) ::
           {:ok, recovery_key_secrets()} | {:error, Failure.message()}
@@ -2268,10 +2268,22 @@ defmodule EhosPlatform.Install do
 
       {:ok,
        Map.merge(named, %{
-         # A chart from before the role has no values for its key, and ignores `ei.enabled`.
-         ei: runs? == true and is_map(at(values, ["ei", "pseudonymKey"])),
+         ei:
+           runs? == true and
+             (is_map(at(values, ["ei", "pseudonymKey"])) or ei_runs?(target, opts)),
          own_pseudonym: is_map_key(own, "ei.pseudonymKey.existingSecret")
        })}
+    end
+  end
+
+  # `ei.enabled` with no values for the key of the role: a chart from before the role has none and
+  # ignores the setting, and `helm upgrade --reuse-values` keeps the defaults of such a chart in one
+  # that runs the role. The Deployment tells which. With no answer, the role counts as one that runs:
+  # a warning too many costs less than a key that is lost in silence.
+  defp ei_runs?(target, opts) do
+    case deployments(target, opts) do
+      {:ok, deployments} -> List.keymember?(deployments, @ei_deployment, 0)
+      _untold -> true
     end
   end
 
@@ -2767,7 +2779,7 @@ defmodule EhosPlatform.Install do
   defp by?(image, digest), do: String.ends_with?(image, "@" <> digest)
 
   # The name of each Deployment in `ehos-system`, and the images it names for its pods' containers.
-  defp deployments(target) do
+  defp deployments(target, opts \\ []) do
     args =
       kubectl_args(target, [
         "get",
@@ -2779,7 +2791,7 @@ defmodule EhosPlatform.Install do
         "json"
       ])
 
-    with {output, 0} <- target.runner.run("kubectl", args),
+    with {output, 0} <- CommandRunner.run_until(target.runner, "kubectl", args, opts),
          {:ok, %{"items" => items}} when is_list(items) <- object_in(output) do
       {:ok, for(%{} = item <- items, do: {at(item, ["metadata", "name"]), images(item)})}
     end
