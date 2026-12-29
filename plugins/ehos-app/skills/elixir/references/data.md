@@ -107,6 +107,9 @@ end
 
 - It sets no timestamps, and it answers no changeset: a constraint that a row breaks raises, and no
   row is written.
+- **What it raises quotes the whole row**, a person's data with it, in the log and in `oban_jobs`.
+  So the changeset checks what the table checks, `null: false` and each `check` included, and a
+  unique index has its `on_conflict:`.
 - PostgreSQL takes 65,535 parameters in one statement. More rows than that go through
   `Enum.chunk_every/2`.
 

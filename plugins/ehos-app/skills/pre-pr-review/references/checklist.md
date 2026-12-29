@@ -142,7 +142,8 @@ a contract's part too.
       with a meaning is a named attribute with its unit.
 - [ ] Rule 15, reading: the query sorts, limits, filters and counts, not `Enum` after `Repo.all/1`;
       a filter on the rows that belong to a row is an `exists`, and an export of a table a stream.
-- [ ] Rule 15, writing: rows that arrive together are one `insert_all`, not an `insert` in a loop;
+- [ ] Rule 15, writing: rows that arrive together are one `insert_all`, not an `insert` in a loop,
+      after a changeset that checks what the table checks, since the error quotes the row;
       in a transaction that goes on after a refusal, the statement that may be refused has
       `on_conflict:` or `mode: :savepoint`.
 - [ ] Rule 17: a job answers `:ok` for a row that is gone, `{:error, _}` only where a later try
