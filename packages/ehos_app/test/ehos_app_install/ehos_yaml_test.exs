@@ -294,7 +294,7 @@ defmodule Mix.Tasks.EhosApp.InstallTest.EhosYaml do
                  "  # with a role in this application, `list: company` for everyone. `capabilities: check` also lets",
                  "  # it ask which of its own capabilities they hold. A person who manages people in EHOS agrees",
                  "  # first. It takes `schema: ehos.yaml/v9` and v9.json in the comment above, ehos_contract_auth",
-                 "  # 0.25.0 or later, and EHOS 0.50.0 or later.",
+                 "  # 0.25.0 or later, and EHOS 0.51.0 or later.",
                  "  # people:",
                  "  #   list: application",
                  "  #   capabilities: check"
