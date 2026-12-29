@@ -166,10 +166,10 @@ the system's keyring instead, unless it was signed in with `--insecure-storage`,
 read the keyring. Prefer a fine-grained token with access to public repositories alone:
 
 ```sh
-(unset v; set +ax; IFS= read -rs v && [ -n "$v" ] && MISE_GITHUB_TOKEN="$v" mise use -g github:EmpoweredHouse/ehos-tools)
+(unset v; set +ax; printf 'GitHub token: ' && IFS= read -rs v && echo && [ -n "$v" ] && MISE_GITHUB_TOKEN="$v" mise use -g github:EmpoweredHouse/ehos-tools)
 ```
 
-Press Enter to run the command. It then waits for the token and shows no prompt. Paste the token,
+Paste the command. If `GitHub token:` does not show, press Enter. When it shows, paste the token,
 then press Enter. The terminal does not show the token, and the shell does not keep it in its
 history. Only this `mise` command gets the token. If the token is empty, mise does not start: run
 the command again.

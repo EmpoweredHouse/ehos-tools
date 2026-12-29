@@ -138,10 +138,11 @@ same commit, and EHOS cannot check that they do. Do not change the code between 
    The environment expires after 1 day, and EHOS removes it with its data.
 
 5. If `needs.secrets` in `ehos.yaml` names secrets, set each one. A new application names none.
-   `read -rs` waits for the value without showing it, and keeps it out of the history of your shell.
+   Paste the command. If `Value:` does not show, press Enter. When it shows, paste the value, then
+   press Enter. The terminal does not show the value, and the shell does not keep it in its history.
 
    ```sh
-   (unset v; set +ax; IFS= read -rs v && printf %s "$v" | ehosctl secrets set <secret> --app <app> --env <app>-try --installation local)
+   (unset v; set +ax; printf 'Value: ' && IFS= read -rs v && echo && printf %s "$v" | ehosctl secrets set <secret> --app <app> --env <app>-try --installation local)
    ```
 
    If a secret has no value, EHOS refuses the deployment with `secret_unresolved`.
@@ -201,17 +202,18 @@ This way needs more than the first one:
 1. In the checkout of eh-os, give the cluster the token. Do this one time for each cluster.
 
    - Replace `<your GitHub user>` in the command below.
-   - Run the command. It waits for the token and shows no prompt.
-   - Paste the token, then press Enter. The terminal does not show the token.
+   - Paste the command. If `GitHub token:` does not show, press Enter.
+   - When `GitHub token:` shows, paste the token, then press Enter. The terminal does not show the
+     token.
 
    ```sh
-   (unset v; set +ax; IFS= read -rs v && [ -n "$v" ] &&
+   (unset v; set +ax; printf 'GitHub token: ' && IFS= read -rs v && echo && [ -n "$v" ] &&
      printf '%s:%s' '<your GitHub user>' "$v" | base64 | tr -d '\n' |
      sed 's/.*/{"auths":{"ghcr.io":{"auth":"&"}}}/' |
      kubectl --context k3d-ehos -n ehos-system create secret docker-registry ehos-pull-credential --from-file=.dockerconfigjson=/dev/stdin)
    ```
 
-   `kubectl` then prints `secret/ehos-pull-credential created`. If the command prints nothing, the
+   `kubectl` then prints `secret/ehos-pull-credential created`. If `kubectl` prints nothing, the
    token was empty and the cluster got no credential: run the command again.
 
    If `kubectl` prints `AlreadyExists`, the cluster has a credential already. To replace it, delete

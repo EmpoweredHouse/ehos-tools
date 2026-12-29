@@ -303,12 +303,11 @@ a person must pass on each link.
 
 The command below works in zsh and in bash:
 
-1. Paste the command, then press Enter to run it. It waits for the password of the SMTP user and
-   shows no prompt.
-2. Paste the password, then press Enter.
+1. Paste the command. If `SMTP password:` does not show, press Enter.
+2. When `SMTP password:` shows, paste the password of the SMTP user, then press Enter.
 
 ```sh
-(unset v; set +ax; IFS= read -rs v && [ -n "$v" ] &&
+(unset v; set +ax; printf 'SMTP password: ' && IFS= read -rs v && echo && [ -n "$v" ] &&
   SMTP_PASSWORD="$v" ehosctl install --installation acme --smtp-host smtp.example.com \
     --smtp-username ehos --mail-from ehos@example.com)
 ```
@@ -380,12 +379,11 @@ no one can link an account. Change the callback URL on GitHub, under the app's s
 If you make a new client secret on GitHub, give it to EHOS. The command below works
 in zsh and in bash:
 
-1. Paste the command, then press Enter to run it. It waits for the client secret and shows no
-   prompt.
-2. Paste the client secret, then press Enter.
+1. Paste the command. If `Client secret:` does not show, press Enter.
+2. When `Client secret:` shows, paste the client secret, then press Enter.
 
 ```sh
-(unset v; set +ax; IFS= read -rs v && [ -n "$v" ] && GITHUB_APP_CLIENT_SECRET="$v" ehosctl install --installation acme)
+(unset v; set +ax; printf 'Client secret: ' && IFS= read -rs v && echo && [ -n "$v" ] && GITHUB_APP_CLIENT_SECRET="$v" ehosctl install --installation acme)
 ```
 
 The terminal does not show the client secret, and the shell does not keep it in its history. If the
