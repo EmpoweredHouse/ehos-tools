@@ -1,8 +1,0 @@
-project: ehos_app
-kind: Changed
-body: |-
-    An upgrade moves the application to the `ehos-app` plugin 0.19.1 and the `ehos-core` plugin 0.3.2. The `retro` skill now sends a lesson about `ehos_bus` or `ehos_release` to ehos-tools.
-time: 2026-12-28T23:18:17.476561+01:00
-custom:
-    Breaking: "No"
-    Issue: EmpoweredHouse/ehos-tools#1272
