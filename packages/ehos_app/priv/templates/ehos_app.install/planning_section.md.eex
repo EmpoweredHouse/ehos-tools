@@ -56,8 +56,10 @@ account the application keeps goes through the account's context instead, as the
   application that keeps accounts plans each of these, and a test for each:
   - Phoenix's `phx.gen.auth` with its magic link, which works once and for 15 minutes, and no
     passwords.
-  - Its session cookie named with `__Host-`, apart from the EHOS session, and a session that ends
-    at `EHOS_SIGN_IN_ABSOLUTE`, and after `EHOS_SIGN_IN_IDLE` with no use.
+  - Its session cookie and the remember-me cookie that `phx.gen.auth` adds, both `Secure` and named
+    with `__Host-` in production, so another application cannot set them; apart from the EHOS
+    session, and a session that ends at `EHOS_SIGN_IN_ABSOLUTE`, and after `EHOS_SIGN_IN_IDLE` with
+    no use.
   - One sign-in form that gives the same answer whether an account exists or not.
   - The link's token in no path or parameter that is logged, and the account's email redacted
     from the logs.
