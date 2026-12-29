@@ -244,6 +244,10 @@ defmodule EhosPlatform.RecoveryCheckTest do
         assert key?.(short <> <<byte>>)
         assert key?.(<<byte>> <> short)
       end
+
+      longest = String.duplicate("k", 4096)
+      assert key?.(longest)
+      refute key?.(longest <> "\n")
     end
 
     test "take the role ei from the revision that runs, not from a later one that failed",

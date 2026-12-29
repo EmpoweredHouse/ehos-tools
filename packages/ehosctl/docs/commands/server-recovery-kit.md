@@ -69,8 +69,8 @@ An installation can run without the pseudonym key, so the command does not refus
   warning says. Then write a new kit. The command warns in each of these cases:
   - The role runs.
   - EHOS names a Secret of your own for the key.
-  - The Secret is there, but it holds no key that EHOS can read. EHOS needs at least 32 bytes, without
-    the spaces and line breaks around them.
+  - The Secret is there, but it holds no key that `ehosctl` takes. EHOS needs at least 32 bytes,
+    without the spaces and line breaks around them. `ehosctl` takes at most 4096 bytes.
   - The last kit holds the key.
 
 **Do not give the pseudonym key, or this file, to a recipient.** With the key and a list of the

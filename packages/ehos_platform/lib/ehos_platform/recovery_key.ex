@@ -100,9 +100,9 @@ defmodule EhosPlatform.RecoveryKey do
 
   @typedoc """
   A pseudonym key that the installation must have and the cluster does not: the Secret that EHOS
-  reads it from, whether that Secret is there with no key that EHOS can read (`:empty`,
-  `pseudonym?/1`), whether the role runs (`:ei`), and whether the release names that Secret (`:own`),
-  in which the chart makes no key.
+  reads it from, whether that Secret is there with no key that `pseudonym?/1` takes (`:empty`),
+  whether the role runs (`:ei`), and whether the release names that Secret (`:own`), in which the
+  chart makes no key.
   """
   @type lacking :: %{secret: String.t(), empty: boolean(), ei: boolean(), own: boolean()}
 
