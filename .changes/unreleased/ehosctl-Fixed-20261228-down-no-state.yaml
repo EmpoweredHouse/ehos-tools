@@ -1,9 +1,0 @@
-project: ehosctl
-kind: Fixed
-body: |-
-    After `ehosctl server down`, the message about the passphrase in the keychain says that a folder
-      that you moved can need it.
-time: 2026-12-28T22:00:00.000000+01:00
-custom:
-    Breaking: "No"
-    Issue: EmpoweredHouse/ehos-tools#1864
