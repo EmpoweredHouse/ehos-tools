@@ -206,7 +206,8 @@ You cannot undo this.
 1. Give the role the new key. The way depends on the Secret:
    - **The chart made the Secret, `ehos-ei-pseudonym-key`.** Delete it, then install the version that
      runs again. The chart keeps any value that the Secret has, so an install alone changes nothing.
-     After the Secret is gone, the chart makes a new key, and the role restarts with it.
+     After the Secret is gone, the chart makes a new key, and the role restarts with it. If the role is
+     off, the chart makes the new key when you turn the role [on](install.md#run-the-role-ei).
 
      ```sh
      kubectl --kubeconfig ~/.ehos/office/kubeconfig --context ehos-office -n ehos-system delete secret ehos-ei-pseudonym-key
@@ -217,10 +218,16 @@ You cannot undo this.
      ```
 
    - **The Secret is your own, and `ei.pseudonymKey.existingSecret` names it.** The chart makes no key in
-     it. Write 32 random bytes or more in its field `key`, then restart the role.
-2. If a recipient has read before, let it read again. EHOS refuses this read, and
-   `ehosctl ei-recipients pseudonym-key` shows the new key as offered.
-3. Accept the new key with `ehosctl ei-recipients pseudonym-key accept FINGERPRINT`.
+     it. Make another Secret, with a new key:
+
+     ```sh
+     openssl rand -base64 32 | kubectl --kubeconfig ~/.ehos/office/kubeconfig --context ehos-office -n ehos-system create secret generic ehos-ei-pseudonym-key-new --from-file=key=/dev/stdin
+     ```
+
+     Then name it in `ei.pseudonymKey.existingSecret` with Helm. The role restarts with the new key.
+2. If no recipient has read before, go to step 4. EHOS takes the new key at the first read.
+3. Let a recipient read. EHOS refuses this read, and `ehosctl ei-recipients pseudonym-key` shows the new
+   key as offered. Accept it with `ehosctl ei-recipients pseudonym-key accept FINGERPRINT`.
 4. Write a new [recovery kit](server-recovery-kit.md). The last one does not have the new key.
 
 ## JSON
