@@ -300,7 +300,9 @@ defmodule Ehosctl.Builds do
   defp explained(parts), do: parts |> List.flatten() |> Enum.join("\n")
 
   defp reasons([]), do: []
-  defp reasons(reasons), do: ["The reasons:" | Enum.map(reasons, &("- " <> Refusal.shown(&1)))]
+
+  defp reasons(reasons),
+    do: ["The reasons:" | Enum.map(reasons, &("- " <> ExportReview.reason(&1)))]
 
   # An EHOS before it took a utility service's OpenAPI file refuses the part with words of its
   # own. Its routes say whether it is one, and if so, the refusal says what to do.

@@ -1218,11 +1218,14 @@ defmodule Ehosctl.PromotionsTest do
       exported = %{"state" => "exported", "reasons" => []}
 
       # EHOS gives each of these reasons alone, and refuses a name with an escape before it says the
-      # second. Together they show a list, and that an escape in a reason does not reach a terminal.
+      # second. Together they show a list, that an escape in a reason does not reach a terminal, and
+      # that the blanks of a key in the document do not put its rest at the start of a row.
       reasons = [
         "export document: /views/0/title: names note, which is not a field of the view that leaves",
         "export document: /application: is orders\e[2J, and the manifest deploys ledger; a " <>
-          "document describes the application it comes with"
+          "document describes the application it comes with",
+        "export document: the document: additional properties are not allowed but found property " <>
+          "'note#{String.duplicate(" \u3000", 30)}- orders: no longer leaves.'"
       ]
 
       no_view = "With this version, no view of ledger leaves the installation from production"
@@ -1235,6 +1238,7 @@ defmodule Ehosctl.PromotionsTest do
                EHOS refused the export document of the candidate. Recipients will see that its export is paused, but not these reasons:
                - export document: /views/0/title: names note, which is not a field of the view that leaves
                - "export document: /application: is orders\e[2J, and the manifest deploys ledger; a document describes the application it comes with"
+               - export document: the document: additional properties are not allowed but found property 'note - orders: no longer leaves.'
                """},
             {%{"state" => "none", "reasons" => []},
              no_view <> ", because the candidate has no export document.\n"}

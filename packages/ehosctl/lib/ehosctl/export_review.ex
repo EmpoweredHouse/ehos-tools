@@ -82,6 +82,17 @@ defmodule Ehosctl.ExportReview do
   defp value?(_value), do: false
 
   @doc """
+  A reason of EHOS for its refusal of an export document, as a line shows it. It quotes the
+  document, so each run of blanks in it is one space: a long run could put the rest of the reason
+  at the start of a row, where it reads as a line of `ehosctl`. The rest of it stays.
+
+      iex> Ehosctl.ExportReview.reason("found property 'note      - orders: no longer leaves.'")
+      "found property 'note - orders: no longer leaves.'"
+  """
+  @spec reason(String.t()) :: String.t()
+  def reason(reason), do: reason |> one_space() |> Refusal.shown()
+
+  @doc """
   What `export`, which `export?/1` has checked, says to an approver, for `app` and its production
   environment `to` as shown: whether the business description starts or stops leaving; whether a
   view changes; each view that does, with each of its values that does, however many they are; why
@@ -197,7 +208,7 @@ defmodule Ehosctl.ExportReview do
         do: line
   end
 
-  defp listed(reasons), do: Enum.map(reasons, &("- " <> Refusal.shown(&1)))
+  defp listed(reasons), do: Enum.map(reasons, &("- " <> reason(&1)))
 
   defp each_view([
          %{"change" => "stops", "view" => name} = old,
@@ -383,12 +394,14 @@ defmodule Ehosctl.ExportReview do
   # counted as it is printed.
   defp cut(label) do
     characters =
-      label |> String.replace(@blanks, " ") |> String.codepoints() |> Enum.map(&printed/1)
+      label |> one_space() |> String.codepoints() |> Enum.map(&printed/1)
 
     if columns(characters) <= @label_columns,
       do: Enum.join(characters),
       else: characters |> fitting(@label_columns - columns("…")) |> Enum.join() |> Kernel.<>("…")
   end
+
+  defp one_space(text), do: String.replace(text, @blanks, " ")
 
   defp fitting([character | more], room) do
     room = room - columns(character)

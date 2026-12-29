@@ -404,13 +404,16 @@ defmodule Ehosctl.BuildsTest do
     test "warns with EHOS's reasons when EHOS keeps the build and refuses its export document",
          %{provider: provider, opts: opts, tmp_dir: tmp_dir} do
       # EHOS gives each of these reasons alone, and refuses a name with an escape before it says the
-      # second. Together they show a list, and that an escape in a reason does not reach a terminal.
+      # second. Together they show a list, that an escape in a reason does not reach a terminal, and
+      # that the blanks of a key in the document do not put its rest at the start of a row.
       paused = %{
         "state" => "paused",
         "reasons" => [
           "export document: /views/0/title: names note, which is not a field of the view that leaves",
           "export document: /application: is orders\e[2J, and the manifest deploys ledger; a " <>
-            "document describes the application it comes with"
+            "document describes the application it comes with",
+          "export document: the document: additional properties are not allowed but found " <>
+            "property 'note#{String.duplicate(" \u3000", 30)}- orders: no longer leaves.'"
         ]
       }
 
@@ -426,6 +429,8 @@ defmodule Ehosctl.BuildsTest do
           "that leaves\n" <>
           ~S(- "export document: /application: is orders\e[2J, and the manifest deploys ledger; a ) <>
           ~S(document describes the application it comes with") <>
+          "\n- export document: the document: additional properties are not allowed but found " <>
+          "property 'note - orders: no longer leaves.'" <>
           "\nEHOS registered the build, and you can deploy it. In an environment that runs the " <>
           "build, no view of ledger leaves the installation. Correct what the reasons name, " <>
           "then register a new build."
