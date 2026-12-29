@@ -5,6 +5,8 @@ defmodule EhosPlatform.K3d.PortsTest do
 
   alias EhosPlatform.CommandRunnerMock
   alias EhosPlatform.K3d.Cluster
+  alias EhosPlatform.K3d.LoopbackImpl
+  alias EhosPlatform.K3d.LoopbackMock
   alias EhosPlatform.K3d.Ports
 
   doctest Ports
@@ -12,88 +14,73 @@ defmodule EhosPlatform.K3d.PortsTest do
   setup :verify_on_exit!
 
   describe "free?/2" do
-    test "is false while something listens on the port, and true once it stops" do
+    test "is true when 127.0.0.1 can listen on the port, and false when it is in use" do
+      expect(LoopbackMock, :listen, fn 443 -> :ok end)
+      assert Ports.free?(443, loopback: LoopbackMock)
+
+      expect(LoopbackMock, :listen, fn 443 -> {:error, :eaddrinuse} end)
+      refute Ports.free?(443, loopback: LoopbackMock)
+    end
+
+    # CI's Linux runner may not listen on 443, though Docker's daemon may (eh-os D-45).
+    test "asks by a connection when this user may not listen, and counts only a refusal as free" do
+      for {answer, free?} <- [
+            {{:error, :econnrefused}, true},
+            {:ok, false},
+            {{:error, :timeout}, false},
+            {{:error, :ehostunreach}, false}
+          ] do
+        expect(LoopbackMock, :listen, fn 443 -> {:error, :eacces} end)
+        expect(LoopbackMock, :connect, fn 443 -> answer end)
+
+        assert Ports.free?(443, loopback: LoopbackMock) == free?
+      end
+    end
+  end
+
+  describe "LoopbackImpl" do
+    test "cannot listen while something listens on every address, and can once it stops" do
       {:ok, socket} = :gen_tcp.listen(0, ip: {0, 0, 0, 0})
       {:ok, port} = :inet.port(socket)
 
-      refute Ports.free?(port)
+      assert LoopbackImpl.listen(port) == {:error, :eaddrinuse}
+      assert LoopbackImpl.connect(port) == :ok
 
       :ok = :gen_tcp.close(socket)
-      assert Ports.free?(port)
+      assert LoopbackImpl.listen(port) == :ok
+      assert LoopbackImpl.connect(port) == {:error, :econnrefused}
     end
 
     # eh-os#2512: the cluster publishes on 127.0.0.1 alone, so a listener only at another
     # loopback address, as a CI runner's proxy on 127.0.0.2:443, does not take the port. Linux
-    # has every 127.x address; a computer without 127.0.0.2 tells nothing here, and the next test
-    # holds the address asked.
-    test "is true while something listens only at another loopback address" do
+    # has every 127.x address; a computer without 127.0.0.2 tells nothing here.
+    test "listens and connects at 127.0.0.1 alone" do
       for {:ok, socket} <- [:gen_tcp.listen(0, ip: {127, 0, 0, 2})] do
         {:ok, port} = :inet.port(socket)
 
-        assert Ports.free?(port)
+        assert LoopbackImpl.listen(port) == :ok
+        assert LoopbackImpl.connect(port) == {:error, :econnrefused}
 
         :ok = :gen_tcp.close(socket)
       end
-    end
-
-    test "listens and connects at 127.0.0.1 alone" do
-      test = self()
-
-      opts = [
-        listen: fn _port, opts ->
-          send(test, {:listen, opts[:ip]})
-          {:error, :eacces}
-        end,
-        connect: fn address, _port, _opts, _timeout ->
-          send(test, {:connect, address})
-          {:error, :econnrefused}
-        end
-      ]
-
-      assert Ports.free?(443, opts)
-      assert_received {:listen, {127, 0, 0, 1}}
-      assert_received {:connect, {127, 0, 0, 1}}
-    end
-
-    # CI's Linux runner may not listen on 443, though Docker's daemon may (eh-os D-45).
-    test "asks 127.0.0.1 when this user may not listen on the port" do
-      refused = [listen: fn _port, _opts -> {:error, :eacces} end]
-      {:ok, socket} = :gen_tcp.listen(0, ip: {127, 0, 0, 1})
-      {:ok, port} = :inet.port(socket)
-
-      refute Ports.free?(port, refused)
-
-      :ok = :gen_tcp.close(socket)
-      assert Ports.free?(port, refused)
-    end
-
-    test "counts any other error of listening as taken" do
-      refute Ports.free?(443, listen: fn _port, _opts -> {:error, :eaddrnotavail} end)
-    end
-
-    test "counts a connection that neither succeeds nor is refused as taken" do
-      opts = [
-        listen: fn _port, _opts -> {:error, :eacces} end,
-        connect: fn _address, _port, _opts, _timeout -> {:error, :timeout} end
-      ]
-
-      refute Ports.free?(443, opts)
     end
   end
 
   describe "taken/2" do
     setup do
-      %{cluster: Cluster.ehos_local(config_file: "k3d.yaml", kubeconfig: "kubeconfig")}
+      %{cluster: Cluster.ehos_local(config_file: "/a/k3d.yaml", kubeconfig: "/a/kubeconfig")}
     end
 
     test "is empty when every port is free, and asks Docker nothing", %{cluster: cluster} do
-      assert Ports.taken(cluster, port_free?: fn _port -> true end, runner: CommandRunnerMock) ==
-               []
+      stub(LoopbackMock, :listen, fn _port -> :ok end)
+      assert Ports.taken(cluster, loopback: LoopbackMock, runner: CommandRunnerMock) == []
     end
 
     test "names the cluster, the container or nothing that holds each taken port", %{
       cluster: cluster
     } do
+      stub(LoopbackMock, :listen, fn _port -> {:error, :eaddrinuse} end)
+
       expect(CommandRunnerMock, :run, fn "docker",
                                          [
                                            "ps",
@@ -109,12 +96,12 @@ defmodule EhosPlatform.K3d.PortsTest do
         {"registry\t\n", 0}
       end)
 
-      assert Ports.taken(cluster, port_free?: fn _port -> false end, runner: CommandRunnerMock) ==
+      assert Ports.taken(cluster, loopback: LoopbackMock, runner: CommandRunnerMock) ==
                [{443, {:cluster, "ehos"}}, {5111, {:container, "registry"}}]
 
       expect(CommandRunnerMock, :run, 2, fn "docker", _args -> {:error, :not_found} end)
 
-      assert Ports.taken(cluster, port_free?: fn _port -> false end, runner: CommandRunnerMock) ==
+      assert Ports.taken(cluster, loopback: LoopbackMock, runner: CommandRunnerMock) ==
                [{443, :unknown}, {5111, :unknown}]
     end
   end

@@ -4,8 +4,8 @@ The code that makes the server under an EHOS installation and installs EHOS on i
 use it ([eh-os D-92](https://github.com/EmpoweredHouse/eh-os/blob/main/docs/adr/0092-the-installation-code-is-a-package-in-ehos-tools-and-ehos-s-release-carries-the-chart-and-modules-it-installs.md)):
 
 - **eh-os's own tooling.** `mix ehos.cluster` uses `EhosPlatform.Install` to install EHOS in a
-  developer's local cluster. `EhosPlatform.K3d` makes that cluster, and `ehosctl local` will make
-  a person's with it ([eh-os D-268](https://github.com/EmpoweredHouse/eh-os/blob/main/docs/adr/0268-ehosctl-local-runs-a-released-ehos-in-a-k3d-cluster-of-its-own-on-a-person-s-computer-with-the-code-that-mix-ehos-cluster-uses.md)).
+  developer's local cluster. `EhosPlatform.K3d` holds the code that makes such a cluster, for
+  `mix ehos.cluster` and for `ehosctl local`, which makes a person's ([eh-os D-268](https://github.com/EmpoweredHouse/eh-os/blob/main/docs/adr/0268-ehosctl-local-runs-a-released-ehos-in-a-k3d-cluster-of-its-own-on-a-person-s-computer-with-the-code-that-mix-ehos-cluster-uses.md)).
   CI's Cluster job installs every pull request's EHOS with it.
   `mix ehos.server.check` makes no server with this package. It runs a released `ehosctl` to make,
   check and remove a server, and calls the package only to read the server's state and to run commands on it.

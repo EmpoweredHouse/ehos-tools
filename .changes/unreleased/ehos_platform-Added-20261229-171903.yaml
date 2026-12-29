@@ -1,6 +1,7 @@
 project: ehos_platform
 kind: Added
-body: 'The package makes, starts, stops and deletes a local k3d cluster, and pushes an image to its registry: the code that `mix ehos.cluster` and `ehosctl local` share. `EhosPlatform.K3d.Cluster` describes the developer''s cluster `ehos` and a person''s `ehos-local`, which differ in name, registry, context, Docker subnet, kubeconfig and restart policy. Every port is on 127.0.0.1, the Kubernetes API too. `EhosPlatform.K3d.Definition` holds k3s by its digest, its flags, the audit policy and the number of the definition, and `EhosPlatform.Tools.k3d/0` pins k3d 5.9.0.'
+body: |-
+    The package makes, starts, stops and deletes a local k3d cluster, and pushes an image to its registry, for `mix ehos.cluster` and `ehosctl local` to share. `EhosPlatform.K3d.Cluster` describes the developer's cluster `ehos` and a person's `ehos-local`, which differ in name, registry, context, Docker subnet, kubeconfig and restart policy. Every port is on 127.0.0.1, the Kubernetes API too, and `ehos-local`'s kubeconfig is its own, which only its user can read. `EhosPlatform.K3d.Definition` holds k3s by its digest, its flags, the audit policy and the number of the definition, and `EhosPlatform.Tools.k3d/0` pins k3d 5.9.0.
 time: 2026-12-29T17:19:03.666286+01:00
 custom:
     Breaking: "No"

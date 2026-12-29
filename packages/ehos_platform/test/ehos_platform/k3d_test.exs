@@ -12,6 +12,7 @@ defmodule EhosPlatform.K3dTest do
   alias EhosPlatform.K3d
   alias EhosPlatform.K3d.Cluster
   alias EhosPlatform.K3d.Definition
+  alias EhosPlatform.K3d.LoopbackMock
 
   doctest K3d
 
@@ -145,10 +146,33 @@ defmodule EhosPlatform.K3dTest do
       assert {ehos.restart, local.restart} == {true, false}
     end
 
-    test "ehos-local needs a kubeconfig of its own" do
-      assert_raise ArgumentError, "the cluster ehos-local needs a kubeconfig of its own", fn ->
-        Cluster.ehos_local(config_file: "k3d.yaml")
+    # An empty KUBECONFIG is the default file to k3d and kubectl, and one with `:` a list to k3d.
+    test "ehos-local needs a kubeconfig of its own, at one absolute path" do
+      for kubeconfig <- [nil, "", "kubeconfig", "/a/kubeconfig:/b/kubeconfig"] do
+        assert_raise ArgumentError,
+                     "the cluster ehos-local needs a kubeconfig of its own, at an absolute path " <>
+                       "without a colon",
+                     fn ->
+                       Cluster.ehos_local(config_file: "/a/k3d.yaml", kubeconfig: kubeconfig)
+                     end
       end
+    end
+
+    test "both refuse a k3s that is not a release, and a port of EHOS other than 443" do
+      assert_raise ArgumentError,
+                   ~s(the k3s of the cluster ehos must be a release as rancher/k3s tags it, ) <>
+                     ~s(such as v1.37.1-k3s1, not "latest"),
+                   fn -> Cluster.ehos(config_file: "k3d.yaml", k3s: "latest") end
+
+      assert_raise ArgumentError,
+                   "the cluster ehos-local publishes EHOS on 443, which its address names",
+                   fn ->
+                     Cluster.ehos_local(
+                       config_file: "/a/k3d.yaml",
+                       kubeconfig: "/a/kubeconfig",
+                       https_port: 8443
+                     )
+                   end
     end
   end
 
@@ -157,7 +181,7 @@ defmodule EhosPlatform.K3dTest do
          %{local: local} do
       calls = mock_docker()
 
-      assert K3d.create(local, runner: CommandRunnerMock, port_free?: fn _port -> true end) ==
+      assert K3d.create(local, runner: CommandRunnerMock, loopback: LoopbackMock) ==
                {:ok, :created}
 
       env = [{"KUBECONFIG", local.kubeconfig}]
@@ -197,7 +221,8 @@ defmodule EhosPlatform.K3dTest do
              ]
 
       assert Jason.decode!(File.read!(local.config_file)) == Cluster.config(local)
-      assert File.dir?(Path.dirname(local.kubeconfig))
+      assert mode(Path.dirname(local.kubeconfig)) == 0o700
+      assert mode(local.kubeconfig) == 0o600
     end
 
     test "makes ehos as before: the default kubeconfig, k3d's context, and Docker restarts it", %{
@@ -205,7 +230,7 @@ defmodule EhosPlatform.K3dTest do
     } do
       calls = mock_docker()
 
-      assert K3d.create(ehos, runner: CommandRunnerMock, port_free?: fn _port -> true end) ==
+      assert K3d.create(ehos, runner: CommandRunnerMock, loopback: LoopbackMock) ==
                {:ok, :created}
 
       assert calls.() == [
@@ -217,22 +242,22 @@ defmodule EhosPlatform.K3dTest do
     test "refuses while the other cluster holds the ports, naming it, and makes nothing", %{
       local: local
     } do
-      calls = mock_docker(clusters: [%{name: "ehos", running: true}])
+      calls = mock_docker(clusters: [%{name: "ehos", running: true}], taken: [443, 5111])
 
-      assert K3d.create(local, runner: CommandRunnerMock, port_free?: &(&1 not in [443, 5111])) ==
+      assert K3d.create(local, runner: CommandRunnerMock, loopback: LoopbackMock) ==
                {:error,
                 "Port 443 is held by the k3d cluster ehos. Stop that cluster, then run this " <>
-                  "again. Port 5111 is held by the Docker container k3d-ehos-registry.localhost. " <>
-                  "Stop it, then run this again"}
+                  "again. Port 5111 is held by the k3d cluster ehos. Stop that cluster, then run " <>
+                  "this again"}
 
       refute Enum.any?(calls.(), &match?({"k3d", ["cluster", "create" | _], _}, &1))
       refute File.exists?(local.config_file)
     end
 
     test "says a port is in use when Docker does not know what holds it", %{local: local} do
-      mock_docker()
+      mock_docker(taken: [443])
 
-      assert K3d.create(local, runner: CommandRunnerMock, port_free?: &(&1 != 443)) ==
+      assert K3d.create(local, runner: CommandRunnerMock, loopback: LoopbackMock) ==
                {:error,
                 "Port 443 is in use, or could not be checked. Stop whatever listens on it, then " <>
                   "run this again"}
@@ -247,7 +272,7 @@ defmodule EhosPlatform.K3dTest do
 
       assert K3d.create(local,
                runner: CommandRunnerMock,
-               port_free?: fn _port -> true end,
+               loopback: LoopbackMock,
                clock: ClockMock,
                progress: &send(test, {:progress, &1})
              ) == {:ok, :created}
@@ -266,7 +291,7 @@ defmodule EhosPlatform.K3dTest do
       assert {:error, %Failure{said: said, tool_output: [{"k3d", output}]}} =
                K3d.create(local,
                  runner: CommandRunnerMock,
-                 port_free?: fn _port -> true end,
+                 loopback: LoopbackMock,
                  clock: ClockMock
                )
 
@@ -283,7 +308,7 @@ defmodule EhosPlatform.K3dTest do
       assert {:error, %Failure{said: said}} =
                K3d.create(local,
                  runner: CommandRunnerMock,
-                 port_free?: fn _port -> true end,
+                 loopback: LoopbackMock,
                  clock: ClockMock
                )
 
@@ -300,7 +325,7 @@ defmodule EhosPlatform.K3dTest do
 
       assert K3d.create(local,
                runner: CommandRunnerMock,
-               port_free?: fn _port -> true end,
+               loopback: LoopbackMock,
                clock: ClockMock
              ) ==
                {:error,
@@ -315,9 +340,7 @@ defmodule EhosPlatform.K3dTest do
       stub(CommandRunnerMock, :run_env, fn "k3d", _args, _env -> {:error, :not_found} end)
 
       assert K3d.create(local, runner: CommandRunnerMock) ==
-               {:error,
-                "`k3d` is not installed, or not at the version EHOS pins: `ehosctl doctor` says " <>
-                  "what is missing (`mix ehos.doctor` in eh-os)"}
+               {:error, "`k3d` is not installed, or not on the PATH"}
     end
   end
 
@@ -332,7 +355,7 @@ defmodule EhosPlatform.K3dTest do
 
       assert K3d.create(local,
                runner: CommandRunnerMock,
-               port_free?: fn _port -> flunk("checked a port") end
+               loopback: LoopbackMock
              ) ==
                {:ok, :kept}
 
@@ -345,11 +368,14 @@ defmodule EhosPlatform.K3dTest do
       refute Enum.any?(calls.(), &match?({"k3d", ["cluster", "create" | _], _}, &1))
     end
 
-    test "renames nothing when the context has its name", %{local: local} do
+    test "renames nothing when the context has its name, and keeps the kubeconfig to its user",
+         %{local: local} do
       calls = mock_docker(clusters: [%{name: "ehos-local", running: true}])
+      written([{"KUBECONFIG", local.kubeconfig}])
 
       assert K3d.create(local, runner: CommandRunnerMock) == {:ok, :kept}
       refute Enum.any?(calls.(), &match?({"k3d", ["kubeconfig" | _], _}, &1))
+      assert mode(local.kubeconfig) == 0o600
     end
 
     test "refuses one made before EHOS was served on 443, since k3d cannot add the port", %{
@@ -491,7 +517,8 @@ defmodule EhosPlatform.K3dTest do
     } do
       calls = mock_docker(clusters: [%{name: "ehos-local", running: false}])
 
-      assert K3d.start(local, runner: CommandRunnerMock) == {:ok, :current}
+      assert K3d.start(local, runner: CommandRunnerMock, loopback: LoopbackMock) ==
+               {:ok, :current}
 
       env = [{"KUBECONFIG", local.kubeconfig}]
 
@@ -518,7 +545,7 @@ defmodule EhosPlatform.K3dTest do
         slices: [["192.168.107.3", "192.168.107.2"], ["192.168.107.2"]]
       )
 
-      assert K3d.start(local, runner: CommandRunnerMock, clock: ClockMock) ==
+      assert K3d.start(local, runner: CommandRunnerMock, loopback: LoopbackMock, clock: ClockMock) ==
                {:ok, {:moved, ["192.168.107.2/32"]}}
     end
 
@@ -529,7 +556,9 @@ defmodule EhosPlatform.K3dTest do
       started = {"FATA failed to read a log line\n", 1}
 
       mock_docker(clusters: [%{name: "ehos-local"}], started: started, ready: [refused, refused])
-      assert K3d.start(local, runner: CommandRunnerMock, clock: ClockMock) == {:ok, :current}
+
+      assert K3d.start(local, runner: CommandRunnerMock, loopback: LoopbackMock, clock: ClockMock) ==
+               {:ok, :current}
 
       mock_docker(
         clusters: [%{name: "ehos-local"}],
@@ -537,7 +566,7 @@ defmodule EhosPlatform.K3dTest do
         ready: List.duplicate(refused, 90)
       )
 
-      assert K3d.start(local, runner: CommandRunnerMock, clock: ClockMock) ==
+      assert K3d.start(local, runner: CommandRunnerMock, loopback: LoopbackMock, clock: ClockMock) ==
                {:error,
                 "The API server of ehos-local did not answer after 90 attempts. k3d said:\n" <>
                   "FATA failed to read a log line\n"}
@@ -547,14 +576,14 @@ defmodule EhosPlatform.K3dTest do
       stub(ClockMock, :sleep, fn 2_000 -> :ok end)
       mock_docker(clusters: [%{name: "ehos-local"}], node_address: "192.168.107.2")
 
-      assert K3d.start(local, runner: CommandRunnerMock, clock: ClockMock) ==
+      assert K3d.start(local, runner: CommandRunnerMock, loopback: LoopbackMock, clock: ClockMock) ==
                {:error,
                 "The kubernetes Service of ehos-local names 192.168.107.3/32, not the node's " <>
                   "192.168.107.2/32, after 90 attempts"}
 
       mock_docker(clusters: [%{name: "ehos-local"}], node_address: "192.168.107.2", slices: [[]])
 
-      assert K3d.start(local, runner: CommandRunnerMock, clock: ClockMock) ==
+      assert K3d.start(local, runner: CommandRunnerMock, loopback: LoopbackMock, clock: ClockMock) ==
                {:error,
                 "The kubernetes Service of ehos-local names no address, not the node's " <>
                   "192.168.107.2/32, after 90 attempts"}
@@ -570,13 +599,40 @@ defmodule EhosPlatform.K3dTest do
         pinned: "0.0.0.0/0"
       )
 
-      assert K3d.start(local, runner: CommandRunnerMock) == {:ok, :current}
+      assert K3d.start(local, runner: CommandRunnerMock, loopback: LoopbackMock) ==
+               {:ok, :current}
+    end
+
+    test "refuses while the other cluster holds the ports, naming it, and starts nothing", %{
+      local: local
+    } do
+      calls =
+        mock_docker(
+          clusters: [%{name: "ehos", running: true}, %{name: "ehos-local", running: false}],
+          taken: [443, 5111]
+        )
+
+      assert K3d.start(local, runner: CommandRunnerMock, loopback: LoopbackMock) ==
+               {:error,
+                "Port 443 is held by the k3d cluster ehos. Stop that cluster, then run this " <>
+                  "again. Port 5111 is held by the k3d cluster ehos. Stop that cluster, then run " <>
+                  "this again"}
+
+      refute Enum.any?(calls.(), &match?({_program, ["start" | _], _env}, &1))
+      refute Enum.any?(calls.(), &match?({"k3d", ["cluster", "start" | _], _env}, &1))
+    end
+
+    test "checks a cluster that runs, whose own containers hold its ports", %{local: local} do
+      mock_docker(clusters: [%{name: "ehos-local", running: true}], taken: [443, 5111])
+
+      assert K3d.start(local, runner: CommandRunnerMock, loopback: LoopbackMock) ==
+               {:ok, :current}
     end
 
     test "starts nothing when there is no cluster", %{local: local} do
       calls = mock_docker()
 
-      assert K3d.start(local, runner: CommandRunnerMock) ==
+      assert K3d.start(local, runner: CommandRunnerMock, loopback: LoopbackMock) ==
                {:error, "There is no cluster ehos-local. Run `ehosctl local up`"}
 
       refute Enum.any?(calls.(), &match?({"k3d", ["cluster", "start" | _], _}, &1))
@@ -756,6 +812,13 @@ defmodule EhosPlatform.K3dTest do
 
     Process.put({__MODULE__, :agent}, agent)
 
+    # Each port a test says is taken; every other is free.
+    taken = Keyword.get(opts, :taken, [])
+
+    stub(LoopbackMock, :listen, fn port ->
+      if port in taken, do: {:error, :eaddrinuse}, else: :ok
+    end)
+
     stub(CommandRunnerMock, :run, fn program, args -> answer(agent, program, args, nil) end)
 
     stub(CommandRunnerMock, :run_env, fn program, args, env ->
@@ -764,6 +827,8 @@ defmodule EhosPlatform.K3dTest do
 
     fn -> agent |> Agent.get(& &1.calls) |> Enum.reverse() end
   end
+
+  defp mode(path), do: Bitwise.band(File.stat!(path).mode, 0o777)
 
   # The names of the clusters the fake holds.
   defp clusters do
@@ -789,7 +854,7 @@ defmodule EhosPlatform.K3dTest do
     {{"INFO a line k3d logs on stderr\n" <> Jason.encode!(listed), 0}, state}
   end
 
-  defp fake("k3d", ["cluster", "create", "--config", file], _env, state) do
+  defp fake("k3d", ["cluster", "create", "--config", file], env, state) do
     case state.creates do
       [answer | rest] ->
         {answer, %{state | creates: rest}}
@@ -805,6 +870,7 @@ defmodule EhosPlatform.K3dTest do
           definition: "1"
         }
 
+        written(env)
         state = %{state | contexts: state.contexts ++ ["k3d-" <> name]}
         {{"INFO cluster created\n", 0}, put_in(state, [:clusters, name], cluster)}
     end
@@ -833,8 +899,10 @@ defmodule EhosPlatform.K3dTest do
 
   defp fake("k3d", ["cluster", "stop", _name], _env, state), do: {{"INFO stopped\n", 0}, state}
 
-  defp fake("k3d", ["kubeconfig", "merge", name | _], _env, state),
-    do: {{"", 0}, %{state | contexts: Enum.uniq(state.contexts ++ ["k3d-" <> name])}}
+  defp fake("k3d", ["kubeconfig", "merge", name | _], env, state) do
+    written(env)
+    {{"", 0}, %{state | contexts: Enum.uniq(state.contexts ++ ["k3d-" <> name])}}
+  end
 
   defp fake("kubectl", [_, _, "config", "get-contexts", "--output=name"], _env, state),
     do: {{Enum.join(state.contexts, "\n"), 0}, state}
@@ -874,7 +942,8 @@ defmodule EhosPlatform.K3dTest do
 
   defp fake("docker", ["ps", "--filter", "publish=5111" | _], _env, state) do
     held =
-      for {name, %{running: true}} <- state.clusters, do: "k3d-#{name}-registry.localhost\t\n"
+      for {name, %{running: true}} <- state.clusters,
+          do: "k3d-#{name}-registry.localhost\t#{name}\n"
 
     {{Enum.join(held), 0}, state}
   end
@@ -886,6 +955,15 @@ defmodule EhosPlatform.K3dTest do
   defp fake("docker", ["push", tag], _env, state),
     do:
       {{"The push refers to repository [#{tag}]\ndev: digest: #{@digest} size: 856\n", 0}, state}
+
+  # k3d writes the kubeconfig KUBECONFIG names as the umask lets it: readable by others.
+  defp written([{"KUBECONFIG", kubeconfig}]) do
+    File.mkdir_p!(Path.dirname(kubeconfig))
+    File.write!(kubeconfig, "apiVersion: v1\n")
+    File.chmod!(kubeconfig, 0o644)
+  end
+
+  defp written(nil), do: :ok
 
   # The contexts a cluster's kubeconfig holds: k3d's for ehos, the renamed one for another.
   defp contexts(name, cluster),

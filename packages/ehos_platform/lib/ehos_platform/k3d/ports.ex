@@ -7,11 +7,7 @@ defmodule EhosPlatform.K3d.Ports do
 
   alias EhosPlatform.CommandRunnerImpl
   alias EhosPlatform.K3d.Cluster
-
-  @loopback {127, 0, 0, 1}
-
-  # Loopback answers in well under a millisecond; this only bounds a probe that nothing answers.
-  @probe_timeout 250
+  alias EhosPlatform.K3d.LoopbackImpl
 
   @typedoc """
   What holds a port: the k3d cluster whose container publishes it, another container, or nothing
@@ -32,54 +28,38 @@ defmodule EhosPlatform.K3d.Ports do
   there is then asked by connecting to 127.0.0.1, which finds the same listeners. Only a refused
   connection counts as free; a timeout or any other error counts as taken.
 
-  `opts[:listen]` is `:gen_tcp.listen/2` unless a test gives another, as `opts[:connect]` is
-  `:gen_tcp.connect/4`.
+  `opts[:loopback]` is the `EhosPlatform.K3d.Loopback` that asks, `EhosPlatform.K3d.LoopbackImpl`
+  by default.
   """
   @spec free?(:inet.port_number(), keyword()) :: boolean()
   def free?(port, opts \\ []) do
-    listen = Keyword.get(opts, :listen, &:gen_tcp.listen/2)
-    connect = Keyword.get(opts, :connect, &:gen_tcp.connect/4)
+    loopback = Keyword.get(opts, :loopback, LoopbackImpl)
 
-    case listen.(port, [:inet, ip: @loopback, reuseaddr: false]) do
-      {:ok, socket} ->
-        :ok = :gen_tcp.close(socket)
-        true
-
-      {:error, :eacces} ->
-        probe(connect.(@loopback, port, [:inet, active: false], @probe_timeout))
-
-      {:error, _reason} ->
-        false
+    case loopback.listen(port) do
+      :ok -> true
+      {:error, :eacces} -> loopback.connect(port) == {:error, :econnrefused}
+      {:error, _reason} -> false
     end
-  end
-
-  defp probe({:error, :econnrefused}), do: true
-  defp probe({:error, _unknown}), do: false
-
-  defp probe({:ok, socket}) do
-    :ok = :gen_tcp.close(socket)
-    false
   end
 
   @doc """
   The ports of `cluster` that are taken, each with what holds it, in the order the cluster
   publishes them: EHOS's, then the registry's. `[]` when all are free.
 
-  Options: `:port_free?`, a function of a port, `free?/2` by default, and `:runner`, the
-  `EhosPlatform.CommandRunner` that asks Docker which container publishes a taken port.
+  Options: `:loopback`, as `free?/2` takes it, and `:runner`, the `EhosPlatform.CommandRunner`
+  that asks Docker which container publishes a taken port.
   """
   @spec taken(Cluster.t(), keyword()) :: [{:inet.port_number(), holder()}]
   def taken(%Cluster{} = cluster, opts \\ []) do
-    port_free? = Keyword.get(opts, :port_free?, &free?/1)
     runner = Keyword.get(opts, :runner, CommandRunnerImpl)
 
     for port <- [cluster.https_port, cluster.registry_port],
-        not port_free?.(port),
+        not free?(port, opts),
         do: {port, holder(runner, port)}
   end
 
-  # k3d labels each container of a cluster with the cluster's name; the registry it makes with one
-  # is named for it. Only a line Docker gave counts: its warnings share the output.
+  # k3d labels each container of a cluster with the cluster's name, the registry it makes with the
+  # cluster's included. Only a line Docker gave counts: its warnings share the output.
   defp holder(runner, port) do
     args = [
       "ps",

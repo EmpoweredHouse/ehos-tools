@@ -1,9 +1,10 @@
 defmodule EhosPlatform.K3d do
   @moduledoc """
   Makes, starts, stops and deletes a local k3d cluster that an `EhosPlatform.K3d.Cluster`
-  describes, and pushes an image to its registry: the code that `mix ehos.cluster` and
-  `ehosctl local` share (eh-os D-268). What is installed in the cluster is the caller's, through
-  `EhosPlatform.Install`.
+  describes, and pushes an image to its registry: the code for `mix ehos.cluster` and
+  `ehosctl local` to share (eh-os D-268). What is installed in the cluster is the caller's, through
+  `EhosPlatform.Install`, and so are the checks that need EHOS's chart, such as that k3s runs no
+  Traefik of its own (eh-os D-117).
 
   Every `k3d` command runs with the cluster's own kubeconfig as `KUBECONFIG` when it has one, and
   every `kubectl` command names the cluster's kubeconfig and context, so no other cluster, and no
@@ -14,8 +15,10 @@ defmodule EhosPlatform.K3d do
     * `start/2` starts a stopped cluster and says whether the node came back at another address
       than EHOS's network policies name, which the caller repairs by installing the chart again;
     * `stop/2` and `delete/2` stop and delete it, and nothing when it does not exist;
-    * `check/2` refuses a cluster that a newer definition would make otherwise, and
-      `definition/2` reads the number of the definition it was made with;
+    * `check/2` refuses a cluster that publishes no port 443, or runs an older k3s than the
+      cluster's `:k3s`, and `kubernetes/2` says which k3s it runs;
+    * `definition/2` reads the number of the definition the cluster was made with, so that the
+      caller warns about what `EhosPlatform.K3d.Definition.lacks/1` says it lacks;
     * `push/4` pushes an image of this computer's Docker to the cluster's registry.
 
   Each returns `{:ok, _}` or `:ok`, or `{:error, message}`, where the message says what to do
@@ -57,9 +60,9 @@ defmodule EhosPlatform.K3d do
   The arguments of a `kubectl` command on `cluster`: its kubeconfig, when it has one, and its
   context, before `args`.
 
-      iex> cluster = EhosPlatform.K3d.Cluster.ehos_local(config_file: "k3d.yaml", kubeconfig: "kubeconfig")
+      iex> cluster = EhosPlatform.K3d.Cluster.ehos_local(config_file: "/a/k3d.yaml", kubeconfig: "/a/kubeconfig")
       iex> EhosPlatform.K3d.kubectl_args(cluster, ["get", "nodes"])
-      ["--kubeconfig", "kubeconfig", "--context", "ehos-local", "get", "nodes"]
+      ["--kubeconfig", "/a/kubeconfig", "--context", "ehos-local", "get", "nodes"]
   """
   @spec kubectl_args(Cluster.t(), [String.t()]) :: [String.t()]
   def kubectl_args(%Cluster{kubeconfig: nil, context: context}, args),
@@ -92,63 +95,83 @@ defmodule EhosPlatform.K3d do
   name, and a cluster that waits for its `start` gets the restart policy `no` on its containers,
   so a second run finishes what a first one that stopped left.
 
-  Options, besides the shared ones: `:port_free?`, a function of a port, as
-  `EhosPlatform.K3d.Ports.taken/2` takes it.
+  A kubeconfig of the cluster's own is in a directory only this user can open, and only this
+  user can read it (eh-os D-268): it holds the key of the cluster's administrator.
+
+  Options, besides the shared ones: `:loopback`, as `EhosPlatform.K3d.Ports.taken/2` takes it.
   """
   @spec create(Cluster.t(), keyword()) :: {:ok, :created | :kept} | error()
   def create(%Cluster{} = cluster, opts \\ []) do
-    runner = runner(opts)
-    progress = progress(opts)
-
     case presence(cluster, opts) do
-      :present ->
-        progress.({:step, "The cluster #{cluster.name} exists; keeping it"})
-
-        with :ok <- require_published(cluster, runner),
-             :ok <- finish(cluster, runner),
-             do: {:ok, :kept}
-
-      :absent ->
-        make(cluster, runner, progress, opts)
-
-      {:error, _message} = error ->
-        error
+      :present -> keep(cluster, runner(opts), progress(opts))
+      :absent -> make(cluster, opts)
+      {:error, _message} = error -> error
     end
   end
 
-  defp make(cluster, runner, progress, opts) do
-    case Ports.taken(cluster, Keyword.put(opts, :runner, runner)) do
-      [] ->
-        progress.({:step, "Creating the cluster #{cluster.name}"})
+  defp keep(cluster, runner, progress) do
+    progress.({:step, "The cluster #{cluster.name} exists; keeping it"})
 
-        with :ok <- write_config(cluster),
-             :ok <- create_cluster(cluster, runner, progress, clock(opts), 1),
-             :ok <- finish(cluster, runner),
-             do: {:ok, :created}
+    with :ok <- require_published(cluster, runner),
+         :ok <- finish(cluster, runner),
+         do: {:ok, :kept}
+  end
 
-      taken ->
-        {:error, Enum.map_join(taken, ". ", &Ports.said/1)}
+  defp make(cluster, opts) do
+    case Ports.taken(cluster, Keyword.put(opts, :runner, runner(opts))) do
+      [] -> make_free(cluster, runner(opts), progress(opts), clock(opts))
+      taken -> {:error, Enum.map_join(taken, ". ", &Ports.said/1)}
     end
   end
 
-  # The path is the cluster's `:config_file`, which its caller chooses, never input from a request.
+  defp make_free(cluster, runner, progress, clock) do
+    progress.({:step, "Creating the cluster #{cluster.name}"})
+
+    with :ok <- write_config(cluster),
+         :ok <- create_cluster(cluster, runner, progress, clock, 1),
+         :ok <- finish(cluster, runner),
+         do: {:ok, :created}
+  end
+
+  # The paths are the cluster's `:config_file` and `:kubeconfig`, which its caller chooses, never
+  # input from a request.
   # sobelow_skip ["Traversal.FileModule"]
   defp write_config(cluster) do
     with :ok <- File.mkdir_p(Path.dirname(cluster.config_file)),
-         :ok <- mkdir_kubeconfig(cluster.kubeconfig),
+         :ok <- private_dir(cluster.kubeconfig),
          :ok <- File.write(cluster.config_file, config(cluster)) do
       :ok
     else
       {:error, reason} ->
         {:error,
-         "Could not write the configuration of the cluster #{cluster.name} to " <>
-           "#{cluster.config_file}: #{:file.format_error(reason)}"}
+         "Could not write the files of the cluster #{cluster.name}: " <>
+           "#{:file.format_error(reason)}"}
     end
   end
 
-  defp mkdir_kubeconfig(nil), do: :ok
+  defp private_dir(nil), do: :ok
+
   # sobelow_skip ["Traversal.FileModule"]
-  defp mkdir_kubeconfig(kubeconfig), do: File.mkdir_p(Path.dirname(kubeconfig))
+  defp private_dir(kubeconfig) do
+    dir = Path.dirname(kubeconfig)
+    with :ok <- File.mkdir_p(dir), do: File.chmod(dir, 0o700)
+  end
+
+  # k3d writes the kubeconfig as the umask lets it, which other users of the computer can read.
+  defp private_kubeconfig(%Cluster{kubeconfig: nil}), do: :ok
+
+  # sobelow_skip ["Traversal.FileModule"]
+  defp private_kubeconfig(%Cluster{kubeconfig: kubeconfig} = cluster) do
+    with :ok <- private_dir(kubeconfig),
+         :ok <- File.chmod(kubeconfig, 0o600) do
+      :ok
+    else
+      {:error, reason} ->
+        {:error,
+         "Could not keep the kubeconfig of the cluster #{cluster.name} to this user: " <>
+           "#{:file.format_error(reason)}"}
+    end
+  end
 
   defp create_cluster(cluster, runner, progress, clock, attempt) do
     cluster
@@ -208,7 +231,9 @@ defmodule EhosPlatform.K3d do
   defp port_hint(_cluster, false, _rolled_back?), do: ""
 
   defp finish(cluster, runner) do
-    with :ok <- name_context(cluster, runner), do: restart_policy(cluster, runner)
+    with :ok <- name_context(cluster, runner),
+         :ok <- private_kubeconfig(cluster),
+         do: restart_policy(cluster, runner)
   end
 
   # k3d names the context `k3d-<name>`. A cluster with another context gets k3d's written again,
@@ -414,6 +439,11 @@ defmodule EhosPlatform.K3d do
   the first free address, so the node can take the load balancer's: the load balancer then does
   not start, or the node keeps another address. The load balancer is started first, so each gets
   its address back. A cluster that runs is checked all the same.
+
+  Before it starts anything, it refuses while another cluster, a container or a program holds a
+  port the cluster publishes, and names it (eh-os D-268): the load balancer would not start, and
+  the API server behind it would not answer. Options, besides the shared ones: `:loopback`, as
+  `EhosPlatform.K3d.Ports.taken/2` takes it.
   """
   @spec start(Cluster.t(), keyword()) ::
           {:ok, :current} | {:ok, {:moved, [String.t()]}} | error()
@@ -422,6 +452,7 @@ defmodule EhosPlatform.K3d do
     clock = clock(opts)
 
     with :present <- presence(cluster, opts),
+         :ok <- ports_free(cluster, opts),
          progress(opts).({:step, "Starting the cluster #{cluster.name}"}),
          _balancer = runner.run("docker", ["start", Cluster.load_balancer(cluster)]),
          started = k3d(cluster, runner, ["cluster", "start", cluster.name]),
@@ -438,6 +469,19 @@ defmodule EhosPlatform.K3d do
         error
     end
   end
+
+  # The cluster's own containers hold its ports while it runs.
+  defp ports_free(cluster, opts) do
+    case Enum.reject(
+           Ports.taken(cluster, Keyword.put(opts, :runner, runner(opts))),
+           &own?(&1, cluster)
+         ) do
+      [] -> :ok
+      taken -> {:error, Enum.map_join(taken, ". ", &Ports.said/1)}
+    end
+  end
+
+  defp own?({_port, holder}, cluster), do: holder == {:cluster, cluster.name}
 
   # Whether the policies admit every address the Service sends to. A chart that read no address
   # admits any (`pinned/2` leaves that out), and so does a cluster where EHOS is not installed.
@@ -576,21 +620,18 @@ defmodule EhosPlatform.K3d do
   """
   @spec stop(Cluster.t(), keyword()) :: {:ok, :stopped | :absent} | error()
   def stop(%Cluster{} = cluster, opts \\ []) do
-    runner = runner(opts)
-
     case presence(cluster, opts) do
-      :present ->
-        progress(opts).({:step, "Stopping the cluster #{cluster.name}"})
-
-        with :ok <- ran("k3d", k3d(cluster, runner, ["cluster", "stop", cluster.name])),
-             do: {:ok, :stopped}
-
-      :absent ->
-        {:ok, :absent}
-
-      {:error, _message} = error ->
-        error
+      :present -> halt(cluster, runner(opts), progress(opts))
+      :absent -> {:ok, :absent}
+      {:error, _message} = error -> error
     end
+  end
+
+  defp halt(cluster, runner, progress) do
+    progress.({:step, "Stopping the cluster #{cluster.name}"})
+
+    with :ok <- ran("k3d", k3d(cluster, runner, ["cluster", "stop", cluster.name])),
+         do: {:ok, :stopped}
   end
 
   @doc """
@@ -744,10 +785,7 @@ defmodule EhosPlatform.K3d do
   defp ran(program, result), do: failure(program, result)
 
   defp failure(program, {:error, :not_found}),
-    do:
-      {:error,
-       "`#{program}` is not installed, or not at the version EHOS pins: `ehosctl doctor` says " <>
-         "what is missing (`mix ehos.doctor` in eh-os)"}
+    do: {:error, "`#{program}` is not installed, or not on the PATH"}
 
   defp failure(program, {output, status}), do: {:error, Failure.exited(program, status, output)}
 

@@ -13,7 +13,9 @@ defmodule EhosPlatform.Tools do
   does not need it.
 
   `k3d`, which makes a local cluster (`EhosPlatform.K3d`, eh-os D-268), is pinned beside them,
-  apart from `all/0` too: a server needs it neither to be made nor to be installed into.
+  apart from `all/0` too: a server needs it neither to be made nor to be installed into. It is not
+  in `for_program/1` yet, so a caller that runs a program's pin through it runs the system's k3d
+  until that caller can install this one, as `ehosctl local` will.
 
   `ssh`, `sh` and `gh` are the system's, at whatever version it has.
   """
