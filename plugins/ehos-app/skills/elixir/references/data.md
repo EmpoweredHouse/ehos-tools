@@ -121,8 +121,9 @@ end
   So the changeset checks what the table checks, `null: false` and each `check` included, and a
   unique index has its `on_conflict:`. Where a foreign key or a second unique index can refuse a
   value from outside, the row goes through `Repo.insert/2`, with the constraint in the changeset.
-- PostgreSQL takes 65,535 parameters in one statement. More rows than that go through
-  `Enum.chunk_every/2`.
+- PostgreSQL takes 65,535 parameters in one statement, and each field of each row is one. The rows
+  above have four fields, so 16,383 rows at most, and fewer where Ecto adds a `binary_id`. More go
+  through `Enum.chunk_every/2`.
 
 A row whose refusal by the database is an answer to its caller, such as a form's, stays with
 `Repo.insert/2`. So does a row that starts work of its own, with its job in the same transaction.
