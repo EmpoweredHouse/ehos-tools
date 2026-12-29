@@ -176,8 +176,8 @@ key, look for that key in another kit.
 The pods of the role can then be the only place that still has the key that EHOS took last. The key goes
 with them if you stop or restart the role, or if you run `ehosctl install` or `ehosctl upgrade`. A value
 that EHOS cannot read counts as no key: EHOS needs at least 32 bytes, without the spaces and line breaks
-around them. First copy the key. Log in to the server, and run these commands there. The key does not
-leave the server.
+around them. First copy the key. Log in to the server, and run these commands there. They take no key off
+the server.
 
 ```sh
 uid=$(sudo k3s kubectl -n ehos-system get pods -l app.kubernetes.io/name=ehos,app.kubernetes.io/component=ei --field-selector=status.phase=Running -o jsonpath='{.items[0].metadata.uid}')
@@ -191,23 +191,37 @@ key=/var/lib/kubelet/pods/$uid/volumes/kubernetes.io~secret/pseudonym-key/key
 sudo cat "$key" | python3 -I -c 'import sys; sys.exit(len(sys.stdin.buffer.read().strip()) < 32)' && sudo k3s kubectl -n ehos-system create secret generic ehos-ei-pseudonym-key-by-hand --from-file=key="$key"
 ```
 
-The last command makes the Secret `ehos-ei-pseudonym-key-by-hand` only if the file has a key that EHOS
+The third command makes the Secret `ehos-ei-pseudonym-key-by-hand` only if the file has a key that EHOS
 can read. The role read its key when it started, and Kubernetes writes each later change of its Secret in
 the file. So the file can have another key than the role uses.
 
-- **It made the Secret, and the recipients could read until now.** If nobody changed the key in the Secret
-  of the role after the role started, this is the key that EHOS took last. Name the new Secret in the
-  chart's `ei.pseudonymKey.existingSecret` with Helm. The role restarts with it, and nothing changes for
-  the recipients. If somebody changed the key, do not name the new Secret. Do as in the last case.
-- **It made the Secret, and EHOS refused their reads.** The pods have another key. Look for the right key
-  in the kit, as above.
-- **kubectl says that the Secret exists.** An earlier run of the command made it. The Secret has the key
-  from that time.
-- **`cat` finds no file.** No pod of the role runs on this server, so no pod has the key. Look for the key
-  in each recovery kit, and in the Secret that the role used before.
-- **It made no Secret, and there is no message.** The key can then be only in the memory of the role, and
-  it goes if a pod restarts. Do not stop or restart the role. Look for the key in each recovery kit, and
-  in the Secret that the role used before.
+If the command made the Secret, compare its key with the key that EHOS takes. Do this before the role
+uses the Secret. `ehosctl ei-recipients pseudonym-key` shows the fingerprint of the key that EHOS takes. The
+[installation guide](https://github.com/EmpoweredHouse/eh-os/blob/main/docs/INSTALLING.md#back-up-the-pseudonym-key-of-the-role-ei)
+says how to print the fingerprint of the key in a Secret.
+
+- **The fingerprints are the same, or EHOS has no pseudonym key yet.** Name the new Secret in the chart's
+  `ei.pseudonymKey.existingSecret` with Helm. The role restarts with it, and nothing changes for the
+  recipients.
+- **The fingerprints are not the same.** Do not name the new Secret. The key that EHOS takes can then be only
+  in the memory of the role: do as in the last case below.
+
+If the command made no Secret, see what it says:
+
+- **kubectl says that the Secret exists.** An earlier run of the command made it. It can have another key
+  than the pods now, or none. Run the third command again with another name for the Secret. Then compare the
+  key of that Secret.
+- **`cat` finds no file.** The first command can have failed. Run this command:
+
+  ```sh
+  sudo k3s kubectl -n ehos-system get pods -l app.kubernetes.io/name=ehos,app.kubernetes.io/component=ei --field-selector=status.phase=Running
+  ```
+
+  If it says `No resources found`, no pod has the key. Look for the key in each recovery kit, and in the
+  Secret that the role used before. If it says something else, start again with the first command.
+- **There is no message.** The file has no key. The key can then be only in the memory of the role, and it
+  goes if a pod restarts. Do not stop or restart the role. Look for the key in each recovery kit, and in the
+  Secret that the role used before.
 
 If no copy of the key is left, [give the role a new key](ei-recipients.md#give-the-role-a-new-key).
 
