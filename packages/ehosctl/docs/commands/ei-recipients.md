@@ -123,8 +123,9 @@ Empowered Intelligence  nPzL5s0c7n0o2V4m1S8yqkq3vZ0b8uT6w1xR9dHfJkM  15 January 
 The recipients read at https://ei.ehos.client.example/.
 ```
 
-A key that ended stays in the list as `ended`, until you remove it. If the installation does not run
-the role, the list says so.
+A key that ended stays in the list as `ended`, until you remove it. If a recipient has no live key, a
+line under the table says so. It also says when a new key must end without an Enterprise license, or
+that a new key needs one. If the installation does not run the role, the list says so.
 
 ## See what applications export
 
@@ -166,20 +167,27 @@ another key. `ehosctl ei-recipients pseudonym-key` shows the fingerprint. It nev
 If EHOS refused the last read because of another key, the command shows that key as offered. What you
 do then depends on why the key changed:
 
-- **You did not replace the key on purpose.** Look for the key that EHOS takes in the recovery kit, and
+- **Nobody replaced the key on purpose.** Look for the key that EHOS takes in the recovery kit, and
   in the Secret that the role used before. If you find it, restore it, and restart the role. The
   [installation guide](https://github.com/EmpoweredHouse/eh-os/blob/main/docs/INSTALLING.md#back-up-the-pseudonym-key-of-the-role-ei)
-  says how. Nothing then changes for the recipients.
-- **You replaced the key on purpose, for example because it leaked, or the key that EHOS takes is lost.**
-  Run `ehosctl ei-recipients pseudonym-key accept FINGERPRINT`.
+  says how. Nothing then changes for the recipients. If the role has that key again, do not accept the
+  offered one, also if another person restored the key. The command shows the offered key until a
+  recipient reads again.
+- **A person replaced the key on purpose, for example because it leaked, or the key that EHOS takes is
+  lost.** Run `ehosctl ei-recipients pseudonym-key accept FINGERPRINT`.
 
 **`accept` gives each recipient a new pseudonym for each person.** Each recipient must then read every
 view again from the start, so tell its owner. It cannot connect the new pseudonyms to the old ones.
-You cannot undo this. `ehosctl` asks first. Give `--yes` to accept without a question.
+You cannot undo this, and EHOS does not take the replaced key again. `ehosctl` asks first. Give `--yes`
+to accept without a question.
 
 After `accept`, an installation administrator writes a new recovery kit with
 `ehosctl server recovery-kit` ([Writing the recovery kit of an installation](server-recovery-kit.md)).
-The last kit can hold the replaced key.
+The last kit can hold the replaced key. The new kit takes the key from the Secret of the role. First
+make sure that the key there has the fingerprint that EHOS takes. The Secret can have another key, for
+example because a person restored the replaced one. The
+[installation guide](https://github.com/EmpoweredHouse/eh-os/blob/main/docs/INSTALLING.md#back-up-the-pseudonym-key-of-the-role-ei)
+says how to print the fingerprint of a key.
 
 EHOS does not take a key that it replaced before. If the role offers such a key:
 

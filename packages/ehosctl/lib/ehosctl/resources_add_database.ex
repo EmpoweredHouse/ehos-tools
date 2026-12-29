@@ -30,7 +30,7 @@ defmodule Ehosctl.ResourcesAddDatabase do
        (`EhosPlatform.Install.external_secret_held/2`), and refuses one it did not make for the
        same database.
     7. It installs the version that runs again, as `upgrade` does (`Ehosctl.Install.install/4`),
-       with every other setting kept from what runs (`Ehosctl.Install.kept/3`). The platform
+       with every other setting kept from what runs (`Ehosctl.Install.kept/4`). The platform
        writes the managing role into that Secret after its read of the release before the
        cluster changes (`EhosPlatform.Install.write_external_secret/5`), at the version step 6
        read: it makes one, or replaces the one step 6 read.
@@ -210,7 +210,7 @@ defmodule Ehosctl.ResourcesAddDatabase do
          :ok <- ExternalDatabaseList.readable_mail(installed.mail, name, version),
          listed = (installed.external_databases || []) ++ [entry],
          {:ok, kept} <-
-           Install.kept(parsed, %{installed | external_databases: listed}, version),
+           Install.kept(parsed, %{installed | external_databases: listed}, name, version),
          env = Ehosctl.SystemEnv.current().all(),
          # The mail is kept as it runs, so no refusal names an SMTP option it does not take, and
          # a stray SMTP_PASSWORD is neither refused nor written.

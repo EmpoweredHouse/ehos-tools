@@ -1,6 +1,7 @@
 Hammox.defmock(EhosPlatform.CommandRunnerMock, for: EhosPlatform.CommandRunner)
 Hammox.defmock(EhosPlatform.EnvMock, for: EhosPlatform.Env)
 Hammox.defmock(EhosPlatform.ClockMock, for: EhosPlatform.Clock)
+Hammox.defmock(EhosPlatform.K3d.LoopbackMock, for: EhosPlatform.K3d.Loopback)
 Hammox.defmock(EhosPlatform.PublicAddressMock, for: EhosPlatform.PublicAddress)
 Hammox.defmock(EhosPlatform.DnsMock, for: EhosPlatform.Dns)
 Hammox.defmock(EhosPlatform.CertificateLogMock, for: EhosPlatform.CertificateLog)

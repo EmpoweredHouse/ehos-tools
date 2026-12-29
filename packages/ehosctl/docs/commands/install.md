@@ -314,14 +314,27 @@ processing agreement of your company covers the recipient. EHOS does not check t
    an Enterprise license. The role itself needs none.
 
 `ehosctl` prints the address of the role, `https://ei.<host>/`, after each install. A host of
-sslip.io needs no DNS record, and the DNS records of public certificates cover the address.
+sslip.io needs no DNS record, and the DNS records of public certificates cover the address. If this
+EHOS does not have the role, `ehosctl` gives a warning in place of the address. It cannot tell this
+if the cluster has a pseudonym key from before, or if you named a Secret of your own for that key.
 
 `install` and `upgrade` keep the role on or off unless you give `--ei` or `--no-ei`. They also keep the
 names of its Secrets, and no other value under `ei` that a person set with Helm.
 
+If a change to the role failed, `ehosctl` cannot tell if the role runs. `install` and `upgrade` then
+refuse until you give `--ei` or `--no-ei`. The commands that change the
+[list of databases outside the installation](add-database.md#what-the-command-does) refuse too. They
+do the same if the role runs and they could not read each later revision of Helm.
+
+If a change stopped before it ended, `ehosctl` says how to end it with a rollback. If that change
+turned the role on or off, it also says which revision of Helm runs the role. After the rollback,
+give `--ei` or `--no-ei`.
+
 `--no-ei` stops the role, and no recipient can read. The recipients, their keys and the pseudonym key
 stay, so they read again after you turn the role on. A recipient then starts an interrupted read
-again.
+again. If you give `--no-ei` after a change to the role that failed or stopped, the pods of the role
+can stay in the cluster. No recipient can read through them. Helm does not remove them, because the
+last revision that it deployed does not have them.
 
 If you move EHOS to another host, the address of the role changes too. Each key file names the old
 address, so [give each recipient a new key](ei-recipients.md#give-a-recipient-a-new-key).
@@ -537,7 +550,10 @@ release, in its last deployed revision.
 - If a later revision is still pending, an install or upgrade runs or stopped before it ended.
   `install` refuses, and says how to end it.
 - If a later revision failed, `install` says so, and installs. If that revision changed the key of
-  OpenBao, or `ehosctl` cannot read it, `install` refuses.
+  OpenBao, or `ehosctl` cannot read it, `install` refuses. If it turned the role `ei` on or off,
+  `install` needs `--ei` or `--no-ei`.
+- If Helm no longer has a later revision, and the role `ei` runs, `install` needs one of these flags
+  too.
 - If `ehosctl` cannot read the name of a Secret of your own exactly, `install` refuses.
 
 ## Next steps

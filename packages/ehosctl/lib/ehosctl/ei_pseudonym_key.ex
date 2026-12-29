@@ -10,10 +10,11 @@ defmodule Ehosctl.EiPseudonymKey do
   offered another key, the reading says to restore the one that EHOS takes, which changes nothing
   for the recipients, or, when that one is lost or was replaced on purpose, as after a leak, to
   `accept` the offered one. That gives every recipient a new pseudonym for each person and cannot be
-  undone, so it asks first, unless `--yes`. A key that EHOS replaced before cannot be accepted: the
-  role's Secret holds it, or a pod still runs with it. `--json` prints EHOS's answer, kept to the
-  fields read, with what the text warns of under `warnings`, so that a script reads it before it
-  accepts a key.
+  undone, so it asks first, unless `--yes`. EHOS offers the other key until a recipient reads again,
+  also once the key it takes is back. An `accept` would then replace that key for good, so each text
+  says not to. A key that EHOS replaced before cannot be accepted: the role's Secret holds it, or a pod
+  still runs with it. `--json` prints EHOS's answer, kept to the fields read, with what the text warns
+  of under `warnings`, so that a script reads it before it accepts a key.
 
   It runs under `ehosctl ei-recipients` (`c:Ehosctl.Command.mounted/0`).
   """
@@ -30,6 +31,7 @@ defmodule Ehosctl.EiPseudonymKey do
   @path "/api/v1/ei-pseudonym-key"
   @look "ehosctl ei-recipients pseudonym-key"
   @fields ~w(pinned pinnedAt offered offeredAt acceptable)
+  @guide "https://github.com/EmpoweredHouse/eh-os/blob/main/docs/INSTALLING.md#back-up-the-pseudonym-key-of-the-role-ei"
 
   @impl Ehosctl.Command
   def name, do: :"pseudonym-key"
@@ -58,7 +60,7 @@ defmodule Ehosctl.EiPseudonymKey do
           name: "accept",
           about:
             "Accept the key that the role ei offers. Do this only if the key that EHOS takes is " <>
-              "lost, or you replaced it on purpose. Each recipient then gets a new pseudonym for " <>
+              "lost, or a person replaced it on purpose. Each recipient then gets a new pseudonym for " <>
               "each person. You cannot undo this. In any other case, restore the key that EHOS " <>
               "takes.",
           args: [
@@ -91,8 +93,8 @@ defmodule Ehosctl.EiPseudonymKey do
   # EHOS is not asked first what it is offered: the role can offer the key between two calls, so
   # the question comes before the one call, whatever EHOS then answers.
   def call([:accept], parsed, opts) do
-    installation = Keyword.fetch!(opts, :installation)
     fingerprint = parsed.args.fingerprint
+    installation = Keyword.fetch!(opts, :installation)
 
     expect = [
       status: 200,
@@ -102,7 +104,7 @@ defmodule Ehosctl.EiPseudonymKey do
       look: @look
     ]
 
-    with :ok <- confirmed(fingerprint, parsed.flags.yes),
+    with :ok <- confirmed(fingerprint, installation, parsed.flags.yes),
          {:ok, accepted} <-
            Api.write(
              opts,
@@ -114,13 +116,17 @@ defmodule Ehosctl.EiPseudonymKey do
     end
   end
 
-  defp confirmed(_fingerprint, true), do: :ok
+  defp confirmed(_fingerprint, _installation, true), do: :ok
 
-  defp confirmed(fingerprint, false) do
+  # The line over a command names the installation only at a terminal, and not under `--json` or `CI`.
+  defp confirmed(fingerprint, {name, %{"url" => url}}, false) do
     question =
-      "Accept the pseudonym key with the fingerprint #{Refusal.shown(fingerprint)}? #{follows()} " <>
-        "You cannot undo this. " <>
-        unless_on_purpose("answer no, restore it and restart the role")
+      "Accept the pseudonym key with the fingerprint #{Refusal.shown(fingerprint)} on the " <>
+        "installation #{name} (#{url})? #{follows()} #{for_good()} " <>
+        unless_on_purpose("answer no, restore it and restart the role") <>
+        " If the role has that key again, answer no. EHOS takes it at the next read. Answer yes " <>
+        "only if that key is lost, or a person replaced it on purpose, for example because it " <>
+        "leaked."
 
     case Terminal.confirm_at_terminal(question) do
       true ->
@@ -133,24 +139,32 @@ defmodule Ehosctl.EiPseudonymKey do
         {:error, :invalid,
          "The pseudonym key did not change, because nobody can answer here. " <>
            unless_on_purpose("restore it and restart the role") <>
-           " If you accept another key, each recipient gets a new pseudonym for each person, and " <>
-           "must read every view again from the start. You cannot undo this. To accept the key, " <>
-           "answer on a terminal, or give --yes."}
+           " If the role has that key again, do not accept another one. Accept another one only " <>
+           "if that key is lost, or a person replaced it on purpose, for example because it " <>
+           "leaked. #{follows("If you accept one, each recipient")} #{for_good()} To accept the " <>
+           "key, answer on a terminal, or give --yes."}
     end
   end
 
   # The one way that changes nothing for a recipient, so each text says it before `accept`. It is
-  # not for a person who replaced the key on purpose, as after a leak: they would put it back.
+  # not for a key that somebody replaced on purpose, as after a leak: that one would be back. The
+  # person who reads this can be another than the one who replaced the key, or who restored it.
   defp unless_on_purpose(restore),
     do:
       "The key that EHOS takes can still be in the recovery kit, or in an earlier Secret of the " <>
-        "role. If you did not replace that key on purpose, #{restore}. Then nothing changes for " <>
+        "role. If nobody replaced that key on purpose, #{restore}. Then nothing changes for " <>
         "the recipients."
 
-  defp follows,
+  defp follows(recipient \\ "Each recipient"),
     do:
-      "Each recipient gets a new pseudonym for each person, and must read every view again from " <>
-        "the start."
+      recipient <>
+        " gets a new pseudonym for each person, and must read every view again from the start."
+
+  # Said after `follows/0`, before a person accepts a key.
+  defp for_good,
+    do:
+      "What it read before does not join with what it reads next. EHOS does not take a replaced " <>
+        "key again. You cannot undo this."
 
   # EHOS gives each field, null for none. One that is left out is no null: of an answer without
   # `offered`, the text would say that EHOS refused the last read.
@@ -209,9 +223,10 @@ defmodule Ehosctl.EiPseudonymKey do
   defp warnings(%{"acceptable" => true}),
     do: [
       {refused(),
-       "#{unless_on_purpose("restore it and restart the role")} If you did this already, the next " <>
-         "read clears this warning.\nIf the key that EHOS takes is lost, or you replaced it on " <>
-         "purpose, accept the offered one. #{follows()} You cannot undo this."}
+       "#{unless_on_purpose("restore it and restart the role")} If the role has that key again, " <>
+         "do not accept the offered one. The next read clears this warning.\nIf the key that EHOS " <>
+         "takes is lost, or a person replaced it on purpose, for example because it leaked, " <>
+         "accept the offered one. #{follows()} " <> for_good()}
     ]
 
   defp warnings(_replaced_before),
@@ -231,9 +246,10 @@ defmodule Ehosctl.EiPseudonymKey do
        when is_binary(offered) do
     [
       "",
-      Output.commands("Only if the key that EHOS takes is lost, or you replaced it on purpose:", [
-        Config.command("#{@look} accept #{Shell.word(offered)}", installation)
-      ])
+      Output.commands(
+        "Only if the key that EHOS takes is lost, or a person replaced it on purpose:",
+        [Config.command("#{@look} accept #{Shell.word(offered)}", installation)]
+      )
     ]
   end
 
@@ -246,10 +262,19 @@ defmodule Ehosctl.EiPseudonymKey do
           "does not, an installation administrator writes a new kit",
         ".",
         installation
-      )
+      ) <> from_its_secret()
     ]
 
   defp ending(_key, _installation), do: []
+
+  # The kit takes the key from its Secret. Somebody can have changed that Secret after the pods of
+  # the role started, and a read tells only which key a pod started with. So a person checks the
+  # Secret before the kit.
+  defp from_its_secret,
+    do:
+      " The kit takes the key from the Secret of the role. First make sure that the key there has " <>
+        "the fingerprint that EHOS takes: the Secret can have another key.\nThe installation " <>
+        "guide says how: #{@guide}"
 
   defp accepted(key, installation),
     do:
@@ -266,7 +291,7 @@ defmodule Ehosctl.EiPseudonymKey do
               "installation administrator writes the kit",
             ", and gives it to the company that owns the installation.",
             installation
-          )}
+          ) <> from_its_secret()}
        ]}
 
   # The sentence that `words` and `rest` make, with the command that writes the kit between them.

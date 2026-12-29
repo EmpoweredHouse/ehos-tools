@@ -2597,6 +2597,50 @@ defmodule EhosPlatform.InstallTest do
              ]
     end
 
+    # A chart that knows the role makes the key with it.
+    test "warns that this EHOS does not run the role ei when its chart made no pseudonym key", %{
+      opts: opts,
+      dir: dir
+    } do
+      test = self()
+      opts = Keyword.merge(opts, ei: true, progress: &send(test, {:progress, &1}))
+
+      record_calls(key_answers(nil, nil, "ehos-ei-pseudonym-key"))
+      assert Install.server(opts) == {:ok, running(dir)}
+
+      assert for({:progress, {:warning, "This EHOS" <> _, _} = warning} <- drain(), do: warning) ==
+               [
+                 {:warning, "This EHOS does not run the role ei, so no recipient can read.",
+                  "Its chart made no pseudonym key, and each chart with this role makes one. " <>
+                    "The installation keeps the setting: when you upgrade to an EHOS with the " <>
+                    "role, the role starts, and production data can leave the installation. To " <>
+                    "prevent this, give --no-ei."}
+               ]
+    end
+
+    # The pods of the role can run with the key that they read as they started.
+    test "gives the address of the role ei when a Secret of the installation's own has no key", %{
+      opts: opts,
+      dir: dir
+    } do
+      test = self()
+      opts = Keyword.merge(opts, ei: true, progress: &send(test, {:progress, &1}))
+
+      for name <- ["office-key", "ehos-ei-pseudonym-key"] do
+        record_calls([
+          {{:helm, ["get", "values", "ehos"]}, pseudonym_named(name)}
+          | key_answers(nil, nil, name)
+        ])
+
+        own = %{"ei.pseudonymKey.existingSecret" => name}
+
+        assert opts |> Keyword.put(:own_secrets, own) |> Install.server() ==
+                 {:ok, %{running(dir, ei: []) | secrets: running(dir).secrets}}
+
+        refute Enum.any?(drain(), &match?({:progress, {:warning, "This EHOS" <> _, _}}, &1))
+      end
+    end
+
     test "keeps the credential the cluster holds when no token is given", %{opts: opts, dir: dir} do
       calls = record_calls([{pull_credential_step(), {"secret/ehos-pull-credential\n", 0}}])
 
@@ -3508,6 +3552,657 @@ defmodule EhosPlatform.InstallTest do
   metadata:
     name: ehos-acme-addresses
   """
+  # The prefix of the registry of the cluster `ehosctl local` makes (eh-os D-268).
+  @local_registry "k3d-ehos-local-registry.localhost:5111/"
+  # A test CA whose name constraints permit ehos.localhost alone, as the installation's CA does.
+  @localhost_pem File.read!("test/support/fixtures/certificates/ca-localhost.pem")
+  # What `ehosctl local` asks for: a release recent enough for the Traefik installed here.
+  @local_installed %{"version" => "0.50.0", "image" => "i", "chart" => "c"}
+
+  # eh-os D-268: the installation `local`, a k3d cluster on this computer that `ehosctl local`
+  # makes (EmpoweredHouse/eh-os#3003).
+  describe "server/1 for the installation local" do
+    setup %{tmp_dir: tmp_dir} do
+      home = Path.join(tmp_dir, "ehos")
+      dir = Path.join(home, "local")
+      File.mkdir_p!(dir)
+      File.write!(Path.join(dir, "kubeconfig"), "{}")
+
+      opts = [
+        name: "local",
+        server_command: "ehosctl local",
+        name_option: "--installation",
+        runner: CommandRunnerMock,
+        source: %Source{
+          chart: {:oci, "oci://ghcr.io/empoweredhouse/charts/ehos@" <> @digest},
+          modules: nil
+        },
+        home: home,
+        digest: @digest,
+        installed: @local_installed,
+        localhost: true,
+        local_registry: @local_registry,
+        license_server_url: "",
+        held: fn -> :ok end,
+        env: EnvMock,
+        clock: ClockMock,
+        registry: RegistryMock
+      ]
+
+      # GHCR_TOKEN is set, as on the computer of a developer, and must not reach the cluster.
+      stub(EnvMock, :get, fn
+        "GHCR_TOKEN" -> @token
+        _name -> nil
+      end)
+
+      stub(EnvMock, :user_home, fn -> @system_home end)
+      stub(ClockMock, :sleep, fn _ms -> :ok end)
+      stub(RegistryMock, :anonymous_pull, fn _repository -> :ok end)
+      stub_now()
+
+      %{opts: opts, dir: dir}
+    end
+
+    test "installs at ehos.localhost, with the cluster's registry, no license server and no pull credential",
+         %{opts: opts, dir: dir} do
+      calls = stopped_calls([], %{}, [])
+
+      assert {:ok, report} = Install.server(opts)
+      assert report.outcome == "EHOS is running at https://ehos.localhost."
+      assert report.next == ["ehosctl local invite EMAIL"]
+      refute Enum.any?(report.secrets, &(&1.kind == :pull_credential))
+
+      calls = calls.()
+      upgrade = helm_upgrade(calls)
+
+      assert ["--set", "governance.host=ehos.localhost"] in pairs(upgrade)
+
+      assert [
+               "--set",
+               "environments.allowedImagePrefixes={ghcr.io/empoweredhouse/,#{@local_registry}}"
+             ] in pairs(upgrade)
+
+      assert ["--set-json", ~s(governance.license.serverUrl="")] in pairs(upgrade)
+      refute Enum.any?(upgrade, &String.contains?(&1, "ehos-pull-credential"))
+      assert Enum.take(upgrade, -4) == local_cluster(dir)
+
+      # Nothing reads, writes or copies a pull credential, and the chart is pulled with none.
+      refute Enum.any?(calls, fn {_program, args} ->
+               Enum.any?(args, &String.contains?(&1, ["ehos-pull-credential", @token])) or
+                 "--registry-config" in args
+             end)
+
+      # The cluster's own context and kubeconfig, never another's.
+      for {"kubectl", args} <- calls,
+          do:
+            assert(
+              Enum.take(args, 4) == ["--kubeconfig", kubeconfig(dir), "--context", "ehos-local"]
+            )
+    end
+
+    test "refuses each option of local for any other installation, before anything runs",
+         %{opts: opts} do
+      mock_nothing_runs()
+
+      trial =
+        opts
+        |> Keyword.put(:name, "trial")
+        |> Keyword.drop([:localhost, :local_registry, :license_server_url])
+
+      for {option, value} <- [
+            localhost: true,
+            local_registry: @local_registry,
+            license_server_url: "",
+            unchecked: [3]
+          ] do
+        assert Install.server([{option, value} | trial]) ==
+                 {:error,
+                  "#{option} is only for the installation local, the cluster on this computer. " <>
+                    "Nothing was changed"}
+      end
+    end
+
+    test "refuses local without each of its options, or with one that a server takes in their place",
+         %{opts: opts} do
+      mock_nothing_runs()
+
+      for {changed, refusal} <- [
+            {[localhost: nil], "localhost"},
+            {[local_registry: nil], "local_registry"},
+            {[license_server_url: nil], "license_server_url"},
+            {[held: nil], "held"},
+            {[installed: nil], "installed"}
+          ] do
+        assert Install.server(Keyword.merge(opts, changed)) ==
+                 {:error, "The installation local needs #{refusal}. Nothing was changed"}
+      end
+
+      for {changed, refusal} <- [
+            {[host: "ehos.example.org"], "host"},
+            {[token: @token], "token"},
+            {[allowed_image_prefixes: ["ghcr.io/demo-org/"]], "allowed_image_prefixes"},
+            {[public_certificates: true], "public_certificates"},
+            {[username: "octocat"], "username"},
+            {[expected_mark: mark(4, "deployed")], "expected_mark"}
+          ] do
+        assert Install.server(Keyword.merge(opts, changed)) ==
+                 {:error,
+                  "The installation local takes no #{refusal}: the cluster on this computer has " <>
+                    "its own settings, and its Lease keeps other commands out. Nothing was changed"}
+      end
+
+      for registry <- [
+            "ghcr.io/",
+            "k3d-ehos-local-registry.localhost:5111/team/",
+            "k3d-ehos-local-registry.localhost/",
+            "registry.example:5111/",
+            "k3d-ehos-local-registry.localhost:70000/",
+            "localhost:5111/"
+          ] do
+        assert Install.server(Keyword.put(opts, :local_registry, registry)) ==
+                 {:error,
+                  "#{inspect(registry)} is not the prefix of a registry on this computer: a " <>
+                    "host under localhost, its port and a slash, with no path. Nothing was changed"}
+      end
+
+      assert Install.server(Keyword.put(opts, :license_server_url, "https://licenses.example")) ==
+               {:error,
+                ~s(license_server_url takes only the empty address, "", for which EHOS makes ) <>
+                  "no call to a license server. Nothing was changed"}
+    end
+
+    test "ends a stopped upgrade by a rollback to the stopped revision, never to the deployed one, then installs",
+         %{opts: opts, dir: dir} do
+      calls =
+        stopped_calls(
+          [{4, "deployed"}, {5, "pending-upgrade"}],
+          %{4 => local_values("0.49.0", @digest), 5 => local_values("0.50.0", @pending_digest)},
+          [deployment([@pending_digest])]
+        )
+
+      assert {:ok, _report} = Install.server(opts)
+
+      calls = calls.()
+
+      rollback =
+        {"helm", ["rollback", "ehos", "5", "--namespace", "ehos-system"] ++ local_cluster(dir)}
+
+      assert rollback in calls
+      assert index(calls, &(&1 == rollback)) < index(calls, &upgrade?/1)
+      refute Enum.any?(calls, &match?({"helm", ["uninstall" | _]}, &1))
+    end
+
+    test "ends a stopped first install by a rollback where a Deployment of EHOS is there, and uninstalls it where none is",
+         %{opts: opts, dir: dir} do
+      values = %{1 => local_values("0.50.0", @pending_digest)}
+
+      calls = stopped_calls([{1, "pending-install"}], values, [deployment([@pending_digest])])
+      assert {:ok, _report} = Install.server(opts)
+
+      rollback =
+        {"helm", ["rollback", "ehos", "1", "--namespace", "ehos-system"] ++ local_cluster(dir)}
+
+      assert index(calls.(), &(&1 == rollback)) < index(calls.(), &upgrade?/1)
+
+      calls = stopped_calls([{1, "pending-install"}], values, [])
+      assert {:ok, _report} = Install.server(opts)
+
+      uninstall =
+        {"helm",
+         ["uninstall", "ehos", "--namespace", "ehos-system", "--cascade", "foreground"] ++
+           ["--wait", "--timeout", "10m"] ++
+           local_cluster(dir)}
+
+      assert index(calls.(), &(&1 == uninstall)) < index(calls.(), &upgrade?/1)
+      refute Enum.any?(calls.(), &match?({"helm", ["rollback" | _]}, &1))
+    end
+
+    test "rolls back a stopped first install where a Deployment runs another image, and where a revision ran before",
+         %{opts: opts, dir: dir} do
+      values = Map.new(1..3, &{&1, local_values("0.50.0", @pending_digest)})
+
+      for {revisions, deployments, revision} <- [
+            {[{1, "pending-install"}], [deployment(["openbao:2"])], 1},
+            {[{1, "superseded"}, {2, "uninstalled"}, {3, "pending-install"}], [], 3},
+            {[{1, "pending-rollback"}], [deployment([@pending_digest])], 1}
+          ] do
+        calls = stopped_calls(revisions, values, deployments)
+        assert {:ok, _report} = Install.server(opts)
+
+        rollback =
+          {"helm",
+           ["rollback", "ehos", "#{revision}", "--namespace", "ehos-system"] ++ local_cluster(dir)}
+
+        assert index(calls.(), &(&1 == rollback)) < index(calls.(), &upgrade?/1)
+        refute Enum.any?(calls.(), &match?({"helm", ["uninstall" | _]}, &1))
+      end
+    end
+
+    test "ends nothing before GHCR is asked, and says nothing of GHCR_TOKEN when it refuses",
+         %{opts: opts} do
+      calls =
+        stopped_calls(
+          [{4, "deployed"}, {5, "pending-upgrade"}],
+          %{4 => local_values("0.49.0", @digest), 5 => local_values("0.50.0", @pending_digest)},
+          [deployment([@pending_digest])]
+        )
+
+      stub(RegistryMock, :anonymous_pull, fn _repository -> :refused end)
+
+      assert Install.server(opts) ==
+               {:error,
+                "GHCR refuses to give ghcr.io/empoweredhouse/ehos without a token: the package " <>
+                  "is private, or does not exist. The installation local installs only public " <>
+                  "images. Nothing was changed"}
+
+      refute Enum.any?(calls.(), &changes?/1)
+    end
+
+    test "refuses, with nothing changed, when Helm cannot read the release, and says to start the cluster",
+         %{opts: opts} do
+      calls =
+        record_calls([{{:helm, ["history"]}, {"Error: Kubernetes cluster unreachable\n", 1}}])
+
+      assert {:error, message} = Install.server(opts)
+      assert to_string(message) =~ "Kubernetes cluster unreachable"
+
+      assert to_string(message) =~
+               "Is the cluster on this computer running? `ehosctl local start` starts it."
+
+      refute to_string(message) =~ "tunnel"
+      refute Enum.any?(calls.(), &changes?/1)
+    end
+
+    # Helm drops the oldest revisions past its limit, so neither what ran nor OpenBao's keys can
+    # be told: nothing is uninstalled, and nothing is rolled back over a key it cannot read.
+    test "uninstalls no stopped first install whose history Helm cut, since a revision it dropped may have run",
+         %{opts: opts} do
+      values = Map.new(3..4, &{&1, local_values("0.50.0", @pending_digest)})
+      calls = stopped_calls([{3, "failed"}, {4, "pending-install"}], values, [])
+
+      assert {:error, refusal} = Install.server(opts)
+      assert refusal =~ "may give OpenBao another key of OpenBao than its data is under"
+      refute Enum.any?(calls.(), &changes?/1)
+    end
+
+    test "says what the cluster on this computer needs when it is not there or does not answer, and GHCR refuses",
+         %{opts: opts, dir: dir} do
+      calls =
+        record_calls([
+          {{:kubectl, ["get", "nodes"]},
+           {"The connection to the server 127.0.0.1 was refused\n", 1}}
+        ])
+
+      assert Install.server(opts) ==
+               {:error,
+                "The cluster on this computer does not answer (exit status 1). Start it with " <>
+                  "`ehosctl local start`:\nThe connection to the server 127.0.0.1 was refused\n"}
+
+      refute Enum.any?(calls.(), &changes?/1)
+
+      stopped_calls([], %{}, [])
+      test = self()
+      stub(RegistryMock, :anonymous_pull, fn _repository -> {:error, "timeout"} end)
+      progress = fn event -> send(test, event) end
+      assert {:ok, _report} = Install.server(Keyword.put(opts, :progress, progress))
+
+      assert_received {:warning,
+                       "ehosctl could not check that ghcr.io/empoweredhouse/ehos is public (timeout).",
+                       "The install goes on. If the package is private, the cluster cannot pull it."}
+
+      record_calls(fn
+        "helm", ["history" | _] ->
+          {"Error: release: not found\n", 1}
+
+        "helm", ["pull" | _] ->
+          {"Error: failed to authorize: response status code 403: denied\n", 1}
+
+        _program, _args ->
+          nil
+      end)
+
+      assert {:error, message} = Install.server(opts)
+      assert to_string(message) =~ "GHCR refused EHOS's chart without a token"
+      assert to_string(message) =~ "`helm registry logout ghcr.io`"
+      refute to_string(message) =~ "GHCR_TOKEN"
+
+      File.rm!(kubeconfig(dir))
+
+      assert Install.server(opts) ==
+               {:error, "#{kubeconfig(dir)} is missing. Make the cluster on this computer first"}
+    end
+
+    test "ends no stopped change when the installation's place cannot be read", %{
+      opts: opts,
+      dir: dir
+    } do
+      File.write!(Path.join(dir, "installation.json"), "not json")
+
+      calls =
+        stopped_calls(
+          [{4, "deployed"}, {5, "pending-upgrade"}],
+          %{4 => local_values("0.49.0", @digest), 5 => local_values("0.50.0", @pending_digest)},
+          [deployment([@pending_digest])]
+        )
+
+      assert {:error, _refusal} = Install.server(opts)
+      refute Enum.any?(calls.(), &changes?/1)
+    end
+
+    test "keeps a server's words for a reader of an installation named local", %{opts: opts} do
+      record_calls([{{:helm, ["history"]}, {"Error: Kubernetes cluster unreachable\n", 1}}])
+
+      reader = Keyword.drop(opts, [:localhost, :local_registry, :license_server_url])
+      assert {:error, message} = Install.installed(reader)
+      assert to_string(message) =~ "Is the tunnel open? `ehosctl local tunnel` opens it."
+    end
+
+    test "reads the host of an installation at ehos.localhost back", %{opts: opts} do
+      stopped_calls(
+        [{4, "deployed"}],
+        %{4 => local_values("0.50.0", @digest, %{"governance" => %{"host" => "ehos.localhost"}})},
+        [deployment([@digest])]
+      )
+
+      reader = Keyword.drop(opts, [:localhost, :local_registry, :license_server_url])
+      assert {:ok, %{host: "ehos.localhost"}} = Install.installed(reader)
+    end
+
+    test "says to give Docker more room, not to resize a server, when the cluster is small",
+         %{opts: opts} do
+      record_calls(fn
+        "helm", ["history" | _] ->
+          {"Error: release: not found\n", 1}
+
+        "kubectl", args ->
+          case step(args) do
+            ["get", "nodes", "-o", _jsonpath] -> {"1/4Gi", 0}
+            ["get", "secret", "ehos-local-ca" | _] -> {Base.encode64(@localhost_pem), 0}
+            _other -> nil
+          end
+
+        _program, _args ->
+          nil
+      end)
+
+      test = self()
+
+      assert {:ok, _report} =
+               Install.server(Keyword.put(opts, :progress, &send(test, {:progress, &1})))
+
+      assert for({:progress, {:warning, _head, _why} = line} <- drain(), do: line) == [
+               {:warning,
+                "The nodes of the cluster have 1000m of CPU and 4096 MiB of memory, and EHOS " <>
+                  "needs at least 2000m and 4952 MiB.",
+                "Kubernetes may then never schedule the grants Job of an application and its " <>
+                  "rollouts. The memory may then run out during an upgrade or a deployment, and " <>
+                  "Kubernetes stops pods. Give Docker on this computer 2 CPUs or more and 6 GB of " <>
+                  "memory or more. Docker Desktop sets them in its settings, under Resources."}
+             ]
+    end
+
+    test "installs over a failed last revision without ending anything", %{opts: opts} do
+      calls =
+        stopped_calls(
+          [{4, "deployed"}, {5, "failed"}],
+          %{4 => local_values("0.49.0", @digest), 5 => local_values("0.50.0", @pending_digest)},
+          []
+        )
+
+      assert {:ok, _report} = Install.server(opts)
+
+      refute Enum.any?(
+               calls.(),
+               &match?({"helm", [verb | _]} when verb in ["rollback", "uninstall"], &1)
+             )
+
+      assert Enum.any?(calls.(), &upgrade?/1)
+    end
+
+    test "refuses a release older than a stopped or failed last revision's, before anything changes",
+         %{opts: opts} do
+      for status <- ["pending-upgrade", "failed"] do
+        calls =
+          stopped_calls(
+            [{4, "deployed"}, {5, status}],
+            %{4 => local_values("0.49.0", @digest), 5 => local_values("0.51.0", @pending_digest)},
+            [deployment([@pending_digest])]
+          )
+
+        assert Install.server(opts) ==
+                 {:error,
+                  "EHOS 0.50.0 is older than 0.51.0, which revision 5 of Helm installs, and " <>
+                    "that EHOS may have changed the database. An older EHOS can fail on it. " <>
+                    "Install 0.51.0 or a later release. Nothing was changed"}
+
+        refute Enum.any?(calls.(), &changes?/1)
+      end
+    end
+
+    test "refuses a stopped or failed last revision whose release it cannot tell", %{opts: opts} do
+      calls =
+        stopped_calls(
+          [{4, "deployed"}, {5, "failed"}],
+          %{4 => local_values("0.49.0", @digest), 5 => {Jason.encode!(%{}), 0}},
+          []
+        )
+
+      assert Install.server(opts) ==
+               {:error,
+                "It cannot be told which release revision 5 of Helm installs, and that EHOS may " <>
+                  "have changed the database, so neither that EHOS 0.50.0 is not older. Nothing " <>
+                  "was changed"}
+
+      refute Enum.any?(calls.(), &changes?/1)
+    end
+
+    test "refuses to end a stopped change whose revisions have other keys of OpenBao",
+         %{opts: opts} do
+      other_key = %{"secrets" => %{"seal" => %{"existingSecret" => "other-seal"}}}
+
+      calls =
+        stopped_calls(
+          [{4, "deployed"}, {5, "pending-upgrade"}],
+          %{
+            4 => local_values("0.49.0", @digest),
+            5 => local_values("0.50.0", @pending_digest, other_key)
+          },
+          [deployment([@pending_digest])]
+        )
+
+      assert Install.server(opts) ==
+               {:error,
+                "The last change, revision 5 of Helm, which stopped before it ended, or a change " <>
+                  "between it and the revision that runs, may give OpenBao another key of " <>
+                  "OpenBao than its data is under. A rollback to end it could take the needed " <>
+                  "key out, so nothing chooses that key here. Nothing was changed"}
+
+      refute Enum.any?(calls.(), &changes?/1)
+    end
+
+    test "refuses to install over a failed revision that gave OpenBao another key, or one not read unless agreed",
+         %{opts: opts} do
+      other_key = %{"secrets" => %{"seal" => %{"currentKeyId" => "ehos-2"}}}
+
+      calls =
+        stopped_calls(
+          [{4, "deployed"}, {5, "failed"}],
+          %{
+            4 => local_values("0.49.0", @digest),
+            5 => local_values("0.50.0", @pending_digest, other_key)
+          },
+          [deployment([@digest])]
+        )
+
+      assert Install.server(opts) ==
+               {:error,
+                "Revision 5 of Helm, a change that failed, gives OpenBao another key than the " <>
+                  "last revision that Helm deployed, or than the chart's when none was. OpenBao " <>
+                  "may hold its data under that key, so nothing installs over it here. Finish " <>
+                  "the change with Helm, and keep both keys until it ends. Nothing was changed"}
+
+      refute Enum.any?(calls.(), &changes?/1)
+
+      # Helm cut revisions 3 and 4 from its history: installed over once the person agreed.
+      calls =
+        stopped_calls(
+          [{2, "deployed"}, {5, "failed"}],
+          %{2 => local_values("0.49.0", @digest), 5 => local_values("0.50.0", @pending_digest)},
+          [deployment([@digest])]
+        )
+
+      not_read =
+        "ehosctl did not check 2 revisions of Helm, from 3 to 4. Helm no longer has each of " <>
+          "them, or there are too many to read. If a person changed the key of OpenBao in one, " <>
+          "and that change did not succeed, OpenBao can use another key than ehosctl gives it. " <>
+          "Finish that change with Helm first, or agree to install over them. Nothing was changed"
+
+      for agreed <- [nil, [3], [4, 3]] do
+        assert Install.server(Keyword.put(opts, :unchecked, agreed)) == {:error, not_read}
+      end
+
+      refute Enum.any?(calls.(), &changes?/1)
+
+      assert {:ok, _report} = Install.server(Keyword.put(opts, :unchecked, [3, 4]))
+      assert Enum.any?(calls.(), &upgrade?/1)
+    end
+
+    test "ends a stopped change only once the Helm that made it can no longer run", %{opts: opts} do
+      # The clock reads 09:15:42 UTC. Helm waits up to 10 minutes three times; one more is given,
+      # up to the next whole minute.
+      for {updated, verdict} <- [
+            {"2026-10-31T09:45:10.123456789+01:00", {"08:45", "09:17"}},
+            {"2026-10-31T08:44:00Z", {"08:44", "09:16"}},
+            {"2026-10-31T08:43:59Z", :ended}
+          ] do
+        calls =
+          stopped_calls(
+            [{4, "deployed"}, {5, "pending-upgrade", updated}],
+            %{4 => local_values("0.49.0", @digest), 5 => local_values("0.50.0", @pending_digest)},
+            [deployment([@pending_digest])]
+          )
+
+        case verdict do
+          {started, until} ->
+            assert Install.server(opts) ==
+                     {:error,
+                      "The last change, revision 5 of Helm, started at #{started} UTC on 31 " <>
+                        "October 2026, and the Helm that made it may still run until #{until} " <>
+                        "UTC on 31 October 2026. Run this again after that. Nothing was changed"}
+
+            refute Enum.any?(calls.(), &changes?/1)
+
+          :ended ->
+            assert {:ok, _report} = Install.server(opts)
+            assert {"helm", ["rollback", "ehos", "5" | _]} = Enum.find(calls.(), &changes?/1)
+        end
+      end
+    end
+
+    test "ends no stopped change whose start Helm does not tell", %{opts: opts} do
+      calls =
+        stopped_calls(
+          [{4, "deployed"}, {5, "pending-upgrade", nil}],
+          %{4 => local_values("0.49.0", @digest), 5 => local_values("0.50.0", @pending_digest)},
+          [deployment([@pending_digest])]
+        )
+
+      assert Install.server(opts) ==
+               {:error,
+                "It cannot be told when the last change, revision 5 of Helm, started, so the " <>
+                  "Helm that made it may still run. Nothing was changed"}
+
+      refute Enum.any?(calls.(), &changes?/1)
+    end
+
+    test "ends a stopped change only while it holds the installation's Lease", %{opts: opts} do
+      calls =
+        stopped_calls(
+          [{4, "deployed"}, {5, "pending-upgrade"}],
+          %{4 => local_values("0.49.0", @digest), 5 => local_values("0.50.0", @pending_digest)},
+          [deployment([@pending_digest])]
+        )
+
+      # The pull credential's step asks first, and changes nothing for local.
+      Process.put(:asked, 0)
+
+      lost =
+        Keyword.put(opts, :held, fn ->
+          asked = Process.put(:asked, Process.get(:asked) + 1)
+          if asked == 0, do: :ok, else: {:error, "The Lease of local is lost."}
+        end)
+
+      assert Install.server(lost) ==
+               {:error,
+                "The Lease of local is lost. The install stopped before the end of the stopped " <>
+                  "change; what came before it stays."}
+
+      refute Enum.any?(calls.(), &changes?/1)
+    end
+  end
+
+  # Records the calls of server/1 for `local`, with Helm's history of `revisions`, the values of
+  # each revision in `values`, and the Deployments of ehos-system `deployments`.
+  defp stopped_calls(revisions, values, deployments) do
+    record_calls(fn
+      "helm", ["history" | _] ->
+        if revisions == [], do: {"Error: release: not found\n", 1}, else: history(revisions)
+
+      "helm", ["get", "values", "ehos", "--namespace", "ehos-system", "--kube-context" | rest] ->
+        Map.fetch!(values, rest |> List.last() |> String.to_integer())
+
+      "kubectl", args ->
+        case step(args) do
+          ["get", "deployments", "-n", "ehos-system" | _] ->
+            {Jason.encode!(%{"items" => deployments}), 0}
+
+          ["get", "secret", "ehos-local-ca" | _] ->
+            {Base.encode64(@localhost_pem), 0}
+
+          _other ->
+            nil
+        end
+
+      _program, _args ->
+        nil
+    end)
+  end
+
+  # A revision's values as server/1 writes them for EHOS `version`, its image by `digest`.
+  defp local_values(version, digest, extra \\ %{}) do
+    {Jason.encode!(
+       Map.merge(
+         %{
+           "installed" => %{@local_installed | "version" => version},
+           "image" => %{"repository" => "ghcr.io/empoweredhouse/ehos", "digest" => digest}
+         },
+         extra
+       )
+     ), 0}
+  end
+
+  defp kubeconfig(dir), do: Path.join(dir, "kubeconfig")
+  defp local_cluster(dir), do: ["--kube-context", "ehos-local", "--kubeconfig", kubeconfig(dir)]
+
+  defp upgrade?({"helm", ["upgrade", "--install", "ehos" | _]}), do: true
+  defp upgrade?(_call), do: false
+
+  defp helm_upgrade(calls) do
+    {"helm", args} = Enum.find(calls, &upgrade?/1)
+    args
+  end
+
+  defp pairs(args), do: Enum.chunk_every(args, 2, 1, :discard)
+  defp index(calls, fun), do: Enum.find_index(calls, fun)
+
+  # A call that changes the cluster: anything but a read.
+  defp changes?({"helm", [verb | _]}), do: verb not in ["history", "get", "list", "pull"]
+
+  defp changes?({"kubectl", args}),
+    do: hd(step(args)) not in ["get", "auth", "version"]
+
+  defp changes?(_call), do: false
+
   describe "server/1 with public certificates" do
     @public_host "ehos.client.example"
     @challenge "4f2c._acme-dns.ehos.client.example"
@@ -6945,7 +7640,8 @@ defmodule EhosPlatform.InstallTest do
                   installed(@installed)
                   | revision: 4,
                     mark: mark(5, "failed"),
-                    last: %{revision: 5, status: "failed", description: "failed at 5"}
+                    last: %{revision: 5, status: "failed", description: "failed at 5"},
+                    failed_version: @installed["version"]
                 }}
 
       assert for({:helm, args} <- drain(), do: args) ==
@@ -7137,7 +7833,8 @@ defmodule EhosPlatform.InstallTest do
                         status: "pending-upgrade",
                         description: "pending-upgrade at 7",
                         applied: nil,
-                        seal: seal
+                        seal: seal,
+                        ei: seal
                       }
                   }}
 
@@ -7177,7 +7874,8 @@ defmodule EhosPlatform.InstallTest do
                       status: "pending-upgrade",
                       description: "pending-upgrade at 25",
                       applied: false,
-                      seal: nil
+                      seal: nil,
+                      ei: nil
                     }
                 }}
 
@@ -7211,7 +7909,8 @@ defmodule EhosPlatform.InstallTest do
                         status: "pending-upgrade",
                         description: "pending-upgrade at #{pending}",
                         applied: nil,
-                        seal: :unread
+                        seal: :unread,
+                        ei: :unread
                       }
                   }}
 
@@ -7282,7 +7981,8 @@ defmodule EhosPlatform.InstallTest do
                         status: status,
                         description: "#{status} at 1",
                         applied: applied,
-                        seal: nil
+                        seal: nil,
+                        ei: nil
                       }
                   }}
 
@@ -7294,7 +7994,43 @@ defmodule EhosPlatform.InstallTest do
       end
     end
 
-    test "cannot tell whether a pending revision is applied when it names the deployed image or cannot be read",
+    # A change of the settings alone. The way out is the revision that the cluster has: it neither
+    # starts a role that was stopped nor leaves the pods of one.
+    test "tells by the Deployment of the role ei if a change of it is applied that keeps the image",
+         %{opts: opts, home: home} do
+      role = &{Jason.encode!(%{"image" => %{"digest" => @digest}, "ei" => %{"enabled" => &1}}), 0}
+      ehos = deployment([@digest], "ehos-governance")
+      with_role = [ehos, deployment([@digest], "ehos-ei")]
+
+      for {deployed, pending, answer, applied} <- [
+            {true, false, {%{"items" => with_role}, 0}, false},
+            {true, false, {%{"items" => [ehos]}, 0}, true},
+            {true, false, {%{"items" => []}, 0}, true},
+            {false, true, {%{"items" => with_role}, 0}, true},
+            {false, true, {%{"items" => [ehos]}, 0}, false},
+            {nil, true, {%{"items" => [ehos]}, 0}, false},
+            {true, false, {"Unable to connect", 1}, nil}
+          ] do
+        {body, status} = answer
+
+        mock_runs([
+          {"helm", history([{4, "deployed"}, {5, "pending-upgrade"}])},
+          {"helm", role.(deployed)},
+          {"helm", manifest(nil)},
+          {"helm", role.(pending)},
+          {"kubectl", {Jason.encode!(body, pretty: true), status}}
+        ])
+
+        assert {{^deployed, ^pending, ^answer}, {:ok, %{last: %{applied: ^applied, ei: 5}}}} =
+                 {{deployed, pending, answer}, Install.installed(opts)}
+
+        assert drain() ==
+                 Enum.map(helm_reads(home, 4) ++ [pending_values(home, 5)], &{:helm, &1}) ++
+                   [{:kubectl, deployments_read(home)}]
+      end
+    end
+
+    test "cannot tell whether a pending revision is applied when it names the deployed image and keeps the role ei, or cannot be read",
          %{opts: opts, home: home} do
       for {answers, read_deployments?, seal} <- [
             {[{"helm", values(@digest)}], false, nil},
@@ -7366,6 +8102,45 @@ defmodule EhosPlatform.InstallTest do
 
       assert {:ok, %{last: %{seal: %{revisions: [6], all_read?: false}}}} =
                Install.installed(opts)
+    end
+
+    # A rollback to the deployed revision gives the role back what that revision has.
+    test "names the newest revision since the deployed one that turned the role ei on or off", %{
+      opts: opts
+    } do
+      values = &{Jason.encode!(%{"installed" => @installed, "ei" => %{"enabled" => &1}}), 0}
+
+      for {running, failed, pending, ei} <- [
+            {true, true, true, nil},
+            {true, true, false, 6},
+            {false, false, true, 6},
+            {true, false, true, 5},
+            {true, false, false, 6}
+          ] do
+        mock_runs([
+          {"helm", history([{4, "deployed"}, {5, "failed"}, {6, "pending-upgrade"}])},
+          {"helm", values.(running)},
+          {"helm", manifest(nil)},
+          {"helm", values.(pending)},
+          {"helm", values.(failed)}
+        ])
+
+        assert {{^running, ^failed, ^pending}, {:ok, %{last: %{revision: 6, ei: ^ei}}}} =
+                 {{running, failed, pending}, Install.installed(opts)}
+      end
+
+      # The one between cannot be read.
+      for {pending, ei} <- [{true, :unread}, {false, 6}] do
+        mock_runs([
+          {"helm", history([{4, "deployed"}, {5, "failed"}, {6, "pending-upgrade"}])},
+          {"helm", values.(true)},
+          {"helm", manifest(nil)},
+          {"helm", values.(pending)},
+          {"helm", {"Error: timed out\n", 1}}
+        ])
+
+        assert {^pending, {:ok, %{last: %{ei: ^ei}}}} = {pending, Install.installed(opts)}
+      end
     end
 
     test "names no other key of OpenBao for a first install, but one that failed before it had",
@@ -7910,6 +8685,70 @@ defmodule EhosPlatform.InstallTest do
       end
     end
 
+    # Helm can have applied a change that failed, so the deployed revision does not say if the role
+    # runs, through which production data leaves the installation.
+    test "names the last later revision that turned the role ei on or off", %{opts: opts} do
+      on = %{"enabled" => true}
+      off = %{"enabled" => false}
+
+      for {deployed, later, revision} <- [
+            {on, [off], 5},
+            {off, [on], 5},
+            # With none given, the chart does not run the role.
+            {on, [nil], 5},
+            {nil, [on], 5},
+            {on, [off, on], 5},
+            {on, [off, nil], 6},
+            {on, [on], nil},
+            {nil, [off], nil}
+          ] do
+        values = &{Jason.encode!(%{"installed" => @installed, "ei" => &1}), 0}
+
+        mock_helm(
+          [
+            history([{4, "deployed"} | later |> Enum.with_index(5) |> Enum.map(&failed_at/1)]),
+            values.(deployed),
+            manifest(nil)
+          ] ++ Enum.map(later, values)
+        )
+
+        assert {{^deployed, ^later}, {:ok, %{failed_ei: ^revision, failed_seal: nil}}} =
+                 {{deployed, later}, Install.installed(opts)}
+      end
+    end
+
+    # Its migrations can have run, and an older EHOS can fail on the database then. A revision that
+    # a person made with Helm can say no version.
+    test "gives the newest EHOS of the later revisions", %{opts: opts} do
+      for {later, newest} <- [
+            {["0.52.0", "0.51.0"], "0.52.0"},
+            {["0.9.0", "0.10.0"], "0.10.0"},
+            {["0.51.0", nil], "0.51.0"},
+            {["newest"], nil}
+          ] do
+        values = &{Jason.encode!(%{"installed" => %{@installed | "version" => &1}}), 0}
+
+        mock_helm(
+          [
+            history([{4, "deployed"} | later |> Enum.with_index(5) |> Enum.map(&failed_at/1)]),
+            values.("0.51.0"),
+            manifest(nil)
+          ] ++ Enum.map(later, values)
+        )
+
+        assert {^later, {:ok, %{failed_version: ^newest}}} = {later, Install.installed(opts)}
+      end
+    end
+
+    test "names a first install that failed with the role ei", %{opts: opts} do
+      mock_helm([
+        history([{1, "failed"}]),
+        {Jason.encode!(%{"installed" => @installed, "ei" => %{"enabled" => true}}), 0}
+      ])
+
+      assert {:ok, %{running: :none, ei: nil, failed_ei: 1}} = Install.installed(opts)
+    end
+
     # Helm keeps 10 revisions by default, and one that is not read may have changed OpenBao's key.
     test "tells the later revisions that it did not read", %{opts: opts} do
       same = {Jason.encode!(%{"installed" => @installed}), 0}
@@ -7917,7 +8756,8 @@ defmodule EhosPlatform.InstallTest do
       explanation =
         "Helm no longer has each of them, or there are too many to read. If a person changed " <>
           "the key of OpenBao in one, and that change did not succeed, OpenBao can use another " <>
-          "key than ehosctl gives it. Finish that change with Helm first."
+          "key than ehosctl gives it. Finish that change with Helm first. If one of them was a " <>
+          "change with --ei or --no-ei, give that flag to `ehosctl install`."
 
       for {listed, unchecked, said} <- [
             {6..6, [5], "revision 5 of Helm"},
@@ -9376,7 +10216,8 @@ defmodule EhosPlatform.InstallTest do
     {Jason.encode!(%{"installed" => @installed, "image" => image}), 0}
   end
 
-  # What installed/1 reads with revision 4 deployed and 5 left pending-upgrade.
+  # What installed/1 reads with revision 4 deployed and 5 left pending-upgrade. No revision has
+  # another role `ei`, so that is `:unread` exactly where the key of OpenBao is.
   defp pending_upgrade(applied, seal \\ nil),
     do: %{
       installed(@installed)
@@ -9387,7 +10228,8 @@ defmodule EhosPlatform.InstallTest do
           status: "pending-upgrade",
           description: "pending-upgrade at 5",
           applied: applied,
-          seal: seal
+          seal: seal,
+          ei: seal
         },
         mark: mark(5, "pending-upgrade")
     }
@@ -9402,13 +10244,16 @@ defmodule EhosPlatform.InstallTest do
           status: "pending-upgrade",
           description: "pending-upgrade at 6",
           applied: applied,
-          seal: seal
+          seal: seal,
+          ei: seal
         }
     }
 
   # A Deployment of `ehos-system` as kubectl gives it, its pods running `images`, an image of
   # EHOS named by digest as the chart names it.
-  defp deployment(images) do
+  defp failed_at({_values, revision}), do: {revision, "failed"}
+
+  defp deployment(images, name \\ "d") do
     named =
       for image <- images,
           do:
@@ -9418,7 +10263,7 @@ defmodule EhosPlatform.InstallTest do
             )
 
     %{
-      "metadata" => %{"name" => "d"},
+      "metadata" => %{"name" => name},
       "spec" => %{
         "replicas" => 2,
         "template" => %{
@@ -9454,10 +10299,13 @@ defmodule EhosPlatform.InstallTest do
 
   defp history(revisions) do
     listed =
-      for {revision, status} <- revisions do
+      for listed <- revisions do
+        {revision, status, updated} =
+          with {revision, status} <- listed, do: {revision, status, "2026-10-12T12:40:00+00:00"}
+
         %{
           "revision" => revision,
-          "updated" => "2026-10-12T12:40:00+00:00",
+          "updated" => updated,
           "status" => status,
           "chart" => "ehos-0.5.0",
           "app_version" => "0.5.0",
@@ -9576,6 +10424,8 @@ defmodule EhosPlatform.InstallTest do
       external_under_development: nil,
       warnings: [],
       failed_seal: nil,
+      failed_ei: nil,
+      failed_version: nil,
       removed: nil,
       unchecked: [],
       revision: if(running != :none, do: 1),
