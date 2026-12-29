@@ -100,6 +100,25 @@ defmodule Ehosctl.ResourcesListChangeTest do
   end
 
   for command <- ~w(mark-gone remove-database) do
+    # Helm would otherwise stop the role, and give it another pseudonym key.
+    test "resources #{command} keeps the role ei and the names of the Secrets with its keys", %{
+      opts: opts
+    } do
+      own = %{
+        "ei.pseudonymKey.existingSecret" => "office-pseudonyms",
+        "ei.cursorKey.existingSecret" => "office-cursors"
+      }
+
+      runs([listed("ledger")], %{running: @with_role, ei: true, own_secrets: own})
+
+      assert {0, _stdout, _stderr} =
+               ehosctl(["resources", unquote(command), "ledger" | @on_acme], opts)
+
+      assert_received {:server, server}
+      assert server[:ei] == true
+      assert server[:own_secrets] == own
+    end
+
     test "resources #{command} refuses after a change of the role ei that failed", %{opts: opts} do
       runs([listed("ledger")], %{running: @with_role, ei: false, failed_ei: 5})
 
