@@ -864,7 +864,7 @@ defmodule Ehosctl.PromotionsTest do
 
       # The notice above names the reason that holds: the authority does not change.
       assert notice(stdout, "This promotion ") ==
-               "This promotion lets out more personal data or values that a pseudonym hid. To " <>
+               "This promotion lets out personal data or values that a pseudonym hid. To " <>
                  "approve it, you also need the right to register the application in " <>
                  "production. Ask for the role ehos.registrar there."
     end
@@ -885,6 +885,63 @@ defmodule Ehosctl.PromotionsTest do
                - customer_id: leaves as it is, no longer as a pseudonym. Label: "Label of customer_id".
              The person who approves this promotion must also hold ehos.application.register in production. Each of these values is a reason:
              - orders.customer_id
+             """
+    end
+
+    test "says that another read model takes the place of a view under the same name, how each " <>
+           "value of the old view left, and which one no longer leaves as a pseudonym",
+         %{provider: provider, opts: opts} do
+      old = [
+        stopped("id", "plain", %{}),
+        stopped("customer_id", "pseudonym", %{}),
+        stopped("email", "plain", %{"personal" => true}),
+        stopped("phone", "plain", %{"personal" => true, "free_text" => true})
+      ]
+
+      # The contract no longer marks `email` as personal data.
+      new = [
+        value("id", %{}),
+        value("customer_id", %{"change" => "exit", "from" => "pseudonym", "widens" => true}),
+        value("email", %{}),
+        value("phone", %{"personal" => true, "free_text" => true, "widens" => true})
+      ]
+
+      views = [
+        %{view("orders", "stops", old) | "document" => %{"from" => true, "to" => false}},
+        Map.merge(view("orders", "starts", new), %{
+          "read_model" => "orders_by_day",
+          "document" => %{"from" => false, "to" => true}
+        }),
+        view("returns", "starts", [value("id", %{})]),
+        view("suppliers", "starts", [value("id", %{})]),
+        view("price_lists", "stops", [])
+      ]
+
+      api(provider, "GET", @review_path, 200, exporting(%{ei_export() | "views" => views}))
+
+      {0, stdout, ""} = ehosctl(["promotions", "show", @promotion], opts)
+
+      assert recipients(stdout) == """
+             - orders: no longer leaves the installation. Another read model takes its place, under the same name. Label: "Label of orders".
+               Recipients used to read it as documents too.
+               - id: it used to leave as it is. Label: "Label of id".
+               - customer_id: it used to leave as a pseudonym. Label: "Label of customer_id".
+               - email: it used to leave as it is. Personal data. Label: "Label of email".
+               - phone: it used to leave as it is. Personal data. Label: "Label of phone".
+             - orders: starts to leave the installation. It is another read model than before, under the same name. Label: "Label of orders".
+               Recipients will also read it as documents: each row with a title and the labels of its fields.
+               - id: as it is. Label: "Label of id".
+               - customer_id: leaves as it is, no longer as a pseudonym. Label: "Label of customer_id".
+               - email: as it is. Label: "Label of email".
+               - phone: as it is. Personal data. Free text: names inside it leave as they are. Label: "Label of phone".
+             - returns: starts to leave the installation. Label: "Label of returns".
+               - id: as it is. Label: "Label of id".
+             - suppliers: starts to leave the installation. Label: "Label of suppliers".
+               - id: as it is. Label: "Label of id".
+             - price_lists: no longer leaves the installation. Label: "Label of price_lists".
+             The person who approves this promotion must also hold ehos.application.register in production. Each of these values is a reason:
+             - orders.customer_id
+             - orders.phone
              """
     end
 
@@ -990,8 +1047,25 @@ defmodule Ehosctl.PromotionsTest do
         - note: still leaves as it is. EHOS gives a change of it that this ehosctl does not know: renamed. Label: "Label of note".
       """
 
+      # A view of the same name, and the one that takes its place.
+      place = [
+        view("orders", "stops", [stopped("area", "region", %{})]),
+        %{
+          view("orders", "starts", [value("area", %{"to" => "region"})])
+          | "read_model" => "orders_by_day"
+        }
+      ]
+
+      places = """
+      - orders: no longer leaves the installation. Another read model takes its place, under the same name. Label: "Label of orders".
+        - area: it used to leave as region. This ehosctl does not know what region means. Label: "Label of area".
+      - orders: starts to leave the installation. It is another read model than before, under the same name. Label: "Label of orders".
+        - area: as region. This ehosctl does not know what region means. Label: "Label of area".
+      """
+
       for {views, said} <- [
             {[view("orders", "renamed", fields)], changes},
+            {place, places},
             {[], "It changes nothing in the views that leave the installation.\n"}
           ] do
         export = %{unchanged(from, to) | "views" => views}
@@ -1173,7 +1247,7 @@ defmodule Ehosctl.PromotionsTest do
          %{provider: provider, opts: opts} do
       authority = "changes the authority of the application"
       opens = "opens capabilities to an AI assistant"
-      data = "lets out more personal data or values that a pseudonym hid"
+      data = "lets out personal data or values that a pseudonym hid"
 
       right =
         ", you also need the right to register the application in production. Ask for the role " <>
@@ -1552,6 +1626,10 @@ defmodule Ehosctl.PromotionsTest do
         },
         changes
       )
+
+  # A value, with `marks`, of a view that stops because another read model takes its place.
+  defp stopped(field, from, marks),
+    do: value(field, Map.merge(%{"change" => "stops", "from" => from, "to" => nil}, marks))
 
   # What `stdout` says under the last label, for the recipients, without its indentation.
   defp recipients(stdout) do

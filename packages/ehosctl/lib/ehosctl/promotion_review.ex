@@ -509,14 +509,15 @@ defmodule Ehosctl.PromotionReview do
 
   # Each reason EHOS has to ask the approver for the right to register: another authority (eh-os
   # D-119), a capability opened to an assistant (D-214), and what recipients start to get (D-260):
-  # personal data, or a value that a pseudonym hid from them.
+  # personal data, or a value that a pseudonym hid from them. They can already have the same
+  # personal data, from the read model whose place another one takes, so this says no "more".
   defp right_reasons(review) do
     for {true, reason} <- [
           {review["authority"] == "changed", "changes the authority of the application"},
           {match?([_ | _], review["diff"]["capabilities_opened"]),
            "opens capabilities to an AI assistant"},
           {match?(%{"widens" => true}, review["ei_export"]),
-           "lets out more personal data or values that a pseudonym hid"}
+           "lets out personal data or values that a pseudonym hid"}
         ],
         do: reason
   end

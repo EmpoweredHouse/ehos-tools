@@ -40,7 +40,7 @@ The console shows the same promotions on the page of the application, and on its
   approve one of these promotions, also hold `ehos.application.register` there:
   - a promotion that changes the authority of the application;
   - a promotion that opens a capability of the application to AI assistants;
-  - a promotion that lets more personal data leave the installation;
+  - a promotion that lets a value start to leave the installation, when the value is personal data;
   - a promotion that lets a value leave as it is, when the value left as a pseudonym before.
 
 ## List the candidates and promotions of an application
@@ -170,6 +170,25 @@ Read the values that have a mark first:
 The review also names a value that leaves as before, when the contract now marks it as personal
 data, or no longer does.
 
+Another read model can take the place of a view and keep its name. The review then shows 2 views of
+that name: the old view, which stops, and the new view, which starts. Each one has all its values, so
+that you can compare them:
+
+```text
+- orders: no longer leaves the installation. Another read model takes its place, under the same name. Label: "Orders".
+  - id: it used to leave as it is. Label: "Order".
+  - customer_id: it used to leave as a pseudonym. Label: "Customer".
+- orders: starts to leave the installation. It is another read model than before, under the same name. Label: "Orders".
+  - id: as it is. Label: "Order".
+  - customer_id: leaves as it is, no longer as a pseudonym. Label: "Customer".
+```
+
+This also occurs when the team of the application only gave the contract or the read model another
+name. The same data can then leave as before. Personal data in the new view still counts as data that
+starts to leave. If the contract no longer marks a value of the old view as personal data, only the
+old view shows the mark. The old view does not show the other 2 marks. `--json` gives the contract and
+the read model of each view.
+
 For some of these changes, the person who approves the promotion must hold both
 `ehos.release.approve` and `ehos.application.register` in production. The review then names each
 value that is a reason:
@@ -193,8 +212,8 @@ If the candidate has no export document, or EHOS refused it, no view and no busi
 leaves with this version. The review says that no view leaves. If EHOS refused the document, the
 review also gives the reasons. Recipients see that the export is paused, but not the reasons.
 
-The review compares what leaves, not the contracts. A value can start to leave because its contract
-no longer marks it as personal data. The review then shows it without that mark. To find such a
+The review compares the export documents, not the contracts. A value can start to leave because its
+contract no longer marks it as personal data. The review then shows it without that mark. To find such a
 change, read the changes of the code.
 
 The review shows nothing about recipients for a utility service. It also shows nothing if the EHOS

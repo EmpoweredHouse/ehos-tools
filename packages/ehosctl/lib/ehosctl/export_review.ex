@@ -6,13 +6,15 @@ defmodule Ehosctl.ExportReview do
 
   A view is a read model that the contract lets a recipient, a system outside the installation,
   read from production. A value of it leaves as it is (`plain`) or as a pseudonym (`pseudonym`).
-  EHOS lists only what changes. It marks personal data, free text, and an identifier when the
-  contract does not say whose it is, and each value for which the approver needs the right to
-  register the application (`widens`). A side whose document EHOS refused (`paused`), or that has
-  none (`none`), lets no view leave. The business description of the application leaves only while a
-  view does, and `description` says so of each side: the approver of the first view lets it leave
-  too. A state, a change or a way out that this `ehosctl` does not know, as a later EHOS may give,
-  is said as EHOS gives it, so that the text neither passes over it nor takes it for another.
+  EHOS lists only what changes. When another read model takes the place of a view under the same
+  name, it lists the old view, which stops, and the new one, which starts, each with every value.
+  It marks personal data, free text, and an identifier when the contract does not say whose it is,
+  and each value for which the approver needs the right to register the application (`widens`). A
+  side whose document EHOS refused (`paused`), or that has none (`none`), lets no view leave. The
+  business description of the application leaves only while a view does, and `description` says so
+  of each side: the approver of the first view lets it leave too. A state, a change or a way out
+  that this `ehosctl` does not know, as a later EHOS may give, is said as EHOS gives it, so that
+  the text neither passes over it nor takes it for another.
   """
 
   alias Ehosctl.Refusal
@@ -124,7 +126,7 @@ defmodule Ehosctl.ExportReview do
   defp views(%{"views" => views} = export, app, to),
     do:
       production(export["from"], export["changed"], app, to) ++
-        Enum.flat_map(views, &view/1) ++
+        each_view(views) ++
         candidate(export["to"], app, to) ++ later_states(export, to) ++ widening(views, to)
 
   # EHOS compares with production's document at the request. Once that one changed (`changed`), what
@@ -192,8 +194,41 @@ defmodule Ehosctl.ExportReview do
 
   defp listed(reasons), do: Enum.map(reasons, &("- " <> Refusal.shown(&1)))
 
-  defp view(%{"change" => change, "fields" => values} = view) do
-    ["- " <> line([view["view"]], [left(change)], view["label"])] ++
+  defp each_view([
+         %{"change" => "stops", "view" => name} = old,
+         %{"change" => "starts", "view" => name} = new
+         | views
+       ]),
+       do:
+         old_view(old) ++
+           view(new, ["It is another read model than before, under the same name."]) ++
+           each_view(views)
+
+  defp each_view([view | views]), do: view(view, []) ++ each_view(views)
+  defp each_view([]), do: []
+
+  # The view whose place another read model takes, for the approver to compare with the new one that
+  # comes after it. The same value can leave from the new one, so the line of a value says how it
+  # left, and not that it no longer leaves. Of the marks, it has the one for personal data: once the
+  # contract takes that mark away, the new view does not show it.
+  defp old_view(%{"document" => %{"from" => documents}, "fields" => values} = view) do
+    said = [left("stops"), "Another read model takes its place, under the same name."]
+
+    ["- " <> line([view["view"]], said, view["label"])] ++
+      if(documents, do: ["  Recipients used to read it as documents too."], else: []) ++
+      Enum.map(values, &("  - " <> old_value(&1)))
+  end
+
+  defp old_value(%{"from" => from} = value) do
+    said =
+      ["it used to leave #{how(from)}." | unknown([from])] ++
+        personal(value) ++ later_changes(value["change"])
+
+    line([value["field"] | value["path"]], said, value["label"])
+  end
+
+  defp view(%{"change" => change, "fields" => values} = view, place) do
+    ["- " <> line([view["view"]], [left(change) | place], view["label"])] ++
       Enum.map(documents(change, view["document"]), &("  " <> &1)) ++
       Enum.map(values, &("  - " <> value(change, &1)))
   end
@@ -231,9 +266,10 @@ defmodule Ehosctl.ExportReview do
 
   # Of the ways out that the line names: it names none of a value that no longer leaves.
   defp later_exits(%{"to" => nil}), do: []
+  defp later_exits(%{"from" => from, "to" => to}), do: unknown(Enum.uniq([to, from]))
 
-  defp later_exits(%{"from" => from, "to" => to}) do
-    for exit <- Enum.uniq([to, from]),
+  defp unknown(exits) do
+    for exit <- exits,
         exit not in [nil | @exits],
         do: "This ehosctl does not know what #{Refusal.shown(exit)} means."
   end
@@ -241,8 +277,9 @@ defmodule Ehosctl.ExportReview do
   defp later_changes(change) when change in @value_changes, do: []
   defp later_changes(change), do: [later_change(change)]
 
-  # Every value of a view that starts to leave does, so its line says only how.
-  defp leaves("starts", %{"to" => to}), do: how(to) <> "."
+  # Every value of a view that starts to leave does, so its line says only how. One that left as a
+  # pseudonym from the read model whose place the view takes has a `from`, and its line says both.
+  defp leaves("starts", %{"from" => nil, "to" => to}), do: how(to) <> "."
   defp leaves(_view_change, %{"to" => nil}), do: "no longer leaves."
   defp leaves(_view_change, %{"from" => nil, "to" => to}), do: "starts to leave #{how(to)}."
   defp leaves(_view_change, %{"from" => same, "to" => same}), do: "still leaves #{how(same)}."
