@@ -459,6 +459,18 @@ defmodule Ehosctl.InstallTest do
       assert_server(opts, %{host: "ehos.acme.example.org", username: "octocat"})
     end
 
+    # eh-os D-268: the options of the installation local, a cluster on this computer, which the
+    # platform refuses for a server and needs for local, so install can install neither with them.
+    test "gives the platform none of the options of the installation local", %{opts: opts} do
+      {0, _stdout, ""} =
+        ehosctl(~w(install --host ehos.acme.example.org --public-certificates), opts)
+
+      assert_received {:server, server}
+
+      for option <- [:localhost, :local_registry, :license_server_url, :unchecked],
+          do: refute(Keyword.has_key?(server, option))
+    end
+
     test "installs without GHCR_TOKEN, and gives the platform no token", %{opts: opts} do
       stub_env(Map.delete(@env, "GHCR_TOKEN"))
       {0, _stdout, ""} = ehosctl(~w(install), opts)
