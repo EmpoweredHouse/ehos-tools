@@ -1,0 +1,8 @@
+project: ehos_platform
+kind: Added
+body: |-
+    `EhosPlatform.Install.server/1` reports the key of second factors, a new kind of `EhosPlatform.Secret`, `:second_factor_key`, with the Secret that holds it, and as new when the chart made it or its key changed. It sends a warning through `:progress` when EHOS reads another key from another Secret than before, unless the caller gives `:second_factor_key_secret`: a caller that gives it, also as `nil` for the chart's own Secret, asked for that Secret. `EhosPlatform.Install.second_factor_key/2` reads the same for a caller that installs nothing. `EhosPlatform.Server.down/1` says to keep the key while you keep a copy of the governance database.
+time: 2026-12-25T01:47:51.651089+01:00
+custom:
+    Breaking: "No"
+    Issue: EmpoweredHouse/eh-os#2889

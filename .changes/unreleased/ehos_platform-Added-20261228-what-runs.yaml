@@ -1,0 +1,8 @@
+project: ehos_platform
+kind: Added
+body: |-
+    `EhosPlatform.Install.what_runs/1` reads the version and the image that run, and the last revision of Helm, and no settings. It answers also when `installed/1` cannot read a revision that failed. Use it in a caller that installs nothing.
+time: 2026-12-28T02:30:00.000000+01:00
+custom:
+    Breaking: "No"
+    Issue: EmpoweredHouse/ehos-tools#1795
