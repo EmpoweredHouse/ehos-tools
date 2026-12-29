@@ -179,11 +179,17 @@ value that is a reason:
   value names. The review does not always show a mark for such a value.
 
 The business description of the application leaves only with a view. It starts to leave with the first
-view that leaves, and stops with the last one. The review does not name the description: if you
-approve the first view, you approve the description too.
+view that leaves, and stops with the last one. The review says when it starts and when it stops:
 
-If the candidate has no export document, or EHOS refused it, nothing of the application leaves with
-this version. The review says that no view leaves, with the reasons of EHOS.
+```text
+The business description of ledger starts to leave the installation from production. It is about the whole application. Recipients can also read each earlier change of it that EHOS recorded.
+```
+
+If you approve the promotion, you approve this too. The review does not show the description.
+
+If the candidate has no export document, or EHOS refused it, no view and no business description
+leaves with this version. The review says that no view leaves. If EHOS refused the document, the
+review also gives the reasons.
 
 The review compares what leaves, not the contracts. A value can start to leave because its contract
 no longer marks it as personal data. The review then shows it without that mark. To find such a

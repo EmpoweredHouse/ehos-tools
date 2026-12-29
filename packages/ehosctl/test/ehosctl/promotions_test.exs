@@ -1021,7 +1021,6 @@ defmodule Ehosctl.PromotionsTest do
 
       for {from, to, said} <- [
             {exported, exported, nothing},
-            {nil, exported, nothing},
             {none, none, no_view},
             {nil, none, no_view},
             {paused, none, no_view},
@@ -1051,7 +1050,7 @@ defmodule Ehosctl.PromotionsTest do
          %{provider: provider, opts: opts} do
       documents = %{"from" => true, "to" => false}
       stops = %{view("orders", "stops", []) | "document" => documents}
-      stopped = %{unchanged(nil, nil) | "views" => [stops]}
+      exported = %{"state" => "exported", "reasons" => []}
 
       # EHOS gives each of these reasons alone, and refuses a name with an escape before it says the
       # second. Together they show a list, and that an escape in a reason does not reach a terminal.
@@ -1075,13 +1074,15 @@ defmodule Ehosctl.PromotionsTest do
             {%{"state" => "none", "reasons" => []},
              no_view <> ", because the candidate has no export document.\n"}
           ] do
-        export = %{stopped | "from" => %{"state" => "exported", "reasons" => []}, "to" => to}
+        export = %{unchanged(exported, to) | "views" => [stops]}
         api(provider, "GET", @review_path, 200, exporting(export))
 
         {0, stdout, ""} = ehosctl(["promotions", "show", @promotion], opts)
 
         assert recipients(stdout) ==
-                 ~s(- orders: no longer leaves the installation. Label: "Label of orders".\n) <>
+                 "The business description of ledger no longer leaves the installation from " <>
+                   "production.\n" <>
+                   ~s(- orders: no longer leaves the installation. Label: "Label of orders".\n) <>
                    why
       end
     end
@@ -1100,6 +1101,7 @@ defmodule Ehosctl.PromotionsTest do
 
       assert recipients(stdout) == """
              No view of ledger leaves the installation from production now, because EHOS refused the export document of the deployment there.
+             The business description of ledger starts to leave the installation from production. It is about the whole application. Recipients can also read each earlier change of it that EHOS recorded.
              - orders: starts to leave the installation. Label: "Label of orders".
                - id: as it is. Label: "Label of id".
              """
@@ -1109,6 +1111,7 @@ defmodule Ehosctl.PromotionsTest do
 
       assert recipients(stdout) == """
              At the request, no view of ledger left the installation from production, because EHOS refused the export document of the deployment there.
+             The business description of ledger starts to leave the installation from production. It is about the whole application. Recipients can also read each earlier change of it that EHOS recorded.
              - orders: starts to leave the installation. Label: "Label of orders".
                - id: as it is. Label: "Label of id".
              """
@@ -1211,6 +1214,43 @@ defmodule Ehosctl.PromotionsTest do
       assert recipients(stdout) =~ "must also hold ehos.application.register in production."
     end
 
+    test "says that the business description starts to leave with the first view, also with a " <>
+           "state that this ehosctl does not know",
+         %{provider: provider, opts: opts} do
+      none = %{"state" => "none", "reasons" => []}
+      starts = %{"from" => false, "to" => true}
+
+      first = %{
+        unchanged(none, %{"state" => "exported", "reasons" => []})
+        | "views" => [view("orders", "starts", [value("id", %{})])]
+      }
+
+      later = %{unchanged(none, %{"state" => "held", "reasons" => []}) | "description" => starts}
+
+      for {export, said} <- [
+            {first,
+             """
+             - orders: starts to leave the installation. Label: "Label of orders".
+               - id: as it is. Label: "Label of id".
+             """},
+            {later,
+             """
+             It changes nothing in the views that leave the installation.
+             EHOS gives the export document of the candidate a state that this ehosctl does not know: held.
+             """}
+          ] do
+        assert export["description"] == starts
+        api(provider, "GET", @review_path, 200, exporting(export))
+
+        {0, stdout, ""} = ehosctl(["promotions", "show", @promotion], opts)
+
+        assert recipients(stdout) ==
+                 "The business description of ledger starts to leave the installation from " <>
+                   "production. It is about the whole application. Recipients can also read each " <>
+                   "earlier change of it that EHOS recorded.\n" <> said
+      end
+    end
+
     test "says when production's export document changed after the request",
          %{provider: provider, opts: opts} do
       start = "The export document "
@@ -1256,6 +1296,8 @@ defmodule Ehosctl.PromotionsTest do
             Map.delete(ei_export(), "to"),
             put_in(ei_export(), ["to", "reasons"], [1]),
             put_in(ei_export(), ["from", "state"], nil),
+            Map.delete(ei_export(), "description"),
+            put_in(ei_export(), ["description", "to"], nil),
             Map.put(ei_export(), "changed", nil),
             Map.put(ei_export(), "widens", "yes"),
             Map.put(ei_export(), "views", %{}),
@@ -1446,6 +1488,7 @@ defmodule Ehosctl.PromotionsTest do
     {
       "from": {"state": "exported", "reasons": []},
       "to": {"state": "exported", "reasons": []},
+      "description": {"from": true, "to": true},
       "changed": false,
       "widens": true,
       "views": [
@@ -1485,7 +1528,17 @@ defmodule Ehosctl.PromotionsTest do
 
   # The same export on both sides, `from` and `to` saying whether each side has one.
   defp unchanged(from, to),
-    do: %{"from" => from, "to" => to, "changed" => false, "widens" => false, "views" => []}
+    do: %{
+      "from" => from,
+      "to" => to,
+      "description" => %{"from" => leaves?(from), "to" => leaves?(to)},
+      "changed" => false,
+      "widens" => false,
+      "views" => []
+    }
+
+  # EHOS refuses a document of which no view leaves, and the description leaves while a view does.
+  defp leaves?(side), do: side["state"] == "exported"
 
   defp view(name, change, fields),
     do: %{
