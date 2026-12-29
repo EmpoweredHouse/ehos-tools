@@ -322,9 +322,10 @@ defmodule Mix.Tasks.EhosApp.InstallTest.TestTools do
                end
 
                test "every file the list above names still breaks a rule on control flow" do
-                 stale = Enum.filter(@older_flow, &(broken_in(&1) == []))
+                 stale = Enum.reject(@older_flow, &(File.exists?(&1) and broken_in(&1) != []))
 
-                 assert stale == [], "Keeps the rules now; remove it from the list: #{inspect(stale)}"
+                 assert stale == [],
+                        "Keeps the rules now, or is gone; remove it from the list: #{inspect(stale)}"
                end
 
                defp broken_in(path), do: Enum.flat_map([&nested_blocks/1, &short_withs/1], & &1.(quoted(path)))
@@ -1118,7 +1119,18 @@ defmodule Mix.Tasks.EhosApp.InstallTest.TestTools do
 
       {output, status} = run_on_order(dir, @flat, listed)
       assert status != 0
-      assert output =~ ~s(Keeps the rules now; remove it from the list: ["lib/order.ex"])
+
+      assert output =~
+               ~s(Keeps the rules now, or is gone; remove it from the list: ["lib/order.ex"])
+    end
+
+    test "says to remove a file that is gone from its list", %{tmp_dir: dir} do
+      listed = &String.replace(&1, "@older_flow []", ~s(@older_flow ["lib/gone.ex"]))
+
+      {output, status} = run_on_order(dir, @flat, listed)
+      assert status != 0
+      assert output =~ ~s(or is gone; remove it from the list: ["lib/gone.ex"])
+      refute output =~ "File.Error"
     end
   end
 
