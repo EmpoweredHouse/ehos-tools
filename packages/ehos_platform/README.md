@@ -4,7 +4,9 @@ The code that makes the server under an EHOS installation and installs EHOS on i
 use it ([eh-os D-92](https://github.com/EmpoweredHouse/eh-os/blob/main/docs/adr/0092-the-installation-code-is-a-package-in-ehos-tools-and-ehos-s-release-carries-the-chart-and-modules-it-installs.md)):
 
 - **eh-os's own tooling.** `mix ehos.cluster` uses `EhosPlatform.Install` to install EHOS in a
-  developer's local cluster. CI's Cluster job installs every pull request's EHOS with it.
+  developer's local cluster. `EhosPlatform.K3d` holds the code that makes such a cluster, for
+  `mix ehos.cluster` and for `ehosctl local`, which makes a person's ([eh-os D-268](https://github.com/EmpoweredHouse/eh-os/blob/main/docs/adr/0268-ehosctl-local-runs-a-released-ehos-in-a-k3d-cluster-of-its-own-on-a-person-s-computer-with-the-code-that-mix-ehos-cluster-uses.md)).
+  CI's Cluster job installs every pull request's EHOS with it.
   `mix ehos.server.check` makes no server with this package. It runs a released `ehosctl` to make,
   check and remove a server, and calls the package only to read the server's state and to run commands on it.
 - **`ehosctl`'s platform plane.** `ehosctl server`, `ehosctl install` and `ehosctl server invite`
@@ -22,7 +24,8 @@ depends on nothing of EHOS's, and EHOS's code does not depend on it.
 | `EhosPlatform.Server` | The server: made, resized and removed from a provider's OpenTofu module (Oracle Cloud, AWS, GCP or OVHcloud, `EhosPlatform.Server.Provider`), with k3s installed by cloud-init on its first boot. Its state is encrypted under a passphrase, and Kubernetes's API is reached through an SSH tunnel, never opened to the internet. |
 | `EhosPlatform.Install` | EHOS on a cluster: the prerequisites (CloudNativePG, cert-manager, trust-manager, Traefik) at pinned versions, the installation's own CA, and EHOS's chart with its image by digest. `invite/1` runs EHOS's release command that invites a person and returns their sign-in link. |
 | `EhosPlatform.Source` | What is installed: an eh-os checkout (`checkout/1`), or what a release's `release.json` names (`release/1`), its chart by digest and its OpenTofu modules checked by SHA-256. |
-| `EhosPlatform.Tools` | The versions of `tofu`, `helm` and `kubectl` EHOS is tested with, for a caller that can choose which it runs. |
+| `EhosPlatform.K3d` | A local cluster in k3d: made after a check of its ports, started again with a check of the node's address, stopped and deleted, and an image pushed to its registry. `EhosPlatform.K3d.Cluster` describes the developer's `ehos` and a person's `ehos-local`, which meet in no name, registry, context, subnet or kubeconfig. `EhosPlatform.K3d.Definition` holds what a cluster is made with: k3s by its digest, its flags and the API server's audit policy. |
+| `EhosPlatform.Tools` | The versions of `tofu`, `helm`, `kubectl` and `k3d` EHOS is tested with, for a caller that can choose which it runs. |
 
 A command of `EhosPlatform.Server` (`up/1`, `tunnel/1`, `status/1`, `down/1`) and
 `Install.server/1` return `{:ok, report}`, an `EhosPlatform.Report` that holds the outcome, the
