@@ -663,6 +663,31 @@ defmodule Mix.Tasks.EhosApp.InstallTest.TestTools do
       assert notices(own, "test/conventions_test.exs is as") == []
     end
 
+    test "takes no comment for what the lint's files hold" do
+      igniter =
+        installed()
+        |> replace_file(".credo.exs", """
+        # strict: true reports too much for us.
+        %{configs: [%{name: "default", strict: false}]}
+        """)
+        |> replace_file("test/conventions_test.exs", """
+        defmodule ConventionsTest do
+          # No @older_flow here: we keep @own_tables alone.
+          @own_tables []
+        end
+        """)
+        |> install_on()
+
+      assert [_notice] = notices(igniter, "test/conventions_test.exs is as an earlier version")
+
+      docs = igniter |> apply_igniter!() |> content("docs/elixir.md")
+      assert lines_with(docs, "No test holds this or the two steps") != []
+
+      assert lines_with(docs, "`.credo.exs` holds") == [
+               "- `.credo.exs` holds what Credo can check; `mix precommit` runs it, and `ehosctl verify`"
+             ]
+    end
+
     test "leaves a configuration of Credo that does not parse to the project" do
       # Put on the disk of the test project, since `replace_file/3` would parse it.
       project = apply_igniter!(installed())

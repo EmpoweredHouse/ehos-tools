@@ -2440,8 +2440,8 @@ if Code.ensure_loaded?(Igniter) do
         credo: Igniter.Project.Deps.has_dep?(igniter, :credo),
         conventions: Igniter.exists?(igniter, "test/conventions_test.exs"),
         # A test an earlier version wrote holds the rule on tables alone.
-        flow: read_file(igniter, "test/conventions_test.exs") =~ "@older_flow",
-        strict: read_file(igniter, ".credo.exs") =~ "strict: true",
+        flow: conventions_list?(igniter, :older_flow),
+        strict: strict_credo?(igniter),
         callback_docs: Igniter.exists?(igniter, "test/callback_docs_test.exs"),
         events_queue: Igniter.exists?(igniter, "test/events_queue_test.exs"),
         boundary: Igniter.Project.Deps.has_dep?(igniter, :boundary)
@@ -2752,7 +2752,7 @@ if Code.ensure_loaded?(Igniter) do
           place of its <%= %> tag, the files that already break the rules on control flow, or [].
           """)
 
-        earlier_conventions?(read_file(igniter, "test/conventions_test.exs")) ->
+        conventions_list?(igniter, :own_tables) and not conventions_list?(igniter, :older_flow) ->
           Igniter.add_notice(igniter, """
           test/conventions_test.exs is as an earlier version of ehos_app wrote it, and was left as
           it is. This version's also holds docs/elixir.md's rules on control flow, which the
@@ -2767,8 +2767,21 @@ if Code.ensure_loaded?(Igniter) do
       end
     end
 
-    # The template's test, by the list only it has, from before it read control flow.
-    defp earlier_conventions?(test), do: test =~ "@own_tables" and not (test =~ "@older_flow")
+    # Whether the project's conventions test sets the list `name`, which the template's alone does.
+    # One an earlier version wrote has `@own_tables` and no `@older_flow`.
+    defp conventions_list?(igniter, name) do
+      igniter
+      |> quoted_file("test/conventions_test.exs")
+      |> Macro.prewalker()
+      |> Enum.any?(&match?({:@, _, [{^name, _, [_value]}]}, &1))
+    end
+
+    defp strict_credo?(igniter) do
+      igniter
+      |> quoted_file(".credo.exs")
+      |> Macro.prewalker()
+      |> Enum.any?(&(&1 == {:strict, true}))
+    end
 
     # The case calls `setup_mocks/1` for every test and imports the factories, each once, read as
     # code. A case with a factory module of its own imported gets no second one; a case reshaped
