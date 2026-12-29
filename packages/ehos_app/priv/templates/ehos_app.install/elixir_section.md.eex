@@ -101,8 +101,8 @@ it is the router's pipelines' and the context's, which takes the actor.
   tuple and no `||`.
 - **A failure says why**: `{:error, reason}`, never `:error`, `false` or a sentence. `rescue` stands
   only in a way out, around a library that raises.
-- **Code says what it expects**: `struct.field` or `Map.fetch!/2` for a key that must be there,
-  never `||` as the default of a value that can be `false`, and no `_ ->` in a `case` on a value of
+- **Code says what it expects**: `struct.field` or `Map.fetch!/2` for a key that must be there
+  (not in settings that hold a secret, which the error prints), never `||` as the default of a value that can be `false`, and no `_ ->` in a `case` on a value of
   the application's own. A catch-all is for input from outside.
 - **`\\` only on a public function, for `opts`** read with `Keyword.validate!/2`. A number or a text
   with a meaning is a module attribute with its unit: `@link_ttl_seconds`.

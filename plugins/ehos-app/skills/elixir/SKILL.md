@@ -82,8 +82,8 @@ Each is explained, with an example, in its reference.
     and each context, whose root module declares `use Boundary` with the siblings it uses
     (`<App>.Repo`, another context) in `deps:`. The root exports a context the web calls; the web
     never reaches the repo.
-13. **Code says what it expects**: `struct.field` or `Map.fetch!/2` for a key that must be there,
-    `Map.get/3` for one with a default, never `||` as the default of a value that can be `false`.
+13. **Code says what it expects**: `struct.field` or `Map.fetch!/2` for a key that must be there
+    (not in settings that hold a secret, which the error prints), `Map.get/3` for one with a default, never `||` as the default of a value that can be `false`.
     A `case` on a value of the application's own has no `_ ->`: an unexpected one crashes. A
     catch-all is for input from outside. An id from a URL or an event is cast first: one that is
     no id is a row that is not there, not a crash.
