@@ -655,9 +655,11 @@ defmodule Mix.Tasks.EhosApp.InstallTest.TestTools do
       igniter |> Igniter.compose_task("ehos_app.install", []) |> assert_unchanged()
     end
 
-    test "says nothing of Credo to a project with this version's configuration, or its own" do
+    test "says nothing of Credo to a project with this version's configuration" do
       assert notices(install_on(installed()), ".credo.exs is as") == []
+    end
 
+    test "says nothing of Credo to a project with a configuration of its own" do
       own = installed() |> replace_file(".credo.exs", "%{configs: []}\n") |> install_on()
       assert notices(own, ".credo.exs is as") == []
       assert notices(own, "test/conventions_test.exs is as") == []
