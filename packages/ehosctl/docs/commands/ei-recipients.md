@@ -182,7 +182,7 @@ You cannot undo this, and EHOS does not take the replaced key again. `ehosctl` a
 to accept without a question.
 
 After `accept`, copy the new key to the recovery kit, from the Secret that the role uses now. The
-fingerprint is not the key.
+fingerprint is not the key. If EHOS refuses the next read, that Secret has another key.
 
 EHOS does not take a key that it replaced before. If the role offers such a key:
 
