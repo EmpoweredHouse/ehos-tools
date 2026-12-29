@@ -59,10 +59,13 @@ The way a key is read says whether it must be there:
 | Read | Means | When it is missing |
 | --- | --- | --- |
 | `order.status` | a struct's field, a key that is always there | raises |
-| `Map.fetch!(config, :api_key)` | a required key of a map | raises |
+| `Map.fetch!(line, :sku)` | a required key of a map | raises |
 | `params["note"]`, `opts[:limit]` | an optional key | `nil` |
 | `Map.get(attrs, :active, true)` | an optional key with a default | the default |
 
+- **What raises quotes what it was given**, in the log: `Map.fetch!/2` the whole map,
+  `Keyword.validate!/2` the whole list, a `case` with no clause for it the value. A function that
+  reads settings with a secret in them checks them itself, and names the missing key alone.
 - **`||` is not a default for a value that can be `false`**: `attrs[:active] || true` turns a
   stored `false` into `true`. Give `Map.get/3` or `Keyword.get/3` the default.
 - **A bare match** (`{:ok, order} = Orders.place(attrs)`) only where a failure is a bug: a seed, a

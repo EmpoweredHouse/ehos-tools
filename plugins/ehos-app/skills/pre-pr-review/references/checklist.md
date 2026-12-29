@@ -136,8 +136,9 @@ a contract's part too.
       `{:error, reason}`, never `:error`, `false` or a sentence; `rescue` only in a way out.
 - [ ] Rule 12 *(tools)*: a new context declares its boundary, and the root exports only what is
       called.
-- [ ] Rule 13: a key that must be there is read so that a missing one raises, `||` is no default
-      for a value that can be `false`, and a `case` on a value of the application's own has no
+- [ ] Rule 13: a key that must be there is read so that a missing one raises (in settings that hold
+      a secret, with an error that names the key alone), `||` is no default for a value that can be
+      `false`, and a `case` on a value of the application's own has no
       catch-all; an id from a URL or an event is cast, and one that is no id is not found.
 - [ ] Rule 14: `\\` only for a public function's `opts`, read with `Keyword.validate!/2`; a number
       with a meaning is a named attribute with its unit.
