@@ -1259,7 +1259,7 @@ defmodule Ehosctl.PromotionsTest do
       for {views, said} <- [
             {[view("orders", "renamed", fields)], changes},
             {place, places},
-            {[], "It changes nothing in the views that leave the installation.\n"}
+            {[], "The same values leave the installation as before.\n"}
           ] do
         export = %{unchanged(from, to) | "views" => views}
         api(provider, "GET", @review_path, 200, exporting(export))
@@ -1275,7 +1275,7 @@ defmodule Ehosctl.PromotionsTest do
       none = %{"state" => "none", "reasons" => []}
       reason = "export document: the export document must be a JSON object"
       paused = %{"state" => "paused", "reasons" => [reason]}
-      nothing = "It changes nothing in the views that leave the installation.\n"
+      nothing = "The same values leave the installation as before.\n"
 
       no_view =
         "No view of ledger leaves the installation from production, with or without this " <>

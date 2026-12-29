@@ -118,7 +118,7 @@ defmodule Ehosctl.ExportReview do
       ...>   "ledger",
       ...>   "production"
       ...> )
-      "It changes nothing in the views that leave the installation."
+      "The same values leave the installation as before."
   """
   @spec text(map(), String.t(), String.t()) :: String.t()
   def text(export, app, to),
@@ -144,7 +144,7 @@ defmodule Ehosctl.ExportReview do
 
   defp views(%{"views" => []} = export, _app, to),
     do: [
-      "It changes nothing in the views that leave the installation." | later_states(export, to)
+      "The same values leave the installation as before." | later_states(export, to)
     ]
 
   defp views(%{"views" => views} = export, app, to),
