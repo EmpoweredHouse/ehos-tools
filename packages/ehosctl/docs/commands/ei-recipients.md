@@ -185,10 +185,35 @@ EHOS does not take a key that it replaced before. If the role offers such a key:
 
 1. If the Secret of the role holds it, restore the key that EHOS takes.
 2. Restart the role. A pod can still run with the replaced key.
-3. If the key that EHOS takes is lost, give the role a new key, restart the role, and let a recipient
-   read. Then accept the new key.
+3. If the key that EHOS takes is lost, [give the role a new key](#give-the-role-a-new-key).
 
 The command shows the offered key until a recipient reads again.
+
+### Give the role a new key
+
+Do this only if no copy of the key that EHOS takes is left, or if you must replace that key, for
+example because it leaked. If a recipient has read, each recipient gets new pseudonyms at the end.
+You cannot undo this.
+
+1. Give the role the new key. The way depends on the Secret:
+   - **The chart made the Secret, `ehos-ei-pseudonym-key`.** Delete it, then install the version that
+     runs again. The chart keeps any value that the Secret has, so an install alone changes nothing.
+     After the Secret is gone, the chart makes a new key, and the role restarts with it.
+
+     ```sh
+     kubectl --kubeconfig ~/.ehos/office/kubeconfig --context ehos-office -n ehos-system delete secret ehos-ei-pseudonym-key
+     ```
+
+     ```sh
+     ehosctl install --installation office --version VERSION
+     ```
+
+   - **The Secret is your own, and `ei.pseudonymKey.existingSecret` names it.** The chart makes no key in
+     it. Write 32 random bytes or more in its field `key`, then restart the role.
+2. If a recipient has read before, let it read again. EHOS refuses this read, and
+   `ehosctl ei-recipients pseudonym-key` shows the new key as offered.
+3. Accept the new key with `ehosctl ei-recipients pseudonym-key accept FINGERPRINT`.
+4. Write a new [recovery kit](server-recovery-kit.md). The last one does not have the new key.
 
 ## JSON
 

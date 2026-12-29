@@ -181,9 +181,9 @@ defmodule EhosPlatform.RecoveryKey do
         "Before it is back, do not #{before_back(lacking)} Once it is back, write a new kit. If " <>
         "an earlier kit holds the key, keep that kit.\n" <>
         "If you removed the key on purpose, or no copy of it is left, the role needs a new key. " <>
-        "If a recipient has read, EHOS refuses every read until an administrator of EHOS accepts " <>
-        "the new key, as the page of `ehosctl ei-recipients` says. Each recipient then gets new " <>
-        "pseudonyms, for good."
+        "The page of `ehosctl ei-recipients` says how to give it one. If a recipient has read, " <>
+        "EHOS refuses every read until an administrator of EHOS accepts the new key. Each " <>
+        "recipient then gets new pseudonyms, for good."
 
   defp gone(%{empty: true, secret: secret}),
     do:

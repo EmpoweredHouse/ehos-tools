@@ -218,7 +218,7 @@ defmodule EhosPlatform.RecoveryKeyTest do
         assert RecoveryKey.lacking(lacking) == """
                #{why} If you did not remove the key on purpose, put it back. The page of `ehosctl server recovery-kit` says how to take it from an earlier kit.
                Before it is back, do not #{before_back} Once it is back, write a new kit. If an earlier kit holds the key, keep that kit.
-               If you removed the key on purpose, or no copy of it is left, the role needs a new key. If a recipient has read, EHOS refuses every read until an administrator of EHOS accepts the new key, as the page of `ehosctl ei-recipients` says. Each recipient then gets new pseudonyms, for good.\
+               If you removed the key on purpose, or no copy of it is left, the role needs a new key. The page of `ehosctl ei-recipients` says how to give it one. If a recipient has read, EHOS refuses every read until an administrator of EHOS accepts the new key. Each recipient then gets new pseudonyms, for good.\
                """
       end
     end
