@@ -1,9 +1,0 @@
-project: ehos_release
-kind: Security
-body: |-
-    `ehos_release` locks Mint 1.12.2, which fixes CVE-2026-155482 in its HTTP client: a server that
-      sent a very long `content-length` could make the client use much processor time.
-time: 2026-12-28T18:00:02.000000+01:00
-custom:
-    Breaking: "No"
-    Issue: EmpoweredHouse/ehos-tools#1820
