@@ -70,7 +70,8 @@ failed. Five rules are new:
 - **15.** The database filters, sorts, limits and counts. Rows that arrive together are written in
   one statement.
 - **16.** A generator makes each migration, so its version is the time when the command ran. The
-  migration adds the indexes that its queries use.
+  migration adds the indexes that its queries use. On a table that already has many rows, an index
+  has a migration of its own, which does not hold back the writes.
 - **17.** The return value of a job tells Oban that the work is done, to try again, or to give up.
 
 | Checked by | Rules | What it finds |

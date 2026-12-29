@@ -169,7 +169,7 @@ unique one for each key of the business. `mix ehos_contract.gen.migration` makes
 that find a row. The column a page sorts by is yours to add.
 
 **An index on a table that already has many rows gets a migration of its own.** `create index`
-refuses every write to the table until the index is built, and migrations run while the old
+holds back every write to the table until the index is built, and migrations run while the old
 release still serves people. With `concurrently: true` the writes go on. PostgreSQL then takes it
 only outside a transaction:
 
@@ -180,12 +180,20 @@ defmodule Shop.Repo.Migrations.IndexOrdersOnPaidAt do
   @disable_ddl_transaction true
   @disable_migration_lock true
 
-  def change, do: create(index(:orders, [:paid_at], concurrently: true))
+  @index index(:orders, [:paid_at], concurrently: true)
+
+  def up do
+    drop_if_exists @index
+    create @index
+  end
+
+  def down, do: drop_if_exists(@index)
 end
 ```
 
-A build that fails leaves an index that no query uses, marked invalid. Drop it before the migration
-runs again.
+A build that is stopped or refused leaves its index behind, often an invalid one that no query uses,
+and the next run stops on its name. So `up` drops it first. `create_if_not_exists` would keep the
+invalid one, and record the migration as done.
 
 ## A context
 
