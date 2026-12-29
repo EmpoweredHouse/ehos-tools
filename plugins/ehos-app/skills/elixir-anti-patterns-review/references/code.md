@@ -26,8 +26,9 @@ unknown strings; it is not a substitute for domain validation. Fixed developer-o
 ## Complex `else` clauses in `with`
 
 Check whether unrelated steps return indistinguishable failures that `else` mislabels. Normalize
-the reason at the failing operation, then compose tagged results. A long `with` or a thin controller
-using `with` is not itself defective. Do not extract one-use wrappers just to shorten a function.
+the reason at the failing operation, then compose tagged results. A long `with` is not itself
+defective, nor a thin controller's of two steps or more; one step is a `case` (`ehos-app:elixir`,
+rule 8). Do not extract one-use wrappers just to shorten a function.
 
 ## Non-assertive map access and pattern matching
 
