@@ -100,7 +100,8 @@ Each is explained, with an example, in its reference.
     `mix ehos_contract.gen.migration` for a read model's table. Its version is the time the
     command ran, never a number written or rounded by hand: two branches can write the same one,
     and Ecto then refuses to run, or passes over the second where the first has run. It adds the
-    indexes its queries use, the foreign keys' among them.
+    indexes its queries use, the foreign keys' among them; on a table that already has many rows, in
+    a migration of their own, with `concurrently: true`.
 17. **A job's answer says what Oban does next**: `:ok` when it is done or its row is gone,
     `{:error, reason}` when a later try can mend it, `{:cancel, reason}` when none can. Its
     `unique:` says which second job is the same one.

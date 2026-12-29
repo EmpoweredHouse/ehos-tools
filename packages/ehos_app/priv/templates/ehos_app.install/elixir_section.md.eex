@@ -61,7 +61,8 @@ an example; this file is what holds here.
   `mix ehos_contract.gen.migration` for a read model's table. The version in the file's name is the
   time the command ran, never a number written or rounded by hand: Ecto refuses two migrations of
   one version, or passes over the second. It adds the indexes its queries use: `references/2` makes
-  none.
+  none. On a table that already has many rows, an index gets a migration of its own, with
+  `concurrently: true`, or writes to the table wait for it.
 - **An id from a URL or an event is cast first**, where the column is a UUID or a number. One that is
   no id is a row that is not there, not a crash.
 - **A job's answer says what Oban does next**: `:ok` when it is done or its row is gone,

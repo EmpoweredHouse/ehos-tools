@@ -71,7 +71,8 @@ truth; the reasoning lives in the doc named in the heading, not here.
       by hand (`TZ=UTC git log --diff-filter=A --date=iso-local --format=%cd -- <file>`). One that
       ends in `00` is a sign and no proof, since the clock gives it once in 60: ask.
 - [ ] Rule 16, indexes: a new foreign key, and a column that a query of the change filters or sorts
-      by, has its index.
+      by, has its index. On a table that already has many rows in an environment, the index is in a
+      migration of its own, with `concurrently: true`: `create index` holds back every write.
 - [ ] New columns are nullable or defaulted; constraints land after the data is clean.
 - [ ] Migrations run **before** the new release starts, so the old release must survive the new
       schema: a drop (`remove`, `drop`, `drop_if_exists`) ships in two deploys — code that stops
