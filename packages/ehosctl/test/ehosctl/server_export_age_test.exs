@@ -23,6 +23,8 @@ defmodule Ehosctl.ServerExportAgeTest do
   @openbao_key <<0, 255, 10, 13>> <> :binary.copy(<<200>>, 28)
   @second_factor_key Base.encode64(:binary.copy(<<9>>, 32))
   @pseudonym_key Base.encode64(:binary.copy(<<11>>, 32))
+  # The key of second factors, and the pseudonym key, of the same installation made again.
+  @other_key Base.encode64(:binary.copy(<<8>>, 32))
 
   setup %{tmp_dir: dir} do
     giver = Path.join(dir, "giver")
@@ -254,34 +256,7 @@ defmodule Ehosctl.ServerExportAgeTest do
     {0, _stdout, ""} = kit(["--output", file])
     assert_only_pipe()
 
-    # The same installation, made again: its cluster has keys of its own.
-    other = Base.encode64(:binary.copy(<<8>>, 32))
-
-    cluster =
-      Ehosctl.FakeKeyCluster.start(%{
-        secrets: %{
-          "ehos-openbao-seal" => %{"current" => :binary.copy(<<1>>, 32)},
-          "ehos-governance-second-factor-key" => %{"second-factor-key" => other},
-          "ehos-ei-pseudonym-key" => %{"key" => other}
-        },
-        data_key: @openbao_key,
-        openbao: %{key: :binary.copy(<<1>>, 32), running?: true},
-        governance: %{key: other, running?: true},
-        check:
-          &{"second_factor_key: #{if &1 == @second_factor_key, do: "right", else: "wrong"}\n", 0}
-      })
-
-    stub(Ehosctl.CommandRunnerMock, :run, &Ehosctl.FakeKeyCluster.run(cluster, &1, &2))
-
-    stub(Ehosctl.CommandRunnerMock, :run_bounded, fn program, args, _timeout ->
-      Ehosctl.FakeKeyCluster.run(cluster, program, args)
-    end)
-
-    stub(Ehosctl.TerminalMock, :input_terminal?, fn -> true end)
-    stub(Ehosctl.TerminalMock, :error_terminal?, fn -> true end)
-    stub(Ehosctl.TerminalMock, :gets, fn "" -> "y\n" end)
-    stub_virtual_clock()
-    Ehosctl.FakeLease.stub()
+    cluster = mock_cluster_made_again()
     before = Ehosctl.FakeKeyCluster.secrets(cluster)
 
     mock_terminal(age, ["another passphrase"])
@@ -304,7 +279,7 @@ defmodule Ehosctl.ServerExportAgeTest do
     assert %{
              "ehos-openbao-seal" => %{"current" => @openbao_key},
              "ehos-governance-second-factor-key" => %{"second-factor-key" => @second_factor_key},
-             "ehos-ei-pseudonym-key" => %{"key" => ^other}
+             "ehos-ei-pseudonym-key" => %{"key" => @other_key}
            } = Ehosctl.FakeKeyCluster.secrets(cluster)
 
     Ehosctl.FakeKeyCluster.put(cluster, "ehos-ei-pseudonym-key", %{"key" => @pseudonym_key})
@@ -325,6 +300,68 @@ defmodule Ehosctl.ServerExportAgeTest do
     for path <- Path.wildcard(Path.join(giver, "**"), match_dot: true),
         File.regular?(path),
         do: assert_no_key(File.read!(path))
+  end
+
+  # Written by the code of ehosctl 0.77.0, the first release with recovery kits, and age 1.3.2, with
+  # the passphrase of this test. The files and the keys in it are this test's, and are invented.
+  test "a recovery kit that ehosctl 0.77.0 wrote opens, and restore-keys puts its keys back", %{
+    giver: giver,
+    receiver: receiver,
+    age: age
+  } do
+    file = Path.expand("../fixtures/server_export/office-kit-0.77.0.age", __DIR__)
+    stub_home(receiver)
+    mock_terminal(age, [@passphrase])
+    assert {0, stdout, ""} = ehosctl(["server", "import", file], [])
+
+    assert stdout =~
+             "The file holds OpenBao's key and the key of second factors, and no pseudonym key of " <>
+               "the role ei."
+
+    assert imported(receiver) == @files
+
+    stub_home(giver)
+    cluster = mock_cluster_made_again()
+    mock_terminal(age, [@passphrase])
+    assert {0, stdout, _stderr} = restore_keys(file)
+    assert stdout =~ "The kit holds no pseudonym key of the role ei."
+
+    assert %{
+             "ehos-openbao-seal" => %{"current" => @openbao_key},
+             "ehos-governance-second-factor-key" => %{"second-factor-key" => @second_factor_key},
+             "ehos-ei-pseudonym-key" => %{"key" => @other_key}
+           } = Ehosctl.FakeKeyCluster.secrets(cluster)
+  end
+
+  # The cluster of the same installation, made again: it has keys of its own, and the data that a
+  # person restored there needs the keys of the kit. The person answers each question with yes.
+  defp mock_cluster_made_again do
+    cluster =
+      Ehosctl.FakeKeyCluster.start(%{
+        secrets: %{
+          "ehos-openbao-seal" => %{"current" => :binary.copy(<<1>>, 32)},
+          "ehos-governance-second-factor-key" => %{"second-factor-key" => @other_key},
+          "ehos-ei-pseudonym-key" => %{"key" => @other_key}
+        },
+        data_key: @openbao_key,
+        openbao: %{key: :binary.copy(<<1>>, 32), running?: true},
+        governance: %{key: @other_key, running?: true},
+        check:
+          &{"second_factor_key: #{if &1 == @second_factor_key, do: "right", else: "wrong"}\n", 0}
+      })
+
+    stub(Ehosctl.CommandRunnerMock, :run, &Ehosctl.FakeKeyCluster.run(cluster, &1, &2))
+
+    stub(Ehosctl.CommandRunnerMock, :run_bounded, fn program, args, _timeout ->
+      Ehosctl.FakeKeyCluster.run(cluster, program, args)
+    end)
+
+    stub(Ehosctl.TerminalMock, :input_terminal?, fn -> true end)
+    stub(Ehosctl.TerminalMock, :error_terminal?, fn -> true end)
+    stub(Ehosctl.TerminalMock, :gets, fn "" -> "y\n" end)
+    stub_virtual_clock()
+    Ehosctl.FakeLease.stub()
+    cluster
   end
 
   defp restore_keys(file) do
