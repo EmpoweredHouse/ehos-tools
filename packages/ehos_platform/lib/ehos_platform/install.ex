@@ -413,6 +413,8 @@ defmodule EhosPlatform.Install do
     * `:license_server_url` — `""`, the empty address of the license server, written into the
       chart's `governance.license.serverUrl`, so EHOS makes no call to one (eh-os D-212).
 
+  It may also take `:unchecked`, refused for every other name, as a failed revision below says.
+
   It also needs `:held`, since it ends a change that stopped, and `:installed`, with the version
   of the release. It takes none of `:host`, `:token`, `:username`, `:allowed_image_prefixes`,
   `:public_certificates` and `:expected_mark`: its Lease keeps other commands out. For `local`:
@@ -3019,7 +3021,8 @@ defmodule EhosPlatform.Install do
 
   defp unchecked(_read), do: []
 
-  # A server's caller asks before it installs; `local` goes on, so its advice comes after.
+  # A server's caller asks before it installs; `local` refuses unless its caller agreed, so it
+  # names that way on.
   defp not_checked(revisions, advice \\ "Finish that change with Helm first.")
 
   defp not_checked([], _advice), do: []
