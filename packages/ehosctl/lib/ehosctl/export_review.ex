@@ -8,10 +8,11 @@ defmodule Ehosctl.ExportReview do
   read from production. A value of it leaves as it is (`plain`) or as a pseudonym (`pseudonym`), and
   EHOS says whose pseudonym it is on each side. An identifier that was a pseudonym for recipients,
   also in another place, and now leaves as it is, is an `exit` from `pseudonym`. EHOS lists only what
-  changes, and every value of a view that starts or stops. When another read model takes the place of a view under the same
-  name, it lists the old view, which stops, and the new one, which starts, each with every value.
+  changes, and every value of a view that starts or stops. When another read model takes the place
+  of a view under the same name, it lists the old view, which stops, and the new one, which starts.
   When another value takes the place of a value in a view that keeps its read model, it lists the
   old value and the new one in the same way.
+
   It marks personal data, free text, and an identifier when the contract does not say what it names,
   and each value for which the approver needs the right to register the application (`widens`). A
   side whose document EHOS refused (`paused`), or that has none (`none`), lets no view leave. The
@@ -258,11 +259,13 @@ defmodule Ehosctl.ExportReview do
     named_first("  - ", [value["field"] | value["path"]], said, value["label"])
   end
 
-  defp view(%{"change" => change, "fields" => values} = view, place, model) do
+  defp view(%{"change" => change, "fields" => fields} = view, place, model) do
+    values = placed(fields)
+
     named_first("- ", [view["view"]], [left(change) | place], view["label"]) ++
       model ++
-      Enum.map(documents(change, view["document"]) ++ unmarked(placed(values)), &("  " <> &1)) ++
-      Enum.flat_map(placed(values), &value(change, &1))
+      Enum.map(documents(change, view["document"]) ++ unmarked(values), &("  " <> &1)) ++
+      Enum.flat_map(values, &value(change, &1))
   end
 
   # The marks are the contracts' alone, so a value that starts to leave as it is with none needs a
