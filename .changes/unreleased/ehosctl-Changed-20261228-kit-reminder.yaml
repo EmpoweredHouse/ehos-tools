@@ -1,0 +1,9 @@
+project: ehosctl
+kind: Changed
+body: |-
+    `ehosctl server up`, `server allow` and `server admin remove` say after they succeed that a
+      recovery kit from before can be old, and to write a new one.
+time: 2026-12-28T18:40:01.000000+01:00
+custom:
+    Breaking: "No"
+    Issue: EmpoweredHouse/ehos-tools#1820

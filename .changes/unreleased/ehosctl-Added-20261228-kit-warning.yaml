@@ -1,0 +1,11 @@
+project: ehosctl
+kind: Added
+body: |-
+    `ehosctl server status` gives the date of the last recovery kit. It warns when the installation
+      uses other keys than that kit holds, when no kit is recorded, and when it cannot compare the
+      keys. `ehosctl install` and `ehosctl upgrade` give the same warnings after they succeed. The
+      comparison is of the keys only: no warning does not mean that the kit is current.
+time: 2026-12-28T18:40:00.000000+01:00
+custom:
+    Breaking: "No"
+    Issue: EmpoweredHouse/ehos-tools#1820
