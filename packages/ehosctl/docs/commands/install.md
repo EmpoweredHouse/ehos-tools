@@ -502,13 +502,20 @@ If EHOS uses a database or a password of your own, make the change with Helm. Gi
 value that the release has now, not only the values in this table. Helm can put a value that you
 leave out back to its default, such as the name of the Secret of a key.
 
+Two values change with the version of EHOS. For another version, give `image.digest` of that
+version: with the old digest, the old EHOS runs. Leave out `installed`, the record that `ehosctl`
+keeps of the version. Without it, `ehosctl` finds the version from the digest.
+
 If EHOS already uses the database and the password that the chart makes, remove these values alone
 with Helm, and keep every other value. Then run the command again. Helm moves no data from one
 database to another.
 
-The commands do not check a revision that Helm did not deploy. If you moved EHOS to a database of
-your own and that revision failed, or if you uninstalled the release, do not run `install` or
-`upgrade`: finish the change with Helm first.
+The commands look for these values only in the last revision that Helm deployed. Two cases of a
+database of your own are left, and in both, first use Helm, not `ehosctl`:
+
+- If the revision that moved EHOS to your database failed, finish that change with Helm.
+- If you uninstalled a release that used your database, install it again with Helm and the same
+  values.
 
 ## Next steps
 
