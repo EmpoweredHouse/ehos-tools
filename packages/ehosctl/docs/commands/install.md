@@ -322,7 +322,8 @@ names of its Secrets, and no other value under `ei` that a person set with Helm.
 
 If a change to the role failed, `ehosctl` cannot tell if the role runs. `install` and `upgrade` then
 refuse until you give `--ei` or `--no-ei`. The commands that change the
-[list of databases outside the installation](add-database.md#what-the-command-does) refuse too.
+[list of databases outside the installation](add-database.md#what-the-command-does) refuse too. They
+do the same if the role runs and they could not read each later revision of Helm.
 
 `--no-ei` stops the role, and no recipient can read. The recipients, their keys and the pseudonym key
 stay, so they read again after you turn the role on. A recipient then starts an interrupted read
@@ -539,6 +540,8 @@ release, in its last deployed revision.
 - If a later revision failed, `install` says so, and installs. If that revision changed the key of
   OpenBao, or `ehosctl` cannot read it, `install` refuses. If it turned the role `ei` on or off,
   `install` needs `--ei` or `--no-ei`.
+- If Helm no longer has a later revision, and the role `ei` runs, `install` needs one of these flags
+  too.
 - If `ehosctl` cannot read the name of a Secret of your own exactly, `install` refuses.
 
 ## Next steps

@@ -519,21 +519,35 @@ defmodule Ehosctl.ResourcesAddDatabaseTest do
       github: github
     } do
       FakeGitHub.releases(github, "EmpoweredHouse/eh-os", [release(@image, @chart, "0.51.0")])
-      runs(%{running: %{@running | "version" => "0.51.0"}, ei: true, failed_ei: 5})
+      last = %{revision: 5, status: "failed", description: "context deadline exceeded"}
 
-      assert ehosctl(argv, opts) ==
-               {2, "",
-                """
-                ehosctl: A change to the role ei, revision 5 of Helm, did not succeed. ehosctl changed nothing.
-                  The change stops the role. The last revision that Helm deployed runs it. ehosctl cannot tell if the role runs now. While it runs, production data can leave the installation.
-                What to do:
-                  Before you run this command again, stop the role or run it:
-                  ehosctl install --installation acme --version 0.51.0 --no-ei
-                  ehosctl install --installation acme --version 0.51.0 --ei
-                """}
+      for {version, command} <- [
+            {"0.51.0", "ehosctl install --installation acme --version 0.51.0 --no-ei"},
+            {nil, "ehosctl install --installation acme --version 0.51.0 --no-ei"},
+            # An older EHOS can fail on a database that this one changed.
+            {"0.52.0", "ehosctl upgrade --installation acme --to 0.52.0 --no-ei"}
+          ] do
+        runs(%{
+          running: %{@running | "version" => "0.51.0"},
+          revision: 4,
+          ei: true,
+          failed_ei: %{revision: 5, version: version},
+          last: last
+        })
 
-      refute_received {:render, _opts}
-      refute_received {:server, _opts}
+        assert ehosctl(argv, opts) ==
+                 {2, "",
+                  """
+                  ehosctl cannot tell if the role ei runs. ehosctl changed nothing.
+                    The role runs in revision 4 of Helm, the last deployed one. Revision 5 came later and stops it, and Helm can have applied that one. While the role runs, production data can leave the installation.
+                  What to do:
+                    Stop the role before you run this command again. To run the role, give --ei in place of --no-ei:
+                    env -u SMTP_PASSWORD -u GITHUB_APP_CLIENT_SECRET #{command}
+                  """}
+
+        refute_received {:render, _opts}
+        refute_received {:server, _opts}
+      end
     end
 
     # eh-os D-240: an EHOS before 0.43.0 would leave the value out, and bind nothing.

@@ -120,17 +120,22 @@ defmodule Ehosctl.ResourcesListChangeTest do
     end
 
     test "resources #{command} refuses after a change of the role ei that failed", %{opts: opts} do
-      runs([listed("ledger")], %{running: @with_role, ei: false, failed_ei: 5})
+      runs([listed("ledger")], %{
+        running: @with_role,
+        revision: 4,
+        ei: false,
+        failed_ei: %{revision: 5, version: "0.51.0"},
+        last: %{revision: 5, status: "failed", description: "context deadline exceeded"}
+      })
 
       assert ehosctl(["resources", unquote(command), "ledger" | @on_acme], opts) ==
                {2, "",
                 """
-                ehosctl: A change to the role ei, revision 5 of Helm, did not succeed. ehosctl changed nothing.
-                  The change runs the role. The last revision that Helm deployed does not. ehosctl cannot tell if the role runs now. While it runs, production data can leave the installation.
+                ehosctl cannot tell if the role ei runs. ehosctl changed nothing.
+                  The role does not run in revision 4 of Helm, the last deployed one. Revision 5 came later and runs it, and Helm can have applied that one. While the role runs, production data can leave the installation.
                 What to do:
-                  Before you run this command again, stop the role or run it:
-                  ehosctl install --installation acme --version 0.51.0 --no-ei
-                  ehosctl install --installation acme --version 0.51.0 --ei
+                  Stop the role before you run this command again. To run the role, give --ei in place of --no-ei:
+                  env -u SMTP_PASSWORD -u GITHUB_APP_CLIENT_SECRET ehosctl install --installation acme --version 0.51.0 --no-ei
                 """}
 
       refute_received {:render, _opts}

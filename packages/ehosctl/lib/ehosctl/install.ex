@@ -1398,10 +1398,11 @@ defmodule Ehosctl.Install do
   @doc """
   Whether EHOS `version` on `name` runs its role `ei`: what `--ei` or `--no-ei` in `parsed` says,
   else what the running EHOS was installed with, as `installed` has it; `nil` when neither says,
-  which leaves it to the chart: off. With neither flag, a later change of the role that failed is
-  refused: Helm can have applied it, and production data can leave the installation through the
-  role. An EHOS before #{@ei_since} has no such role: a flag given is refused, and a kept value is
-  not sent.
+  which leaves it to the chart: off. With neither flag, it is refused while nobody can tell if the
+  role runs, since production data leaves the installation through it: after a later revision of
+  Helm with another setting, or, where the role runs, after one that nobody read. The refusal names
+  what settles it. An EHOS before #{@ei_since} has no such role: a flag given is refused, and a kept
+  value is not sent.
   """
   @spec ei(Optimus.ParseResult.t(), Platform.installed(), String.t(), String.t()) ::
           {:ok, boolean() | nil} | {:error, :invalid, Ehosctl.Failure.message()}
@@ -1412,11 +1413,11 @@ defmodule Ehosctl.Install do
       parsed.flags[:ei] && parsed.flags[:no_ei] ->
         {:error, :invalid, "Give --ei or --no-ei, not both."}
 
-      since?(version, @ei_since) and given == nil and installed.failed_ei != nil ->
-        {:error, :invalid, role_unknown(parsed, installed, name, version)}
+      since?(version, @ei_since) and given == nil ->
+        kept_ei(parsed, installed, name, version)
 
       since?(version, @ei_since) ->
-        {:ok, if(given == nil, do: installed.ei, else: given)}
+        {:ok, given}
 
       given != nil ->
         {:error, :invalid,
@@ -1428,40 +1429,81 @@ defmodule Ehosctl.Install do
     end
   end
 
-  # A command without the flags, such as `resources add-database`, names the install that settles it.
-  defp role_unknown(parsed, installed, name, version) do
-    {advice, to_do} =
-      if is_map_key(parsed.flags, :ei) do
-        {"Give --no-ei to stop the role, or --ei to run it.", []}
-      else
-        install =
-          "ehosctl install --installation #{EhosPlatform.Shell.word(name)} " <>
-            "--version #{EhosPlatform.Shell.word(version)} "
+  defp kept_ei(parsed, installed, name, version) do
+    case role_unknown(installed) do
+      nil ->
+        {:ok, installed.ei}
 
-        {"Before you run this command again, stop the role or run it:",
-         [install <> "--no-ei", install <> "--ei"]}
-      end
+      why ->
+        {advice, to_do} = settles_role(parsed, installed, name, version)
 
-    Failure.new(
-      "A change to the role ei, revision #{installed.failed_ei} of Helm, did not succeed. " <>
-        "ehosctl changed nothing.",
-      reason:
-        failed_role(installed) <>
-          " ehosctl cannot tell if the role runs now. While it runs, production data can leave " <>
-          "the installation.",
-      advice: advice,
-      to_do: to_do
-    )
+        {:error, :invalid,
+         Failure.new("ehosctl cannot tell if the role ei runs. ehosctl changed nothing.",
+           reason: why <> " While the role runs, production data can leave the installation.",
+           advice: advice,
+           to_do: to_do
+         )}
+    end
   end
 
-  defp failed_role(%{running: :none}),
-    do: "The change runs the role, and Helm deployed no revision before it."
+  # Why nobody can tell if the role runs: what each revision of Helm does with it, else `nil`.
+  defp role_unknown(%{failed_ei: %{revision: revision}, running: :none}),
+    do:
+      "Helm has no deployed revision of EHOS. The role runs in revision #{revision}, and Helm can " <>
+        "have applied that one."
 
-  defp failed_role(%{ei: true}),
-    do: "The change stops the role. The last revision that Helm deployed runs it."
+  defp role_unknown(%{failed_ei: %{revision: revision}, ei: true} = installed),
+    do:
+      "The role runs in #{deployed(installed)} of Helm, the last deployed one. Revision " <>
+        "#{revision} came later and stops it, and Helm can have applied that one."
 
-  defp failed_role(_installed),
-    do: "The change runs the role. The last revision that Helm deployed does not."
+  defp role_unknown(%{failed_ei: %{revision: revision}} = installed),
+    do:
+      "The role does not run in #{deployed(installed)} of Helm, the last deployed one. Revision " <>
+        "#{revision} came later and runs it, and Helm can have applied that one."
+
+  # Where the role does not run, the warning of these revisions is enough: no data leaves.
+  defp role_unknown(%{ei: true, unchecked: [_ | _]} = installed),
+    do:
+      "The role runs in #{deployed(installed)} of Helm, the last deployed one. ehosctl could not " <>
+        "read each later revision, and one of them can have stopped it."
+
+  defp role_unknown(_installed), do: nil
+
+  # A command without the flags, such as `resources add-database`, and an upgrade to the version
+  # that runs, which installs nothing, name the command that takes them. It stops the role: a
+  # person can paste it and not read the words above it.
+  defp settles_role(parsed, installed, name, version) do
+    command = role_command(installed, name, version)
+
+    cond do
+      not is_map_key(parsed.flags, :ei) ->
+        {"Stop the role before you run this command again. To run the role, give --ei in place " <>
+           "of --no-ei:", [kept_credentials(true) <> command]}
+
+      is_map_key(parsed.options, :to) and match?(%{"version" => ^version}, installed.running) ->
+        {"An upgrade to the version that runs does not change the role. Stop the role with this " <>
+           "command. To run the role, give --ei in place of --no-ei:", [command]}
+
+      true ->
+        {"Give --no-ei to stop the role, or --ei to run it.", []}
+    end
+  end
+
+  # A newer EHOS of the change that failed can have changed the database already, and an older one
+  # can fail on that: then the command moves on to the newer one.
+  defp role_command(%{failed_ei: failed}, name, version) do
+    on = "--installation #{EhosPlatform.Shell.word(name)}"
+
+    if newer?(failed, version),
+      do: "ehosctl upgrade #{on} --to #{EhosPlatform.Shell.word(failed.version)} --no-ei",
+      else: "ehosctl install #{on} --version #{EhosPlatform.Shell.word(version)} --no-ei"
+  end
+
+  defp newer?(%{version: theirs}, version) when is_binary(theirs),
+    do: Version.compare(theirs, version) == :gt
+
+  defp newer?(_failed, _version), do: false
 
   @doc "What `--ei` or `--no-ei` in `parsed` says; `nil` for neither."
   @spec given_ei(Optimus.ParseResult.t()) :: boolean() | nil

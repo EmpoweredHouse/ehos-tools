@@ -2479,27 +2479,37 @@ defmodule Ehosctl.InstallTest do
       assert_server(opts, Map.merge(%{installed: running, ei: false}, secrets))
     end
 
-    # Helm can have applied the change. With the deployed revision's setting, a role that a person
-    # stopped would run again, and production data would leave the installation.
-    test "is asked for after a change of it that failed", %{opts: opts, running: running} do
+    # Helm can have applied the later revision. With the deployed one's setting, a role that a
+    # person stopped would run again, and production data would leave the installation.
+    test "is asked for while a later revision has another setting, or stops the role unread", %{
+      opts: opts,
+      running: running
+    } do
       last = %{revision: 5, status: "failed", description: "context deadline exceeded"}
+      other = %{failed_ei: %{revision: 5, version: "0.51.0"}, last: last}
+      on_4 = %{running: running, revision: 4}
 
-      for {runs, deployed, sentences} <- [
-            {running, true,
-             "The change stops the role. The last revision that Helm deployed runs it."},
-            {running, false,
-             "The change runs the role. The last revision that Helm deployed does not."},
-            {running, nil,
-             "The change runs the role. The last revision that Helm deployed does not."},
-            {:none, nil, "The change runs the role, and Helm deployed no revision before it."}
+      for {now, why} <- [
+            {on_4 |> Map.merge(other) |> Map.put(:ei, true),
+             "The role runs in revision 4 of Helm, the last deployed one. Revision 5 came later " <>
+               "and stops it, and Helm can have applied that one."},
+            {on_4 |> Map.merge(other) |> Map.put(:ei, false),
+             "The role does not run in revision 4 of Helm, the last deployed one. Revision 5 " <>
+               "came later and runs it, and Helm can have applied that one."},
+            {other,
+             "Helm has no deployed revision of EHOS. The role runs in revision 5, and Helm can " <>
+               "have applied that one."},
+            {Map.merge(on_4, %{ei: true, unchecked: [5], last: %{last | revision: 15}}),
+             "The role runs in revision 4 of Helm, the last deployed one. ehosctl could not read " <>
+               "each later revision, and one of them can have stopped it."}
           ] do
-        runs(%{running: runs, ei: deployed, failed_ei: 5, last: last})
+        runs(now)
 
         assert ehosctl(~w(install --yes), opts) ==
                  {2, "",
                   """
-                  ehosctl: A change to the role ei, revision 5 of Helm, did not succeed. ehosctl changed nothing.
-                    #{sentences} ehosctl cannot tell if the role runs now. While it runs, production data can leave the installation.
+                  ehosctl cannot tell if the role ei runs. ehosctl changed nothing.
+                    #{why} While the role runs, production data can leave the installation.
                   What to do:
                     Give --no-ei to stop the role, or --ei to run it.
                   """}
@@ -2507,11 +2517,20 @@ defmodule Ehosctl.InstallTest do
         refute_received {:server, _server}
 
         for {flag, ei} <- [{"--no-ei", false}, {"--ei", true}] do
-          assert {0, _stdout, "! The last attempt, revision 5 of Helm, failed" <> _} =
-                   ehosctl(["install", flag], opts)
+          assert {0, _stdout, "! The last attempt, revision " <> _} =
+                   ehosctl(["install", flag, "--yes"], opts)
 
           assert_server(opts, %{installed: running, ei: ei, expected_mark: nil})
         end
+      end
+    end
+
+    test "stays off over a later revision that nobody read", %{opts: opts, running: running} do
+      for off <- [false, nil] do
+        runs(%{running: running, revision: 4, ei: off, unchecked: [5]})
+
+        assert {0, _stdout, ""} = ehosctl(~w(install --yes), opts)
+        assert_server(opts, %{installed: running, ei: off, expected_mark: nil})
       end
     end
 
