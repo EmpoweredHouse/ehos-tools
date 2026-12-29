@@ -53,7 +53,8 @@ states. Do not replace handled validation/provider failures with assertions.
 
 Only `false` and `nil` are falsy: `""`, `[]`, and `0` are truthy. Check empty environment strings
 explicitly before declaring a required service key configured. Use `and`/`or` for boolean
-contracts; `&&`/`||` are appropriate when intentionally handling optional values.
+contracts. `||` may give a default only to a value that cannot be `false`, and a `nil` that means
+something is a clause of its own (`ehos-app:elixir`, rules 8 and 13).
 
 ## Complex extractions in clauses and long parameter lists
 

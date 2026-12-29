@@ -35,13 +35,18 @@ directory, a rate) calls the way out directly.
   defmodule Shop.Workers.SendReceipt do
     @moduledoc "Mails an order's receipt once the order is paid."
     use Oban.Worker, queue: :mail
+    require Logger
 
     @impl Oban.Worker
     def perform(%Oban.Job{args: %{"order_id" => order_id}}) do
-      with {:ok, order} <- Shop.Orders.current().paid_order(order_id) do
-        Shop.Mailer.current().receipt(order)
+      case Shop.Orders.current().paid_order(order_id) do
+        {:ok, order} -> Shop.Mailer.current().receipt(order)
+        {:error, :not_found} -> gone(order_id)
       end
     end
+
+    # No later try brings the order back, so the job is done.
+    defp gone(order_id), do: Logger.warning("no receipt: order #{order_id} is gone")
   end
   ```
 

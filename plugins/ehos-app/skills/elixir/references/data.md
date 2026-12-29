@@ -15,6 +15,38 @@ def unpaid_orders(customer_id),
 def orders_query(customer_id), do: from(o in Order, where: o.customer_id == ^customer_id)
 ```
 
+The owner's query does the whole question: the filter, the order, the limit and the count are in
+it, not in `Enum` over what `Repo.all/1` loaded. A table grows, and a page that sorts it in memory
+loads all of it to show ten rows.
+
+```elixir
+# Not this
+Order |> Repo.all() |> Enum.filter(&is_nil(&1.paid_at)) |> Enum.sort_by(& &1.placed_at) |> Enum.take(10)
+
+# This
+Repo.all(from o in Order, where: is_nil(o.paid_at), order_by: o.placed_at, limit: 10)
+```
+
+**A filter on the rows that belong to a row asks `exists/1`.** A `join` answers an order once for
+each of its lines, so `limit: 10` is ten lines and not ten orders. `distinct: o.id` then sorts by
+the id first, and the ten are no longer the first ones placed.
+
+```elixir
+lines = from l in Line, where: l.order_id == parent_as(:order).id and l.sku == ^sku
+Repo.all(from o in Order, as: :order, where: exists(lines), order_by: o.placed_at, limit: 10)
+```
+
+**An export of a table is a stream.** `Repo.all/1` holds every row in memory; `Repo.stream/2` reads
+them in batches, inside a transaction. The owner takes the function that each row goes to:
+
+```elixir
+def each_order(fun) when is_function(fun, 1) do
+  export = fn -> {:ok, Order |> Repo.stream() |> Enum.each(fun)} end
+  {:ok, :ok} = Repo.transact(export, timeout: :infinity)
+  :ok
+end
+```
+
 `test/conventions_test.exs` holds this: it fails when a module that is not a table's owner uses
 `Ecto.Query`. Modules written before the rule are listed there, and the list only shrinks.
 
@@ -31,6 +63,101 @@ projection owns the read model's table, and is the module that queries it to wri
   the decider's. A rule written in both drifts.
 - A form for a contract's command casts with the changeset the contract gives, where it gives one
   ([ehos_contract#474](https://github.com/EmpoweredHouse/ehos_contract/issues/474)).
+- **What a form requires is the changeset's to say.** Put no HTML `required` on an input that a
+  tab, a closed section or a condition can hide: the browser then refuses to send the form and shows
+  nothing. A LiveView test passes, since it does not run the browser's checks.
+- **`Ecto.Changeset.change/2` runs no validation and clears no error.** After an event that adds or
+  removes a row of a form, build the changeset again from the form's whole params. Otherwise the
+  person adds the row that the error asked for, and still reads the error.
+
+## Many rows at once
+
+Rows that arrive together, a page of an outside system's answer or the lines of a file, are written
+together. One `Repo.insert/2` for each row is one trip to the database for each row, and the job
+slows down with the table it fills. The changeset still checks each row; what it accepts goes in one
+statement.
+
+```elixir
+# Not this
+Enum.each(lines, fn line -> line |> Price.changeset() |> Repo.insert(@upsert) end)
+
+# This
+@upsert [on_conflict: {:replace, [:net, :updated_at]}, conflict_target: :sku]
+
+def save_prices(lines) do
+  {valid, refused} = lines |> Enum.map(&Price.changeset/1) |> Enum.split_with(& &1.valid?)
+  {saved, _} = Repo.insert_all(Price, entries(valid), @upsert)
+  %{saved: saved, refused: length(refused)}
+end
+
+# The later of two lines with one SKU wins: one statement cannot write a row twice.
+defp entries(changesets) do
+  now = DateTime.utc_now(:second)
+
+  changesets
+  |> Map.new(fn changeset ->
+    price = Ecto.Changeset.apply_changes(changeset)
+    {price.sku, %{sku: price.sku, net: price.net, inserted_at: now, updated_at: now}}
+  end)
+  |> Map.values()
+end
+```
+
+`Repo.insert_all/3` leaves to you what `Repo.insert/2` does:
+
+- It sets no timestamps, and it answers no changeset: a constraint that a row breaks raises, and no
+  row is written.
+- PostgreSQL takes 65,535 parameters in one statement. More rows than that go through
+  `Enum.chunk_every/2`.
+
+A row whose refusal by the database is an answer to its caller, such as a form's, stays with
+`Repo.insert/2`. So does a row that starts work of its own, with its job in the same transaction.
+
+## A refusal inside a transaction
+
+A statement that PostgreSQL refuses, for a unique index or a check, ends the whole transaction. That
+holds also where `unique_constraint/2` made an `{:error, changeset}` of it: the next statement
+raises `current transaction is aborted`, far from the cause. Where the work goes on after a refusal,
+that statement says so:
+
+```elixir
+Repo.insert(changeset, on_conflict: :nothing)   # the row may be there already
+Repo.insert(changeset, mode: :savepoint)        # any refusal, and the caller reads the changeset
+```
+
+## A migration
+
+A generator makes the file, and you fill it in:
+
+```sh
+mix ecto.gen.migration add_paid_at_to_orders
+mix ehos_contract.gen.migration Shop.Contracts.Orders open_orders   # a read model's table
+```
+
+The number at the start of the file's name is the migration's version: the time the command ran, in
+UTC, to the second. Ecto runs migrations in the order of their versions and records each by its
+version alone. So do not create the file yourself, nor write or round its number:
+
+- Two branches that both write `20270104120000` merge without a conflict. In a new database, a
+  test's included, Ecto then refuses to run any migration. A database that ran one of the two
+  passes over the other, and says nothing.
+- A number later than now puts the migration after the ones that are generated next.
+
+**Several migrations** are generated one command at a time, in the order they have to run. Two
+commands in the same second give the same version.
+
+**When a migration has to run after one that `main` gained since**, it needs a new version. Roll it
+back in your development database (`mix ecto.rollback`), delete the file, run the generator again,
+and move the body over. Where the order does not matter, leave the version as it is:
+`mix ecto.migrate` also runs an earlier one that has not run yet.
+
+**A version that ran in an environment stays.** EHOS's database has it recorded, and under another
+version the same migration runs a second time.
+
+**The indexes its queries use come in the same migration**: one for each foreign key, since
+`references/2` makes none in PostgreSQL, one for the columns a query filters or sorts by, and a
+unique one for each key of the business. `mix ehos_contract.gen.migration` makes those of the fields
+that find a row. The column a page sorts by is yours to add.
 
 ## A context
 
@@ -40,8 +167,53 @@ jobs and other contexts call. Each public function has a `@spec`. One that can f
 value, since a caller would only unwrap an `{:ok, _}` that is never anything else. A context
 composes its ways out and its tables, and normalises input at its boundary, once.
 
+An id from a URL or an event is text that anyone can write. Where the column is a UUID or a number,
+the context casts it first. `Repo.get/2` raises on text that is no id, which is a 400 in a
+controller and ends a LiveView's process on an event:
+
+```elixir
+def order(id) do
+  case Ecto.UUID.cast(id) do
+    {:ok, id} -> Repo.get(Order, id)
+    :error -> nil
+  end
+end
+```
+
 A context a page calls is a behaviour where the page's test should not run it
 ([behaviours.md](behaviours.md)): the page calls `Shop.Orders.current().unpaid(customer_id)`.
+
+## An Oban worker
+
+A worker is named for what one job does, `Shop.Workers.SendReceipt`, not for its table or its
+schedule. Its args are flat and hold ids (`%{"order_id" => id}`), never a struct or a person's data:
+the job reads the row when it runs, and the args stay in `oban_jobs`. `perform/1` matches the args
+it needs in its head and makes one call to a context. A cron line in the configuration says in a
+comment what time it runs and why.
+
+What `perform/1` answers is what Oban does next:
+
+| What occurred | The answer | Oban |
+| --- | --- | --- |
+| The work is done, or an earlier run did it | `:ok` | completes the job |
+| The row is gone | `:ok`, and a `Logger.warning` with its id | completes the job |
+| A later try can mend it: the outside system is down, or says to wait | `{:error, reason}` | tries again, up to `max_attempts:` |
+| No try mends it: the outside system refuses what the job sends | `{:cancel, reason}` | stops, and keeps the reason |
+
+Oban writes the reason in `oban_jobs`: an atom, never a person's data or an outside system's answer.
+
+`unique:` says which second job is the same one. Name the case, and take its options:
+
+| One job | Options |
+| --- | --- |
+| for each order | `unique: [keys: [:order_id], period: :infinity]` |
+| for many changes close together, on a job inserted with `schedule_in:` | `unique: [keys: [:order_id], period: {10, :minutes}, states: :scheduled]` |
+| of a cron line at a time | `unique: [period: :infinity, states: :incomplete]` |
+
+- The first holds while Oban keeps the row: its pruner removes a completed one, and one that was
+  cancelled or discarded does not count. Work that must never run twice has a mark of its own.
+- A job is not unique where the one that waits can run before the change that enqueues the second
+  commits: it would miss that change. A comment says so.
 
 ## Boundaries
 
@@ -95,9 +267,10 @@ def show(conn, %{"id" => id}) do
 end
 
 # OrderJSON
-def show(%{order: order}) do
-  %{id: order.id, total: order.total, paid_at: order.paid_at && DateTime.to_iso8601(order.paid_at)}
-end
+def show(%{order: order}), do: %{id: order.id, total: order.total, paid_at: iso8601(order.paid_at)}
+
+defp iso8601(nil), do: nil
+defp iso8601(%DateTime{} = at), do: DateTime.to_iso8601(at)
 ```
 
 A contract's command reaches the application through `EhosContract.Plug`, whose answer's shape is

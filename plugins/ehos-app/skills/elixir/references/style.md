@@ -1,45 +1,84 @@
 # Style
 
-What `mix format` and the `ehos-app:elixir-anti-patterns-review` skill do not already say. Where
-a Credo check holds a rule, it is named here; whether it runs is the application's `.credo.exs`'s
-to say. The rest a reviewer reads for.
+How a function is shaped, what it answers and how it is named; how its body branches is
+[control-flow.md](control-flow.md). Both are what `mix format` and the
+`ehos-app:elixir-anti-patterns-review` skill do not already say. Where a check holds a rule, it is
+named here; whether it runs is the application's `.credo.exs`'s to say. The rest a reviewer reads
+for.
 
-## Control flow
+## What a function answers
 
-- **No `case` or `with` inside another.** Move the inner one into a function of its own with a
-  name that says what it decides, or into multi-clause heads. Credo's `Refactor.Nesting` catches
-  only deeper nesting by default (more than two levels), so this one is read for.
-- **A `with` without `else`** when each step returns its own `{:error, reason}` and the caller
-  wants it as it is. An `else` that only re-wraps errors hides which step failed; one that
-  matches many shapes means the steps should return one shape.
-- **One call that succeeds or fails is a `case`**, with a log or an answer for each branch. A
-  `with` of one step and an `else` is a `case` that reads as a pipeline it is not:
+The shape of an answer tells the caller how the call can fail:
+
+| Function | Answers |
+| --- | --- |
+| `get/1`, `find/1`: one row that may not exist | the struct or `nil` |
+| `get!/1`: a name that ends in `!` | the value, or raises |
+| A write, a call to an outside system, anything that can fail | `{:ok, value}` or `{:error, reason}` |
+| An effect with nothing to answer | `:ok` or `{:error, reason}` |
+| A predicate, `paid?/1` | `true` or `false` |
+| A list, a count | the value |
+
+- **A failure says why**: `reason` is an atom (`:not_found`), a changeset, or a tuple that carries
+  data (`{:in_use, names}`). Never `:error` or `false` alone, nor `nil` but for a row that is not
+  there, and never a sentence the caller has to read: the page or the `*JSON` module words it.
+- **`raise` is for a programmer's error**, an unknown option or a state that cannot be. What a
+  caller should handle is `{:error, reason}`.
+- **`rescue` only where the application meets a library that raises**, in the `XImpl` of a way
+  out. It answers `{:error, reason}` and logs the kind of the failure, never the exception's
+  message, which can quote a person's data.
+- **Every public function has a `@spec`** (Credo's `Readability.Specs`), above its first clause.
+  A callback's implementation has `@impl` instead, and a function component its `attr` and `slot`.
+  Credo tells a component by its place alone: put a public one in `lib/<app>_web/components/` or in
+  a file whose name ends in `components.ex` or `_html.ex`, and nothing else in there without a
+  `@spec`.
+
+## What a function takes
+
+- **`\\` only on a public function, and only for `opts`**, read with `Keyword.validate!/2`, so a
+  mistyped option raises instead of being ignored:
 
   ```elixir
-  case Shop.Mailer.current().receipt(order) do
-    :ok -> :ok
-    {:error, reason} -> Logger.warning("receipt not sent for order #{order.id}: #{inspect(reason)}")
+  @spec recent(String.t(), keyword()) :: [Order.t()]
+  def recent(customer_id, opts \\ []) when is_binary(customer_id) do
+    opts = Keyword.validate!(opts, limit: @recent_limit)
+    Repo.all(from o in Order, where: o.customer_id == ^customer_id, limit: ^opts[:limit])
   end
   ```
 
-- **Multi-clause heads over `if` and `cond`** when the branches depend on the shape of an argument.
-- **Bind the result of an `if` or `case`**; never rebind a variable inside its block expecting the
-  change to leak out (it does not).
+  A private function's callers are in the same file: pass the argument at each.
+- **A number or a text with a meaning is a module attribute**, named for the rule and with its
+  unit: `@link_ttl_seconds`, `@max_tries_per_code`. No bare `30` where it is used. `0`, `1`, `[]`
+  and the value being matched need no name.
+- **`do_name` is only the recursive worker of `name`.** Anything else is named for what it does.
 
-  ```elixir
-  attrs = if confirmed?, do: Map.put(attrs, :status, :confirmed), else: attrs
-  ```
+## Reading a value
 
-- **A key added only when its value is not `nil`** goes through `maybe_put/3`, private to the
-  module that needs it and skipping `nil` alone, so a pipeline stays flat. Any other condition is
-  an `if` at the call site, as above, where the reader sees it.
+The way a key is read says whether it must be there:
 
-  ```elixir
-  attrs |> maybe_put(:note, note) |> maybe_put(:due_on, due_on)
+| Read | Means | When it is missing |
+| --- | --- | --- |
+| `order.status` | a struct's field, a key that is always there | raises |
+| `Map.fetch!(config, :api_key)` | a required key of a map | raises |
+| `params["note"]`, `opts[:limit]` | an optional key | `nil` |
+| `Map.get(attrs, :active, true)` | an optional key with a default | the default |
 
-  defp maybe_put(map, _key, nil), do: map
-  defp maybe_put(map, key, value), do: Map.put(map, key, value)
-  ```
+- **`||` is not a default for a value that can be `false`**: `attrs[:active] || true` turns a
+  stored `false` into `true`. Give `Map.get/3` or `Keyword.get/3` the default.
+- **A bare match** (`{:ok, order} = Orders.place(attrs)`) only where a failure is a bug: a seed, a
+  test, a migration.
+
+## Where a condition goes wrong
+
+Each of these reads well line by line and breaks on the next input:
+
+- **Normalise, then measure**: `String.trim/1` before `String.length/1`, a regex or a check for
+  empty. `String.length/1` counts characters and `byte_size/1` bytes; one limit uses one.
+- **One value is normalised one way.** If `nil` and `""` both mean "no filter", they do on every
+  path, for text of spaces alone too.
+- **Compare values, not text**: `DateTime.compare/2`, `Date.after?/2`, numbers as numbers. `<` on
+  two `DateTime` structs compares their fields, and formatted dates sort by their letters.
+- **Parentheses say what `and` and `or` group**: `a and (b or c)`.
 
 ## Lists
 
@@ -49,12 +88,22 @@ to say. The rest a reviewer reads for.
 - **No `length/1` to test a list's shape** (Credo's `Warning.ExpensiveEmptyEnumCheck` for the
   empty case): match on `[]`, `[_]`, `[_, _ | _]`, which is constant time and reads as the case it
   handles.
+- **Look for the named function before `Enum.reduce/3`**: `Map.new/2`, `Enum.group_by/3`,
+  `Enum.split_with/2`, `Enum.frequencies_by/2`, `Enum.sum_by/2`. `for` filters and maps in one
+  pass, or by a pattern.
+- **The database sorts, limits, filters and counts** its rows, not `Enum` after `Repo.all/1`
+  ([data.md](data.md), "A table and its owner").
 
-## Names
+## Names and order
 
 - **A predicate ends in `?` and never starts with `is_`** (Credo's
   `Readability.PredicateFunctionNames`): `paid?/1`. `is_` is for a guard, defined with
   `defguard`.
+- **A module reads from the top down**: `@moduledoc`; `use`, `import`, `alias`, `require`; module
+  attributes; public functions; then each private function below the one that first calls it. The
+  clauses of one function stay together.
+- **`alias` the modules you call.** `import` one only where the template does (the factories, the
+  web's own helpers) or with `only:`, so a reader knows where a bare name comes from.
 
 ## Processes
 
