@@ -1,0 +1,8 @@
+project: ehos_platform
+kind: Security
+body: |-
+    `EhosPlatform.PublicCertificates` installs a new image of acme-dns. It has the fixes of 11 HIGH advisories in Go, Alpine, OpenSSL and BusyBox.
+time: 2026-12-28T00:44:47.211817+01:00
+custom:
+    Breaking: "No"
+    Issue: EmpoweredHouse/ehos-tools#1502
