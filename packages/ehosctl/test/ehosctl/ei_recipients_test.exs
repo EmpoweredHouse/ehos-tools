@@ -83,7 +83,11 @@ defmodule Ehosctl.EiRecipientsTest do
           {"GET", ~w(ei-recipients keys add EI --key-file ei-key.json)},
           {"GET", ~w(ei-recipients keys remove EI #{@kid} --yes)}
         ] do
-      api(provider, method, @path, 404, %{"error" => "no_route", "message" => "No such route."})
+      api(provider, method, @path, 404, %{
+        "error" => "no_route",
+        "message" =>
+          "EHOS's API has no route #{method} #{@path}. GET /api/v1 lists the routes that it has."
+      })
 
       assert {argv, ehosctl(argv, opts)} ==
                {argv,
