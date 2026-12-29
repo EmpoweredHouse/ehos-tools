@@ -78,8 +78,9 @@ truth; the reasoning lives in the doc named in the heading, not here.
       attribute the migration never ends.
 - [ ] New columns are nullable or defaulted; constraints land after the data is clean.
 - [ ] Migrations run **before** the new release starts, so the old release must survive the new
-      schema: a drop (`remove`, `drop`, `drop_if_exists`) ships in two deploys — code that stops
-      reading it first, the drop in a later commit. A PR carrying both is the bug.
+      schema: a drop of a column or a table (`remove`, `drop`, `drop_if_exists`) ships in two
+      deploys — code that stops reading it first, the drop in a later commit. A PR carrying both is
+      the bug.
 - [ ] No DDL outside a migration: the application's runtime role may read and write, never change
       a table.
 - [ ] Tables go in the schema EHOS gives the application (`DATABASE_SCHEMA`, the connection's
