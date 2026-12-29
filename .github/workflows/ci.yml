@@ -416,11 +416,10 @@ jobs:
     # `e2e`. A release of another package is called from a run that may be started by hand too.
     if: (inputs.release && inputs.component == 'ehosctl') || (!inputs.release && github.event_name == 'workflow_dispatch')
     runs-on: ${{ matrix.runner }}
-    # The slowest, macOS x64, took up to 69 minutes in the runs that finished in December 2026, and
-    # 75 stopped three others. Homebrew has no ready PostgreSQL for an Intel Mac, so that job
-    # compiles one, in 42 to 62 minutes, and once was not done after 74 (#1899). The timeout is
-    # about twice the longest, as T-04 says.
-    timeout-minutes: 150
+    # The slowest is macOS x64. With a PostgreSQL that is ready to use it took 18 minutes on
+    # December 29, 2026, and 15 to 37 before Homebrew had to compile one there (T-46, #1899). The
+    # timeout is about twice the longest, as T-04 says.
+    timeout-minutes: 75
     strategy:
       fail-fast: false
       matrix:
