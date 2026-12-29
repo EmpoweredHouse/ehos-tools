@@ -3734,6 +3734,90 @@ defmodule EhosPlatform.InstallTest do
       refute Enum.any?(calls.(), &changes?/1)
     end
 
+    test "refuses to install over a failed revision that gave OpenBao another key, or that it cannot read",
+         %{opts: opts} do
+      other_key = %{"secrets" => %{"seal" => %{"currentKeyId" => "ehos-2"}}}
+
+      calls =
+        stopped_calls(
+          [{4, "deployed"}, {5, "failed"}],
+          %{
+            4 => local_values("0.49.0", @digest),
+            5 => local_values("0.50.0", @pending_digest, other_key)
+          },
+          [deployment([@digest])]
+        )
+
+      assert Install.server(opts) ==
+               {:error,
+                "Revision 5 of Helm, a change that failed, gives OpenBao another key of OpenBao " <>
+                  "than the revision that runs. OpenBao may hold its data under that key, so " <>
+                  "nothing installs over it here. Nothing was changed"}
+
+      refute Enum.any?(calls.(), &changes?/1)
+
+      # Helm cut revisions 3 and 4 from its history: either may have changed the key.
+      calls =
+        stopped_calls(
+          [{2, "deployed"}, {5, "failed"}],
+          %{2 => local_values("0.49.0", @digest), 5 => local_values("0.50.0", @pending_digest)},
+          [deployment([@digest])]
+        )
+
+      assert Install.server(opts) ==
+               {:error,
+                "Helm no longer has the values of 2 revisions of Helm, from 3 to 4, after the " <>
+                  "revision that runs, and one of them may have given OpenBao another key of " <>
+                  "OpenBao. Nothing installs over them here. Nothing was changed"}
+
+      refute Enum.any?(calls.(), &changes?/1)
+    end
+
+    test "ends a stopped change only once the Helm that made it can no longer run", %{opts: opts} do
+      # The clock reads 09:15:42 UTC; Helm waits 10 minutes, and one more is given.
+      for {updated, verdict} <- [
+            {"2026-10-31T10:05:00+01:00", :refused},
+            {"2026-10-31T09:04:43Z", :refused},
+            {"2026-10-31T09:04:41Z", :ended}
+          ] do
+        calls =
+          stopped_calls(
+            [{4, "deployed"}, {5, "pending-upgrade", updated}],
+            %{4 => local_values("0.49.0", @digest), 5 => local_values("0.50.0", @pending_digest)},
+            [deployment([@pending_digest])]
+          )
+
+        case verdict do
+          :refused ->
+            assert {:error, "The last change, revision 5 of Helm, started at " <> rest} =
+                     Install.server(opts)
+
+            assert rest =~ "Run this again after that. Nothing was changed"
+            refute Enum.any?(calls.(), &changes?/1)
+
+          :ended ->
+            assert {:ok, _report} = Install.server(opts)
+            assert {"helm", ["rollback", "ehos", "5" | _]} = Enum.find(calls.(), &changes?/1)
+        end
+      end
+    end
+
+    test "ends no stopped change whose start Helm does not tell", %{opts: opts} do
+      calls =
+        stopped_calls(
+          [{4, "deployed"}, {5, "pending-upgrade", nil}],
+          %{4 => local_values("0.49.0", @digest), 5 => local_values("0.50.0", @pending_digest)},
+          [deployment([@pending_digest])]
+        )
+
+      assert Install.server(opts) ==
+               {:error,
+                "It cannot be told when the last change, revision 5 of Helm, started, so the " <>
+                  "Helm that made it may still run. Nothing was changed"}
+
+      refute Enum.any?(calls.(), &changes?/1)
+    end
+
     test "ends a stopped change only while it holds the installation's Lease", %{opts: opts} do
       calls =
         stopped_calls(
@@ -9661,10 +9745,13 @@ defmodule EhosPlatform.InstallTest do
 
   defp history(revisions) do
     listed =
-      for {revision, status} <- revisions do
+      for listed <- revisions do
+        {revision, status, updated} =
+          with {revision, status} <- listed, do: {revision, status, "2026-10-12T12:40:00+00:00"}
+
         %{
           "revision" => revision,
-          "updated" => "2026-10-12T12:40:00+00:00",
+          "updated" => updated,
           "status" => status,
           "chart" => "ehos-0.5.0",
           "app_version" => "0.5.0",

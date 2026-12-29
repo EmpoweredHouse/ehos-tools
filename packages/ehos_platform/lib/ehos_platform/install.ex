@@ -426,7 +426,12 @@ defmodule EhosPlatform.Install do
       instead, waiting until what its objects own is deleted, since no EHOS ran on its database;
       the chart keeps that database and OpenBao's volume through an uninstall.
       A pending revision whose `:seal` is not `nil` is refused: a rollback could give OpenBao a
-      key that its data is not under;
+      key that its data is not under. So is one that Helm started less than 11 minutes before,
+      or at a time it does not give: a run stopped with Ctrl-C leaves its Helm running for up to
+      10 minutes, and its Lease free after 2;
+    * a failed last revision is installed over, unless a revision since the one that runs gave
+      OpenBao another key, or Helm no longer has one of them (`installed/1`'s `:failed_seal`
+      and `:unchecked`): that is refused;
     * a release older than the last revision's, where that one is pending or failed, is refused
       before anything changes, as is one where the last revision's release cannot be told: its
       EHOS may have migrated the database. A pending revision that is uninstalled has no such
@@ -2186,6 +2191,10 @@ defmodule EhosPlatform.Install do
 
   @pending ["pending-install", "pending-upgrade", "pending-rollback"]
 
+  # How long Helm waits in `server/1`'s install and in the end of a stopped change. A run stopped
+  # with Ctrl-C leaves Helm running that long, and its Lease runs out after 2 minutes (T-58).
+  @helm_wait_minutes 10
+
   # ehos-tools#1253: a pending revision whose objects Helm applied, even in part, is ended by a
   # rollback to itself, never to the deployed one, whose EHOS would run on a database the pending
   # one may have migrated. The chart runs EHOS's image by digest only, so the digest tells
@@ -2221,7 +2230,11 @@ defmodule EhosPlatform.Install do
     with {:ok, read} <- deployed(opts) do
       running = if read.values, do: recorded(read.values), else: nothing_running(nil)
       last = read.last && placed(read.last, read, running)
-      ending(last, ever_deployed(read.revisions, running), read, opts)
+
+      with {:ok, {_verb, _revision}} = ending <-
+             ending(last, ever_deployed(read.revisions, running), read, running, opts),
+           :ok <- helm_done(read.mark, opts),
+           do: ending
     end
   end
 
@@ -2237,16 +2250,17 @@ defmodule EhosPlatform.Install do
 
   defp ever_deployed(_revisions, _running), do: :deployed
 
-  defp ending(nil, _deployed, _read, _opts), do: {:ok, :none}
+  defp ending(nil, _deployed, _read, _running, _opts), do: {:ok, :none}
 
-  defp ending(%{status: status}, _deployed, _read, _opts)
+  defp ending(%{status: status}, _deployed, _read, _running, _opts)
        when status in ["deployed", "superseded", "uninstalled"],
        do: {:ok, :none}
 
-  defp ending(%{status: "failed"} = last, _deployed, read, opts),
-    do: with(:ok <- not_older(last, read, opts), do: {:ok, :none})
+  defp ending(%{status: "failed"} = last, _deployed, read, running, opts) do
+    with :ok <- failed_keys(read, running), :ok <- not_older(last, read, opts), do: {:ok, :none}
+  end
 
-  defp ending(%{status: status, seal: seal} = last, _deployed, _read, _opts)
+  defp ending(%{status: status, seal: seal} = last, _deployed, _read, _running, _opts)
        when status in @pending and not is_nil(seal),
        do:
          {:error,
@@ -2255,18 +2269,69 @@ defmodule EhosPlatform.Install do
             "of OpenBao than its data is under. A rollback to end it could take the needed key " <>
             "out, so nothing chooses that key here. Nothing was changed"}
 
-  defp ending(%{status: status, applied: false} = last, :none, _read, _opts)
+  defp ending(%{status: status, applied: false} = last, :none, _read, _running, _opts)
        when status in @pending,
        do: {:ok, {:uninstall, last.revision}}
 
-  defp ending(%{status: status} = last, _deployed, read, opts) when status in @pending,
+  defp ending(%{status: status} = last, _deployed, read, _running, opts) when status in @pending,
     do: with(:ok <- not_older(last, read, opts), do: {:ok, {:rollback, last.revision}})
 
-  defp ending(last, _deployed, _read, _opts),
+  defp ending(last, _deployed, _read, _running, _opts),
     do:
       {:error,
        "The last change, revision #{last.revision} of Helm, is #{last.status}: Helm is still on " <>
          "it, or it stopped there. Nothing was changed"}
+
+  # ehos-tools#1811: what `ehosctl install` refuses or asks for a server through `installed/1`'s
+  # `:failed_seal` and `:unchecked`, `local` refuses itself. Revisions since the one that runs
+  # that gave OpenBao another key, or that cannot be read, may hold the key its data is under.
+  defp failed_keys(read, running) do
+    with {:ok, changes} <- failed_changes(running, read) do
+      case {failed_seal(changes), unchecked(read)} do
+        {nil, []} ->
+          :ok
+
+        {nil, revisions} ->
+          {:error,
+           "Helm no longer has the values of #{numbered(revisions)}, after the revision that " <>
+             "runs, and one of them may have given OpenBao another key of OpenBao. Nothing " <>
+             "installs over them here. Nothing was changed"}
+
+        {revision, _unchecked} ->
+          {:error,
+           "Revision #{revision} of Helm, a change that failed, gives OpenBao another key of " <>
+             "OpenBao than the revision that runs. OpenBao may hold its data under that key, so " <>
+             "nothing installs over it here. Nothing was changed"}
+      end
+    end
+  end
+
+  # T-58: a run stopped with Ctrl-C leaves Helm on its change for up to `@helm_wait_minutes`, and
+  # the Lease free after 2 minutes. A change is ended only once that Helm has stopped too.
+  defp helm_done(last, opts) do
+    now = Keyword.get(opts, :clock, ClockImpl).utc_now()
+
+    case last.updated && DateTime.from_iso8601(last.updated) do
+      {:ok, updated, _offset} ->
+        done = DateTime.add(updated, @helm_wait_minutes + 1, :minute)
+
+        if DateTime.compare(now, done) == :lt,
+          do:
+            {:error,
+             "The last change, revision #{last.revision} of Helm, started at " <>
+               "#{utc_minute(updated)}, and the Helm that made it may still run until " <>
+               "#{utc_minute(done)}. Run this again after that. Nothing was changed"},
+          else: :ok
+
+      _unread ->
+        {:error,
+         "It cannot be told when the last change, revision #{last.revision} of Helm, started, " <>
+           "so the Helm that made it may still run. Nothing was changed"}
+    end
+  end
+
+  defp utc_minute(time),
+    do: time |> DateTime.shift_zone!("Etc/UTC") |> Calendar.strftime("%H:%M UTC on %-d %B %Y")
 
   # eh-os D-268: no older EHOS on a database that a newer one may have migrated.
   defp not_older(last, read, opts) do
@@ -2334,7 +2399,7 @@ defmodule EhosPlatform.Install do
       "foreground",
       "--wait",
       "--timeout",
-      "10m"
+      "#{@helm_wait_minutes}m"
     ]
 
   # ehos-tools#1811: a rollback can give OpenBao another key than the one its data is under, and the
@@ -6371,7 +6436,7 @@ defmodule EhosPlatform.Install do
             "--create-namespace",
             "--wait",
             "--timeout",
-            "10m"
+            "#{@helm_wait_minutes}m"
           ] ++ values
         )
         |> or_expired(opts)
