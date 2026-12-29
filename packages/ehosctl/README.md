@@ -169,9 +169,10 @@ read the keyring. Prefer a fine-grained token with access to public repositories
 (unset v; set +ax; IFS= read -rs v && [ -n "$v" ] && MISE_GITHUB_TOKEN="$v" mise use -g github:EmpoweredHouse/ehos-tools)
 ```
 
-The command waits for the token and shows no prompt. Paste the token, then press Enter. The
-terminal does not show the token, and the shell does not keep it in its history. Only this `mise`
-command gets the token. If the token is empty, mise does not start: run the command again.
+Press Enter to run the command. It then waits for the token and shows no prompt. Paste the token,
+then press Enter. The terminal does not show the token, and the shell does not keep it in its
+history. Only this `mise` command gets the token. If the token is empty, mise does not start: run
+the command again.
 
 `MISE_GITHUB_TOKEN=$(gh auth token)` works too, for the one command. That token can usually write to
 every repository you can, so do not export it in a shell profile, where every process you start, a
