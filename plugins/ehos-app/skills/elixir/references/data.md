@@ -179,7 +179,7 @@ holds back every write to the table until the index is built, and migrations run
 release still serves people. With `concurrently: true` the writes go on. PostgreSQL then refuses it
 inside a transaction, and waits for each older transaction to end. Ecto opens one for the migration
 and holds another one for its lock, so the migration turns both off. With the first attribute alone
-it waits for Ecto's lock, and never ends:
+it waits for Ecto's default lock, and never ends:
 
 ```elixir
 defmodule Shop.Repo.Migrations.IndexOrdersOnPaidAt do
@@ -202,6 +202,9 @@ end
 A build that is stopped or refused leaves its index behind, often an invalid one that no query uses,
 and the next run stops on its name. So `up` drops it first. `create_if_not_exists` would keep the
 invalid one, and record the migration as done.
+
+Ecto's lock keeps two instances from running one migration at once: without it, let one run it.
+A repo with `migration_lock: :pg_advisory_lock` keeps its lock, and needs the first attribute alone.
 
 ## A context
 
