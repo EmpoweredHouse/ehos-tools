@@ -279,8 +279,10 @@ is withdrawn. Production's deployment is decided from the same image and manifes
 production's own data and secrets. `ehosctl deploy --env production` is refused,
 `promotion_required`.
 
-The same from a terminal: `promote` asks, and changes nothing in production. `approve`, run by the
-process owner, prints the review, asks, and waits until production's deployment is active.
+The same from a terminal: `promote` sends the request at once, and changes nothing in production.
+`approve`, run by the process owner, prints the review, asks to confirm, and waits until
+production's deployment is active. With `ehos.process_owner` alone, a person cannot read that
+deployment: `approve` says so and does not wait, and the console shows its state.
 
 ```sh
 ehosctl promotions <%= @ehos_name %>   # the id of the candidate

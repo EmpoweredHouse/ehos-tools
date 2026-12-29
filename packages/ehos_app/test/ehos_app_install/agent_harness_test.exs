@@ -620,8 +620,8 @@ defmodule Mix.Tasks.EhosApp.InstallTest.AgentHarness do
                """
              ]
 
-      # Both commands are out: the page does not say that they are to come (#1923).
-      refute development =~ "come with"
+      # Both commands are out: the page does not wait for the issue that added them (#1923).
+      refute development =~ "ehos-tools/issues/246"
 
       assert lines_with(development, "**Promote to production**") == [
                "**Promote to production**. The process owner, someone the administrator bound `ehos.process_owner`"

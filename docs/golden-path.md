@@ -132,6 +132,8 @@ Next:
 - **It used an older template than you expected:** each `ehosctl` generates the template it pins.
   `ehosctl versions` says whether a newer `ehosctl` is out.
 
+<a id="3--the-database-and-the-gates"></a>
+
 ## 3 · Set it up, open it, and run the gates
 
 ### Set it up
@@ -154,13 +156,15 @@ mix phx.server
 
 The application answers at `http://localhost:4000`. No EHOS runs on your computer, so the
 application has a sign-in of its own for development. The terminal prints its address, among the
-lines of the log:
+lines of the log. `mix setup` prints such an address too, but that one does not work:
 
 ```text
 [ehos_contract_auth] Development sign-in, with a key made at this start:
     http://localhost:4000/dev/sign-in?token=…
   This address is printed once. To see it again while the application runs:
     cat _build/dev/ehos_contract_auth/dev_sign_in
+  A credential for curl, with the token from that file or from EHOS_CONTRACT_DEV_TOKEN:
+    mix ehos_contract.dev.credential --actor <role>
 ```
 
 1. Open the whole address, with its token.
@@ -188,7 +192,7 @@ mix precommit
 ```
 
 It works when every test passes, and the command prints
-`ehos_contract.check: 0 errors, 0 warnings, 0 notices`. Credo runs last, and ends with
+`ehos_contract.check: 0 errors, 0 warnings, 0 notices`. Credo runs last, and prints
 `found no issues`.
 
 - **`mix setup` stops at `docker compose`:** Docker is not running, or another program uses port
@@ -554,8 +558,10 @@ ehosctl promotions --waiting                                       # as the proc
 ehosctl approve <promotion id>
 ```
 
-`promote` changes nothing in production. `approve` prints the review of the promotion, asks, and
-waits until the deployment in production is active. Production gets the image and the manifest of
+`promote` changes nothing in production. `approve` prints the review of the promotion, asks you to
+confirm, and waits until the deployment in production is active. With the role
+`ehos.process_owner` alone, you cannot read that deployment: `approve` says so and does not wait.
+Production gets the image and the manifest of
 the candidate, with the data and the secrets of production. `ehosctl apps show shop` says what runs
 there.
 
