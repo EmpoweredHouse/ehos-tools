@@ -310,7 +310,7 @@ URL built from a route. The controller hands `render/3` what the context answere
 ```elixir
 # The controller
 def show(conn, %{"id" => id}) do
-  case Shop.Orders.current().order(conn.assigns.actor, id) do
+  case Shop.Orders.current().order(conn.assigns.ehos_contract_actor, id) do
     {:ok, order} -> render(conn, :show, order: order)
     {:error, :not_found} -> send_resp(conn, 404, "")
   end
@@ -322,6 +322,9 @@ def show(%{order: order}), do: %{id: order.id, total: order.total, paid_at: iso8
 defp iso8601(nil), do: nil
 defp iso8601(%DateTime{} = at), do: DateTime.to_iso8601(at)
 ```
+
+`EhosContract.Auth.Plug` sets that actor for a request with a bearer credential. For a person who
+signed in, the controller asks `EhosContract.Auth.Session.actor/1`.
 
 A contract's command reaches the application through `EhosContract.Plug`, whose answer's shape is
 the contract's: no `*JSON` module of the application's shapes it.
