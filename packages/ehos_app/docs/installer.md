@@ -195,8 +195,8 @@ own, `start/2` also sets up OpenTelemetry, before the children start.
 - **`AGENTS.md` and `CLAUDE.md` in `lib/`.** The installer writes them in `lib/<app>/contracts/`
   and in `lib/<app>_web/`. The rules for a contract, and for the web layer, load when an agent
   works there.
-- **`docs/elixir.md`.** How the Elixir of the application is written, where it is not part of a
-  contract. The reviews hold it.
+- **`docs/elixir.md`.** How the Elixir of the application is written. A part of a contract follows
+  its section "Control flow and style" alone. The reviews hold it.
 - **`docs/planning.md`.** The part of a plan that is the application's own, which
   `/ehos-core:plan` reads.
 - **`docs/platform-issues.md`.** The installer writes it one time, empty, and adds a section
