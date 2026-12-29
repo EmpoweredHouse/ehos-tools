@@ -175,8 +175,9 @@ key, look for that key in another kit.
 
 The pods of the role can then be the only place that still has the key that EHOS took last. The key goes
 with them if you stop or restart the role, or if you run `ehosctl install` or `ehosctl upgrade`. A value
-that EHOS cannot read counts as no key: EHOS needs at least 32 bytes. First copy the key. Log in to the
-server, and run these commands there. The key does not leave the server.
+that EHOS cannot read counts as no key: EHOS needs at least 32 bytes, without the spaces and line breaks
+around them. First copy the key. Log in to the server, and run these commands there. The key does not
+leave the server.
 
 ```sh
 uid=$(sudo k3s kubectl -n ehos-system get pods -l app.kubernetes.io/name=ehos,app.kubernetes.io/component=ei --field-selector=status.phase=Running -o jsonpath='{.items[0].metadata.uid}')
@@ -187,19 +188,28 @@ key=/var/lib/kubelet/pods/$uid/volumes/kubernetes.io~secret/pseudonym-key/key
 ```
 
 ```sh
-[ "$(sudo cat "$key" | wc -c)" -ge 32 ] && sudo k3s kubectl -n ehos-system create secret generic ehos-ei-pseudonym-key-by-hand --from-file=key="$key"
+sudo cat "$key" | python3 -I -c 'import sys; sys.exit(len(sys.stdin.buffer.read().strip()) < 32)' && sudo k3s kubectl -n ehos-system create secret generic ehos-ei-pseudonym-key-by-hand --from-file=key="$key"
 ```
 
-The last command makes the Secret `ehos-ei-pseudonym-key-by-hand` only if the file has at least 32 bytes.
+The last command makes the Secret `ehos-ei-pseudonym-key-by-hand` only if the file has a key that EHOS
+can read. The role read its key when it started, and Kubernetes writes each later change of its Secret in
+the file. So the file can have another key than the role uses.
 
-- **It made the Secret, and the recipients could read until now.** This is the key that EHOS took last.
-  Name the new Secret in the chart's `ei.pseudonymKey.existingSecret` with Helm. The role restarts with
-  it, and nothing changes for the recipients.
+- **It made the Secret, and the recipients could read until now.** If nobody changed the key in the Secret
+  of the role after the role started, this is the key that EHOS took last. Name the new Secret in the
+  chart's `ei.pseudonymKey.existingSecret` with Helm. The role restarts with it, and nothing changes for
+  the recipients. If somebody changed the key, do not name the new Secret. Do as in the last case.
 - **It made the Secret, and EHOS refused their reads.** The pods have another key. Look for the right key
   in the kit, as above.
-- **It made no Secret.** Kubernetes gives each change of the Secret to the pods after a short time. The key
-  can then be only in the memory of the role, and it goes if a pod restarts. Do not stop or restart the
-  role. Look for the key in each recovery kit, and in the Secret that the role used before.
+- **kubectl says that the Secret exists.** An earlier run of the command made it. The Secret has the key
+  from that time.
+- **`cat` finds no file.** No pod of the role runs on this server, so no pod has the key. Look for the key
+  in each recovery kit, and in the Secret that the role used before.
+- **It made no Secret, and there is no message.** The key can then be only in the memory of the role, and
+  it goes if a pod restarts. Do not stop or restart the role. Look for the key in each recovery kit, and
+  in the Secret that the role used before.
+
+If no copy of the key is left, [give the role a new key](ei-recipients.md#give-the-role-a-new-key).
 
 ## The keys that ehosctl replaced
 
