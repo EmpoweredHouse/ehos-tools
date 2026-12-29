@@ -94,6 +94,27 @@ defmodule Ehosctl.EiPseudonymKeyTest do
       refute said =~ "pseudonym-key accept"
     end
 
+    # A line break in a fingerprint would otherwise print a row that EHOS did not give.
+    test "quotes what a terminal acts on in a fingerprint, and gives no command with it",
+         %{provider: provider, opts: opts} do
+      api(provider, "GET", @path, 200, %{
+        @another
+        | "pinned" => "a1\nSince   today",
+          "offered" => "c3\e[2J\u202E"
+      })
+
+      assert {0, said, ""} = ehosctl(~w(ei-recipients pseudonym-key), opts)
+
+      assert said =~
+               ~S"""
+               EHOS takes     "a1\nSince   today"
+               Since          15 January 2030, 10:00 UTC
+               Role offered   "c3\e[2J\u202E"
+               """
+
+      refute said =~ "pseudonym-key accept"
+    end
+
     test "prints EHOS's answer with --json, and refuses another", %{
       provider: provider,
       opts: opts
@@ -134,7 +155,7 @@ defmodule Ehosctl.EiPseudonymKeyTest do
     test "takes the offered key with --yes, and says what follows and what to copy",
          %{provider: provider, opts: opts} do
       taken = %{@key | "pinned" => @offered, "pinnedAt" => "2030-03-02T08:00:00Z"}
-      api(provider, "POST", @path, 200, taken)
+      api(provider, "POST", @path, 200, Map.put(taken, "later", 1))
       argv = ["ei-recipients", "pseudonym-key", "accept", @offered, "--yes"]
 
       assert ehosctl(argv, opts) ==
@@ -210,6 +231,28 @@ defmodule Ehosctl.EiPseudonymKeyTest do
       stub(Ehosctl.TerminalMock, :gets, fn "" -> "y\n" end)
       api(provider, "POST", @path, 200, %{@key | "pinned" => @offered})
       assert {0, "✓ EHOS now takes the pseudonym key" <> _rest, _question} = ehosctl(argv, opts)
+    end
+
+    test "quotes what a terminal acts on in the fingerprint that it is given", %{
+      provider: provider,
+      opts: opts
+    } do
+      odd = "c3\n\e[2J\u202E"
+      quoted = ~S("c3\n\e[2J\u202E")
+      argv = ["ei-recipients", "pseudonym-key", "accept", odd]
+      stub(Ehosctl.TerminalMock, :input_terminal?, fn -> true end)
+      stub(Ehosctl.TerminalMock, :error_terminal?, fn -> true end)
+      stub(Ehosctl.TerminalMock, :gets, fn "" -> "n\n" end)
+
+      assert {2, "", stderr} = ehosctl(argv, opts)
+
+      assert stderr =~
+               "Accept the pseudonym key with the fingerprint #{quoted} on the installation"
+
+      api(provider, "POST", @path, 200, %{@key | "pinned" => odd})
+
+      assert {0, said, _warnings} = ehosctl(argv ++ ["--yes"], opts)
+      assert said == "✓ EHOS now takes the pseudonym key with the fingerprint #{quoted}.\n"
     end
 
     test "says in its help when to accept a key, and when to restore one", %{opts: opts} do

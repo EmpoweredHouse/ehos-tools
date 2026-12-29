@@ -77,6 +77,47 @@ defmodule Ehosctl.EiExportsTest do
               """, ""}
   end
 
+  # A name with a line break would otherwise print a second application.
+  test "quotes what a terminal acts on in each name, version, state and reason",
+       %{provider: provider, opts: opts} do
+    odd = &(&1 <> "\n\e[2J\u202E")
+
+    exported(provider, [
+      %{
+        @exported
+        | "environment" => odd.("production"),
+          "application" => odd.("planning"),
+          "version" => odd.("sha256:1a2b"),
+          "state" => odd.("delayed"),
+          "reasons" => [odd.("not JSON")],
+          "views" => [
+            %{
+              "name" => odd.("orders"),
+              "label" => odd.("Orders"),
+              "document" => false,
+              "fields" => ["order_id", odd.("due_on")]
+            }
+          ],
+          "notExported" => [
+            %{"name" => odd.("drafts"), "reason" => "no_table"},
+            %{"name" => "plans", "reason" => odd.("embargoed")}
+          ]
+      }
+    ])
+
+    assert ehosctl(~w(ei-exports), opts) ==
+             {0,
+              ~S"""
+              "planning\n\e[2J\u202E" in "production\n\e[2J\u202E"
+              Version          "sha256:1a2b\n\e[2J\u202E"
+              State            A state that this ehosctl does not know, "delayed\n\e[2J\u202E"
+              Reasons          "not JSON\n\e[2J\u202E"
+              Leaves           "orders\n\e[2J\u202E": order_id, "due_on\n\e[2J\u202E"
+              Does not leave   "drafts\n\e[2J\u202E": the view has no table
+                               plans: a reason that this ehosctl does not know, "embargoed\n\e[2J\u202E"
+              """, ""}
+  end
+
   test "prints EHOS's answer with --json, kept to the fields it reads",
        %{provider: provider, opts: opts} do
     later =
@@ -101,11 +142,13 @@ defmodule Ehosctl.EiExportsTest do
   end
 
   test "refuses an answer that is not a list of exports", %{provider: provider, opts: opts} do
+    without = for field <- Map.keys(@exported), do: %{"exports" => [Map.delete(@exported, field)]}
+
     for answer <- [
-          %{"exports" => [Map.delete(@exported, "state")]},
           %{"exports" => [%{@exported | "views" => [%{"name" => "orders"}]}]},
           %{"exports" => [%{@exported | "notExported" => ["orders"]}]},
           %{"exports" => nil}
+          | without
         ] do
       api(provider, "GET", @path, 200, answer)
 
