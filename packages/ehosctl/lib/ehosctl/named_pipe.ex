@@ -32,7 +32,7 @@ defmodule Ehosctl.NamedPipe do
         when result: term()
   def write(contents, fun) do
     with_pipe(fn pipe ->
-      writer = Task.async(fn -> written(pipe, contents) end)
+      writer = Task.async(fn -> pipe |> written(contents) |> closed_again(pipe) end)
 
       result =
         try do
@@ -122,27 +122,47 @@ defmodule Ehosctl.NamedPipe do
   # count as read.
   defp unless_abandoned(file, contents) do
     receive do
-      :abandoned -> {:error, :epipe}
+      :ended -> {:error, :epipe}
     after
       0 -> :file.write(file, contents)
     end
   end
 
-  # The program has ended. A program that read to the end leaves a writer that is done, and one
-  # that stopped on the way gives the writer `:epipe`. One that never opened the pipe leaves the
-  # writer in its open, where no message reaches it: an open both ways, which waits for nobody,
-  # lets it through. It is tried again until the writer ends.
+  # On macOS, about one program in some thousands that reads a pipe does not see that this side
+  # closed it, though it has every byte, and waits for good. The close of a pipe that was opened
+  # again reaches it. A program that saw the end loses nothing by it.
+  defp closed_again(written, pipe) do
+    receive do
+      :ended -> written
+    after
+      100 ->
+        passed(pipe)
+        closed_again(written, pipe)
+    end
+  end
+
+  # The program has ended, and the writer is told so. A program that read to the end leaves a
+  # writer that is done, and one that stopped on the way gives the writer `:epipe`. One that never
+  # opened the pipe leaves the writer in its open, where no message reaches it, until `passed/1`
+  # lets it through. That is tried again until the writer ends.
   defp ended(writer, pipe) do
+    send(writer.pid, :ended)
+
     case Task.yield(writer, 100) do
       {:ok, written} ->
         written
 
       nil ->
-        send(writer.pid, :abandoned)
-        {:ok, both_ways} = :file.open(pipe, [:read, :write, :raw])
-        :ok = :file.close(both_ways)
+        passed(pipe)
         ended(writer, pipe)
     end
+  end
+
+  # Opens the pipe both ways, which waits for nobody, and closes it: a side that waits in its open
+  # goes on, and one that reads comes to the end.
+  defp passed(pipe) do
+    {:ok, both_ways} = :file.open(pipe, [:read, :write, :raw])
+    :ok = :file.close(both_ways)
   end
 
   # Returns once the reader has the pipe open, so that none of the bytes can go before it. It says

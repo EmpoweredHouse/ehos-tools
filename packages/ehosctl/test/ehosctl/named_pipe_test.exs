@@ -33,6 +33,20 @@ defmodule Ehosctl.NamedPipeTest do
       assert NamedPipe.write("a few bytes", fn _pipe -> 1 end) == {:ok, 1, {:error, :epipe}}
     end
 
+    test "gives every byte to a program that opens the pipe and reads it later" do
+      assert NamedPipe.write("a few bytes", fn pipe ->
+               System.cmd("sh", ["-c", ~S(exec 3<"$0"; sleep 0.3; cat <&3), pipe])
+             end) == {:ok, {"a few bytes", 0}, :ok}
+    end
+
+    # As one that missed the end of the pipe, which a test cannot make occur: the second `cat` comes
+    # after the close, and only another close ends it.
+    test "ends a program that still reads after the pipe was closed" do
+      assert NamedPipe.write("a few bytes", fn pipe ->
+               System.cmd("sh", ["-c", ~S(cat "$0"; cat "$0"), pipe])
+             end) == {:ok, {"a few bytes", 0}, :ok}
+    end
+
     test "ends when the program stops part of the way, and says that the bytes were not read" do
       assert NamedPipe.write(@bytes, fn pipe ->
                System.cmd("head", ["-c", "10", pipe])
