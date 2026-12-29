@@ -194,11 +194,9 @@ defmodule Mix.Tasks.EhosApp.InstallTest.SignIn do
            [key: ~s|"_test_key"|, secure: ~s|System.get_env("X") == "1"|],
            "`@session_options` has a `secure:` of the project's own",
            "Set `secure: #{@secure_setting}`"},
-          {"a computed name", [key: ~s|"_" <> "test"|],
-           "the `key:` of `@session_options` is not a string", "Write the name as a string"},
           {"an `extra:`", [key: ~s|"_test_key"|, extra: ~s|"Domain=office.example"|],
-           "`@session_options` sets `extra:`, which can hold a domain or a path",
-           "Remove `extra:`"}
+           "`@session_options` sets an `extra:` that can hold a domain or a path",
+           "Write an `extra:` without them"}
         ] do
       test "leaves the name of a session cookie with #{what}, and says what to do" do
         igniter = with_session(unquote(options))
@@ -209,6 +207,51 @@ defmodule Mix.Tasks.EhosApp.InstallTest.SignIn do
         assert lines_with(endpoint, " key: ") == ["    key: #{unquote(options[:key])},"]
         refute endpoint =~ "__Host-"
       end
+    end
+
+    test "leaves a computed name of a session cookie, and says that it may have no prefix" do
+      igniter = with_session(key: "@cookie")
+
+      assert cookie_warnings(igniter) == [
+               """
+               The name of the session cookie of TestWeb.Endpoint may not start with `__Host-`, because
+               the `key:` of `@session_options` is not a string. Without the prefix, another application of the installation can set the cookie.
+               Write the name as a string, then run the installer again.
+               """
+             ]
+
+      endpoint = igniter |> apply_igniter!() |> content(@endpoint)
+      assert lines_with(endpoint, " key: ") == ["    key: @cookie,"]
+    end
+
+    test "names a session cookie whose `extra:` holds no domain and no path" do
+      igniter = with_session(key: ~s|"_test_key"|, extra: ~s|"Priority=High"|)
+
+      assert cookie_warnings(igniter) == []
+      assert cookie(apply_igniter!(igniter), true)[:key] == "__Host-_test_key"
+    end
+
+    test "reads whether the session cookie is Secure from an umbrella's config, at its root" do
+      project = umbrella_child()
+      igniter = install_on(project)
+
+      assert cookie_warnings(igniter) == []
+      assert cookie(apply_igniter!(igniter), true)[:key] == "__Host-_test_key"
+
+      kept =
+        project
+        |> edit_file(
+          "../../config/prod.exs",
+          &(&1 <> "\nconfig :test, TestWeb.Endpoint, secure_session: false\n")
+        )
+        |> install_on()
+
+      assert cookie_warnings(kept) == [
+               kept_warning(
+                 "`secure_session:` in `config/prod.exs` is not `true`",
+                 "Set `secure_session: true` there"
+               )
+             ]
     end
 
     # What else may read or write the cookie by its old name, or keep it from being Secure.
@@ -770,6 +813,31 @@ defmodule Mix.Tasks.EhosApp.InstallTest.SignIn do
       |> String.replace(~s|same_site: "Lax"|, ~s|same_site: "Lax"| <> others)
     end)
     |> install_on()
+  end
+
+  # A Phoenix project that is an umbrella's child: its config files are at the umbrella's root.
+  defp umbrella_child do
+    project =
+      edit_file(
+        phx_test_project(),
+        "mix.exs",
+        &replace!(
+          &1,
+          "deps: deps()",
+          ~s|config_path: "../../config/config.exs",\n      deps: deps()|
+        )
+      )
+
+    paths = Map.keys(project.assigns.test_files) ++ Rewrite.paths(project.rewrite)
+    config = paths |> Enum.uniq() |> Enum.filter(&String.starts_with?(&1, "config/"))
+    moved = Map.new(config, &{"../../" <> &1, content(project, &1)})
+    files = project.assigns.test_files |> Map.drop(config) |> Map.merge(moved)
+
+    %{
+      project
+      | rewrite: Rewrite.drop(project.rewrite, config),
+        assigns: Map.put(project.assigns, :test_files, files)
+    }
   end
 
   # As `String.replace/3`, but fails when the code has no `from`, so that a test edits what it means to.

@@ -359,7 +359,8 @@ The installer does the rest where the project has an endpoint and a router with 
 - A browser drops a `__Host-` cookie that has a `domain:`, has a `path:` other than `"/"`, or is
   not `Secure`. The installer does not change the name, and a warning says what to do, if the
   project has one of these:
-  - a `domain:`, an `extra:`, or a `path:` other than `"/"`;
+  - a `domain:`, or a `path:` other than `"/"`;
+  - an `extra:` that names a domain or a path, or that is not a string;
   - a `secure:` that is not `true` or the setting in `config/prod.exs`;
   - a `secure_session:` in `config/prod.exs` that is not `true`;
   - a `key:` that is not a string, unless its code writes the prefix;

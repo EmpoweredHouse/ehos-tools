@@ -5062,11 +5062,18 @@ if Code.ensure_loaded?(Igniter) do
 
     defp host_key(_zipper, options, {reason, consequence, fix}, _app, endpoint) do
       {name, consequence} =
-        if host_name?(options[:key]),
-          do: {"starts with `__Host-`, but", consequence},
-          else:
+        cond do
+          host_name?(options[:key]) ->
+            {"starts with `__Host-`, but", consequence}
+
+          is_binary(options[:key]) ->
             {"does not start with `__Host-`, because",
              "Another application of the installation can set the cookie."}
+
+          true ->
+            {"may not start with `__Host-`, because",
+             "Without the prefix, another application of the installation can set the cookie."}
+        end
 
       {:warning,
        """
@@ -5102,7 +5109,7 @@ if Code.ensure_loaded?(Igniter) do
 
     defp option_problems(options, app, production) do
       setting = bare(secure_setting(app))
-      {key, secure} = {options[:key], options[:secure]}
+      {key, secure, extra} = {options[:key], options[:secure], options[:extra]}
       installers? = match?({:if, _, [^setting | _]}, key)
       theirs? = host_name?(key) and not is_binary(key) and not installers?
       dropped = "A browser drops such a cookie, so nobody can sign in."
@@ -5112,10 +5119,10 @@ if Code.ensure_loaded?(Igniter) do
          "Remove `domain:`"},
         {Keyword.get(options, :path, "/") != "/",
          "`@session_options` sets a `path:` other than `\"/\"`", dropped, "Remove `path:`"},
-        {options[:extra] != nil,
-         "`@session_options` sets `extra:`, which can hold a domain or a path",
+        {not (is_nil(extra) or (is_binary(extra) and not (extra =~ ~r/domain|path/i))),
+         "`@session_options` sets an `extra:` that can hold a domain or a path",
          "A browser drops the cookie if it does, and then nobody can sign in.",
-         "Remove `extra:`"},
+         "Write an `extra:` without them"},
         {secure not in [true, setting] and not theirs?,
          "`@session_options` has a `secure:` of the project's own",
          "Where that is not `true`, a browser drops the cookie, and nobody can sign in.",
@@ -5150,14 +5157,16 @@ if Code.ensure_loaded?(Igniter) do
       ]
     end
 
-    # `secure_session:` of the endpoint as config/prod.exs sets it last; `true`, which
-    # `encrypted_session/3` writes, where it is set in no form read here.
+    # `secure_session:` of the endpoint as prod.exs sets it last; `true`, which
+    # `encrypted_session/3` writes, where it is set in no form read here. The file is beside the
+    # project's `config_path:`, where Igniter wrote it: an umbrella's child has it at the root.
     defp production_setting(igniter, app, endpoint) do
       endpoint = endpoint |> inspect() |> Code.string_to_quoted!() |> bare()
+      config = igniter |> Igniter.Project.Application.config_path() |> Path.dirname()
 
       {_config, settings} =
         igniter.rewrite
-        |> Rewrite.source!("config/prod.exs")
+        |> Rewrite.source!(Path.join(config, "prod.exs"))
         |> Rewrite.Source.get(:quoted)
         |> bare()
         |> Macro.prewalk([], fn
