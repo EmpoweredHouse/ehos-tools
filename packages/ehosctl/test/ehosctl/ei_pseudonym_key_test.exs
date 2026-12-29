@@ -169,8 +169,8 @@ defmodule Ehosctl.EiPseudonymKeyTest do
       stub(Ehosctl.TerminalMock, :gets, fn "" -> "n\n" end)
 
       question =
-        "Accept the pseudonym key with the fingerprint #{@offered}? " <>
-          "Each recipient gets a new pseudonym for each person, and must " <>
+        "Accept the pseudonym key with the fingerprint #{@offered} on the installation local " <>
+          "(#{provider.issuer})? Each recipient gets a new pseudonym for each person, and must " <>
           "read every view again from the start. What it read before does not join with what it " <>
           "reads next. EHOS does not take a replaced key again. You cannot undo this. The key " <>
           "that EHOS takes can still be in the recovery kit, or in an earlier Secret of the role. " <>
@@ -178,9 +178,15 @@ defmodule Ehosctl.EiPseudonymKeyTest do
           "role. Then nothing changes for the recipients. If you did this already, answer no. " <>
           "EHOS takes the restored key at the next read. [y/N] "
 
-      assert {2, "", stderr} = ehosctl(argv, opts)
-      assert stderr =~ question
-      assert stderr =~ "You did not confirm, so the pseudonym key did not change."
+      # With --json or CI, no line over the question names the installation.
+      for {argv, env} <- [{argv, %{}}, {argv ++ ["--json"], %{}}, {argv, %{"CI" => "true"}}] do
+        stub_env(env)
+        assert {2, stdout, stderr} = ehosctl(argv, opts)
+        assert stderr =~ question
+        assert stdout <> stderr =~ "You did not confirm, so the pseudonym key did not change."
+      end
+
+      stub_env(%{})
 
       stub(Ehosctl.TerminalMock, :input_terminal?, fn -> false end)
       stub(Ehosctl.TerminalMock, :error_terminal?, fn -> false end)

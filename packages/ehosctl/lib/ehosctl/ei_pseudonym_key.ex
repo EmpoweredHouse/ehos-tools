@@ -94,6 +94,7 @@ defmodule Ehosctl.EiPseudonymKey do
   # the question comes before the one call, whatever EHOS then answers.
   def call([:accept], parsed, opts) do
     fingerprint = parsed.args.fingerprint
+    installation = Keyword.fetch!(opts, :installation)
 
     expect = [
       status: 200,
@@ -103,19 +104,20 @@ defmodule Ehosctl.EiPseudonymKey do
       look: @look
     ]
 
-    with :ok <- confirmed(fingerprint, parsed.flags.yes),
+    with :ok <- confirmed(fingerprint, installation, parsed.flags.yes),
          {:ok, accepted} <-
            Api.write(opts, {:post, @path, %{fingerprint: fingerprint}}, expect, &accepted/1) do
       {:ok, %{accepted | json: with_warnings(accepted.json, accepted.warnings)}}
     end
   end
 
-  defp confirmed(_fingerprint, true), do: :ok
+  defp confirmed(_fingerprint, _installation, true), do: :ok
 
-  defp confirmed(fingerprint, false) do
+  # The line over a command names the installation only at a terminal, and not under `--json` or `CI`.
+  defp confirmed(fingerprint, {name, %{"url" => url}}, false) do
     question =
-      "Accept the pseudonym key with the fingerprint #{Refusal.shown(fingerprint)}? #{follows()} " <>
-        "#{for_good()} " <>
+      "Accept the pseudonym key with the fingerprint #{Refusal.shown(fingerprint)} on the " <>
+        "installation #{name} (#{url})? #{follows()} #{for_good()} " <>
         unless_on_purpose("answer no, restore it and restart the role") <>
         " If you did this already, answer no. EHOS takes the restored key at the next read."
 
