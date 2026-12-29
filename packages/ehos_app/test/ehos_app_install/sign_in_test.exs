@@ -69,10 +69,10 @@ defmodule Mix.Tasks.EhosApp.InstallTest.SignIn do
       assert sections(sign_in, "  def child_spec(opts) do", "  end") == [
                """
                  def child_spec(opts) do
-                   case Application.get_env(:ehos_contract_auth, :sign_in) do
-                     nil -> %{id: EhosContract.Auth.SignIn, start: {__MODULE__, :start_link, [opts]}}
-                     settings when is_list(settings) -> EhosContract.Auth.SignIn.child_spec(opts)
-                   end
+                   # The library checks the settings, which hold a secret: what it raises quotes none of them.
+                   if Application.get_env(:ehos_contract_auth, :sign_in) in [nil, false],
+                     do: %{id: EhosContract.Auth.SignIn, start: {__MODULE__, :start_link, [opts]}},
+                     else: EhosContract.Auth.SignIn.child_spec(opts)
                  end
                """
              ]
@@ -86,6 +86,26 @@ defmodule Mix.Tasks.EhosApp.InstallTest.SignIn do
                %{id: EhosContract.Auth.SignIn, start: {module, :start_link, [[]]}}
 
       assert module.start_link([]) == :ignore
+    end
+
+    @tag :tmp_dir
+    test "leaves settings of another shape to the library, and quotes no secret of them", %{
+      tmp_dir: dir
+    } do
+      # The library in place of the package, which is not a dependency here.
+      File.write!(Path.join(dir, "library.exs"), """
+      defmodule EhosContract.Auth.SignIn do
+        def child_spec(_opts), do: :checked_by_the_library
+      end
+      """)
+
+      File.write!(Path.join(dir, "sign_in.ex"), content(installed(), "lib/test/sign_in.ex"))
+
+      assert child_spec_with(dir, ~s|%{secret_key_base: "s3cret"}|) ==
+               {":checked_by_the_library\n", 0}
+
+      assert {ignored, 0} = child_spec_with(dir, "false")
+      assert ignored =~ "{Test.SignIn, :start_link, [[]]}"
     end
 
     test "encrypts the cookie session, which holds the sign-in's state between redirect and callback" do
@@ -837,6 +857,18 @@ defmodule Mix.Tasks.EhosApp.InstallTest.SignIn do
       | rewrite: Rewrite.drop(project.rewrite, config),
         assigns: Map.put(project.assigns, :test_files, files)
     }
+  end
+
+  # What the generated `child_spec/1` answers where `sign_in:` is `settings`, in a process of its
+  # own, so that this one's configuration stays as it is.
+  defp child_spec_with(dir, settings) do
+    script = """
+    Application.put_env(:ehos_contract_auth, :sign_in, #{settings})
+    IO.inspect(Test.SignIn.child_spec([]))
+    """
+
+    args = ["-r", "library.exs", "-r", "sign_in.ex", "-e", script]
+    System.cmd("elixir", args, cd: dir, stderr_to_stdout: true)
   end
 
   # As `String.replace/3`, but fails when the code has no `from`, so that a test edits what it means to.
