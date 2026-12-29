@@ -95,30 +95,8 @@ defmodule Ehosctl.ExportReview do
       "It changes nothing in the views that leave the installation."
   """
   @spec text(map(), String.t(), String.t()) :: String.t()
-  def text(%{"views" => [], "to" => %{"state" => state} = candidate} = export, app, to)
-      when state in ~w(paused none),
-      do:
-        lines(
-          description(export["description"], app, to) ++
-            [no_view(export["changed"], app, to) | refused(candidate)] ++ later_states(export, to)
-        )
-
-  def text(%{"views" => []} = export, app, to),
-    do:
-      lines(
-        description(export["description"], app, to) ++
-          ["It changes nothing in the views that leave the installation."] ++
-          later_states(export, to)
-      )
-
-  def text(%{"views" => views} = export, app, to),
-    do:
-      lines(
-        production(export["from"], export["changed"], app, to) ++
-          description(export["description"], app, to) ++
-          Enum.flat_map(views, &view/1) ++
-          candidate(export["to"], app, to) ++ later_states(export, to) ++ widening(views, to)
-      )
+  def text(export, app, to),
+    do: Enum.join(description(export["description"], app, to) ++ views(export, app, to), "\n")
 
   # The review does not show the description itself, so the approver must read here that it is not
   # about the first view alone.
@@ -133,6 +111,21 @@ defmodule Ehosctl.ExportReview do
     do: ["The business description of #{app} no longer leaves the installation from #{to}."]
 
   defp description(_same, _app, _to), do: []
+
+  defp views(%{"views" => [], "to" => %{"state" => state} = candidate} = export, app, to)
+       when state in ~w(paused none),
+       do: [no_view(export["changed"], app, to) | refused(candidate)] ++ later_states(export, to)
+
+  defp views(%{"views" => []} = export, _app, to),
+    do: [
+      "It changes nothing in the views that leave the installation." | later_states(export, to)
+    ]
+
+  defp views(%{"views" => views} = export, app, to),
+    do:
+      production(export["from"], export["changed"], app, to) ++
+        Enum.flat_map(views, &view/1) ++
+        candidate(export["to"], app, to) ++ later_states(export, to) ++ widening(views, to)
 
   # EHOS compares with production's document at the request. Once that one changed (`changed`), what
   # leaves production now is not in the review, so `no_view/3` and `production/4` speak of the
@@ -178,7 +171,9 @@ defmodule Ehosctl.ExportReview do
 
   defp refused(%{"state" => "paused", "reasons" => reasons}),
     do: [
-      "EHOS refused the export document of the candidate, for these reasons:" | listed(reasons)
+      "EHOS refused the export document of the candidate. Recipients will see that its export is " <>
+        "paused, but not these reasons:"
+      | listed(reasons)
     ]
 
   defp refused(_none), do: []
@@ -323,8 +318,6 @@ defmodule Ehosctl.ExportReview do
       {shown, _rest} -> inspect(Enum.join(Enum.drop(shown, -1)) <> "…")
     end
   end
-
-  defp lines(lines), do: Enum.join(lines, "\n")
 
   defp texts?(list), do: is_list(list) and Enum.all?(list, &is_binary/1)
   defp text_or_nil?(value), do: is_nil(value) or is_binary(value)

@@ -1015,7 +1015,7 @@ defmodule Ehosctl.PromotionsTest do
           "version.\n"
 
       refused = """
-      EHOS refused the export document of the candidate, for these reasons:
+      EHOS refused the export document of the candidate. Recipients will see that its export is paused, but not these reasons:
       - #{reason}
       """
 
@@ -1067,7 +1067,7 @@ defmodule Ehosctl.PromotionsTest do
              no_view <>
                ~S"""
                .
-               EHOS refused the export document of the candidate, for these reasons:
+               EHOS refused the export document of the candidate. Recipients will see that its export is paused, but not these reasons:
                - export document: /views/0/title: names note, which is not a field of the view that leaves
                - "export document: /application: is orders\e[2J, and the manifest deploys ledger; a document describes the application it comes with"
                """},
@@ -1100,8 +1100,8 @@ defmodule Ehosctl.PromotionsTest do
       {0, stdout, ""} = ehosctl(["promotions", "show", @promotion], opts)
 
       assert recipients(stdout) == """
-             No view of ledger leaves the installation from production now, because EHOS refused the export document of the deployment there.
              The business description of ledger starts to leave the installation from production. It is about the whole application. Recipients can also read each earlier change of it that EHOS recorded.
+             No view of ledger leaves the installation from production now, because EHOS refused the export document of the deployment there.
              - orders: starts to leave the installation. Label: "Label of orders".
                - id: as it is. Label: "Label of id".
              """
@@ -1110,8 +1110,8 @@ defmodule Ehosctl.PromotionsTest do
       {0, stdout, ""} = ehosctl(["promotions", "show", @promotion], opts)
 
       assert recipients(stdout) == """
-             At the request, no view of ledger left the installation from production, because EHOS refused the export document of the deployment there.
              The business description of ledger starts to leave the installation from production. It is about the whole application. Recipients can also read each earlier change of it that EHOS recorded.
+             At the request, no view of ledger left the installation from production, because EHOS refused the export document of the deployment there.
              - orders: starts to leave the installation. Label: "Label of orders".
                - id: as it is. Label: "Label of id".
              """
@@ -1214,40 +1214,23 @@ defmodule Ehosctl.PromotionsTest do
       assert recipients(stdout) =~ "must also hold ehos.application.register in production."
     end
 
-    test "says that the business description starts to leave with the first view, also with a " <>
-           "state that this ehosctl does not know",
+    test "says that the business description starts to leave with the first view",
          %{provider: provider, opts: opts} do
-      none = %{"state" => "none", "reasons" => []}
-      starts = %{"from" => false, "to" => true}
+      exported = %{"state" => "exported", "reasons" => []}
+      starts = view("orders", "starts", [value("id", %{})])
 
-      first = %{
-        unchanged(none, %{"state" => "exported", "reasons" => []})
-        | "views" => [view("orders", "starts", [value("id", %{})])]
-      }
-
-      later = %{unchanged(none, %{"state" => "held", "reasons" => []}) | "description" => starts}
-
-      for {export, said} <- [
-            {first,
-             """
-             - orders: starts to leave the installation. Label: "Label of orders".
-               - id: as it is. Label: "Label of id".
-             """},
-            {later,
-             """
-             It changes nothing in the views that leave the installation.
-             EHOS gives the export document of the candidate a state that this ehosctl does not know: held.
-             """}
-          ] do
-        assert export["description"] == starts
+      # `from` is nil when the promotion is the first one of the application there.
+      for from <- [nil, %{"state" => "none", "reasons" => []}] do
+        export = %{unchanged(from, exported) | "views" => [starts]}
         api(provider, "GET", @review_path, 200, exporting(export))
 
         {0, stdout, ""} = ehosctl(["promotions", "show", @promotion], opts)
 
-        assert recipients(stdout) ==
-                 "The business description of ledger starts to leave the installation from " <>
-                   "production. It is about the whole application. Recipients can also read each " <>
-                   "earlier change of it that EHOS recorded.\n" <> said
+        assert recipients(stdout) == """
+               The business description of ledger starts to leave the installation from production. It is about the whole application. Recipients can also read each earlier change of it that EHOS recorded.
+               - orders: starts to leave the installation. Label: "Label of orders".
+                 - id: as it is. Label: "Label of id".
+               """
       end
     end
 

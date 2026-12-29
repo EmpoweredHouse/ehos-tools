@@ -185,11 +185,13 @@ view that leaves, and stops with the last one. The review says when it starts an
 The business description of ledger starts to leave the installation from production. It is about the whole application. Recipients can also read each earlier change of it that EHOS recorded.
 ```
 
-If you approve the promotion, you approve this too. The review does not show the description.
+If you approve the promotion, you approve this too. The review does not show the description. While a
+view leaves, recipients also read each later change of the description. The review does not name such
+a change.
 
 If the candidate has no export document, or EHOS refused it, no view and no business description
 leaves with this version. The review says that no view leaves. If EHOS refused the document, the
-review also gives the reasons.
+review also gives the reasons. Recipients see that the export is paused, but not the reasons.
 
 The review compares what leaves, not the contracts. A value can start to leave because its contract
 no longer marks it as personal data. The review then shows it without that mark. To find such a
