@@ -51,14 +51,16 @@ applications. It is a classic GitHub token with `read:packages` only. Give it to
 subshell. In zsh, the shell of macOS:
 
 ```sh
-(unset v; set +ax; IFS= read -rs 'v?GHCR token: ' && echo && GHCR_TOKEN="$v" ehosctl install --installation acme)
+(unset v; set +ax; IFS= read -rs 'v?GHCR token: ' && echo && [ -n "$v" ] && GHCR_TOKEN="$v" ehosctl install --installation acme)
 ```
 
 In bash:
 
 ```sh
-(unset v; set +ax; IFS= read -rsp 'GHCR token: ' v && echo && GHCR_TOKEN="$v" ehosctl install --installation acme)
+(unset v; set +ax; IFS= read -rsp 'GHCR token: ' v && echo && [ -n "$v" ] && GHCR_TOKEN="$v" ehosctl install --installation acme)
 ```
+
+If the token is empty, `install` does not start: run the command again.
 
 - **With `GHCR_TOKEN`**, Helm pulls the chart with it. The cluster keeps it as its pull credential,
   and pulls the images of EHOS and of your applications with it. A new token replaces the old one.

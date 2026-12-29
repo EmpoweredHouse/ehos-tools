@@ -49,8 +49,8 @@ with 2.
 one line break at the end, as `echo` adds. Examples:
 
 - On macOS: `pbpaste | ehosctl secrets set …`.
-- In bash or zsh: `IFS= read -rs v && printf %s "$v" | ehosctl secrets set …`. `IFS=` keeps the
-  spaces at the start and at the end.
+- In bash or zsh: `(unset v; set +ax; IFS= read -rs v && printf %s "$v" | ehosctl secrets set …)`.
+  `IFS=` keeps the spaces at the start and at the end.
 
 `ehosctl` does not take the value as an argument, because another process can read it. It does not
 read the value from a terminal, because the terminal can show or keep it. So it refuses a
