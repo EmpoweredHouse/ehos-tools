@@ -78,7 +78,9 @@ defmodule Ehosctl.ApproveTest do
     # With a yes, data of production leaves the installation.
     test "shows what starts to leave the installation above its question",
          %{provider: provider, opts: opts} do
-      api(provider, "GET", @review_path, 200, Map.put(review(), "ei_export", first_view()))
+      register = %{"needed" => true, "held" => true}
+      exporting = Map.merge(review(), %{"ei_export" => first_view(), "register" => register})
+      api(provider, "GET", @review_path, 200, exporting)
       mock_terminal_answer("n\n")
 
       {2, "", stderr} = ehosctl(["approve", @promotion], opts)

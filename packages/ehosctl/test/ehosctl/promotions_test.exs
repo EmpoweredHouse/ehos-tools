@@ -1098,7 +1098,7 @@ defmodule Ehosctl.PromotionsTest do
           "free_text" => true,
           "untyped_id" => true
         }),
-        value("remarks", %{"personal" => true, "free_text" => true}),
+        value("remarks", %{"personal" => true, "free_text" => true, "widens" => true}),
         value("area", %{"to" => "region"}),
         value("note", %{"path" => ["lines", "text\e[2J"], "label" => "Note\e[2J"})
       ]
@@ -1133,6 +1133,7 @@ defmodule Ehosctl.PromotionsTest do
                  Label: "Note\e[2J".
              The person who approves this promotion must also hold ehos.application.register in production. Each of these values is a reason:
              - orders.courier_id
+             - orders.remarks
              """
     end
 

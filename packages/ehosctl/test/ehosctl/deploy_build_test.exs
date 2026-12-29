@@ -1022,7 +1022,7 @@ defmodule Ehosctl.DeployBuildTest do
 
       # EHOS decided the deployment, and then refuses to say what became of it.
       FakeProvider.stub_api(provider, "GET", @deployments, fn _ ->
-        {403, %{"error" => "missing_capability", "message" => "You may not read them."}}
+        {403, %{"error" => "forbidden", "message" => "You may not read them."}}
       end)
 
       {3, "", unread} = ehosctl(command, opts)
