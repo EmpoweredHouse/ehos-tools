@@ -466,10 +466,13 @@ jobs:
           restore-keys: hex-${{ runner.os }}-${{ runner.arch }}-
       - if: matrix.target != 'macos_x64'
         uses: ikalnytskyi/action-setup-postgres@c4dda34aae1c821e3a771b68b73b13af3198a7ee # v8
+        with:
+          # The next step's too.
+          postgres-version: "18"
       # On macOS the action installs with Homebrew, which has no ready PostgreSQL for an Intel Mac
       # and compiles one (#1899). Postgres.app, which postgresql.org lists, is built for both
-      # processors. The major version, the user and the `initdb` settings are the action's, so that
-      # the four targets test against the same server. It goes when `macos-15-intel` does, in
+      # processors. The major version is the one above, and the user and the `initdb` settings
+      # are the action's, so that the four targets test against the same server. It goes when `macos-15-intel` does, in
       # August 2027. To move it: the release's version, and the SHA-256 GitHub shows for the file.
       - name: PostgreSQL 18 from Postgres.app
         if: matrix.target == 'macos_x64'
@@ -478,7 +481,8 @@ jobs:
           SHA256: e00a4a45e322bb966253bab691c83fac06ec8eacf6833da27c98d4179f5052f6
         run: |
           dmg="$RUNNER_TEMP/postgres.dmg"
-          curl --fail --silent --show-error --location --retry 3 --output "$dmg" \
+          curl --fail --silent --show-error --location --retry 3 --retry-all-errors \
+            --connect-timeout 30 --max-time 300 --output "$dmg" \
             "https://github.com/PostgresApp/PostgresApp/releases/download/v$VERSION/Postgres-$VERSION-18.dmg"
           echo "$SHA256  $dmg" | shasum -a 256 --check --strict -
           hdiutil attach "$dmg" -quiet -nobrowse -readonly -mountpoint "$RUNNER_TEMP/postgres"
