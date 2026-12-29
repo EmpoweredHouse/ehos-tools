@@ -301,13 +301,23 @@ includes a value that a person set with Helm.
 address that it sends from. With them, the invitations of the console arrive by email. Without them,
 a person must pass on each link.
 
+The command below works in zsh and in bash:
+
+1. Paste the command. If `SMTP password:` does not show, press Enter.
+2. When `SMTP password:` shows, paste the password of the SMTP user, then press Enter.
+
 ```sh
-SMTP_PASSWORD=… ehosctl install --installation acme --smtp-host smtp.example.com \
-  --smtp-username ehos --mail-from ehos@example.com
+(unset v; set +ax; printf 'SMTP password: ' && IFS= read -rs v && echo && [ -n "$v" ] &&
+  SMTP_PASSWORD="$v" ehosctl install --installation acme --smtp-host smtp.example.com \
+    --smtp-username ehos --mail-from ehos@example.com)
 ```
 
+The terminal does not show the password, and the shell does not keep it in its history. If the
+password is empty, `install` does not start: run the command again.
+
 - `--smtp-port` is 587 for STARTTLS by default. Give 465 for TLS from the first byte.
-- `--smtp-username` is the user that EHOS signs in as. Give `""` for none.
+- `--smtp-username` is the user that EHOS signs in as. Give `""` for none, and run
+  `ehosctl install` without `SMTP_PASSWORD`.
 - TLS is always on and verified.
 - The host is a DNS name. The sender and the user are printable ASCII.
 
@@ -366,11 +376,18 @@ If you move EHOS to a new host, the callback URL of the app on GitHub still name
 no one can link an account. Change the callback URL on GitHub, under the app's settings, to
 `https://<new host>/github-accounts/callback`. Or register a new app with `--github-app`.
 
-If you make a new client secret on GitHub, give it to EHOS:
+If you make a new client secret on GitHub, give it to EHOS. The command below works
+in zsh and in bash:
+
+1. Paste the command. If `Client secret:` does not show, press Enter.
+2. When `Client secret:` shows, paste the client secret, then press Enter.
 
 ```sh
-GITHUB_APP_CLIENT_SECRET=… ehosctl install --installation acme
+(unset v; set +ax; printf 'Client secret: ' && IFS= read -rs v && echo && [ -n "$v" ] && GITHUB_APP_CLIENT_SECRET="$v" ehosctl install --installation acme)
 ```
+
+The terminal does not show the client secret, and the shell does not keep it in its history. If the
+client secret is empty, `install` does not start: run the command again.
 
 If the install fails after GitHub made the app, ehosctl says whether EHOS runs with the new app.
 If it does not, delete the new app on GitHub, and run the command again. ehosctl registers the app
