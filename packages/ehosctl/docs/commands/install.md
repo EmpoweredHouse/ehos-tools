@@ -476,6 +476,31 @@ release, in its last deployed revision.
 - If a later revision failed, `install` says so, and installs. If that revision changed the key of
   OpenBao, or `ehosctl` cannot read it, `install` refuses.
 - If `ehosctl` cannot read the name of a Secret of your own exactly, `install` refuses.
+- If somebody gave EHOS a database of your own with Helm, `install` refuses
+  ([A database of your own for EHOS](#a-database-of-your-own-for-ehos)).
+
+## A database of your own for EHOS
+
+EHOS keeps its people, role bindings and audit record in the governance database, which its chart
+makes in the cluster. With Helm, you can set the chart to use another database. `ehosctl` cannot
+keep that setting yet. Without it, EHOS would start on the database that the chart makes, which can
+be new and empty.
+
+So `install`, `upgrade` and the commands that change the list of external databases refuse, and
+change nothing, if the last revision that Helm deployed has one of these values:
+
+| Value of the chart | What it sets |
+| --- | --- |
+| `governance.database.cloudnativepg.enabled`, turned off | EHOS uses a database that the chart did not make |
+| `governance.database.secretName` | the Secret with the address for the migrations |
+| `governance.database.runtimeSecretName` | the Secret with the address for the server of EHOS |
+| `governance.database.caSecretName` | the Secret with the certificate that signed the certificate of the database |
+| `governance.database.cloudnativepg.runtimeRoleSecret` | the Secret with your password for the server of EHOS, in the database that the chart makes |
+
+If EHOS uses a database or a password of your own, install the new version with Helm, and give the
+chart these values again. If EHOS already uses the database and the password that the chart makes,
+remove these values with Helm. Then run the command again. Helm moves no data from one database to
+another.
 
 ## Next steps
 

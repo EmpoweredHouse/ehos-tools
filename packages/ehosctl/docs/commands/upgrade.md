@@ -67,6 +67,9 @@ Before `upgrade` changes anything:
   `release.json` of a release says this with `migrates`. A release that does not say counts as a
   change. `upgrade` also asks before each downgrade, and when it could not check each failed change
   with Helm ([Keep the other keys of EHOS](install.md#keep-the-other-keys-of-ehos-in-secrets-of-your-own)).
+- It refuses an installation that has a database of your own for EHOS, set with Helm: `ehosctl`
+  cannot keep that setting yet
+  ([A database of your own for EHOS](install.md#a-database-of-your-own-for-ehos)).
 - `--yes` answers the question. A run with no answer changes nothing.
 - After its question, `upgrade` takes the lock of the installation, a Lease in the cluster, and
   holds it until its work on the cluster ends. While another `ehosctl` command, such as `install` or

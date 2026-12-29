@@ -515,7 +515,9 @@ defmodule Ehosctl.Install do
   factors (eh-os D-257), and `:own_secrets`, its other own Secrets and the ids of OpenBao's keys
   (ehos-tools#1804), which no option changes. One that cannot be read is refused, and so is a failed
   change of OpenBao's since, and an uninstalled release whose last revision had others
-  (ehos-tools#1811): EHOS or OpenBao would otherwise use another key.
+  (ehos-tools#1811): EHOS or OpenBao would otherwise use another key. An installation with a
+  governance database of its own is refused too (ehos-tools#1812): EHOS would otherwise start on
+  the one the chart makes.
   With them, `:expected_mark`, the release's mark `installed` has, which `install/4` gives the
   platform: it installs nothing over a release another command changed since.
   `install`, `upgrade` and `resources add-database` install with them; a command with none of
@@ -526,6 +528,7 @@ defmodule Ehosctl.Install do
   def kept(parsed, installed, version) do
     with :ok <- seal_settled(installed),
          :ok <- removed_settled(installed),
+         :ok <- chart_database(installed),
          :ok <- own_secrets_read(installed),
          {:ok, sign_in} <- sign_in(parsed, installed.sign_in, version),
          {:ok, four_eyes} <- four_eyes(parsed, installed.four_eyes, version),
@@ -628,6 +631,25 @@ defmodule Ehosctl.Install do
 
   defp listed([]), do: ""
   defp listed(names), do: ": " <> Enum.join(names, ", ")
+
+  # ehos-tools#1795: until ehosctl can keep a database outside the cluster.
+  defp chart_database(%{own_database: []}), do: :ok
+
+  defp chart_database(%{own_database: values}),
+    do:
+      {:error, :invalid,
+       Failure.new(
+         "The Helm release ehos sets up EHOS's database with values that ehosctl cannot keep: " <>
+           "#{and_joined(values)}. ehosctl changed nothing.",
+         reason:
+           "Without them, EHOS would use the database and the password that its chart makes. " <>
+             "That database can be new and empty.",
+         advice:
+           "If EHOS uses a database or a password of your own, install this version with Helm, " <>
+             "and give the chart these values again. If EHOS already uses the database and the " <>
+             "password that its chart makes, remove these values with Helm, then run this " <>
+             "command again. Helm moves no data from one database to another."
+       )}
 
   defp own_secrets_read(installed) do
     second_factor =

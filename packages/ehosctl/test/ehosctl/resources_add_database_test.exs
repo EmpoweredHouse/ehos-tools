@@ -777,6 +777,7 @@ defmodule Ehosctl.ResourcesAddDatabaseTest do
              github_app_owner: nil,
              second_factor_key_secret: nil,
              own_secrets: %{},
+             own_database: [],
              warnings: [],
              failed_seal: nil,
              removed: nil,

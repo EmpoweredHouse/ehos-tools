@@ -55,6 +55,7 @@ defmodule Ehosctl.InstallTest do
            github_app_owner: nil,
            second_factor_key_secret: nil,
            own_secrets: %{},
+           own_database: [],
            warnings: [],
            failed_seal: nil,
            removed: nil,
@@ -2476,6 +2477,27 @@ defmodule Ehosctl.InstallTest do
     refute_received {:server, _server}
   end
 
+  # ehos-tools#1812: dropped, EHOS would start on the new, empty database its chart makes.
+  test "install refuses a governance database of the installation's own, and changes nothing",
+       %{opts: opts} do
+    own = ["governance.database.cloudnativepg.enabled", "governance.database.secretName"]
+    runs(%{running: @running, own_database: own})
+
+    assert ehosctl(~w(install --yes), opts) ==
+             {2, "",
+              "ehosctl: The Helm release ehos sets up EHOS's database with values that ehosctl " <>
+                "cannot keep: governance.database.cloudnativepg.enabled and " <>
+                "governance.database.secretName. ehosctl changed nothing.\n  Without them, EHOS " <>
+                "would use the database and the password that its chart makes. That database " <>
+                "can be new and empty.\nWhat to do:\n  If EHOS uses a database or a password of " <>
+                "your own, install this version with Helm, and give the chart these values " <>
+                "again. If EHOS already uses the database and the password that its chart " <>
+                "makes, remove these values with Helm, then run this command again. Helm moves " <>
+                "no data from one database to another.\n"}
+
+    refute_received {:server, _server}
+  end
+
   # ehos-tools#1805: OpenBao may have moved to the key of the change that failed.
   test "install refuses after a failed change to OpenBao's key, and changes nothing", %{
     opts: opts
@@ -2788,6 +2810,7 @@ defmodule Ehosctl.InstallTest do
              github_app_owner: nil,
              second_factor_key_secret: nil,
              own_secrets: %{},
+             own_database: [],
              warnings: [],
              failed_seal: nil,
              removed: nil,

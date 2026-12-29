@@ -2048,6 +2048,32 @@ defmodule Ehosctl.UpgradeTest do
     assert said() == [{:server, install(opts, "trial", "0.49.0", own_secrets: own)}]
   end
 
+  # ehos-tools#1812: dropped, EHOS would start on the new, empty database its chart makes.
+  test "upgrade refuses a governance database of the installation's own, and changes nothing",
+       %{opts: opts, github: github} do
+    FakeGitHub.releases(github, "EmpoweredHouse/eh-os", [
+      release("0.49.0", %{"migrates" => false}),
+      release("0.48.0", %{"migrates" => false})
+    ])
+
+    own = ["governance.database.cloudnativepg.enabled", "governance.database.secretName"]
+    runs(recorded("0.48.0"), %{own_database: own})
+
+    assert ehosctl(~w(upgrade --yes), opts) ==
+             {2, "",
+              "ehosctl: The Helm release ehos sets up EHOS's database with values that ehosctl " <>
+                "cannot keep: governance.database.cloudnativepg.enabled and " <>
+                "governance.database.secretName. ehosctl changed nothing.\n  Without them, EHOS " <>
+                "would use the database and the password that its chart makes. That database " <>
+                "can be new and empty.\nWhat to do:\n  If EHOS uses a database or a password of " <>
+                "your own, install this version with Helm, and give the chart these values " <>
+                "again. If EHOS already uses the database and the password that its chart " <>
+                "makes, remove these values with Helm, then run this command again. Helm moves " <>
+                "no data from one database to another.\n"}
+
+    assert said() == []
+  end
+
   # eh-os D-237: the chart allows the images of the organization that owns the GitHub App.
   describe "upgrade's GitHub App owner" do
     setup %{github: github} do
@@ -2193,6 +2219,7 @@ defmodule Ehosctl.UpgradeTest do
              github_app_owner: nil,
              second_factor_key_secret: nil,
              own_secrets: %{},
+             own_database: [],
              warnings: [],
              failed_seal: nil,
              removed: nil,
