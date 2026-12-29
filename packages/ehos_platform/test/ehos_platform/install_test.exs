@@ -3387,7 +3387,7 @@ defmodule EhosPlatform.InstallTest do
 
       # Nothing reads, writes or copies a pull credential, and the chart is pulled with none.
       refute Enum.any?(calls, fn {_program, args} ->
-               Enum.any?(args, &String.contains?(&1, "ehos-pull-credential")) or
+               Enum.any?(args, &String.contains?(&1, ["ehos-pull-credential", @token])) or
                  "--registry-config" in args
              end)
 
@@ -3402,8 +3402,11 @@ defmodule EhosPlatform.InstallTest do
     test "refuses each option of local for any other installation, before anything runs",
          %{opts: opts} do
       mock_nothing_runs()
-      trial = Keyword.merge(opts, name: "trial", localhost: nil, local_registry: nil)
-      trial = Keyword.drop(trial, [:localhost, :local_registry, :license_server_url])
+
+      trial =
+        opts
+        |> Keyword.put(:name, "trial")
+        |> Keyword.drop([:localhost, :local_registry, :license_server_url])
 
       for {option, value} <- [
             localhost: true,
@@ -3428,8 +3431,8 @@ defmodule EhosPlatform.InstallTest do
             {[held: nil], "held"},
             {[installed: nil], "installed"}
           ] do
-        assert {:error, message} = Install.server(Keyword.merge(opts, changed))
-        assert message =~ "The installation local needs #{refusal}"
+        assert Install.server(Keyword.merge(opts, changed)) ==
+                 {:error, "The installation local needs #{refusal}. Nothing was changed"}
       end
 
       for {changed, refusal} <- [
@@ -3440,24 +3443,30 @@ defmodule EhosPlatform.InstallTest do
             {[username: "octocat"], "username"},
             {[expected_mark: mark(4, "deployed")], "expected_mark"}
           ] do
-        assert {:error, message} = Install.server(Keyword.merge(opts, changed))
-        assert message =~ "The installation local takes no #{refusal}"
+        assert Install.server(Keyword.merge(opts, changed)) ==
+                 {:error,
+                  "The installation local takes no #{refusal}: the cluster on this computer has " <>
+                    "its own settings, and its Lease keeps other commands out. Nothing was changed"}
       end
 
       for registry <- [
             "ghcr.io/",
             "k3d-ehos-local-registry.localhost:5111/team/",
             "k3d-ehos-local-registry.localhost/",
-            "registry.example:5111/"
+            "registry.example:5111/",
+            "k3d-ehos-local-registry.localhost:70000/",
+            "localhost:5111/"
           ] do
-        assert {:error, message} = Install.server(Keyword.put(opts, :local_registry, registry))
-        assert message =~ "#{inspect(registry)} is not the prefix of a registry on this computer"
+        assert Install.server(Keyword.put(opts, :local_registry, registry)) ==
+                 {:error,
+                  "#{inspect(registry)} is not the prefix of a registry on this computer: a " <>
+                    "host under localhost, its port and a slash, with no path. Nothing was changed"}
       end
 
-      assert {:error, message} =
-               Install.server(Keyword.put(opts, :license_server_url, "https://licenses.example"))
-
-      assert message =~ "license_server_url takes only the empty address"
+      assert Install.server(Keyword.put(opts, :license_server_url, "https://licenses.example")) ==
+               {:error,
+                ~s(license_server_url takes only the empty address, "", for which EHOS makes ) <>
+                  "no call to a license server. Nothing was changed"}
     end
 
     test "ends a stopped upgrade by a rollback to the stopped revision, never to the deployed one, then installs",
@@ -3498,11 +3507,68 @@ defmodule EhosPlatform.InstallTest do
 
       uninstall =
         {"helm",
-         ["uninstall", "ehos", "--namespace", "ehos-system", "--wait", "--timeout", "10m"] ++
+         ["uninstall", "ehos", "--namespace", "ehos-system", "--cascade", "foreground"] ++
+           ["--wait", "--timeout", "10m"] ++
            local_cluster(dir)}
 
       assert index(calls.(), &(&1 == uninstall)) < index(calls.(), &upgrade?/1)
       refute Enum.any?(calls.(), &match?({"helm", ["rollback" | _]}, &1))
+    end
+
+    test "rolls back a stopped first install where a Deployment runs another image, and where a revision ran before",
+         %{opts: opts, dir: dir} do
+      values = Map.new(1..3, &{&1, local_values("0.50.0", @pending_digest)})
+
+      for {revisions, deployments, revision} <- [
+            {[{1, "pending-install"}], [deployment(["openbao:2"])], 1},
+            {[{1, "superseded"}, {2, "uninstalled"}, {3, "pending-install"}], [], 3},
+            {[{1, "pending-rollback"}], [deployment([@pending_digest])], 1}
+          ] do
+        calls = stopped_calls(revisions, values, deployments)
+        assert {:ok, _report} = Install.server(opts)
+
+        rollback =
+          {"helm",
+           ["rollback", "ehos", "#{revision}", "--namespace", "ehos-system"] ++ local_cluster(dir)}
+
+        assert index(calls.(), &(&1 == rollback)) < index(calls.(), &upgrade?/1)
+        refute Enum.any?(calls.(), &match?({"helm", ["uninstall" | _]}, &1))
+      end
+    end
+
+    test "ends nothing before GHCR is asked, and says nothing of GHCR_TOKEN when it refuses",
+         %{opts: opts} do
+      calls =
+        stopped_calls(
+          [{4, "deployed"}, {5, "pending-upgrade"}],
+          %{4 => local_values("0.49.0", @digest), 5 => local_values("0.50.0", @pending_digest)},
+          [deployment([@pending_digest])]
+        )
+
+      stub(RegistryMock, :anonymous_pull, fn _repository -> :refused end)
+
+      assert Install.server(opts) ==
+               {:error,
+                "GHCR refuses to give ghcr.io/empoweredhouse/ehos without a token: the package " <>
+                  "is private, or does not exist. The installation local installs only public " <>
+                  "images. Nothing was changed"}
+
+      refute Enum.any?(calls.(), &changes?/1)
+    end
+
+    test "refuses, with nothing changed, when Helm cannot read the release, and says to start the cluster",
+         %{opts: opts} do
+      calls =
+        record_calls([{{:helm, ["history"]}, {"Error: Kubernetes cluster unreachable\n", 1}}])
+
+      assert {:error, message} = Install.server(opts)
+      assert to_string(message) =~ "Kubernetes cluster unreachable"
+
+      assert to_string(message) =~
+               "Is the cluster on this computer running? `ehosctl local start` starts it."
+
+      refute to_string(message) =~ "tunnel"
+      refute Enum.any?(calls.(), &changes?/1)
     end
 
     test "installs over a failed last revision without ending anything", %{opts: opts} do
@@ -3551,8 +3617,12 @@ defmodule EhosPlatform.InstallTest do
           []
         )
 
-      assert {:error, message} = Install.server(opts)
-      assert message =~ "ehosctl cannot tell which release revision 5 of Helm installs"
+      assert Install.server(opts) ==
+               {:error,
+                "It cannot be told which release revision 5 of Helm installs, and that EHOS may " <>
+                  "have changed the database, so neither that EHOS 0.50.0 is not older. Nothing " <>
+                  "was changed"}
+
       refute Enum.any?(calls.(), &changes?/1)
     end
 
@@ -3570,9 +3640,13 @@ defmodule EhosPlatform.InstallTest do
           [deployment([@pending_digest])]
         )
 
-      assert {:error, message} = Install.server(opts)
-      assert message =~ "revision 5 of Helm, which stopped before it ended"
-      assert message =~ "another key of OpenBao"
+      assert Install.server(opts) ==
+               {:error,
+                "The last change, revision 5 of Helm, which stopped before it ended, or a change " <>
+                  "between it and the revision that runs, may give OpenBao another key of " <>
+                  "OpenBao than its data is under. A rollback to end it could take the needed " <>
+                  "key out, so nothing chooses that key here. Nothing was changed"}
+
       refute Enum.any?(calls.(), &changes?/1)
     end
 
@@ -3584,7 +3658,14 @@ defmodule EhosPlatform.InstallTest do
           [deployment([@pending_digest])]
         )
 
-      lost = Keyword.put(opts, :held, fn -> {:error, "The Lease of local is lost."} end)
+      # The pull credential's step asks first, and changes nothing for local.
+      Process.put(:asked, 0)
+
+      lost =
+        Keyword.put(opts, :held, fn ->
+          asked = Process.put(:asked, Process.get(:asked) + 1)
+          if asked == 0, do: :ok, else: {:error, "The Lease of local is lost."}
+        end)
 
       assert Install.server(lost) ==
                {:error,
