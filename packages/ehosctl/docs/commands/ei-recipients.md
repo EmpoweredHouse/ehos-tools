@@ -182,7 +182,10 @@ You cannot undo this, and EHOS does not take the replaced key again. `ehosctl` a
 to accept without a question.
 
 After `accept`, copy the new key to the recovery kit, from the Secret that the role uses now. The
-fingerprint is not the key. If EHOS refuses the next read, that Secret has another key.
+fingerprint is not the key. Then make sure that the copy has the fingerprint that EHOS takes. The
+Secret can have another key, for example because a person restored the replaced one. The
+[installation guide](https://github.com/EmpoweredHouse/eh-os/blob/main/docs/INSTALLING.md#back-up-the-pseudonym-key-of-the-role-ei)
+says how to print the fingerprint of a copy.
 
 EHOS does not take a key that it replaced before. If the role offers such a key:
 

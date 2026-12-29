@@ -254,16 +254,20 @@ defmodule Ehosctl.EiPseudonymKey do
     do: [
       "",
       "The recovery kit of the company that owns the installation must hold this key. If it does " <>
-        "not, copy the key itself from the Secret that the role uses now, and not the " <>
-        "fingerprint. #{other_secret()}"
+        "not, copy the key itself #{from_its_secret()}"
     ]
 
   defp ending(_key, _installation), do: []
 
-  # Somebody can have restored the earlier key before a person accepted this one. Only a read tells.
-  defp other_secret, do: "If EHOS refuses the next read, that Secret has another key."
+  # The fingerprint gives nothing of the key back, so the copy is of the key in its Secret. Somebody
+  # can have changed that Secret after the pods of the role started, and a read tells only which key
+  # a pod started with. So a person checks the copy itself.
+  defp from_its_secret,
+    do:
+      "from the Secret that the role uses now, and not the fingerprint. Then make sure that the " <>
+        "copy has the fingerprint that EHOS takes: the Secret can have another key.\nThe " <>
+        "installation guide says how: #{@guide}"
 
-  # The fingerprint gives nothing of the key back, so the copy is of the key in its Secret.
   defp accepted(key),
     do:
       {Output.outcome(
@@ -275,8 +279,7 @@ defmodule Ehosctl.EiPseudonymKey do
           "Tell the owner of each recipient. EHOS does not take a replaced key again."},
          {"Copy the new pseudonym key to the recovery kit of the company that owns the installation.",
           "If this key is lost too, each recipient gets new pseudonyms again. Copy the key itself " <>
-            "from the Secret that the role uses now, and not the fingerprint. #{other_secret()}\n" <>
-            "The installation guide says how: #{@guide}"}
+            from_its_secret()}
        ]}
 
   defp with_warnings(json, []), do: json

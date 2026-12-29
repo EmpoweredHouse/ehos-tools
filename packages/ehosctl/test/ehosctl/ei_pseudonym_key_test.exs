@@ -42,7 +42,8 @@ defmodule Ehosctl.EiPseudonymKeyTest do
                 EHOS takes   #{@pinned}
                 Since        15 January 2030, 10:00 UTC
 
-                The recovery kit of the company that owns the installation must hold this key. If it does not, copy the key itself from the Secret that the role uses now, and not the fingerprint. If EHOS refuses the next read, that Secret has another key.
+                The recovery kit of the company that owns the installation must hold this key. If it does not, copy the key itself from the Secret that the role uses now, and not the fingerprint. Then make sure that the copy has the fingerprint that EHOS takes: the Secret can have another key.
+                The installation guide says how: https://github.com/EmpoweredHouse/eh-os/blob/main/docs/INSTALLING.md#back-up-the-pseudonym-key-of-the-role-ei
                 """, ""}
 
       api(provider, "GET", @path, 200, %{@key | "pinned" => nil, "pinnedAt" => nil})
@@ -168,7 +169,7 @@ defmodule Ehosctl.EiPseudonymKeyTest do
                 ! Each recipient gets a new pseudonym for each person, and must read every view again from the start.
                   Tell the owner of each recipient. EHOS does not take a replaced key again.
                 ! Copy the new pseudonym key to the recovery kit of the company that owns the installation.
-                  If this key is lost too, each recipient gets new pseudonyms again. Copy the key itself from the Secret that the role uses now, and not the fingerprint. If EHOS refuses the next read, that Secret has another key.
+                  If this key is lost too, each recipient gets new pseudonyms again. Copy the key itself from the Secret that the role uses now, and not the fingerprint. Then make sure that the copy has the fingerprint that EHOS takes: the Secret can have another key.
                   The installation guide says how: https://github.com/EmpoweredHouse/eh-os/blob/main/docs/INSTALLING.md#back-up-the-pseudonym-key-of-the-role-ei
                 """}
 
