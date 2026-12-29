@@ -56,6 +56,8 @@ defmodule EhosPlatform.ServerTest do
   @passphrase "correct horse battery staple"
   @tenancy "ocid1.tenancy.oc1..tenancy"
   @address "203.0.113.7"
+  @hash String.duplicate("a", 64)
+  @other_hash String.duplicate("b", 64)
   @account "111122223333"
   @project "0123456789abcdef0123456789abcdef"
   @outputs ~s({"public_ip": {"value": "#{@address}"}, "ssh_user": {"value": "ubuntu"}, "account_id": {"value": "#{@account}"}, "project_id": {"value": "#{@project}"}})
@@ -1683,6 +1685,7 @@ defmodule EhosPlatform.ServerTest do
       mock_ssh("status: done\n", 0)
 
       assert Server.up(opts) == server_up()
+      state(%{dir: dir})
 
       assert place(dir) == %{
                "provider" => "oci",
@@ -1719,6 +1722,7 @@ defmodule EhosPlatform.ServerTest do
       mock_ssh("status: done\n", 0)
 
       assert Server.up(opts) == server_up()
+      state(%{dir: dir})
       assert place(dir)["ssh_key"] == "~/id_ed25519"
 
       _made = drain()
@@ -3825,6 +3829,7 @@ defmodule EhosPlatform.ServerTest do
 
       assert Server.provider_named(opts) == :ok
       assert Server.up(opts) == server_up()
+      state(%{dir: dir})
       assert Server.status(opts) == status_done()
     end
 
@@ -3974,6 +3979,7 @@ defmodule EhosPlatform.ServerTest do
       mock_tofu()
 
       assert Server.up(Keyword.merge(opts, provider: "aws")) == server_up()
+      state(%{dir: dir})
 
       env = tofu_env(dir, aws_env())
 
@@ -4293,6 +4299,7 @@ defmodule EhosPlatform.ServerTest do
          %{opts: opts, dir: dir} do
       mock_tofu()
       assert Server.up(Keyword.put(opts, :provider, "ovh")) == server_up()
+      state(%{dir: dir})
       _ = drain()
 
       # The plan that checks the scope, the one these commands make.
@@ -4485,6 +4492,8 @@ defmodule EhosPlatform.ServerTest do
   end
 
   describe "tunnel/1" do
+    setup :state
+
     setup %{opts: opts, dir: dir} do
       File.mkdir_p!(dir)
       File.write!(Path.join(dir, "server.tfvars.json"), "{}")
@@ -4710,6 +4719,7 @@ defmodule EhosPlatform.ServerTest do
       File.mkdir_p!(dir)
       File.write!(Path.join(dir, "server.tfvars.json"), "{}")
       File.write!(Path.join(dir, "installation.json"), ~s({"provider": "oci"}))
+      state(%{dir: dir})
       record_tunnel(dir, 17_443)
       mock_tofu()
       mock_tunnel(master: {"Master running (pid=42)", 0})
@@ -4810,6 +4820,7 @@ defmodule EhosPlatform.ServerTest do
       second = Keyword.put(opts, :name, "acme")
       File.write!(Path.join(acme, "server.tfvars.json"), "{}")
       File.write!(Path.join(acme, "installation.json"), ~s({"provider": "oci"}))
+      state(%{dir: acme})
 
       assert Server.tunnel(opts) == tunnel_open(dir, 16_444)
 
@@ -4945,6 +4956,7 @@ defmodule EhosPlatform.ServerTest do
       File.mkdir_p!(dir)
       File.write!(Path.join(dir, "server.tfvars.json"), "{}")
       File.write!(Path.join(dir, "installation.json"), ~s({"provider": "oci"}))
+      state(%{dir: dir})
       opts = Keyword.put(opts, :home, home)
       mock_tofu()
       socket = Path.join(dir, "tunnel.sock")
@@ -5070,6 +5082,8 @@ defmodule EhosPlatform.ServerTest do
 
   # T-45: a copy that `ehosctl server import` read, or the giver's folder after a hand-over.
   describe "a folder that does not own the state" do
+    setup :state
+
     test "takes the state over with :force, then runs as from the owner's folder", %{
       opts: opts,
       dir: dir
@@ -5226,6 +5240,8 @@ defmodule EhosPlatform.ServerTest do
   end
 
   describe "down/1" do
+    setup :state
+
     test "closes the tunnel, destroys what the module made, and forgets the host key and kubeconfig",
          %{opts: opts, dir: dir} do
       File.mkdir_p!(dir)
@@ -5406,6 +5422,8 @@ defmodule EhosPlatform.ServerTest do
 
   # eh-os D-199: an installation administrator's own key and certificate, through the CSR API.
   describe "tunnel/1 for an installation administrator" do
+    setup :state
+
     setup %{opts: opts, dir: dir} do
       File.mkdir_p!(dir)
       File.write!(Path.join(dir, "server.tfvars.json"), Jason.encode!(oci_vars()))
@@ -5918,7 +5936,33 @@ defmodule EhosPlatform.ServerTest do
     end
   end
 
+  # A destroy and a refresh with no state succeed, and write an empty one with the passphrase they
+  # were given (ehos-tools#1876).
+  describe "with no state in the folder," do
+    for command <- [:down, :status, :tunnel] do
+      test "#{command}/1 refuses, and runs nothing", %{opts: opts, dir: dir} do
+        installation(dir, "oci")
+        state = Path.join(dir, "terraform.tfstate")
+
+        refused =
+          {:error,
+           "OpenTofu finds no state of the installation trial in #{dir}, so nothing was changed. " <>
+             "If you moved the folder or its state, move it back, and run the command again"}
+
+        assert apply(Server, unquote(command), [opts]) == refused
+        refute File.exists?(state)
+
+        # The file of 0 bytes that an apply which was killed leaves.
+        File.write!(state, "")
+        assert apply(Server, unquote(command), [opts]) == refused
+        assert File.read!(state) == ""
+      end
+    end
+  end
+
   describe "status/1" do
+    setup :state
+
     setup %{dir: dir} do
       File.mkdir_p!(dir)
       File.write!(Path.join(dir, "server.tfvars.json"), "{}")
@@ -5932,7 +5976,8 @@ defmodule EhosPlatform.ServerTest do
 
       mock_ssh_once(
         "cpus 2\nMemTotal: 12249180\nMemAvailable: 10276344\nload 0.15 0.10 0.05\n" <>
-          "refused 3 203.0.113.7\n---\nstatus: done\n---\nNAME   STATUS\nehos   Ready\n",
+          "refused 3 203.0.113.7\n---\nstatus: done\n---\nNAME   STATUS\nehos   Ready\n" <>
+          "--- recovery kit\n" <> kit_answer(@hash, @hash),
         0
       )
 
@@ -5945,7 +5990,10 @@ defmodule EhosPlatform.ServerTest do
                     {"CPU", "2, load 0.15 0.10 0.05 (1, 5 and 15 minutes)"},
                     {"Memory", "9.8 GiB available of 11.7 GiB"},
                     {"Refused connections",
-                     "at least 3 in the last hour, the last from 203.0.113.7"}
+                     "at least 3 in the last hour, the last from 203.0.113.7"},
+                    {"Recovery kit",
+                     "written 28 December 2026, 10:00 UTC. Its keys are the keys that the " <>
+                       "installation uses. ehosctl compared only the keys, not the state"}
                   ],
                   tool_output: [
                     {"cloud-init status", "status: done\n"},
@@ -5963,7 +6011,8 @@ defmodule EhosPlatform.ServerTest do
           ~S|{n++; last=substr($0, RSTART+38, RLENGTH-38)} /^unread$/ {unread=1} | <>
           ~S|END {if (unread) print "refused unread"; else print "refused", n+0, last}'; echo ---; | <>
           ~S[cloud-init status; echo ---; ] <>
-          ~S[sudo k3s kubectl get --request-timeout=30s nodes -o wide 2>&1 || echo 'Kubernetes did not answer.']
+          ~S[sudo k3s kubectl get --request-timeout=30s nodes -o wide 2>&1 || echo 'Kubernetes did not answer.'] <>
+          "; echo '--- recovery kit'; " <> EhosPlatform.RecoveryCheck.script()
 
       assert drain() == refreshed(dir) ++ [{:ssh, ssh_args(tmp_dir, dir, script)}]
     end
@@ -5975,7 +6024,7 @@ defmodule EhosPlatform.ServerTest do
         "cpus 2\nMemTotal: 12249180\nMemAvailable: 10276344\nload 0.01 0.02 0.03\n" <>
           "refused unread\n---\n" <>
           "status: done\n---\nThe connection to the server 127.0.0.1:6443 was refused\n" <>
-          "Kubernetes did not answer.\n",
+          "Kubernetes did not answer.\n--- recovery kit\n" <> ~s({"stopped": ["kubernetes"]}\n),
         0
       )
 
@@ -5987,8 +6036,10 @@ defmodule EhosPlatform.ServerTest do
                     {"Address", @address},
                     {"CPU", "2, load 0.01 0.02 0.03 (1, 5 and 15 minutes)"},
                     {"Memory", "9.8 GiB available of 11.7 GiB"},
-                    {"Refused connections", "not read"}
+                    {"Refused connections", "not read"},
+                    {"Recovery kit", "not read"}
                   ],
+                  warnings: [kit_not_compared("Kubernetes on the server did not answer")],
                   tool_output: [
                     {"cloud-init status", "status: done\n"},
                     {"kubectl get nodes",
@@ -5996,6 +6047,38 @@ defmodule EhosPlatform.ServerTest do
                        "Kubernetes did not answer.\n"}
                   ]
                 }}
+    end
+
+    test "warns when the server uses another key than the last recovery kit holds, and when " <>
+           "none is recorded",
+         %{opts: opts} do
+      mock_tofu()
+
+      mock_ssh_once(
+        "---\nstatus: done\n---\nNAME\n--- recovery kit\n" <> kit_answer(@hash, @other_hash),
+        0
+      )
+
+      assert {:ok, %Report{values: values, warnings: [{head, explanation}]}} = Server.status(opts)
+
+      assert List.last(values) ==
+               {"Recovery kit",
+                "written 28 December 2026, 10:00 UTC. The installation uses other keys now"}
+
+      assert head == "The installation trial uses other keys than its last recovery kit holds."
+      assert explanation =~ "\n  ehosctl server recovery-kit --installation trial"
+
+      mock_ssh_once(
+        "---\nstatus: done\n---\nNAME\n--- recovery kit\n" <>
+          Jason.encode!(%{"record" => nil, "keys" => kit_hashes(@hash)}),
+        0
+      )
+
+      assert {:ok, %Report{values: values, warnings: [{head, _explanation}]}} =
+               Server.status(opts)
+
+      assert List.last(values) == {"Recovery kit", "none recorded"}
+      assert head == "No recovery kit of the installation trial is recorded."
     end
 
     test "says what it could not read of the node's resources, whatever else was printed" do
@@ -6516,6 +6599,12 @@ defmodule EhosPlatform.ServerTest do
     File.write!(Path.join(dir, "installation.json"), Jason.encode!(%{"provider" => provider}))
   end
 
+  # The state that `down`, `status` and `tunnel` need in the folder.
+  defp state(%{dir: dir}) do
+    File.mkdir_p!(dir)
+    File.write!(Path.join(dir, "terraform.tfstate"), "encrypted")
+  end
+
   # A checkout under `root` whose Oracle module holds `variables`.
   defp modules(root, variables) do
     module = Path.join(root, "src/deploy/tofu/oci")
@@ -6629,12 +6718,30 @@ defmodule EhosPlatform.ServerTest do
        "~/.oci/config it was made with), or choose another #{option}"}
   end
 
-  # What `status` answers when the server printed only cloud-init's `status: done`.
+  # What the server prints of the record of a kit whose OpenBao key has the hash `kit`, and of a
+  # cluster whose key has the hash `cluster`.
+  defp kit_answer(kit, cluster),
+    do:
+      Jason.encode!(%{
+        "record" => Map.put(kit_hashes(kit), "written-at", "2026-12-28T10:00:00Z"),
+        "keys" => kit_hashes(cluster)
+      }) <> "\n"
+
+  defp kit_hashes(openbao),
+    do: %{"openbao-current-sha256" => openbao, "second-factor-sha256" => @hash}
+
+  defp kit_not_compared(reason),
+    do:
+      {"ehosctl did not compare the keys of the installation with the last recovery kit.",
+       "#{reason}. A key can have changed since the last kit."}
+
+  # The server answers in no form that `status/1` knows, neither for its resources nor for the kit.
   defp status_done do
     {:ok,
      %Report{
        outcome: "The server ehos-trial answered.",
-       values: [{"Address", @address}],
+       values: [{"Address", @address}, {"Recovery kit", "not read"}],
+       warnings: [kit_not_compared("The server gave something other than the hashes of the keys")],
        tool_output: [{"the status script", "status: done\n"}]
      }}
   end
@@ -6653,12 +6760,14 @@ defmodule EhosPlatform.ServerTest do
               "If you do not make the server again, remove the folder:\n" <>
               "  rm -r #{Shell.word(dir)}\n" <>
               "Then remove the copy of the folder and the state passphrase from the password " <>
-              "manager that the installation administrators share, and from the recovery kit of " <>
-              "the company that owns the installation.\n" <>
-              "Keep the passphrase if another installation uses it.\n" <>
+              "manager that the installation administrators share.\n" <>
+              "Keep the passphrase if another installation uses it, such as one in a folder that " <>
+              "you moved. Keep it also while a backup of the database of EHOS opens with it.\n" <>
               "Keep the SSH key if you use it for another server.\n" <>
-              "Keep OpenBao's key while you keep its snapshots.\n" <>
-              "Keep the key of second factors while you keep a copy of the governance database.\n" <>
+              "Keep the file that `ehosctl server recovery-kit` wrote while you keep a snapshot " <>
+              "of OpenBao or a copy of the governance database: it holds their keys. Keep each " <>
+              "separate copy of these keys as long. Then the company that owns the installation " <>
+              "removes its recovery kit.\n" <>
               "If no other installation pulls with the machine account, revoke each of its " <>
               "tokens. Remove the account, or its access to the packages. Then remove its " <>
               "sign-in and its token from the shared password manager and from the recovery kit."}

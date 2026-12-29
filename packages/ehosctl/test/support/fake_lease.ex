@@ -29,6 +29,15 @@ defmodule Ehosctl.FakeLease do
   @spec lease(pid()) :: EhosPlatform.InstallLease.t() | nil
   def lease(agent), do: Agent.get(agent, & &1)
 
+  @doc "Gives the Lease to `holder`, as another run that found it expired does."
+  @spec taken(pid(), String.t()) :: :ok
+  def taken(agent, holder) do
+    Agent.update(agent, fn lease ->
+      {{:ok, _version}, next} = replaced(lease, %{lease | holder: holder}, lease.version)
+      next
+    end)
+  end
+
   defp created(nil, spec), do: {{:ok, "1"}, written(spec, "1")}
   defp created(held, _spec), do: {:conflict, held}
 

@@ -421,7 +421,9 @@ defmodule Ehosctl.ServerTest do
                   "folder that was removed or moved, and a new state must not use it.\n" <>
                   "What to do:\n" <>
                   "  Set EHOS_STATE_PASSPHRASE to a new passphrase, and run the command again. " <>
-                  "If no folder that you moved uses the old passphrase, remove it:\n" <>
+                  "Do not run the next command after you import office again: it then removes " <>
+                  "the passphrase of that import. If no folder that you moved and no backup of its " <>
+                  "database uses the old passphrase, remove it:\n" <>
                   "  secret-tool clear service ehosctl-state-passphrase account office\n"}
 
       assert platform_calls() == []
@@ -469,8 +471,10 @@ defmodule Ehosctl.ServerTest do
         ~w(server up --provider oci --ssh-from 192.0.2.1 --ssh-from 198.51.100.0/24 --ocpus 1 --replace --move-address --force --public-certificates)
 
       assert ehosctl(argv, opts) ==
-               {0, "✓ up done.\n\n" <> ssh_from_notice("trial", ["192.0.2.1", "198.51.100.0/24"]),
-                ""}
+               {0,
+                "✓ up done.\n\n" <>
+                  ssh_from_notice("trial", ["192.0.2.1", "198.51.100.0/24"]) <>
+                  kit_reminder("trial"), ""}
 
       # Planned from where it was checked, and kept once `up` succeeded.
       assert platform_calls() == [
@@ -501,7 +505,7 @@ defmodule Ehosctl.ServerTest do
       serve_releases(github, [release("0.6.0", modules(dir))])
 
       assert ehosctl(~w(server up --provider oci --oci-profile WRITER), opts) ==
-               {0, "✓ up done.\n", ""}
+               {0, "✓ up done.\n" <> kit_reminder("trial"), ""}
 
       assert platform_calls() == [
                up:
@@ -522,7 +526,8 @@ defmodule Ehosctl.ServerTest do
       serve_releases(github, [release("0.6.0", modules(dir))])
       current!(opts, "acme")
 
-      assert ehosctl(~w(server up --provider oci), opts) == {0, "✓ up done.\n", ""}
+      assert ehosctl(~w(server up --provider oci), opts) ==
+               {0, "✓ up done.\n" <> kit_reminder("acme"), ""}
 
       assert platform_calls() == [
                up:
@@ -542,7 +547,7 @@ defmodule Ehosctl.ServerTest do
       serve_releases(github, [release("0.6.0", modules(dir)), release("0.5.0", modules(dir))])
 
       assert ehosctl(~w(server up --provider oci --version 0.5.0), opts) ==
-               {0, "✓ up done.\n", ""}
+               {0, "✓ up done.\n" <> kit_reminder("trial"), ""}
 
       assert kept(home) == "0.5.0"
 
@@ -582,7 +587,7 @@ defmodule Ehosctl.ServerTest do
       answer_platform(:up, nil)
 
       assert ehosctl(~w(server up --provider oci --version 0.6.0), opts) ==
-               {0, "✓ up done.\n", ""}
+               {0, "✓ up done.\n" <> kit_reminder("trial"), ""}
 
       assert kept(home) == "0.6.0"
     end
@@ -603,7 +608,7 @@ defmodule Ehosctl.ServerTest do
       File.rm!(Path.join([home, "trial", "release", "modules.sha256"]))
 
       assert ehosctl(~w(server up --provider oci --version 0.6.0), opts) ==
-               {0, "✓ up done.\n", ""}
+               {0, "✓ up done.\n" <> kit_reminder("trial"), ""}
 
       assert platform_calls() == [
                up:
@@ -628,7 +633,7 @@ defmodule Ehosctl.ServerTest do
       File.rm!(Path.join([home, "trial", "release", "ehos-modules.tar.gz"]))
 
       assert ehosctl(~w(server up --provider oci --version 0.5.0), opts) ==
-               {0, "✓ up done.\n", ""}
+               {0, "✓ up done.\n" <> kit_reminder("trial"), ""}
 
       assert platform_calls() == [
                up:
@@ -711,7 +716,10 @@ defmodule Ehosctl.ServerTest do
       serve_releases(github, [release("0.6.0", modules(dir)), release("0.5.0", modules(dir))])
 
       {0, _stdout, ""} = ehosctl(~w(server up --provider oci --version 0.5.0), opts)
-      assert ehosctl(~w(server up --provider oci), opts) == {0, "✓ up done.\n", ""}
+
+      assert ehosctl(~w(server up --provider oci), opts) ==
+               {0, "✓ up done.\n" <> kit_reminder("trial"), ""}
+
       assert kept(home) == "0.5.0"
     end
 
@@ -753,7 +761,7 @@ defmodule Ehosctl.ServerTest do
       assert platform_calls() == []
 
       assert ehosctl(~w(server up --provider oci --installation acme), opts) ==
-               {0, "✓ up done.\n", ""}
+               {0, "✓ up done.\n" <> kit_reminder("acme"), ""}
 
       assert platform_calls() == [
                up:
@@ -783,7 +791,7 @@ defmodule Ehosctl.ServerTest do
       assert platform_calls() == []
 
       assert ehosctl(~w(server up --provider oci --installation trial), opts) ==
-               {0, "✓ up done.\n", ""}
+               {0, "✓ up done.\n" <> kit_reminder("trial"), ""}
 
       assert platform_calls() == [
                up:
@@ -814,7 +822,8 @@ defmodule Ehosctl.ServerTest do
       refute File.exists?(Path.join([home, "trial", "release.next"]))
       assert kept(home) == nil
 
-      assert ehosctl(~w(server up --provider aws), opts) == {0, "✓ up done.\n", ""}
+      assert ehosctl(~w(server up --provider aws), opts) ==
+               {0, "✓ up done.\n" <> kit_reminder("trial"), ""}
 
       assert platform_calls() == [
                up:
@@ -850,7 +859,7 @@ defmodule Ehosctl.ServerTest do
       ])
 
       assert ehosctl(~w(server up --provider oci --version 0.5.0), opts) ==
-               {0, "✓ up done.\n", ""}
+               {0, "✓ up done.\n" <> kit_reminder("trial"), ""}
 
       _up = platform_calls()
 
@@ -866,7 +875,9 @@ defmodule Ehosctl.ServerTest do
 
       # And the kept release still makes the server, with no download.
       FakeHTTP.down(github)
-      assert ehosctl(~w(server up --provider oci), opts) == {0, "✓ up done.\n", ""}
+
+      assert ehosctl(~w(server up --provider oci), opts) ==
+               {0, "✓ up done.\n" <> kit_reminder("trial"), ""}
     end
 
     test "refuses to guess which release to plan with when the kept one cannot be read", %{
@@ -895,7 +906,7 @@ defmodule Ehosctl.ServerTest do
       _calls = platform_calls()
 
       assert ehosctl(~w(server up --provider oci --version 0.5.0), opts) ==
-               {0, "✓ up done.\n", ""}
+               {0, "✓ up done.\n" <> kit_reminder("trial"), ""}
 
       # ehos-tools#1467: the platform is told that the kept modules cannot be read.
       assert platform_calls() == [
@@ -983,7 +994,8 @@ defmodule Ehosctl.ServerTest do
 
       serve_releases(github, [release("0.6.0", modules(dir))])
 
-      assert ehosctl(~w(server up --force), opts) == {0, "✓ up done.\n", ""}
+      assert ehosctl(~w(server up --force), opts) ==
+               {0, "✓ up done.\n" <> kit_reminder("trial"), ""}
 
       assert platform_calls() == [
                up:
@@ -1036,7 +1048,9 @@ defmodule Ehosctl.ServerTest do
                   "folder that was removed or moved, and a new state must not use it.\n" <>
                   "What to do:\n" <>
                   "  Set EHOS_STATE_PASSPHRASE to a new passphrase, and run the command again. " <>
-                  "If no folder that you moved uses the old passphrase, remove it:\n" <>
+                  "Do not run the next command after you import office again: it then removes " <>
+                  "the passphrase of that import. If no folder that you moved and no backup of its " <>
+                  "database uses the old passphrase, remove it:\n" <>
                   "  secret-tool clear service ehosctl-state-passphrase account office\n"}
 
       assert platform_calls() == []
@@ -1053,7 +1067,9 @@ defmodule Ehosctl.ServerTest do
       File.write!(state, "{}")
       File.chmod!(state, 0o000)
 
-      assert ehosctl(~w(server up --installation office), opts) == {0, "✓ up done.\n", ""}
+      assert ehosctl(~w(server up --installation office), opts) ==
+               {0, "✓ up done.\n" <> kit_reminder("office"), ""}
+
       assert [up: up] = platform_calls()
       assert up[:passphrase] == "kept passphrase!!"
 
@@ -1061,14 +1077,16 @@ defmodule Ehosctl.ServerTest do
 
       stub_env(%{"EHOS_STATE_PASSPHRASE" => @passphrase})
 
-      {0, "✓ up done.\n", stderr} = ehosctl(~w(server up --installation office), opts)
+      {0, stdout, stderr} = ehosctl(~w(server up --installation office), opts)
+      assert stdout == "✓ up done.\n" <> kit_reminder("office")
 
       assert stderr ==
                "! EHOS_STATE_PASSPHRASE differs from the state passphrase that the Secret " <>
                  "Service keeps for the installation office.\n" <>
                  "  The folder of the installation holds no state, so that passphrase is from a " <>
-                 "folder that was removed or moved. ehosctl uses EHOS_STATE_PASSPHRASE. If no " <>
-                 "folder that you moved uses that passphrase, remove it:\n" <>
+                 "folder that was removed or moved. ehosctl uses EHOS_STATE_PASSPHRASE. Do not run " <>
+                 "the next command after you import office again: it then removes the passphrase " <>
+                 "of that import. If no folder that you moved and no backup of its database uses that passphrase, remove it:\n" <>
                  "    secret-tool clear service ehosctl-state-passphrase account office\n"
 
       assert [up: up] = platform_calls()
@@ -1085,8 +1103,9 @@ defmodule Ehosctl.ServerTest do
       made(home, "office")
       mock_kept_passphrase("office")
 
-      for file <- ~w(terraform.tfstate.backup adopt.tfstate) do
+      for file <- ~w(terraform.tfstate.backup adopt.tfstate backups/ehos-office.age) do
         path = Path.join([home, "office", file])
+        File.mkdir_p!(Path.dirname(path))
         File.write!(path, "{}")
 
         assert ehosctl(~w(server up --installation office), opts) ==
@@ -1094,7 +1113,7 @@ defmodule Ehosctl.ServerTest do
                   "ehosctl changed nothing.\n" <>
                     "  The Secret Service keeps a state passphrase for the installation office, " <>
                     "but ehosctl finds no state that it can use in the folder of the " <>
-                    "installation. The folder can hold a backup or a copy of a state, or files " <>
+                    "installation. The folder can hold a backup of the database, a backup or a copy of a state, or files " <>
                     "that ehosctl cannot read. ehosctl does not make a new state with that " <>
                     "passphrase.\n" <>
                     "What to do:\n" <>
@@ -1106,15 +1125,23 @@ defmodule Ehosctl.ServerTest do
         File.rm!(path)
       end
 
+      # Backups that cannot be looked at may need the passphrase too.
+      backups = Path.join([home, "office", "backups"])
+      File.chmod!(backups, 0o000)
+      on_exit(fn -> File.chmod(backups, 0o700) end)
+      assert {1, "", stderr} = ehosctl(~w(server up --installation office), opts)
+      assert stderr =~ "Keep that passphrase while the folder can need it."
+      File.rmdir!(backups)
+
       File.write!(Path.join([home, "office", "terraform.tfstate.backup"]), "{}")
       stub_env(%{"EHOS_STATE_PASSPHRASE" => @passphrase})
 
       assert ehosctl(~w(server up --installation office), opts) ==
-               {0, "✓ up done.\n",
+               {0, "✓ up done.\n" <> kit_reminder("office"),
                 "! EHOS_STATE_PASSPHRASE differs from the state passphrase that the Secret " <>
                   "Service keeps for the installation office.\n" <>
                   "  ehosctl finds no state that it can use in the folder of the installation. " <>
-                  "The folder can hold a backup or a copy of a state, or files that ehosctl " <>
+                  "The folder can hold a backup of the database, a backup or a copy of a state, or files that ehosctl " <>
                   "cannot read. ehosctl uses EHOS_STATE_PASSPHRASE. Keep the other passphrase " <>
                   "while the folder can need it.\n"}
 
@@ -1135,7 +1162,7 @@ defmodule Ehosctl.ServerTest do
                "! EHOS_STATE_PASSPHRASE differs from the state passphrase that the Secret " <>
                  "Service keeps for the installation office.\n" <>
                  "  ehosctl finds no state that it can use in the folder of the installation. " <>
-                 "The folder can hold a backup or a copy of a state, or files that ehosctl " <>
+                 "The folder can hold a backup of the database, a backup or a copy of a state, or files that ehosctl " <>
                  "cannot read. ehosctl uses EHOS_STATE_PASSPHRASE. Keep the other passphrase " <>
                  "while the folder can need it.\n"
     end
@@ -1164,7 +1191,7 @@ defmodule Ehosctl.ServerTest do
                {0, "✓ Done.\n", ""}
 
       assert ehosctl(~w(server admin remove shared --ssh-key /keys/ada), opts) ==
-               {0, "✓ Done.\n", ""}
+               {0, "✓ Done.\n" <> kit_reminder("trial"), ""}
 
       assert ehosctl(~w(server admin list), opts) == {0, "✓ Done.\n", ""}
 
@@ -1182,7 +1209,7 @@ defmodule Ehosctl.ServerTest do
       home: home
     } do
       assert ehosctl(~w(server up --administrator ada --provisioning-key /keys/ada.pub), opts) ==
-               {0, "✓ up done.\n", ""}
+               {0, "✓ up done.\n" <> kit_reminder("trial"), ""}
 
       assert platform_calls() == [
                up:
@@ -1207,7 +1234,7 @@ defmodule Ehosctl.ServerTest do
             {%{}, ""}
           ] do
         stub_env(env)
-        assert ehosctl(~w(server up), opts) == {0, "✓ up done.\n", ""}
+        assert ehosctl(~w(server up), opts) == {0, "✓ up done.\n" <> kit_reminder("trial"), ""}
 
         assert platform_calls() == [
                  up:
@@ -1256,7 +1283,7 @@ defmodule Ehosctl.ServerTest do
 
                 ! SSH still admits addresses of 198.51.100.4/32.
                   An entry holds them.
-                """, ""}
+                """ <> kit_reminder("trial"), ""}
 
       kept = platform_opts(home, "trial", source: source(home, "trial", "release"))
       assert administrators_calls() == [{{:remove, "ana"}, kept}]
@@ -1271,7 +1298,8 @@ defmodule Ehosctl.ServerTest do
     } do
       entries([%{name: "ana", blocks: ["198.51.100.4/32"], changed_at: nil}], false)
 
-      assert ehosctl(~w(server admin remove bob), opts) == {0, "✓ Done.\n", ""}
+      assert ehosctl(~w(server admin remove bob), opts) ==
+               {0, "✓ Done.\n" <> kit_reminder("trial"), ""}
 
       kept = platform_opts(home, "trial", source: source(home, "trial", "release"))
       assert platform_calls() == [entries: kept]
@@ -1297,7 +1325,7 @@ defmodule Ehosctl.ServerTest do
                 ! SSH to the server still admits the addresses of the entry ana.
                   Ask the owner of the state to run:
                     ehosctl server allow --installation trial --remove ana
-                """, ""}
+                """ <> copy_reminder("trial"), ""}
 
       kept = platform_opts(home, "trial", source: source(home, "trial", "release"))
       assert platform_calls() == [entries: kept]
@@ -1327,6 +1355,7 @@ defmodule Ehosctl.ServerTest do
                 ! SSH to the server still admits the addresses of the entry ana.
                   The plan failed. To remove it later, run:
                     ehosctl server allow --installation trial --remove ana
+                #{String.trim_trailing(kit_reminder("trial"))}
 
                 tofu printed:
                   Error: expired token
@@ -1355,7 +1384,26 @@ defmodule Ehosctl.ServerTest do
                 ! The firewall may already have stopped admitting the addresses of the entry ana.
                   The entries were not written. To see the entries that are left, run:
                     ehosctl server allow --installation trial --list
-                """, ""}
+                """ <> kit_reminder("trial"), ""}
+    end
+
+    test "remove from a copy whose entries cannot be read asks the owner for the new kit", %{
+      opts: opts,
+      home: home
+    } do
+      answer_platform(:entries, {:error, "ssh_from.json cannot be read"})
+      record = Path.join([home, "trial", "installation.json"])
+
+      for {place, reminder} <- [
+            {~s({"provider":"oci","owner":false}), copy_reminder("trial")},
+            {~s({"provider":"oci","handed_over":{"at":"2026-12-28T10:00:00Z"}}),
+             copy_reminder("trial")},
+            {~s({"provider":"oci"}), kit_reminder("trial")}
+          ] do
+        File.write!(record, place)
+
+        assert ehosctl(~w(server admin remove ana), opts) == {0, "✓ Done.\n" <> reminder, ""}
+      end
     end
 
     test "remove from a copy that holds only the person's entry asks the owner, whose entries " <>
@@ -1371,7 +1419,7 @@ defmodule Ehosctl.ServerTest do
                 ! SSH to the server still admits the addresses of the entry ana.
                   Ask the owner of the state to run:
                     ehosctl server allow --installation trial --remove ana
-                """, ""}
+                """ <> copy_reminder("trial"), ""}
 
       assert [entries: listed] = platform_calls()
       assert listed[:aws_profile] == "ops"
@@ -1391,7 +1439,7 @@ defmodule Ehosctl.ServerTest do
                 ! SSH to the server still admits the addresses of the entry ana.
                   It is the last entry, and ehosctl keeps at least one. Once another entry admits SSH, run:
                     ehosctl server allow --installation trial --remove ana
-                """, ""}
+                """ <> kit_reminder("trial"), ""}
 
       kept = platform_opts(home, "trial", source: source(home, "trial", "release"))
       assert platform_calls() == [entries: kept]
@@ -1501,6 +1549,7 @@ defmodule Ehosctl.ServerTest do
       serve_releases(github, [release("0.5.0", modules(dir))])
       {0, _stdout, ""} = ehosctl(~w(server up --provider oci), opts)
       made(home, "trial")
+      write_state(home, "trial")
       _up = platform_calls()
 
       # A newer release is out, and then GitHub no longer answers: neither changes the modules.
@@ -1664,6 +1713,7 @@ defmodule Ehosctl.ServerTest do
          %{github: github, opts: opts, home: home, tmp_dir: dir} do
       serve_releases(github, [release("0.5.0", modules(dir, "aws"))])
       made(home, "acme")
+      write_state(home, "acme")
 
       File.write!(
         Path.join([home, "acme", "installation.json"]),
@@ -1696,7 +1746,9 @@ defmodule Ehosctl.ServerTest do
                  - its network;
                  - its public address, which goes back to AWS, who can give it to anyone:
                    remove it from each rule that admits it, such as the rule of a mail relay.
-               EHOS makes no backups yet, so you cannot get back what this removes.
+               You cannot get back what this removes. EHOS makes no backups by itself.
+               `ehosctl server backup --installation acme` writes a copy of the database of EHOS to this
+               computer. The copy does not hold the databases of the applications.
                The installation acme serves https://ehos.example.org.
 
                """ <> "Type the name of the installation, acme, to remove its server: "
@@ -1709,6 +1761,7 @@ defmodule Ehosctl.ServerTest do
     test "down takes --yes only with --installation on the command line, and then asks nothing",
          %{github: github, opts: opts, home: home, tmp_dir: dir} do
       made(home, "acme")
+      write_state(home, "acme")
       mock_no_question()
 
       # Neither the only server, the current installation nor EHOSCTL_INSTALLATION names it for
@@ -1738,10 +1791,38 @@ defmodule Ehosctl.ServerTest do
              ]
     end
 
+    test "down says to move the backups in the folder before the folder is removed",
+         %{github: github, opts: opts, home: home, tmp_dir: dir} do
+      made(home, "acme")
+      write_state(home, "acme")
+      mock_no_question()
+      serve_releases(github, [release("0.5.0", modules(dir))])
+      backups = Path.join([home, "acme", "backups"])
+      File.mkdir_p!(backups)
+      File.write!(Path.join(backups, "ehos-acme-0.48.0-20261226T100000Z.age"), "")
+      kept = {"The folder stays on this computer.", "To remove it: rm -r acme"}
+      answer_platform(:down, {:ok, %EhosPlatform.Report{outcome: "Removed.", warnings: [kept]}})
+
+      assert ehosctl(~w(server down --installation acme --yes), opts) ==
+               {0,
+                """
+                ✓ Removed.
+
+                ! If you remove the folder of the installation, you remove the backups of the database of EHOS in #{backups} with it.
+                  Move them to another place first. Keep the state passphrase, or the private key of --to, as long as you keep them.
+
+                ! The folder stays on this computer.
+                  To remove it: rm -r acme
+                """, ""}
+    end
+
     test "down says that the keychain keeps the state passphrase, and how to remove it with " <>
            "the folder",
          %{github: github, opts: opts, home: home, tmp_dir: dir} do
       made(home, "acme")
+      File.write!(Path.join([home, "acme", "terraform.tfstate"]), "{}")
+      opts = Keyword.delete(opts, :passphrase)
+      stub_env(%{})
       mock_no_question()
       serve_releases(github, [release("0.5.0", modules(dir))])
       Hammox.stub(Ehosctl.StatePassphraseMock, :get, fn "acme" -> {:ok, "kept passphrase!!"} end)
@@ -1758,9 +1839,75 @@ defmodule Ehosctl.ServerTest do
 
       assert stdout =~
                "! The Secret Service keeps the state passphrase of the installation acme.\n" <>
-                 "  ehosctl server up reads it there to make the server again. If you remove " <>
-                 "the folder, remove the passphrase too:\n" <>
+                 "  ehosctl server up reads it there to make the server again. Do not run " <>
+                 "the next command after you import acme again: it then removes the passphrase " <>
+                 "of that import. A folder that you moved, or a backup of its database, can need " <>
+                 "the passphrase. If none does, remove it when you remove the folder:\n" <>
                  "    secret-tool clear service ehosctl-state-passphrase account acme\n"
+    end
+
+    # `tofu destroy` with no state removes nothing, and writes an empty state with the passphrase
+    # it was given, which can be the one of a folder that was moved (ehos-tools#1876).
+    test "down refuses a folder that holds no state, before it asks anything",
+         %{github: github, opts: opts, home: home, tmp_dir: dir} do
+      made(home, "acme")
+      serve_releases(github, [release("0.5.0", modules(dir))])
+      mock_no_question()
+      command = ~w(server down --installation acme)
+
+      no_state =
+        {1, "",
+         """
+         ehosctl removed nothing.
+           The folder of the installation acme, #{Path.join(home, "acme")}, holds no state. The state says what to remove.
+         What to do:
+           If you moved the folder or its state, move it back, and run the command again. If the console of the provider shows nothing of this installation, remove the folder. If the state is lost on GCP or Oracle Cloud, move the folder to another place, run `ehosctl server adopt`, and then this command. If it is lost on AWS or OVHcloud, or `adopt` refuses, remove the server, its network and its public address in the console of the provider. On AWS and GCP, turn off the deletion protection of the server first.
+         """}
+
+      assert ehosctl(command, opts) == no_state
+
+      # Also with the keychain's passphrase.
+      stub_env(%{})
+      mock_kept_passphrase("acme")
+      assert ehosctl(command, Keyword.delete(opts, :passphrase)) == no_state
+
+      # The file of 0 bytes that an apply which was killed leaves.
+      File.write!(Path.join([home, "acme", "terraform.tfstate"]), "")
+
+      assert ehosctl(command, opts) ==
+               {1, "",
+                """
+                ehosctl removed nothing.
+                  ehosctl finds no state that it can use in the folder of the installation acme, #{Path.join(home, "acme")}. The folder can hold a backup of the database, a backup or a copy of a state, or files that ehosctl cannot read.
+                What to do:
+                  Keep the state passphrase while the folder can need it. If ehosctl cannot read the folder, give yourself access to it. If you moved the state, move it back. Then run the command again. If the state is lost on GCP or Oracle Cloud, move the folder to another place, run `ehosctl server adopt`, and then this command. If it is lost on AWS or OVHcloud, or `adopt` refuses, remove the server, its network and its public address in the console of the provider. On AWS and GCP, turn off the deletion protection of the server first.
+                """}
+
+      assert platform_calls() == []
+    end
+
+    test "down does not say to remove a passphrase of the keychain that it did not use",
+         %{github: github, opts: opts, home: home, tmp_dir: dir} do
+      made(home, "acme")
+      File.write!(Path.join([home, "acme", "terraform.tfstate"]), "{}")
+      mock_no_question()
+      serve_releases(github, [release("0.5.0", modules(dir))])
+      opts = Keyword.delete(opts, :passphrase)
+      stub_env(%{"EHOS_STATE_PASSPHRASE" => @passphrase})
+      Hammox.stub(Ehosctl.StatePassphraseMock, :get, fn "acme" -> {:ok, "kept passphrase!!"} end)
+      Hammox.stub(Ehosctl.StatePassphraseMock, :where, fn -> "the Secret Service" end)
+
+      Hammox.stub(Ehosctl.StatePassphraseMock, :commands, fn "acme" ->
+        %{
+          read: "secret-tool lookup service ehosctl-state-passphrase account acme",
+          remove: "secret-tool clear service ehosctl-state-passphrase account acme"
+        }
+      end)
+
+      {0, stdout, _warned} = ehosctl(~w(server down --installation acme --yes), opts)
+
+      assert stdout =~ "✓ down done."
+      refute stdout =~ "secret-tool clear"
     end
 
     # A server made before Stage 13 is under `trial`, while the installation signed in to, and
@@ -1863,6 +2010,7 @@ defmodule Ehosctl.ServerTest do
       home: home
     } do
       made(home, "acme")
+      write_state(home, "acme")
       FakeHTTP.down(github)
 
       for answer <- ["y\n", "yes\n", "Acme\n", "trial\n", "acm\n", "\n", nil] do
@@ -1886,7 +2034,9 @@ defmodule Ehosctl.ServerTest do
                    - its network;
                    - its public address, which goes back to Oracle Cloud, who can give it to anyone:
                      remove it from each rule that admits it, such as the rule of a mail relay.
-                 EHOS makes no backups yet, so you cannot get back what this removes.
+                 You cannot get back what this removes. EHOS makes no backups by itself.
+                 `ehosctl server backup --installation acme` writes a copy of the database of EHOS to this
+                 computer. The copy does not hold the databases of the applications.
 
                  """ <> "Type the name of the installation, acme, to remove its server: "
       end
@@ -1971,6 +2121,7 @@ defmodule Ehosctl.ServerTest do
     test "down in a copy with --force asks for the name, and leaves the take-over to the platform",
          %{github: github, opts: opts, home: home, tmp_dir: dir} do
       made(home, "acme")
+      write_state(home, "acme")
 
       File.write!(
         Path.join([home, "acme", "installation.json"]),
@@ -2312,10 +2463,12 @@ defmodule Ehosctl.ServerTest do
                  ! The shared SSH key gives a shell on the server, as root, to each person who holds it.
                    Keep it in the password manager that the installation administrators share. Move to keys of your own: `ehosctl server admin add` for each person, then `ehosctl server admin remove shared`.
                    The installation guide says how: #{share}
-                 """
+                 """ <> kit_reminder("trial")
 
       Process.put(:changed?, false)
-      assert ehosctl(~w(server up --provider oci), opts) == {0, values, ""}
+
+      assert ehosctl(~w(server up --provider oci), opts) ==
+               {0, values <> kit_reminder("trial"), ""}
     end
 
     test "a failure shows what the program printed under its name", %{
@@ -2398,7 +2551,8 @@ defmodule Ehosctl.ServerTest do
                {1, "",
                 not_kept(
                   home,
-                  "ehosctl made the server with `up`:\n✓ The server ehos-trial is up, with k3s."
+                  "ehosctl made the server with `up`:\n✓ The server ehos-trial is up, with k3s.\n" <>
+                    String.trim_trailing(kit_reminder("trial"))
                 )}
     end
 
@@ -2457,9 +2611,10 @@ defmodule Ehosctl.ServerTest do
       assert ehosctl(
                ~w(server allow --name office --address 192.0.2.0/24 --address 198.51.100.4),
                opts
-             ) == {0, "✓ allow done.\n", ""}
+             ) == {0, "✓ allow done.\n" <> kit_reminder("trial"), ""}
 
-      assert ehosctl(~w(server allow --aws-profile ana), opts) == {0, "✓ allow done.\n", ""}
+      assert ehosctl(~w(server allow --aws-profile ana), opts) ==
+               {0, "✓ allow done.\n" <> kit_reminder("trial"), ""}
 
       kept = platform_opts(home, "trial", source: source(home, "trial", "release"))
 
@@ -2485,7 +2640,7 @@ defmodule Ehosctl.ServerTest do
 
     test "--remove gives the entry to remove to the platform", %{opts: opts, home: home} do
       assert ehosctl(~w(server allow --remove 192.0.2.0/24), opts) ==
-               {0, "✓ remove_entry done.\n", ""}
+               {0, "✓ remove_entry done.\n" <> kit_reminder("trial"), ""}
 
       assert platform_calls() == [
                entries: platform_opts(home, "trial", []),
@@ -2636,7 +2791,7 @@ defmodule Ehosctl.ServerTest do
           {:ok, %EhosPlatform.Report{outcome: "#{fun} done."}}
         end)
 
-        assert ehosctl(argv, opts) == {0, "✓ #{fun} done.\n", ""}
+        assert ehosctl(argv, opts) == {0, "✓ #{fun} done.\n" <> kit_reminder("trial"), ""}
         assert_received {:export, export}
         assert export == {:error, :failed, busy(home, "trial")}
       end
@@ -2682,14 +2837,17 @@ defmodule Ehosctl.ServerTest do
       home: home
     } do
       assert ehosctl(~w(server up --provider oci --ssh-from 192.0.2.1), opts) ==
-               {0, "✓ up done.\n\n" <> ssh_from_notice("trial", ["192.0.2.1"]), ""}
+               {0,
+                "✓ up done.\n\n" <>
+                  ssh_from_notice("trial", ["192.0.2.1"]) <> kit_reminder("trial"), ""}
 
       assert [up: %{ssh_from: ["192.0.2.1"]}] = platform_calls()
       assert File.exists?(Path.join([home, "trial", "release"]))
     end
 
     test "says nothing without --ssh-from, nor when up fails", %{opts: opts} do
-      assert ehosctl(~w(server up --provider oci), opts) == {0, "✓ up done.\n", ""}
+      assert ehosctl(~w(server up --provider oci), opts) ==
+               {0, "✓ up done.\n" <> kit_reminder("trial"), ""}
 
       answer_platform(:up, {:error, "The plan failed."})
 
@@ -2706,6 +2864,23 @@ defmodule Ehosctl.ServerTest do
         ehosctl server allow --installation #{name} --name NAME#{Enum.map_join(blocks, &" --address #{&1}")}
     """
 
+  # What a command that changed the server says last: a kit from before holds an earlier state.
+  defp kit_reminder(name),
+    do: """
+
+    ! A recovery kit of the installation #{name} from before this command can be old.
+      A kit holds a copy of the state of the server, which this command can change. Keep the old kit while you keep a snapshot of OpenBao or a copy of the governance database from before the new kit. The command that writes a kit needs an open tunnel, and EHOS 0.48.0 or later on the server. If an earlier EHOS runs, first back up OpenBao's key by hand, as the installation guide of EHOS says in "Backing up and restoring OpenBao", and then upgrade EHOS. If EHOS runs on the server, write a new kit on the computer that owns the state of the server, and give it to the company that owns the installation:
+        ehosctl server recovery-kit --installation #{name}
+    """
+
+  # The same from a copy, whose state can be old: only the owner writes a kit.
+  defp copy_reminder(name),
+    do: """
+
+    ! A recovery kit of the installation #{name} from before this command can be old.
+      A kit holds a copy of the state of the server, which this command can change. This computer does not own the state of the server: ask the person who owns it to write a new kit.
+    """
+
   # T-47: the commands that change the state hold the installation's lock from their start to
   # their end, and `export --hand-over` takes it too, so it never hands over a state that one of
   # them changes after it.
@@ -2718,6 +2893,7 @@ defmodule Ehosctl.ServerTest do
     } do
       serve_releases(github, [release("0.5.0", modules(dir, "gcp"))])
       made(home, "acme")
+      write_state(home, "acme")
 
       for {command, name, argv} <- [
             {:up, "trial",
@@ -2733,7 +2909,8 @@ defmodule Ehosctl.ServerTest do
           {:ok, %EhosPlatform.Report{outcome: "#{command} done."}}
         end)
 
-        assert ehosctl(argv, opts) == {0, "✓ #{command} done.\n", ""}
+        reminder = if command == :up, do: kit_reminder(name), else: ""
+        assert ehosctl(argv, opts) == {0, "✓ #{command} done.\n" <> reminder, ""}
         assert_received {:export, export}
         assert export == {:error, :failed, busy(home, name)}
         refute File.exists?(Path.join(dir, "#{name}.age"))
@@ -2848,17 +3025,23 @@ defmodule Ehosctl.ServerTest do
       File.mkdir_p!(home)
       File.write!(Path.join(home, "trial.lock"), dead_pid() <> " tag")
 
-      assert ehosctl(~w(server up --provider oci), opts) == {0, "✓ up done.\n", ""}
+      assert ehosctl(~w(server up --provider oci), opts) ==
+               {0, "✓ up done.\n" <> kit_reminder("trial"), ""}
+
       refute File.exists?(Path.join(home, "trial.lock"))
     end
   end
 
-  # `server export --installation NAME --passphrase --hand-over --output OUTPUT`, as the CLI
-  # parses it: run in the platform's place, it cannot print beside the command that runs it.
+  # `server export --installation NAME --to KEY --hand-over --output OUTPUT`, as the CLI parses
+  # it: run in the platform's place, it cannot print beside the command that runs it. With
+  # `--passphrase` it would need a terminal.
   defp hand_over(name, output, opts) do
+    {public, _private} = :crypto.generate_key(:eddsa, :ed25519)
+    blob = Base.encode64(<<11::32, "ssh-ed25519", 32::32, public::binary>>)
+
     parsed = %Optimus.ParseResult{
-      options: %{installation: name, to: [], output: output},
-      flags: %{passphrase: true, hand_over: true, force: false}
+      options: %{installation: name, to: ["ssh-ed25519 #{blob}"], output: output},
+      flags: %{passphrase: false, hand_over: true, force: false, json: false}
     }
 
     Ehosctl.ServerExport.call([], parsed, opts)
@@ -2867,7 +3050,7 @@ defmodule Ehosctl.ServerTest do
   defp busy(home, name),
     do:
       "Another ehosctl command runs for the installation #{name}: server up, down, adopt, " <>
-        "allow, admin remove, tunnel, import or export --hand-over. When it has finished, run " <>
+        "allow, admin remove, tunnel, import, recovery-kit, restore-keys or export --hand-over. When it has finished, run " <>
         "this command again. If no other ehosctl runs, remove #{home}/#{name}.lock and #{home}/#{name}.lock.break."
 
   # The id of a process that has exited.
@@ -3006,51 +3189,73 @@ defmodule Ehosctl.ServerTest do
 
     SUBCOMMANDS:
 
-        up              Make the server, or change it to match the modules, and wait
-                        until k3s runs.
-        tunnel          Open an SSH tunnel to the Kubernetes API of the server, and
-                        write its kubeconfig. If you are an installation
-                        administrator, the kubeconfig holds a key of your own and a
-                        certificate for 12 hours.
-        status          Show the address, CPUs, memory and load of the server, its
-                        first boot and its node. It works when EHOS is stopped.
-        down            Remove the server and all that was made with it, after you
-                        type the name of the installation. You cannot get back what
-                        it removes.
-        adopt           Write a new state for a server that exists, from the
-                        resources of its module in the cloud account, on GCP and
-                        Oracle Cloud. It changes nothing in the account. For the
-                        company that owns the installation, when its copy of the
-                        state is old or lost.
-        invite          Print a link that signs a person in one time, within 15
-                        minutes. It invites a new person. If the platform has no
-                        administrator, the person becomes it. The link is a
-                        password. The command goes through the tunnel that `ehosctl
-                        server tunnel` opens.
-        admin           Add, remove and list the installation administrators of the
-                        server. Each one logs in with an SSH key of their own and
-                        has a ClusterRoleBinding of their own. ehosctl changes the
-                        server over SSH. It needs the state passphrase. Only remove
-                        needs a sign-in to the cloud account, for the SSH entry of
-                        the person.
-        allow           Admit SSH to the server from the addresses of one
-                        installation administrator, or of another holder of a range,
-                        and change nothing else. Each entry has a name. ehosctl
-                        changes the firewall rule of SSH alone. It needs the state
-                        passphrase and a sign-in to the cloud account, as up does.
-                        Only the owner of the state changes the entries.
-        handover        Print what another installation administrator needs to take
-                        over the installation, and the commands that each of you
-                        runs. ehosctl contacts nothing, changes nothing and shows no
-                        secret.
-        export          Write one file that holds a copy of the installation and its
-                        state passphrase, for another installation administrator.
-                        The file is encrypted to their SSH key, or with a
-                        passphrase. They open it with ehosctl server import. ehosctl
-                        contacts no server.
-        import          Open a file that ehosctl server export wrote, with your SSH
-                        key or its passphrase, and put the copy of the installation
-                        in ~/.ehos. ehosctl contacts nothing.
+        up                  Make the server, or change it to match the modules, and
+                            wait until k3s runs.
+        tunnel              Open an SSH tunnel to the Kubernetes API of the server,
+                            and write its kubeconfig. If you are an installation
+                            administrator, the kubeconfig holds a key of your own
+                            and a certificate for 12 hours.
+        status              Show the address, CPUs, memory and load of the server,
+                            its first boot, its node and its last recovery kit. It
+                            works when EHOS is stopped.
+        down                Remove the server and all that was made with it, after
+                            you type the name of the installation. You cannot get
+                            back what it removes.
+        adopt               Write a new state for a server that exists, from the
+                            resources of its module in the cloud account, on GCP and
+                            Oracle Cloud. It changes nothing in the account. For
+                            the company that owns the installation, when its copy of
+                            the state is old or lost.
+        invite              Print a link that signs a person in one time, within 15
+                            minutes. It invites a new person. If the platform has no
+                            administrator, the person becomes it. The link is a
+                            password. The command goes through the tunnel that
+                            `ehosctl server tunnel` opens.
+        admin               Add, remove and list the installation administrators of
+                            the server. Each one logs in with an SSH key of their
+                            own and has a ClusterRoleBinding of their own. ehosctl
+                            changes the server over SSH. It needs the state
+                            passphrase. Only remove needs a sign-in to the cloud
+                            account, for the SSH entry of the person.
+        allow               Admit SSH to the server from the addresses of one
+                            installation administrator, or of another holder of a
+                            range, and change nothing else. Each entry has a name.
+                            ehosctl changes the firewall rule of SSH alone. It needs
+                            the state passphrase and a sign-in to the cloud
+                            account, as up does. Only the owner of the state changes
+                            the entries.
+        backup              Write an encrypted copy of EHOS's own database to
+                            ~/.ehos/<NAME>/backups, and check that it arrived whole.
+                            The state passphrase opens it, or the SSH keys of --to.
+                            The copy does not hold the databases of the
+                            applications. It needs the tunnel (ehosctl server
+                            tunnel).
+        handover            Print what another installation administrator needs to
+                            take over the installation, and the commands that each
+                            of you runs. ehosctl contacts nothing, changes nothing
+                            and shows no secret.
+        export              Write one file that holds a copy of the installation and
+                            its state passphrase, for another installation
+                            administrator. The file is encrypted to their SSH key,
+                            or with a passphrase. They open it with ehosctl server
+                            import. ehosctl contacts no server.
+        import              Open a file that ehosctl server export or ehosctl server
+                            recovery-kit wrote, with your SSH key or its
+                            passphrase, and put the copy of the installation in
+                            ~/.ehos. Of a recovery kit, it writes no key. ehosctl
+                            contacts nothing.
+        recovery-kit        Write one encrypted file for the company that owns the
+                            installation. It holds a copy of the installation, its
+                            state passphrase, OpenBao's key and the key of second
+                            factors. age asks for a passphrase of the file at the
+                            terminal. The command reads the keys through the tunnel
+                            that ehosctl server tunnel opens.
+        restore-keys        Put OpenBao's key and the key of second factors of a
+                            recovery kit back into the cluster. age asks for the
+                            passphrase of the kit at the terminal. ehosctl asks
+                            before it writes each key, and keeps each key that it
+                            replaces in the cluster. It restores no data. It works
+                            through the tunnel that ehosctl server tunnel opens.
 
     Plane: platform. This command acts with an account that EHOS does not issue: an account of a cloud provider, an SSH key or a kubeconfig.
 
@@ -3126,6 +3331,10 @@ defmodule Ehosctl.ServerTest do
       }
     end)
   end
+
+  # The state that `down` needs, in the folder `made/2` wrote.
+  defp write_state(home, name),
+    do: File.write!(Path.join([home, name, "terraform.tfstate"]), "{}")
 
   defp made(home, name) do
     File.mkdir_p!(Path.join(home, name))

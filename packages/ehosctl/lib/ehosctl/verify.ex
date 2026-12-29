@@ -37,7 +37,9 @@ defmodule Ehosctl.Verify do
   and so on, and `eh_os_contract.lock`.
 
   They run as CI runs them: under the application's own `.tool-versions`, through `mise exec`,
-  and with `MIX_ENV=test`. They run the project's own code, as `mix test` by hand does: run
+  and with `MIX_ENV=test`. Of the secrets `ehosctl` keeps from the programs it starts, they get
+  `SMTP_PASSWORD` and `GITHUB_APP_CLIENT_SECRET`, which an application's own secrets can be
+  named, and no other. They run the project's own code, as `mix test` by hand does: run
   `verify` only in a checkout you trust. Each gate is said on stderr, numbered, and what Mix
   prints follows it there, indented, as it prints it (`Ehosctl.Output.printed/2`), so Mix's own
   `==>` lines are not read as ehosctl's. The result ends with a table of what each gate found,
@@ -496,6 +498,8 @@ defmodule Ehosctl.Verify do
   # A check before a gate that, when it fails, keeps the gate from running: which Hex audits,
   # and whether Credo is a task here.
   defp gate_run(gate, step) do
+    step = with_application_secrets(step)
+
     with :ok <- before_gate(gate, step) do
       started = Ehosctl.Clock.current().monotonic()
 
@@ -511,6 +515,18 @@ defmodule Ehosctl.Verify do
       Output.printed_end(printing)
       exited(gate, status, Ehosctl.Clock.current().monotonic() - started)
     end
+  end
+
+  # The names of the secrets an operator gives `ehosctl install`, which `Ehosctl.Runner` keeps
+  # from every program it starts, that an application's own secret can have too (eh-os D-99). The
+  # gates are the application's programs, so they get them, as `mix precommit` run by hand would;
+  # `verify` reads no secret of EHOS (ehos-tools#1834). Read when a gate runs, so no value is in a
+  # step.
+  @application_secrets ["SMTP_PASSWORD", "GITHUB_APP_CLIENT_SECRET"]
+
+  defp with_application_secrets(step) do
+    given = Ehosctl.SystemEnv.current().all() |> Map.take(@application_secrets) |> Enum.to_list()
+    %{step | env: step.env ++ given}
   end
 
   defp exited(_gate, 0, ms), do: {:passed, ms}

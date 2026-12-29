@@ -1,8 +1,0 @@
-project: ehosctl
-kind: Added
-body: |-
-    `ehosctl second-factor show`, `require --from DAY` and `off` show and set the day from which EHOS requires a second factor of every person, and turn the requirement off. `off` asks first, unless `--yes`. To turn the requirement on, the installation needs an Enterprise license.
-time: 2026-12-27T12:00:00.000000Z
-custom:
-    Breaking: "No"
-    Issue: EmpoweredHouse/eh-os#2952

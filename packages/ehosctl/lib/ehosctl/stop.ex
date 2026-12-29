@@ -1,7 +1,8 @@
 defmodule Ehosctl.Stop do
   @moduledoc """
   Tells a command that `ehosctl` was asked to stop, so that it can clean up before it exits:
-  `ehosctl db tunnel` and `ehosctl db connect` end their data session, as after Ctrl-C.
+  `ehosctl db tunnel` and `ehosctl db connect` end their data session, as after Ctrl-C, and
+  `ehosctl server backup` removes its pod and frees the installation's Lease.
 
   A stop is SIGTERM to the VM, or the end of the process that started it. Burrito's launcher,
   whose pid a shell's `$!` and a process manager hold, starts the VM as its child and passes on no
@@ -18,6 +19,19 @@ defmodule Ehosctl.Stop do
   @callback arm() :: :ok
 
   @impl_module Application.compile_env!(:ehosctl, [__MODULE__, :impl])
+
+  @doc """
+  Whether the calling process, which called `c:arm/0`, was told a stop that it has not read yet.
+  The stop is read here, so the next call answers no, unless another one came.
+  """
+  @spec stopped?() :: boolean()
+  def stopped? do
+    receive do
+      {__MODULE__, :stopped} -> true
+    after
+      0 -> false
+    end
+  end
 
   @doc "The implementation the configuration chose."
   @spec current() :: module()

@@ -11,7 +11,7 @@ defmodule EhosApp.CommandImpl do
 
   @behaviour EhosApp.Command
 
-  # Bound a stalled CLI call and terminate its OS process, preserving the review hook's
+  # Bound a stalled CLI call and terminate its OS processes, preserving the review hook's
   # existing timeout guarantee (ehos-tools#849).
   @timeout 20_000
 
@@ -56,7 +56,7 @@ defmodule EhosApp.CommandImpl do
     end
   end
 
-  # Kills the program the port started, not the programs it started in turn. A program whose exit
+  # Kills the program the port started and the programs it started in turn. A program whose exit
   # is already known is not killed, since its pid may belong to another process by now. What the
   # port still sends once it is closed is taken out of the caller's mailbox.
   defp kill(port) do
@@ -68,11 +68,7 @@ defmodule EhosApp.CommandImpl do
   end
 
   defp kill_running(port) do
-    with {:os_pid, pid} <- Port.info(port, :os_pid),
-         kill when is_binary(kill) <- System.find_executable("kill") do
-      System.cmd(kill, ["-KILL", Integer.to_string(pid)], stderr_to_stdout: true)
-    end
-
+    with {:os_pid, pid} <- Port.info(port, :os_pid), do: EhosApp.ProcessTree.kill(pid)
     close(port)
   end
 

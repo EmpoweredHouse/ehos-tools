@@ -42,8 +42,15 @@ defmodule Ehosctl.Server do
   these commands for the company that owns an installation, when its copy of the state is old or
   lost. It takes the modules of a release as `up` does, and keeps them once it succeeds.
 
+  `backup`, mounted here, writes an encrypted copy of EHOS's database to this computer
+  (`Ehosctl.ServerBackup`, T-65).
+
   `handover`, mounted here on the local plane, prints what another installation administrator
   needs to take the installation over (`Ehosctl.ServerHandover`).
+
+  `recovery-kit`, mounted here, writes the encrypted file from which the company that owns the
+  installation restores it (`Ehosctl.ServerRecoveryKit`, T-64). `restore-keys` puts its keys back
+  into a cluster (`Ehosctl.ServerRestoreKeys`, T-66).
   """
 
   @behaviour Ehosctl.Command
@@ -52,6 +59,7 @@ defmodule Ehosctl.Server do
   alias Ehosctl.Failure
   alias Ehosctl.FileLock
   alias Ehosctl.Output
+  alias Ehosctl.RecoveryCheck
   alias Ehosctl.ServerRelease
   alias EhosPlatform.Install
   alias EhosPlatform.Report
@@ -76,9 +84,12 @@ defmodule Ehosctl.Server do
     do: [
       Ehosctl.ServerAdmin,
       Ehosctl.ServerAllow,
+      Ehosctl.ServerBackup,
       Ehosctl.ServerHandover,
       Ehosctl.ServerExport,
-      Ehosctl.ServerImport
+      Ehosctl.ServerImport,
+      Ehosctl.ServerRecoveryKit,
+      Ehosctl.ServerRestoreKeys
     ]
 
   @where [
@@ -263,8 +274,8 @@ defmodule Ehosctl.Server do
         status: [
           name: "status",
           about:
-            "Show the address, CPUs, memory and load of the server, its first boot and its " <>
-              "node. It works when EHOS is stopped.",
+            "Show the address, CPUs, memory and load of the server, its first boot, its node " <>
+              "and its last recovery kit. It works when EHOS is stopped.",
           options: @where
         ],
         down: [
@@ -403,6 +414,7 @@ defmodule Ehosctl.Server do
     with :ok <- provider_named(subcommand, base),
          :ok <- owns_state(subcommand, base),
          :ok <- no_stale_passphrase(subcommand, base, opts),
+         :ok <- state_to_remove(subcommand, base),
          :ok <- confirmed(subcommand, name, parsed, opts),
          {:ok, platform_opts, pending} <- with_source(subcommand, parsed, base, opts),
          do: run(subcommand, server, parsed, platform_opts, pending, opts)
@@ -425,8 +437,9 @@ defmodule Ehosctl.Server do
   Runs `fun` holding the lock of the installation `name`, the file `<home>/<name>.lock`, and
   returns what it returns (T-47). `up`, `down` and `adopt` hold it for their whole run, `allow`
   and `allow --remove` too, `admin remove` while it removes an SSH entry (T-48), `tunnel` but for
-  `--close` for its whole run, `import` while it puts the copy in place (T-54), and
-  `export --hand-over` until it has marked the folder as handed over. A command that finds it
+  `--close` for its whole run, `import` while it puts the copy in place (T-54),
+  `recovery-kit` from before it reads the keys until it has recorded them (T-64), `restore-keys`
+  once age has opened the kit (T-66), and `export --hand-over` until it has marked the folder as handed over. A command that finds it
   refuses at once, and names the files to remove if no `ehosctl` runs. The lock of a command that
   stopped is broken by the next one, once its process no longer runs (`Ehosctl.FileLock`).
 
@@ -440,8 +453,8 @@ defmodule Ehosctl.Server do
   def with_lock(home, name, fun) do
     busy =
       "Another ehosctl command runs for the installation #{name}: server up, down, adopt, " <>
-        "allow, admin remove, tunnel, import or export --hand-over. When it has finished, run " <>
-        "this command again."
+        "allow, admin remove, tunnel, import, recovery-kit, restore-keys or export --hand-over. When " <>
+        "it has finished, run this command again."
 
     with :ok <- home_made(home),
          do: FileLock.with_lock(Path.join(home, name <> ".lock"), busy, fun, wait: false)
@@ -893,9 +906,10 @@ defmodule Ehosctl.Server do
   end
 
   # Only `ehosctl server import` keeps a passphrase in the keychain, and it writes a state beside
-  # it: with no file of a state in the folder, the keychain's passphrase is from a folder removed
-  # after `down`, or moved aside, as `adopt` asks, and unsetting the variable would make the new
-  # state with it (ehos-tools#1423). A moved folder may still need it, so it is removed only then.
+  # it, or beside one of another folder that it could not keep apart: with no file of a state in
+  # the folder, the keychain's passphrase is from a folder removed after `down`, or moved aside,
+  # as `adopt` asks, and unsetting the variable would make the new state with it
+  # (ehos-tools#1423). A moved folder may still need it, so it is removed only then.
   defp differs_advice(name, :none),
     do:
       "The folder of the installation holds no state, so that passphrase is from a folder " <>
@@ -906,8 +920,9 @@ defmodule Ehosctl.Server do
   defp differs_advice(_name, :leftover),
     do:
       "ehosctl finds no state that it can use in the folder of the installation. The folder " <>
-        "can hold a backup or a copy of a state, or files that ehosctl cannot read. ehosctl " <>
-        "uses EHOS_STATE_PASSPHRASE. Keep the other passphrase while the folder can need it."
+        "can hold a backup of the database, a backup or a copy of a state, or files that " <>
+        "ehosctl cannot read. ehosctl uses EHOS_STATE_PASSPHRASE. Keep the other passphrase " <>
+        "while the folder can need it."
 
   defp differs_advice(_name, :state),
     do:
@@ -918,10 +933,28 @@ defmodule Ehosctl.Server do
     store = Ehosctl.StatePassphrase.current()
 
     case remove_command(name) do
-      nil -> "If no folder that you moved uses that passphrase, remove it from #{store.where()}."
-      remove -> "If no folder that you moved uses that passphrase, remove it:\n  #{remove}"
+      nil ->
+        "#{unused("that")}, remove it from #{store.where()}."
+
+      remove ->
+        removes_by_name(name) <> " #{unused("that")}, remove it:\n  #{remove}"
     end
   end
+
+  # A backup that `ehosctl server backup` wrote opens with the state passphrase of its day.
+  defp unused(which),
+    do: "If no folder that you moved and no backup of its database uses #{which} passphrase"
+
+  @doc """
+  What to say before a command that removes the keychain's passphrase of the installation `name`.
+  The command names the item and not the passphrase, so once an import has written its own there, a
+  command printed earlier removes that one, which can be the only copy.
+  """
+  @spec removes_by_name(String.t()) :: String.t()
+  def removes_by_name(name),
+    do:
+      "Do not run the next command after you import #{name} again: it then removes the " <>
+        "passphrase of that import."
 
   # The command that removes the keychain's item of `name`, when a person can paste it.
   defp remove_command(name) do
@@ -946,6 +979,54 @@ defmodule Ehosctl.Server do
 
   defp no_stale_passphrase(_subcommand, _base, _opts), do: :ok
 
+  # With no state, `tofu destroy` removes nothing and succeeds, so `down` would say that the server
+  # is removed. It also writes an empty state with the passphrase it has, the keychain's too, which
+  # a later `up` then takes for a new installation past `no_stale_passphrase/3` (ehos-tools#1876).
+  defp state_to_remove(:down, base) do
+    dir = Platform.dir(base)
+
+    case folder(dir) do
+      :state -> :ok
+      held -> {:error, :failed, no_state_refusal(base[:name], dir, held)}
+    end
+  end
+
+  defp state_to_remove(_subcommand, _base), do: :ok
+
+  defp no_state_refusal(name, dir, :none) do
+    Failure.new("ehosctl removed nothing.",
+      reason:
+        "The folder of the installation #{name}, #{dir}, holds no state. The state says what to " <>
+          "remove.",
+      advice:
+        "If you moved the folder or its state, move it back, and run the command again. If the " <>
+          "console of the provider shows nothing of this installation, remove the folder. " <>
+          lost_state()
+    )
+  end
+
+  defp no_state_refusal(name, dir, :leftover) do
+    Failure.new("ehosctl removed nothing.",
+      reason:
+        "ehosctl finds no state that it can use in the folder of the installation #{name}, " <>
+          "#{dir}. The folder can hold a backup of the database, a backup or a copy of a state, " <>
+          "or files that ehosctl cannot read.",
+      advice:
+        "Keep the state passphrase while the folder can need it. If ehosctl cannot read the " <>
+          "folder, give yourself access to it. If you moved the state, move it back. Then run " <>
+          "the command again. " <> lost_state()
+    )
+  end
+
+  # `adopt` takes GCP and Oracle Cloud alone, and refuses a server that an `up` did not finish.
+  # AWS and GCP refuse to remove a server that they protect.
+  defp lost_state do
+    "If the state is lost on GCP or Oracle Cloud, move the folder to another place, run " <>
+      "`ehosctl server adopt`, and then this command. If it is lost on AWS or OVHcloud, or " <>
+      "`adopt` refuses, remove the server, its network and its public address in the console of " <>
+      "the provider. On AWS and GCP, turn off the deletion protection of the server first."
+  end
+
   # The passphrase came from the keychain: neither `opts` nor the variable gave one.
   defp kept_passphrase?(base, opts) do
     variable = Ehosctl.SystemEnv.current().all()["EHOS_STATE_PASSPHRASE"]
@@ -960,15 +1041,19 @@ defmodule Ehosctl.Server do
 
   # What the folder holds: OpenTofu's state, readable or not; else a file that the keychain's
   # passphrase may be the only one to open (the state as a link to nothing, its backup, or the
-  # copy in plain text that an `adopt` that stopped leaves), or a folder that cannot be looked
-  # into; else nothing.
+  # copy in plain text that an `adopt` that stopped leaves, or a backup of the database), or a
+  # folder that cannot be looked into; else nothing. OpenTofu makes the state's file when it locks
+  # it, so one of 0 bytes, which a killed apply leaves, is not a state.
   # sobelow_skip ["Traversal.FileModule"]
   defp folder(dir) do
     cond do
-      File.exists?(Path.join(dir, "terraform.tfstate")) ->
+      match?({:ok, %{size: size}} when size > 0, File.stat(Path.join(dir, "terraform.tfstate"))) ->
         :state
 
       Enum.any?(~w(terraform.tfstate terraform.tfstate.backup adopt.tfstate), &maybe?(dir, &1)) ->
+        :leftover
+
+      backups?(dir) ->
         :leftover
 
       true ->
@@ -990,7 +1075,8 @@ defmodule Ehosctl.Server do
       reason:
         "#{upcase_first(where)} keeps a state passphrase for the installation #{name}, but " <>
           "ehosctl finds no state that it can use in the folder of the installation. The " <>
-          "folder can hold a backup or a copy of a state, or files that ehosctl cannot read. " <>
+          "folder can hold a backup of the database, a backup or a copy of a state, or files " <>
+          "that ehosctl cannot read. " <>
           "ehosctl does not make a new state with that passphrase.",
       advice:
         "Keep that passphrase while the folder can need it. If ehosctl cannot read the " <>
@@ -1013,14 +1099,13 @@ defmodule Ehosctl.Server do
       nil ->
         Failure.new("ehosctl changed nothing.",
           reason: reason,
-          advice:
-            "#{set} If no folder that you moved uses the old passphrase, remove it from #{where}."
+          advice: "#{set} #{unused("the old")}, remove it from #{where}."
         )
 
       remove ->
         Failure.new("ehosctl changed nothing.",
           reason: reason,
-          advice: "#{set} If no folder that you moved uses the old passphrase, remove it:",
+          advice: "#{set} #{removes_by_name(name)} #{unused("the old")}, remove it:",
           to_do: [remove]
         )
     end
@@ -1034,7 +1119,13 @@ defmodule Ehosctl.Server do
   # the new modules when the kept ones cannot be read (`lift_source/5`, ehos-tools#1467).
   defp run(:up, server, parsed, platform_opts, pending, _opts) do
     dir = Platform.dir(platform_opts)
-    up = platform_opts |> server.up() |> ssh_from_notice(parsed.options[:ssh_from], platform_opts)
+
+    up =
+      platform_opts
+      |> server.up()
+      |> ssh_from_notice(parsed.options[:ssh_from], platform_opts)
+      |> RecoveryCheck.reminded(platform_opts[:name])
+
     result = platform(up)
 
     cond do
@@ -1065,13 +1156,16 @@ defmodule Ehosctl.Server do
   defp run(:status, server, _parsed, platform_opts, _pending, _opts),
     do: platform(server.status(platform_opts))
 
-  defp run(:down, server, _parsed, platform_opts, _pending, opts),
-    do:
-      platform_opts
-      |> server.down()
-      |> forget_warning(platform_opts[:name], opts)
-      |> keychain_warning(platform_opts[:name])
-      |> platform()
+  defp run(:down, server, _parsed, platform_opts, _pending, opts) do
+    dir = Platform.dir(platform_opts)
+
+    platform_opts
+    |> server.down()
+    |> backups_warning(dir)
+    |> forget_warning(platform_opts[:name], opts)
+    |> keychain_warning(platform_opts[:name], platform_opts[:passphrase])
+    |> platform()
+  end
 
   # T-48: `--ssh-from` goes over two releases. This one still takes it, and says what replaces it.
   defp ssh_from_notice({:ok, %Report{} = report}, [_ | _] = blocks, platform_opts) do
@@ -1092,6 +1186,33 @@ defmodule Ehosctl.Server do
   # Whether `up` applied the modules: its success, or its error's mark.
   defp applied?({:ok, _report}), do: true
   defp applied?({:error, message}), do: EhosPlatform.Failure.applied?(message)
+
+  # What `down` removed was the database: the copies in the folder that `down` says how to remove
+  # may be all that is left of it. So it comes before the warning with the command that does.
+  defp backups_warning({:ok, %Report{} = report}, dir) do
+    if backups?(dir) do
+      warning =
+        {"If you remove the folder of the installation, you remove the backups of the database " <>
+           "of EHOS in #{Path.join(dir, "backups")} with it.",
+         "Move them to another place first. Keep the state passphrase, or the private key of " <>
+           "--to, as long as you keep them."}
+
+      {:ok, %{report | warnings: [warning | report.warnings]}}
+    else
+      {:ok, report}
+    end
+  end
+
+  defp backups_warning(result, _dir), do: result
+
+  # sobelow_skip ["Traversal.FileModule"]
+  defp backups?(dir) do
+    case File.ls(Path.join(dir, "backups")) do
+      {:ok, names} -> Enum.any?(names, &(Path.extname(&1) == ".age"))
+      # As `maybe?/2`: a folder that cannot be looked into may hold one.
+      {:error, reason} -> reason != :enoent
+    end
+  end
 
   # After `down`, ehosctl still knows the installation, and may keep a sign-in to it, which the
   # removal of the server's folder does not end: a warning says how to forget both, for a server
@@ -1116,17 +1237,22 @@ defmodule Ehosctl.Server do
 
   # The folder stays after `down`, and `up` reads its passphrase from the keychain, so the item
   # stays too; a warning says how to remove it with the folder. Else a later installation of the
-  # same name reads it, and its state does not open (ehos-tools#1389).
-  defp keychain_warning({:ok, %Report{} = report}, name) do
+  # same name reads it, and its state does not open (ehos-tools#1389). An item that is not the
+  # passphrase `down` used can be the only one of a folder that was moved, which an import could
+  # not keep apart: this does not offer to remove it. An earlier ehosctl's `down` on a folder with
+  # no state wrote an empty one with such a passphrase (ehos-tools#1864), so the offer names a
+  # moved folder too.
+  defp keychain_warning({:ok, %Report{} = report}, name, passphrase) do
     store = Ehosctl.StatePassphrase.current()
 
-    with {:ok, _passphrase} <- store.get(name),
+    with {:ok, ^passphrase} <- store.get(name),
          %{remove: remove} <- store.commands(name),
          true <- Output.pastable?(remove) do
       warning =
         {"#{upcase_first(store.where())} keeps the state passphrase of the installation #{name}.",
-         "ehosctl server up reads it there to make the server again. If you remove the " <>
-           "folder, remove the passphrase too:\n  #{remove}"}
+         "ehosctl server up reads it there to make the server again. #{removes_by_name(name)} " <>
+           "A folder that you moved, or a backup of its database, can need the passphrase. " <>
+           "If none does, remove it when you remove the folder:\n  #{remove}"}
 
       {:ok, %{report | warnings: report.warnings ++ [warning]}}
     else
@@ -1134,7 +1260,7 @@ defmodule Ehosctl.Server do
     end
   end
 
-  defp keychain_warning(result, _name), do: result
+  defp keychain_warning(result, _name, _passphrase), do: result
 
   defp upcase_first(<<first::utf8, rest::binary>>), do: String.upcase(<<first::utf8>>) <> rest
 
@@ -1277,6 +1403,12 @@ defmodule Ehosctl.Server do
         url -> "The installation #{name} serves #{url}.\n"
       end
 
+    backup =
+      Output.mentioned(
+        [{:command, "ehosctl server backup --installation #{Shell.word(name)}"}],
+        "The command ehosctl server backup"
+      )
+
     """
     This removes the server of the installation #{name}#{where}, permanently:
       - the server ehos-#{name} and its disk, with the database of EHOS and the database of
@@ -1284,7 +1416,9 @@ defmodule Ehosctl.Server do
       - its network;
       - its public address, which goes back to #{provider}, who can give it to anyone:
         remove it from each rule that admits it, such as the rule of a mail relay.
-    EHOS makes no backups yet, so you cannot get back what this removes.
+    You cannot get back what this removes. EHOS makes no backups by itself.
+    #{backup} writes a copy of the database of EHOS to this
+    computer. The copy does not hold the databases of the applications.
     #{serves}
     Type the name of the installation, #{name}, to remove its server:\
     """

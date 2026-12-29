@@ -32,12 +32,8 @@ defmodule EhosPlatform.MixProject do
       # The kubeconfig k3s writes on the server.
       {:yaml_elixir, "~> 2.13"},
       # eh-os D-158: whether a host is a registered domain itself, by the Public Suffix List.
-      # 0.8.20261106 is the first whose wildcard rules compile with idna 8.
-      {:public_sufx, "~> 0.8.20261106"},
-      # EEF-CVE-2026-117678: idna before 8.0.0 Punycode-decodes a label before it checks the
-      # 63-octet limit, so one long label costs seconds of CPU (ehos-tools#1000). public_sufx
-      # still asks for idna 7 and works with 8; this goes once it allows 8.
-      {:idna, "~> 8.0", override: true},
+      # Its versions 0.8 and 0.9 are retired: some invalid UTF-8 raises there.
+      {:public_sufx, "~> 0.10.20261223"},
       {:hammox, "~> 1.0", only: :test},
       {:credo, "~> 1.7", only: :test, runtime: false},
       {:dialyxir, "~> 1.4", only: :test, runtime: false},
@@ -106,6 +102,7 @@ defmodule EhosPlatform.MixProject do
       skip_undefined_reference_warnings_on: ["CHANGELOG.md"],
       groups_for_modules: [
         Installing: [EhosPlatform.Install, EhosPlatform.Source],
+        "The recovery kit": [EhosPlatform.RecoveryKey, EhosPlatform.RecoveryCheck],
         Server: [
           EhosPlatform.Server,
           EhosPlatform.Server.Provider,

@@ -58,23 +58,27 @@ Before `upgrade` changes anything:
   [the key of second factors](install.md#back-up-the-key-of-second-factors) if `ehosctl` did not
   give it on this computer, or if an earlier run made a new key and stopped before it said so. The
   warning repeats until the configuration of `ehosctl` on this computer has the installation, which
-  `login` or `install` adds.
+  `login` or `install` adds. As after an upgrade, `upgrade` also compares the keys with
+  [the last recovery kit](server-recovery-kit.md#when-to-write-a-new-kit), and gives the same
+  warnings as `install`.
 - It asks first when a release on the way changes the governance database, because EHOS keeps no
-  backup of that database. The `release.json` of a release says this with `migrates`. A release that
-  does not say counts as a change. `upgrade` also asks before each downgrade, and when it could not
-  check each failed change with Helm
-  ([Keep the other keys of EHOS](install.md#keep-the-other-keys-of-ehos-in-secrets-of-your-own)).
+  backup of that database, and you cannot go back after a change. To write a copy first, answer no
+  and run `ehosctl server backup` ([Backing up the database of EHOS](server-backup.md)). The
+  `release.json` of a release says this with `migrates`. A release that does not say counts as a
+  change. `upgrade` also asks before each downgrade, and when it could not check each failed change
+  with Helm ([Keep the other keys of EHOS](install.md#keep-the-other-keys-of-ehos-in-secrets-of-your-own)).
 - `--yes` answers the question. A run with no answer changes nothing.
 - After its question, `upgrade` takes the lock of the installation, a Lease in the cluster, and
-  holds it until it ends. While another install of the installation holds it, from any computer,
+  holds it until its work on the cluster ends. While another `ehosctl` command, such as `install` or
+  `server backup`, holds it, from any computer,
   `upgrade` changes nothing and registers no GitHub App. The refusal says who holds the lock and
-  until when. Run it again once that install ended. A run that stopped holds the lock for
+  until when. Run it again once that command ended. A run that stopped holds the lock for
   2 minutes at most. If a computer whose clock is ahead of this one holds the lock, the refusal
-  gives the `kubectl` command that deletes it. Run it only when you know that the install on that
-  computer ended. Kubernetes refuses the delete once that install renewed the lock again.
+  gives the `kubectl` command that deletes it. Run it only when you know that the command on that
+  computer ended. Kubernetes refuses the delete once that command renewed the lock again.
 - If `upgrade` loses the lock after Helm installed the chart, it stops before its next step. It
   names the steps that did not run, such as the restarts. Run `ehosctl install` with the version
-  it gives, once no other install runs: it does those steps. `upgrade` to the same version
+  it gives, once no other command holds the lock: it does those steps. `upgrade` to the same version
   changes nothing.
 - After it takes the lock, and again after a GitHub App is registered, `upgrade` reads the release of
   EHOS again. If another command installed or upgraded EHOS since the first read, `upgrade`

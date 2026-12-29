@@ -277,6 +277,72 @@ defmodule EhosApp.ReviewTest do
       assert gate(hook(repo, "gh pr create --fill")) == unreviewed(repo)
     end
 
+    test "reads a word with quotes or a backslash inside it as the shell does", %{repo: repo} do
+      for command <- [
+            "gh pr cre''ate --fill",
+            "gh pr cr\"ea\"te --fill",
+            "g\"h\" pr create --fill",
+            "gh p'r' new",
+            "gh pr cr\\eate --fill"
+          ] do
+        assert gate(hook(repo, command)) == unreviewed(repo), command
+      end
+    end
+
+    test "reads a word after gh pr that the shell may build into a subcommand as an opening", %{
+      repo: repo
+    } do
+      for command <- [
+            "gh pr cr$()eate --fill",
+            "gh pr cre`true`ate --fill",
+            "gh pr cr${u}eate --fill",
+            "x=cre; gh pr ${x}ate --fill",
+            "gh pr $'cre\\x61te' --fill",
+            "gh pr $\"create\" --fill",
+            "gh pr cr{e,}ate --fill",
+            "gh pr cre\\\nate --fill"
+          ] do
+        assert gate(hook(repo, command)) == unreviewed(repo), command
+      end
+    end
+
+    test "refuses a pull request opened through gh api, reviewed or not", %{repo: repo} do
+      {:ok, _message} = EhosApp.Review.record(repo)
+
+      for command <- [
+            "gh api repos/o/r/pulls -f head=fix -f base=main -f title=Fix",
+            "gh api -X POST /repos/o/r/pulls --input body.json",
+            "gh api --method=post repos/{owner}/{repo}/pulls/",
+            "/usr/bin/gh api -XPOST repos/o/r/pulls",
+            "gh api -X=POST repos/o/r/pulls -f head=fix",
+            "gh api -X GET -X POST repos/o/r/pulls",
+            "gh api https://api.github.com/repos/o/r/pulls -f head=fix",
+            "gh api repos/o/r/pulls --jq '.html_url | ascii_downcase' -f head=fix",
+            "gh api graphql -f query='mutation { createPullRequest(input: $i) { clientMutationId } }'"
+          ] do
+        assert gate(hook(repo, command)) ==
+                 {:error,
+                  "a pull request opened through `gh api` names its branch itself, so the " <>
+                    "review mark of HEAD does not cover it; open it with `gh pr create` from " <>
+                    "a checkout of its branch"},
+               command
+      end
+    end
+
+    test "passes a gh api call that reads pull requests or comments on one", %{repo: repo} do
+      for command <- [
+            "gh api repos/o/r/pulls",
+            "gh api -X GET repos/o/r/pulls -f state=open",
+            "gh api repos/o/r/pulls/12/comments -f body=Thanks",
+            "gh api repos/o/r/issues/5/comments -f body='Both pulls merged'",
+            "gh api repos/o/r/issues/5/comments -f body='see https://github.com/o/r/pulls'",
+            "gh api repos/o/r/pulls/12/comments -f body='it now refuses createPullRequest'",
+            "gh api graphql -f query='{ viewer { login } }'"
+          ] do
+        assert gate(hook(repo, command)) == :ok, command
+      end
+    end
+
     test "opens one from a reviewed commit, following a leading cd", %{repo: repo} do
       {:ok, _message} = EhosApp.Review.record(repo)
 
@@ -393,6 +459,9 @@ defmodule EhosApp.ReviewTest do
             "gh pr checkout 12 && gh pr create --fill",
             "gh pr -R o/r checkout 12 && gh pr create --fill",
             "/usr/local/bin/gh pr checkout 12 && gh pr create --fill",
+            # gh's alias, and a word the shell may build `checkout` from.
+            "gh pr co 12 && gh pr create --fill",
+            "gh pr check$()out 12 && gh pr create --fill",
             "gh repo sync && gh pr create --fill",
             # Options that take a value, quoted or not, and a subcommand followed by `\` or `>`.
             "git --work-tree . commit -m y && gh pr create --fill",
@@ -459,6 +528,10 @@ defmodule EhosApp.ReviewTest do
       for command <- [
             "gh pr checkout new-feature",
             "gh pr checkout create-notes",
+            # gh's own aliases, and its help.
+            "gh pr co 12",
+            "gh pr ls --search new",
+            "gh pr help",
             "gh pr view 12 --json title,body | grep create",
             "gh pr list --search create",
             "gh pr comment 1 --body 'please create'",

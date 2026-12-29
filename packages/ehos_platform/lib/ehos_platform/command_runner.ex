@@ -45,6 +45,32 @@ defmodule EhosPlatform.CommandRunner do
   """
   @callback run_bounded(program :: String.t(), args :: [String.t()], timeout :: pos_integer()) ::
               result() | {:error, :not_found} | {:error, :timeout}
+
+  @doc """
+  Runs `program` with `args` through `runner`, stopped as `c:run_bounded/3` stops it at the first of
+  two limits: `opts[:deadline]`, a time of `c:EhosPlatform.Clock.monotonic/0` that several calls can
+  share, and `opts[:at_most]`, the milliseconds this call can take. With neither, it runs as
+  `c:run/2`. Past the deadline it
+  runs nothing. `opts[:clock]` is the `EhosPlatform.Clock` that says the time, `ClockImpl` by default.
+  """
+  @spec run_until(module(), String.t(), [String.t()], keyword()) ::
+          result() | {:error, :not_found} | {:error, :timeout}
+  def run_until(runner, program, args, opts) do
+    limits = Enum.reject([left(opts[:deadline], opts), opts[:at_most]], &is_nil/1)
+    run_within(runner, program, args, Enum.min(limits, fn -> nil end))
+  end
+
+  defp left(nil, _opts), do: nil
+
+  defp left(deadline, opts),
+    do: deadline - Keyword.get(opts, :clock, EhosPlatform.ClockImpl).monotonic()
+
+  defp run_within(runner, program, args, nil), do: runner.run(program, args)
+
+  defp run_within(runner, program, args, limit) when limit > 0,
+    do: runner.run_bounded(program, args, limit)
+
+  defp run_within(_runner, _program, _args, _past), do: {:error, :timeout}
 end
 
 defmodule EhosPlatform.CommandRunnerImpl do
@@ -132,16 +158,18 @@ defmodule EhosPlatform.CommandRunnerImpl do
     end
   end
 
-  # The passphrase that opens an installation's state, and the token its images are pulled with,
-  # which ehosctl and eh-os's Mix tasks read from their own environment: a kubectl exec-credential
-  # plugin, a Helm plugin or an ssh `SendEnv` line would otherwise receive them (ehos-tools#1106,
-  # ehos-tools#1829).
-  @withheld ["EHOS_STATE_PASSPHRASE", "GHCR_TOKEN"]
+  # The passphrase that opens an installation's state, the token its images are pulled with, the
+  # password of its mail server and the client secret of its GitHub App, which ehosctl and eh-os's
+  # Mix tasks read from their own environment: a kubectl exec-credential plugin, a Helm plugin or
+  # an ssh `SendEnv` line would otherwise receive them (ehos-tools#1106, ehos-tools#1829,
+  # ehos-tools#1834). `EhosPlatform.Install` gives the last two to the cluster itself.
+  @withheld ["EHOS_STATE_PASSPHRASE", "GHCR_TOKEN", "SMTP_PASSWORD", "GITHUB_APP_CLIENT_SECRET"]
 
   @doc """
   The variables a program started here does not get from this process's environment, unless its
-  caller sets them: `EHOS_STATE_PASSPHRASE` and `GHCR_TOKEN`. `ehosctl`'s own runner withholds
-  them too.
+  caller sets them: `EHOS_STATE_PASSPHRASE`, `GHCR_TOKEN`, `SMTP_PASSWORD` and
+  `GITHUB_APP_CLIENT_SECRET`. `ehosctl`'s own runner withholds them too, and `ehosctl verify`
+  gives an application's gates the last two, which an application's own secrets can be named.
   """
   @spec withheld() :: [String.t()]
   def withheld, do: @withheld
