@@ -50,8 +50,12 @@ end
 ```
 
 The export holds a connection of the pool until its last row. So `fun` writes to a file, and never
-to an outside system or a browser: a few people on a slow network would hold every connection. An
-export that a person starts is an Oban job that writes the file, and the page gives the link.
+to an outside system or a browser: a few people on a slow network would hold every connection.
+
+An export that a person starts is an Oban job, in a queue of its own with a limit of 1, since each
+one holds a connection. The page gives the link, and its route asks whose export it is. A release
+writes under `/tmp` alone, which is limited and is empty after a deployment: delete the file after a
+time, and let the person ask for it again.
 
 `test/conventions_test.exs` holds this: it fails when a module that is not a table's owner uses
 `Ecto.Query`. Modules written before the rule are listed there, and the list only shrinks.
