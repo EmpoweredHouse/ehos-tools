@@ -1,0 +1,8 @@
+project: ehos_platform
+kind: Fixed
+body: |-
+    When a change to EHOS stops before it ends and has another key for OpenBao, `ehosctl` no longer advises a rollback that can keep OpenBao from its data. It names each revision with another key, and says how to end the change and give OpenBao the key that its data needs.
+time: 2026-12-28T22:53:17.407147+01:00
+custom:
+    Breaking: "No"
+    Issue: EmpoweredHouse/ehos-tools#1811
