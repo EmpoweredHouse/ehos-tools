@@ -120,8 +120,9 @@ runs at once, so nothing needs to be put back.
   refused at its next step, and a run that ends stops the renewer. A run killed with the computer,
   or with Ctrl-C, blocks the next one for 2 minutes at most.
 - **Asked before each step.** The platform asks a function `install/4` passes as `:held` whether the
-  Lease is still held, before each step of `server/1` that changes the cluster: the pull
-  credential, the removal of an earlier Service, the Traefik switch, the prerequisites, the
+  Lease is still held, before each step of `server/1` that changes the cluster: for the
+  installation `local`, the end of a change that stopped (eh-os D-268); the pull credential, the
+  removal of an earlier Service, the Traefik switch, the prerequisites, the
   installation's authority, the public certificates' accounts, the Secrets' write, the cluster's
   name, the console's certificate, Helm, and the restarts: before they start, before each
   PostgreSQL cluster's restart, before the governance plane's restart, and before the unmark that
