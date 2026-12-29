@@ -8548,6 +8548,45 @@ defmodule EhosPlatform.InstallTest do
       end
     end
 
+    # Helm can have applied a change that failed, so the deployed revision does not say if the role
+    # runs, through which production data leaves the installation.
+    test "names the last later revision that turned the role ei on or off", %{opts: opts} do
+      on = %{"enabled" => true}
+      off = %{"enabled" => false}
+
+      for {deployed, later, failed_ei} <- [
+            {on, [off], 5},
+            {off, [on], 5},
+            # With none given, the chart does not run the role.
+            {on, [nil], 5},
+            {nil, [on], 5},
+            {on, [off, on], 5},
+            {on, [off, nil], 6},
+            {on, [on], nil},
+            {nil, [off], nil}
+          ] do
+        failed = later |> Enum.with_index(5) |> Enum.map(fn {_ei, at} -> {at, "failed"} end)
+        values = &{Jason.encode!(%{"installed" => @installed, "ei" => &1}), 0}
+
+        mock_helm(
+          [history([{4, "deployed"} | failed]), values.(deployed), manifest(nil)] ++
+            Enum.map(later, values)
+        )
+
+        assert {{^deployed, ^later}, {:ok, %{failed_ei: ^failed_ei, failed_seal: nil}}} =
+                 {{deployed, later}, Install.installed(opts)}
+      end
+    end
+
+    test "names a first install that failed with the role ei", %{opts: opts} do
+      mock_helm([
+        history([{1, "failed"}]),
+        {Jason.encode!(%{"installed" => @installed, "ei" => %{"enabled" => true}}), 0}
+      ])
+
+      assert {:ok, %{running: :none, ei: nil, failed_ei: 1}} = Install.installed(opts)
+    end
+
     # Helm keeps 10 revisions by default, and one that is not read may have changed OpenBao's key.
     test "tells the later revisions that it did not read", %{opts: opts} do
       same = {Jason.encode!(%{"installed" => @installed}), 0}
@@ -8555,7 +8594,8 @@ defmodule EhosPlatform.InstallTest do
       explanation =
         "Helm no longer has each of them, or there are too many to read. If a person changed " <>
           "the key of OpenBao in one, and that change did not succeed, OpenBao can use another " <>
-          "key than ehosctl gives it. Finish that change with Helm first."
+          "key than ehosctl gives it. Finish that change with Helm first. If a person turned " <>
+          "the role ei on or off in one, give --ei or --no-ei to `ehosctl install`."
 
       for {listed, unchecked, said} <- [
             {6..6, [5], "revision 5 of Helm"},
@@ -10217,6 +10257,7 @@ defmodule EhosPlatform.InstallTest do
       external_under_development: nil,
       warnings: [],
       failed_seal: nil,
+      failed_ei: nil,
       removed: nil,
       unchecked: [],
       revision: if(running != :none, do: 1),

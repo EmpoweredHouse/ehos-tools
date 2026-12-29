@@ -1393,6 +1393,40 @@ defmodule Ehosctl.UpgradeTest do
       assert said() == [{:server, install(opts, "trial", "0.50.0")}]
     end
 
+    # The deployed revision does not say if it runs: the change that failed can have been applied.
+    test "asks for a flag after a change of it that failed, but for an EHOS without the role", %{
+      opts: opts
+    } do
+      for deployed <- [true, false] do
+        runs(recorded("0.51.0"), %{ei: deployed, failed_ei: 5})
+
+        assert {2, "", refusal} = ehosctl(~w(upgrade --yes), opts)
+
+        assert refusal =~
+                 "ehosctl: A change to the role ei, revision 5 of Helm, did not succeed. ehosctl " <>
+                   "changed nothing.\n"
+
+        assert refusal =~ "\n  Give --no-ei to stop the role, or --ei to run it.\n"
+        assert said() == []
+
+        for {flag, ei, row} <- [
+              {"--no-ei", false, "stops: no recipient can read. #{@role_leaves}"},
+              {"--ei", true, "runs at https://ei.ehos.acme.example.org/"}
+            ] do
+          assert ehosctl(["upgrade", flag, "--yes"], opts) ==
+                   {0, moved("0.51.0", "0.52.0", "#{@console_alone}\nRole ei   #{row}"), ""}
+
+          assert said() == [{:server, install(opts, "trial", "0.52.0", ei: ei)}]
+        end
+
+        assert {0, moved, ""} =
+                 ehosctl(~w(upgrade --to 0.50.0 --allow-downgrade --yes), opts)
+
+        assert moved =~ "\nRole ei   stops: EHOS 0.50.0 has no such role. #{@role_leaves}\n"
+        assert said() == [{:server, install(opts, "trial", "0.50.0")}]
+      end
+    end
+
     test "says where it runs without the host, when the cluster does not say it", %{opts: opts} do
       runs(recorded("0.51.0"), %{ei: true, host: nil})
 
@@ -2348,6 +2382,7 @@ defmodule Ehosctl.UpgradeTest do
              ei: nil,
              warnings: [],
              failed_seal: nil,
+             failed_ei: nil,
              removed: nil,
              unchecked: [],
              revision: 3,

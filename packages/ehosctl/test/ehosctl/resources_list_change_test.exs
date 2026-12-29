@@ -14,6 +14,9 @@ defmodule Ehosctl.ResourcesListChangeTest do
   @chart "oci://ghcr.io/empoweredhouse/charts/ehos@sha256:" <> String.duplicate("c", 64)
   @digest "sha256:" <> String.duplicate("b", 64)
   @running %{"version" => "0.30.0", "image" => @image, "chart" => @chart}
+  # The first EHOS with the role `ei`.
+  @with_role %{@running | "version" => "0.51.0"}
+  @on_acme ~w(--installation acme --yes)
 
   # In place of `EhosPlatform.Install`: answers what runs as the test puts it, and says what it
   # was asked to render, install and delete.
@@ -74,7 +77,7 @@ defmodule Ehosctl.ResourcesListChangeTest do
 
   setup %{tmp_dir: dir} do
     github = FakeGitHub.start()
-    FakeGitHub.releases(github, "EmpoweredHouse/eh-os", [release()])
+    FakeGitHub.releases(github, "EmpoweredHouse/eh-os", [release("0.51.0"), release("0.30.0")])
 
     %{cert: der} = :public_key.pkix_test_root_cert(~c"EHOS CA", [])
     Process.put({Platform, :ca}, :public_key.pem_encode([{:Certificate, der, :not_encrypted}]))
@@ -94,6 +97,27 @@ defmodule Ehosctl.ResourcesListChangeTest do
 
     runs([listed("audit"), listed("ledger")])
     %{opts: opts}
+  end
+
+  for command <- ~w(mark-gone remove-database) do
+    test "resources #{command} refuses after a change of the role ei that failed", %{opts: opts} do
+      runs([listed("ledger")], %{running: @with_role, ei: false, failed_ei: 5})
+
+      assert ehosctl(["resources", unquote(command), "ledger" | @on_acme], opts) ==
+               {2, "",
+                """
+                ehosctl: A change to the role ei, revision 5 of Helm, did not succeed. ehosctl changed nothing.
+                  The change runs the role. The last revision that Helm deployed does not. ehosctl cannot tell if the role runs now. While it runs, production data can leave the installation.
+                What to do:
+                  Before you run this command again, stop the role or run it:
+                  ehosctl install --installation acme --version 0.51.0 --no-ei
+                  ehosctl install --installation acme --version 0.51.0 --ei
+                """}
+
+      refute_received {:render, _opts}
+      refute_received {:server, _opts}
+      refute_received {:delete_secret, _opts, _name, _held}
+    end
   end
 
   describe "resources mark-gone" do
@@ -326,49 +350,54 @@ defmodule Ehosctl.ResourcesListChangeTest do
     end
   end
 
-  # What runs on acme: EHOS 0.30.0 listing `external`.
-  defp runs(external),
+  # What runs on acme: EHOS 0.30.0 listing `external`, with `fields` over it.
+  defp runs(external, fields \\ %{}),
     do:
       Process.put(
         {Platform, :installed},
         {:ok,
-         %{
-           running: @running,
-           digest: @digest,
-           host: @host,
-           sign_in: nil,
-           four_eyes: nil,
-           four_eyes_runs: nil,
-           mail: nil,
-           allowed_domains: nil,
-           allowed_image_prefixes: nil,
-           mark: nil,
-           external_databases: external,
-           external_under_development: true,
-           github_app: nil,
-           github_app_owner: nil,
-           second_factor_key_secret: nil,
-           own_secrets: %{},
-           ei: nil,
-           warnings: [],
-           failed_seal: nil,
-           removed: nil,
-           unchecked: [],
-           revision: 3,
-           last: nil
-         }}
+         Map.merge(
+           %{
+             running: @running,
+             digest: @digest,
+             host: @host,
+             sign_in: nil,
+             four_eyes: nil,
+             four_eyes_runs: nil,
+             mail: nil,
+             allowed_domains: nil,
+             allowed_image_prefixes: nil,
+             mark: nil,
+             external_databases: external,
+             external_under_development: true,
+             github_app: nil,
+             github_app_owner: nil,
+             second_factor_key_secret: nil,
+             own_secrets: %{},
+             ei: nil,
+             warnings: [],
+             failed_seal: nil,
+             failed_ei: nil,
+             removed: nil,
+             unchecked: [],
+             revision: 3,
+             last: nil
+           },
+           fields
+         )}
       )
 
-  defp release do
+  defp release(version) do
     described = %{
       "schema" => "ehos.release/v1",
       "component" => "ehos",
-      "version" => "0.30.0",
+      "version" => version,
       "image" => @image,
       "chart" => @chart
     }
 
-    {"v0.30.0", %{"assets" => %{"release.json" => described}, "body" => "What 0.30.0 changed."}}
+    {"v#{version}",
+     %{"assets" => %{"release.json" => described}, "body" => "What #{version} changed."}}
   end
 
   defp listed(name),

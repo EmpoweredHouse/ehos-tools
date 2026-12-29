@@ -58,6 +58,7 @@ defmodule Ehosctl.InstallTest do
            ei: nil,
            warnings: [],
            failed_seal: nil,
+           failed_ei: nil,
            removed: nil,
            unchecked: [],
            revision: nil,
@@ -2478,6 +2479,42 @@ defmodule Ehosctl.InstallTest do
       assert_server(opts, Map.merge(%{installed: running, ei: false}, secrets))
     end
 
+    # Helm can have applied the change. With the deployed revision's setting, a role that a person
+    # stopped would run again, and production data would leave the installation.
+    test "is asked for after a change of it that failed", %{opts: opts, running: running} do
+      last = %{revision: 5, status: "failed", description: "context deadline exceeded"}
+
+      for {runs, deployed, sentences} <- [
+            {running, true,
+             "The change stops the role. The last revision that Helm deployed runs it."},
+            {running, false,
+             "The change runs the role. The last revision that Helm deployed does not."},
+            {running, nil,
+             "The change runs the role. The last revision that Helm deployed does not."},
+            {:none, nil, "The change runs the role, and Helm deployed no revision before it."}
+          ] do
+        runs(%{running: runs, ei: deployed, failed_ei: 5, last: last})
+
+        assert ehosctl(~w(install --yes), opts) ==
+                 {2, "",
+                  """
+                  ehosctl: A change to the role ei, revision 5 of Helm, did not succeed. ehosctl changed nothing.
+                    #{sentences} ehosctl cannot tell if the role runs now. While it runs, production data can leave the installation.
+                  What to do:
+                    Give --no-ei to stop the role, or --ei to run it.
+                  """}
+
+        refute_received {:server, _server}
+
+        for {flag, ei} <- [{"--no-ei", false}, {"--ei", true}] do
+          assert {0, _stdout, "! The last attempt, revision 5 of Helm, failed" <> _} =
+                   ehosctl(["install", flag], opts)
+
+          assert_server(opts, %{installed: running, ei: ei, expected_mark: nil})
+        end
+      end
+    end
+
     test "is refused both ways at once", %{opts: opts} do
       assert ehosctl(~w(install --ei --no-ei), opts) ==
                {2, "", "ehosctl: Give --ei or --no-ei, not both.\n"}
@@ -2874,6 +2911,7 @@ defmodule Ehosctl.InstallTest do
              ei: nil,
              warnings: [],
              failed_seal: nil,
+             failed_ei: nil,
              removed: nil,
              unchecked: [],
              revision: nil,

@@ -1933,6 +1933,9 @@ defmodule EhosPlatform.Install do
       `secrets.seal`'s Secret or ids to others than the running one has, or left one of them
       out, else `nil`: OpenBao may hold its data under that key, so a caller does not install
       over it;
+    * `:failed_ei` — the number of the last of those later revisions that runs the role `ei` where
+      the running one does not, or does not where it does, else `nil`: Helm may have applied that
+      change, so `:ei` does not say if the role runs, and a caller does not choose for the person;
     * `:revision` — the number of the deployed revision these were read from, which a caller
       reads again to tell that nothing deployed since; `nil` when none was;
     * `:last` — the release's last revision when it is not the one that runs: its `:revision`,
@@ -1968,6 +1971,7 @@ defmodule EhosPlatform.Install do
           external_under_development: boolean() | nil,
           warnings: [{String.t(), String.t()}],
           failed_seal: pos_integer() | nil,
+          failed_ei: pos_integer() | nil,
           removed: %{revision: pos_integer(), names: [String.t()]} | nil,
           unchecked: [pos_integer()],
           revision: pos_integer() | nil,
@@ -2403,7 +2407,7 @@ defmodule EhosPlatform.Install do
   # would leave no way on after many failures, as `unchecked/1` says.
   defp failed_keys(read, running, opts) do
     with {:ok, changes} <- failed_changes(running, read),
-         do: keys_kept(failed_seal(changes), unchecked(read), Keyword.get(opts, :unchecked))
+         do: keys_kept(last_with(changes, :seal?), unchecked(read), Keyword.get(opts, :unchecked))
   end
 
   defp keys_kept(nil, [], _agreed), do: :ok
@@ -3035,7 +3039,8 @@ defmodule EhosPlatform.Install do
        Map.merge(installed, %{
          warnings:
            installed.warnings ++ not_checked(unchecked) ++ Enum.flat_map(changes, &left_out/1),
-         failed_seal: failed_seal(changes),
+         failed_seal: last_with(changes, :seal?),
+         failed_ei: last_with(changes, :ei?),
          removed: removed,
          unchecked: unchecked
        })}
@@ -3083,17 +3088,22 @@ defmodule EhosPlatform.Install do
 
   defp failed_changes(_running, _read), do: {:ok, []}
 
-  # What the revision has that `running` does not: the names, and whether OpenBao's differ.
+  # What the revision has that `running` does not: the names, and whether OpenBao's differ and
+  # whether the role `ei` runs in one alone. With no value, the chart does not run it.
   defp change(revision, values, running) do
+    changed = recorded(values)
     kept = with_seal_defaults(secret_names(running))
-    names = secret_names(recorded(values))
+    names = secret_names(changed)
 
     %{
       revision: revision,
       names: Map.to_list(names) -- Map.to_list(Map.merge(@chart_secrets, kept)),
-      seal?: seal(with_seal_defaults(names)) != seal(kept)
+      seal?: seal(with_seal_defaults(names)) != seal(kept),
+      ei?: role_on?(changed) != role_on?(running)
     }
   end
+
+  defp role_on?(%{ei: ei}), do: ei == true
 
   # ehos-tools#1811: `helm uninstall --keep-history` leaves the last revision, whose keys the data
   # of OpenBao may still need. An older revision says nothing of what was used last.
@@ -3128,8 +3138,11 @@ defmodule EhosPlatform.Install do
   defp unchecked(_read), do: []
 
   # A server's caller asks before it installs; `local` refuses unless its caller agreed, so it
-  # names that way on.
-  defp not_checked(revisions, advice \\ "Finish that change with Helm first.")
+  # names that way on. `:failed_ei` cannot tell of these revisions either.
+  @finish_first "Finish that change with Helm first. If a person turned the role ei on or off in " <>
+                  "one, give --ei or --no-ei to `ehosctl install`."
+
+  defp not_checked(revisions, advice \\ @finish_first)
 
   defp not_checked([], _advice), do: []
 
@@ -3163,10 +3176,11 @@ defmodule EhosPlatform.Install do
          "what that change set, set it again with Helm after this command."}
     ]
 
-  # The last of `changes` that gave OpenBao another Secret or id, or left one out.
-  defp failed_seal(changes) do
+  # The last of `changes` that changed `what`: `:seal?`, OpenBao's Secret or an id, also one left
+  # out, or `:ei?`, whether the role `ei` runs.
+  defp last_with(changes, what) do
     changes
-    |> Enum.filter(& &1.seal?)
+    |> Enum.filter(& &1[what])
     |> List.last()
     |> then(&(&1 && &1.revision))
   end

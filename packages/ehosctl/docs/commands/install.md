@@ -319,6 +319,10 @@ sslip.io needs no DNS record, and the DNS records of public certificates cover t
 `install` and `upgrade` keep the role on or off unless you give `--ei` or `--no-ei`. They also keep the
 names of its Secrets, and no other value under `ei` that a person set with Helm.
 
+If a change to the role failed, `ehosctl` cannot tell if the role runs. `install` and `upgrade` then
+refuse until you give `--ei` or `--no-ei`. The commands that change the
+[list of databases outside the installation](add-database.md#what-the-command-does) refuse too.
+
 `--no-ei` stops the role, and no recipient can read. The recipients, their keys and the pseudonym key
 stay, so they read again after you turn the role on. A recipient then starts an interrupted read
 again.
@@ -532,7 +536,8 @@ release, in its last deployed revision.
 - If a later revision is still pending, an install or upgrade runs or stopped before it ended.
   `install` refuses, and says how to end it.
 - If a later revision failed, `install` says so, and installs. If that revision changed the key of
-  OpenBao, or `ehosctl` cannot read it, `install` refuses.
+  OpenBao, or `ehosctl` cannot read it, `install` refuses. If it turned the role `ei` on or off,
+  `install` needs `--ei` or `--no-ei`.
 - If `ehosctl` cannot read the name of a Secret of your own exactly, `install` refuses.
 
 ## Next steps

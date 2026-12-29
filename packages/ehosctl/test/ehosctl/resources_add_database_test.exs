@@ -513,6 +513,29 @@ defmodule Ehosctl.ResourcesAddDatabaseTest do
       assert server[:own_secrets] == own
     end
 
+    test "refuses after a change of the role ei that failed, and says what settles it", %{
+      opts: opts,
+      argv: argv,
+      github: github
+    } do
+      FakeGitHub.releases(github, "EmpoweredHouse/eh-os", [release(@image, @chart, "0.51.0")])
+      runs(%{running: %{@running | "version" => "0.51.0"}, ei: true, failed_ei: 5})
+
+      assert ehosctl(argv, opts) ==
+               {2, "",
+                """
+                ehosctl: A change to the role ei, revision 5 of Helm, did not succeed. ehosctl changed nothing.
+                  The change stops the role. The last revision that Helm deployed runs it. ehosctl cannot tell if the role runs now. While it runs, production data can leave the installation.
+                What to do:
+                  Before you run this command again, stop the role or run it:
+                  ehosctl install --installation acme --version 0.51.0 --no-ei
+                  ehosctl install --installation acme --version 0.51.0 --ei
+                """}
+
+      refute_received {:render, _opts}
+      refute_received {:server, _opts}
+    end
+
     # eh-os D-240: an EHOS before 0.43.0 would leave the value out, and bind nothing.
     test "lists a lowered channel binding, and warns before it asks", %{
       opts: opts,
@@ -803,6 +826,7 @@ defmodule Ehosctl.ResourcesAddDatabaseTest do
              ei: nil,
              warnings: [],
              failed_seal: nil,
+             failed_ei: nil,
              removed: nil,
              unchecked: [],
              revision: 3,

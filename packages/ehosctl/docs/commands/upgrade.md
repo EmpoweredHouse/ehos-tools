@@ -25,8 +25,9 @@ ehosctl upgrade --installation acme --to 0.6.0     # to the release that --to na
   names an address that the server no longer has.
 - the sign-in limits, from EHOS 0.10.0. `--sign-in-absolute` and `--sign-in-idle` give others.
 - four eyes on promotions. `--four-eyes` or `--no-four-eyes` change it.
-- if the role `ei` runs, from EHOS 0.51.0. `--ei` or `--no-ei` change it. A move to an older EHOS
-  stops the role. The recipients, their keys and the pseudonym key stay.
+- if the role `ei` runs, from EHOS 0.51.0. `--ei` or `--no-ei` change it. After a change to the role
+  that failed, `upgrade` needs one of them. A move to an older EHOS stops the role. The recipients,
+  their keys and the pseudonym key stay.
 - the SMTP server that EHOS sends mail through. `--smtp-*`, `--mail-from` and `--no-mail` change it.
 - the domains of your company that a person can map, from EHOS 0.27.0. `--allowed-domain` and
   `--no-allowed-domains` change them.
