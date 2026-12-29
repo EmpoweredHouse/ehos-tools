@@ -2700,23 +2700,39 @@ if Code.ensure_loaded?(Igniter) do
     end
 
     defp lint(igniter, web) do
+      {igniter, older_flow} = phoenix_flow(igniter, web)
+
       igniter
       |> add_deps(@lint_deps)
       |> copy_file("priv/templates/ehos_app.install/credo.exs", ".credo.exs")
       # A module of its own name, as HarnessTest is, so that Igniter keeps it at test/'s root.
       |> write_template("conventions_test.exs", "test/conventions_test.exs",
-        older_flow: phoenix_flow(igniter, web)
+        older_flow: older_flow
       )
       |> Igniter.assign(:ehos_app_credo?, true)
     end
 
-    # The components `phx.new` writes, while its table has a `with` of one step.
+    # The components `phx.new` writes, while they have a `with` of one step. The folder has the
+    # application's name and the module the one `--module` gives, so the module says where it is.
     defp phoenix_flow(igniter, web) do
-      path = "lib/#{Macro.underscore(web)}/components/core_components.ex"
+      case Igniter.Project.Module.find_module(igniter, Module.concat(web, CoreComponents)) do
+        {:ok, {igniter, source, _zipper}} ->
+          path = Rewrite.Source.get(source, :path)
+          {igniter, if(one_step_with?(quoted_file(igniter, path)), do: [path], else: [])}
 
-      if read_file(igniter, path) =~ "with %{rows: %Phoenix.LiveView.LiveStream{}} <- assigns do",
-        do: [path],
-        else: []
+        {:error, igniter} ->
+          {igniter, []}
+      end
+    end
+
+    # Counted as the conventions test counts it.
+    defp one_step_with?(quoted) do
+      quoted
+      |> Macro.prewalker()
+      |> Enum.any?(fn
+        {:with, _, [_ | _] = args} -> Enum.count(args, &match?({:<-, _, _}, &1)) < 2
+        _node -> false
+      end)
     end
 
     # Credo's configuration as each earlier version wrote it, by SHA-256: 0.22.0 to 0.51.0. A
@@ -2776,11 +2792,15 @@ if Code.ensure_loaded?(Igniter) do
       |> Enum.any?(&match?({:@, _, [{^name, _, [_value]}]}, &1))
     end
 
+    # Whether the configuration that Credo takes when a command names none is strict.
     defp strict_credo?(igniter) do
       igniter
       |> quoted_file(".credo.exs")
       |> Macro.prewalker()
-      |> Enum.any?(&(&1 == {:strict, true}))
+      |> Enum.any?(fn
+        {:%{}, _, fields} -> {:name, "default"} in fields and {:strict, true} in fields
+        _node -> false
+      end)
     end
 
     # The case calls `setup_mocks/1` for every test and imports the factories, each once, read as
@@ -3042,9 +3062,15 @@ if Code.ensure_loaded?(Igniter) do
     # globs the project.
     defp data_case_drains?(igniter), do: drains?(quoted_file(igniter, @data_case))
 
-    # The file at `path` as plain Elixir AST, or `nil` where it is missing or does not parse.
+    # The file at `path` as plain Elixir AST, or `nil` where it is missing or does not parse. The
+    # parser raises on text that is not UTF-8, so such a file is not given to it.
     defp quoted_file(igniter, path) do
-      case Code.string_to_quoted(read_file(igniter, path), emit_warnings: false) do
+      text = read_file(igniter, path)
+      if String.valid?(text), do: quoted_text(text)
+    end
+
+    defp quoted_text(text) do
+      case Code.string_to_quoted(text, emit_warnings: false) do
         {:ok, quoted} -> quoted
         {:error, _} -> nil
       end

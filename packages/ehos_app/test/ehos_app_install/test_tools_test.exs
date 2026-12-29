@@ -700,6 +700,66 @@ defmodule Mix.Tasks.EhosApp.InstallTest.TestTools do
       assert apply_igniter!(igniter).assigns.test_files[".credo.exs"] == "%{configs: [\n"
     end
 
+    test "leaves a configuration of Credo that is not UTF-8 to the project" do
+      latin1 = "# Regu" <> <<0xB3>> <> "y\n%{configs: []}\n"
+      project = apply_igniter!(installed())
+      files = Map.put(project.assigns.test_files, ".credo.exs", latin1)
+      igniter = project |> Igniter.assign(:test_files, files) |> install_on()
+
+      assert notices(igniter, ".credo.exs is as") == []
+      assert apply_igniter!(igniter).assigns.test_files[".credo.exs"] == latin1
+    end
+
+    test "calls Credo strict only where the configuration it takes by itself is" do
+      igniter =
+        installed()
+        |> replace_file(".credo.exs", """
+        %{configs: [%{name: "default", strict: false}, %{name: "ci", strict: true}]}
+        """)
+        |> install_on()
+
+      docs = igniter |> apply_igniter!() |> content("docs/elixir.md")
+
+      assert lines_with(docs, "`.credo.exs` holds") == [
+               "- `.credo.exs` holds what Credo can check; `mix precommit` runs it, and `ehosctl verify`"
+             ]
+    end
+
+    test "lists Phoenix's components where the folder and the module have different names" do
+      # `mix phx.new shop --module Test` writes TestWeb.CoreComponents there. Put on the disk of the
+      # test project, since Igniter moves a file that it makes to the folder of its module.
+      project = phx_test_project()
+      written = "lib/shop_web/components/core_components.ex"
+
+      {components, files} =
+        Map.pop!(project.assigns.test_files, "lib/test_web/components/core_components.ex")
+
+      igniter =
+        project
+        |> Igniter.assign(:test_files, Map.put(files, written, components))
+        |> install_on()
+
+      assert igniter |> content("test/conventions_test.exs") |> lines_with("@older_flow [") == [
+               "  @older_flow [#{inspect(written)}]"
+             ]
+    end
+
+    test "lists no components that keep the rules, whatever a comment in them says" do
+      igniter =
+        phx_test_project()
+        |> replace_file("lib/test_web/components/core_components.ex", """
+        defmodule TestWeb.CoreComponents do
+          # Was: with %{rows: %Phoenix.LiveView.LiveStream{}} <- assigns do
+          def rows(assigns), do: assigns.rows
+        end
+        """)
+        |> install_on()
+
+      assert igniter |> content("test/conventions_test.exs") |> lines_with("@older_flow [") == [
+               "  @older_flow []"
+             ]
+    end
+
     test "says what the conventions test now checks where Credo's configuration is the project's" do
       earlier = "defmodule ConventionsTest do\n  @own_tables []\nend\n"
 
