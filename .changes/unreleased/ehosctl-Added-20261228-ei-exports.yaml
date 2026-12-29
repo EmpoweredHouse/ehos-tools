@@ -1,7 +1,7 @@
 project: ehosctl
 kind: Added
 body: |-
-    `ehosctl ei-exports` lists what each application in production lets out to the recipients of EHOS's role `ei`. A view leaves only when its contract marks it, and the business description of the application leaves only with a view. If a view or a field in the export document does not leave, the command gives the reason. `ehosctl ei-recipients pseudonym-key` shows the fingerprint of the key that EHOS makes pseudonyms with, and of another key that the role offered. `accept` takes that key, when the one that EHOS takes is lost or was replaced on purpose: each recipient then gets a new pseudonym for each person, so it asks first, unless `--yes`.
+    `ehosctl ei-exports` lists what each application in production lets out to the recipients of EHOS's role `ei`. A view leaves only when its contract marks it, and the business description of the application leaves only with a view. If a view or a field in the export document does not leave, the command gives the reason. For a recipient with no live key, `ehosctl ei-recipients` says when a new key must end without an Enterprise license. `ehosctl ei-recipients pseudonym-key` shows the fingerprint of the key that EHOS makes pseudonyms with, and of another key that the role offered. `accept` takes that key, when the one that EHOS takes is lost or was replaced on purpose: each recipient then gets a new pseudonym for each person, so it asks first, unless `--yes`.
 time: 2026-12-28T01:00:00.000000+01:00
 custom:
     Breaking: "No"

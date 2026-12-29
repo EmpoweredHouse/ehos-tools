@@ -123,8 +123,9 @@ Empowered Intelligence  nPzL5s0c7n0o2V4m1S8yqkq3vZ0b8uT6w1xR9dHfJkM  15 January 
 The recipients read at https://ei.ehos.client.example/.
 ```
 
-A key that ended stays in the list as `ended`, until you remove it. If the installation does not run
-the role, the list says so.
+A key that ended stays in the list as `ended`, until you remove it. If a recipient has no live key, a
+line under the table says when a new key must end without an Enterprise license. If the installation
+does not run the role, the list says so.
 
 ## See what applications export
 

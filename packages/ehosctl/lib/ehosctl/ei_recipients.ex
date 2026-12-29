@@ -519,6 +519,7 @@ defmodule Ehosctl.EiRecipients do
     do:
       is_binary(id) and not Api.is_nameless(id) and is_binary(name) and
         (is_nil(recipient["address"]) or is_binary(recipient["address"])) and
+        (is_nil(recipient["lastEnd"]) or time?(recipient["lastEnd"])) and
         Enum.all?(keys, &key?/1)
 
   defp recipient?(_recipient), do: false
@@ -578,11 +579,11 @@ defmodule Ehosctl.EiRecipients do
 
   defp list([recipient | _] = recipients, installation),
     do:
-      Output.lines([
-        recipients |> Enum.flat_map(&rows/1) |> Output.table(@columns),
-        "",
-        read_at(recipient["address"], installation)
-      ])
+      Output.lines(
+        [recipients |> Enum.flat_map(&rows/1) |> Output.table(@columns), ""] ++
+          Enum.flat_map(recipients, &no_live_key/1) ++
+          [read_at(recipient["address"], installation)]
+      )
 
   defp rows(%{"name" => name, "keys" => []}),
     do: [row(name, Output.none(), Output.none(), Output.none())]
@@ -598,6 +599,24 @@ defmodule Ehosctl.EiRecipients do
         if(live?(key), do: ends, else: "ended " <> ends)
       )
     end
+  end
+
+  # Without a license, EHOS makes no key that ends later than each one the recipient ever had, also a
+  # removed one, which no row shows. The shortest key lives a day.
+  defp no_live_key(%{"lastEnd" => last} = recipient) when is_binary(last) do
+    if Enum.any?(recipient["keys"], &live?/1),
+      do: [],
+      else: ["#{Refusal.shown(recipient["name"])} has no live key. #{another_until(last)}"]
+  end
+
+  defp no_live_key(_recipient), do: []
+
+  defp another_until(last) do
+    in_a_day = DateTime.add(Clock.current().now(), 1, :day)
+
+    if DateTime.before?(ends(%{"notAfter" => last}), in_a_day),
+      do: "To add one, the installation needs an Enterprise license.",
+      else: "Without an Enterprise license, a new key must end by #{Output.date(last)}."
   end
 
   defp row(name, kid, added, ends),
