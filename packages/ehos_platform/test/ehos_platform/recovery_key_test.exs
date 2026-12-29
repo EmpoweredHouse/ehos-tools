@@ -134,6 +134,8 @@ defmodule EhosPlatform.RecoveryKeyTest do
       for {path, value} <- [
             {["secrets", "seal", "existingSecret"], "--server=x"},
             {["secrets", "seal", "currentKeyId"], "a b"},
+            {["secrets", "seal", "previousKeyId"], "a b"},
+            {["governance", "secondFactorKey", "existingSecret"], "--server=x"},
             {["ei", "pseudonymKey", "existingSecret"], "--server=x"},
             {["ei", "pseudonymKey", "existingSecret"], 1.0e30}
           ] do
