@@ -106,7 +106,9 @@ defmodule EhosPlatform.MixProject do
           EhosPlatform.K3d,
           EhosPlatform.K3d.Cluster,
           EhosPlatform.K3d.Definition,
-          EhosPlatform.K3d.Ports
+          EhosPlatform.K3d.Ports,
+          EhosPlatform.K3d.Loopback,
+          EhosPlatform.K3d.LoopbackImpl
         ],
         "The recovery kit": [EhosPlatform.RecoveryKey, EhosPlatform.RecoveryCheck],
         Server: [

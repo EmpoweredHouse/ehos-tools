@@ -19,6 +19,7 @@ defmodule EhosPlatform.K3d.PortsTest do
       assert Ports.free?(443, loopback: LoopbackMock)
 
       expect(LoopbackMock, :listen, fn 443 -> {:error, :eaddrinuse} end)
+      expect(LoopbackMock, :connect, fn 443 -> :ok end)
       refute Ports.free?(443, loopback: LoopbackMock)
     end
 
@@ -31,6 +32,16 @@ defmodule EhosPlatform.K3d.PortsTest do
             {{:error, :ehostunreach}, false}
           ] do
         expect(LoopbackMock, :listen, fn 443 -> {:error, :eacces} end)
+        expect(LoopbackMock, :connect, fn 443 -> answer end)
+
+        assert Ports.free?(443, loopback: LoopbackMock) == free?
+      end
+    end
+
+    # A connection a stopped cluster closed holds the port in TIME_WAIT for a while.
+    test "asks by a connection when the port is in use, and counts it free when nothing answers" do
+      for {answer, free?} <- [{{:error, :econnrefused}, true}, {:ok, false}] do
+        expect(LoopbackMock, :listen, fn 443 -> {:error, :eaddrinuse} end)
         expect(LoopbackMock, :connect, fn 443 -> answer end)
 
         assert Ports.free?(443, loopback: LoopbackMock) == free?
@@ -80,6 +91,7 @@ defmodule EhosPlatform.K3d.PortsTest do
       cluster: cluster
     } do
       stub(LoopbackMock, :listen, fn _port -> {:error, :eaddrinuse} end)
+      stub(LoopbackMock, :connect, fn _port -> :ok end)
 
       expect(CommandRunnerMock, :run, fn "docker",
                                          [

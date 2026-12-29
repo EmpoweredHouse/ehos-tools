@@ -11,7 +11,8 @@ defmodule EhosPlatform.K3d.Loopback do
   `:ok` when it could, else the reason, such as `:eaddrinuse`, or `:eacces` for a port this user
   may not listen on.
   """
-  @callback listen(port :: :inet.port_number()) :: :ok | {:error, :inet.posix()}
+  @callback listen(port :: :inet.port_number()) ::
+              :ok | {:error, :inet.posix() | :system_limit}
 
   @doc """
   Connects to `port` at 127.0.0.1 and closes the connection: `:ok` when something answered, else

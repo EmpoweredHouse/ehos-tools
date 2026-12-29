@@ -137,24 +137,27 @@ defmodule EhosPlatform.K3d do
   # input from a request.
   # sobelow_skip ["Traversal.FileModule"]
   defp write_config(cluster) do
-    with :ok <- File.mkdir_p(Path.dirname(cluster.config_file)),
+    with :ok <- in_path(File.mkdir_p(Path.dirname(cluster.config_file)), cluster.config_file),
          :ok <- private_dir(cluster.kubeconfig),
-         :ok <- File.write(cluster.config_file, config(cluster)) do
+         :ok <- in_path(File.write(cluster.config_file, config(cluster)), cluster.config_file) do
       :ok
     else
-      {:error, reason} ->
+      {:error, {path, reason}} ->
         {:error,
-         "Could not write the files of the cluster #{cluster.name}: " <>
+         "Could not write the files of the cluster #{cluster.name} at #{path}: " <>
            "#{:file.format_error(reason)}"}
     end
   end
+
+  defp in_path(:ok, _path), do: :ok
+  defp in_path({:error, reason}, path), do: {:error, {path, reason}}
 
   defp private_dir(nil), do: :ok
 
   # sobelow_skip ["Traversal.FileModule"]
   defp private_dir(kubeconfig) do
     dir = Path.dirname(kubeconfig)
-    with :ok <- File.mkdir_p(dir), do: File.chmod(dir, 0o700)
+    with :ok <- in_path(File.mkdir_p(dir), dir), do: in_path(File.chmod(dir, 0o700), dir)
   end
 
   # k3d writes the kubeconfig as the umask lets it, which other users of the computer can read.
@@ -163,13 +166,22 @@ defmodule EhosPlatform.K3d do
   # sobelow_skip ["Traversal.FileModule"]
   defp private_kubeconfig(%Cluster{kubeconfig: kubeconfig} = cluster) do
     with :ok <- private_dir(kubeconfig),
-         :ok <- File.chmod(kubeconfig, 0o600) do
+         :ok <- private_file(kubeconfig) do
       :ok
     else
-      {:error, reason} ->
+      {:error, {path, reason}} ->
         {:error,
-         "Could not keep the kubeconfig of the cluster #{cluster.name} to this user: " <>
-           "#{:file.format_error(reason)}"}
+         "Could not keep the kubeconfig of the cluster #{cluster.name} to this user at " <>
+           "#{path}: #{:file.format_error(reason)}"}
+    end
+  end
+
+  # A cluster that was kept may have no kubeconfig file yet: there is nothing to keep private.
+  # sobelow_skip ["Traversal.FileModule"]
+  defp private_file(kubeconfig) do
+    case File.chmod(kubeconfig, 0o600) do
+      {:error, :enoent} -> :ok
+      result -> in_path(result, kubeconfig)
     end
   end
 

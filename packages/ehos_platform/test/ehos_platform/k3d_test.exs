@@ -158,6 +158,18 @@ defmodule EhosPlatform.K3dTest do
       end
     end
 
+    test "ehos takes the default kubeconfig, or one of its own at one absolute path" do
+      assert Cluster.ehos(config_file: "k3d.yaml", kubeconfig: "/a/kubeconfig").kubeconfig ==
+               "/a/kubeconfig"
+
+      for kubeconfig <- ["", "kubeconfig", "/a/kubeconfig:/b/kubeconfig"] do
+        assert_raise ArgumentError,
+                     "the cluster ehos needs a kubeconfig of its own, at an absolute path " <>
+                       "without a colon",
+                     fn -> Cluster.ehos(config_file: "k3d.yaml", kubeconfig: kubeconfig) end
+      end
+    end
+
     test "both refuse a k3s that is not a release, and a port of EHOS other than 443" do
       assert_raise ArgumentError,
                    ~s(the k3s of the cluster ehos must be a release as rancher/k3s tags it, ) <>
@@ -342,6 +354,21 @@ defmodule EhosPlatform.K3dTest do
       assert K3d.create(local, runner: CommandRunnerMock) ==
                {:error, "`k3d` is not installed, or not on the PATH"}
     end
+
+    test "names the path it could not write", %{tmp_dir: dir} do
+      File.write!(Path.join(dir, "file"), "")
+      config_file = Path.join(dir, "file/k3d.yaml")
+
+      local =
+        Cluster.ehos_local(config_file: config_file, kubeconfig: Path.join(dir, "kubeconfig"))
+
+      mock_docker([])
+
+      assert K3d.create(local, runner: CommandRunnerMock, loopback: LoopbackMock) ==
+               {:error,
+                "Could not write the files of the cluster ehos-local at #{config_file}: " <>
+                  "not a directory"}
+    end
   end
 
   describe "create/2 on a computer with the cluster" do
@@ -376,6 +403,13 @@ defmodule EhosPlatform.K3dTest do
       assert K3d.create(local, runner: CommandRunnerMock) == {:ok, :kept}
       refute Enum.any?(calls.(), &match?({"k3d", ["kubeconfig" | _], _}, &1))
       assert mode(local.kubeconfig) == 0o600
+    end
+
+    test "keeps one whose kubeconfig file is not written yet", %{local: local} do
+      mock_docker(clusters: [%{name: "ehos-local", running: true}])
+
+      assert K3d.create(local, runner: CommandRunnerMock) == {:ok, :kept}
+      refute File.exists?(local.kubeconfig)
     end
 
     test "refuses one made before EHOS was served on 443, since k3d cannot add the port", %{
@@ -817,6 +851,10 @@ defmodule EhosPlatform.K3dTest do
 
     stub(LoopbackMock, :listen, fn port ->
       if port in taken, do: {:error, :eaddrinuse}, else: :ok
+    end)
+
+    stub(LoopbackMock, :connect, fn port ->
+      if port in taken, do: :ok, else: {:error, :econnrefused}
     end)
 
     stub(CommandRunnerMock, :run, fn program, args -> answer(agent, program, args, nil) end)

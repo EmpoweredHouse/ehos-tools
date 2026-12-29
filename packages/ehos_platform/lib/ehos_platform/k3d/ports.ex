@@ -26,7 +26,9 @@ defmodule EhosPlatform.K3d.Ports do
   A port below 1024, such as 443, may be one this user is not allowed to listen on, as on Linux
   without privileges, while Docker's daemon, which publishes it, is. Whether something listens
   there is then asked by connecting to 127.0.0.1, which finds the same listeners. Only a refused
-  connection counts as free; a timeout or any other error counts as taken.
+  connection counts as free; a timeout or any other error counts as taken. A port that refuses a
+  listener only because a closed connection still holds it (TIME_WAIT), as after a cluster stops,
+  is asked the same way, and counts as free when nothing answers.
 
   `opts[:loopback]` is the `EhosPlatform.K3d.Loopback` that asks, `EhosPlatform.K3d.LoopbackImpl`
   by default.
@@ -36,9 +38,14 @@ defmodule EhosPlatform.K3d.Ports do
     loopback = Keyword.get(opts, :loopback, LoopbackImpl)
 
     case loopback.listen(port) do
-      :ok -> true
-      {:error, :eacces} -> loopback.connect(port) == {:error, :econnrefused}
-      {:error, _reason} -> false
+      :ok ->
+        true
+
+      {:error, reason} when reason in [:eacces, :eaddrinuse] ->
+        loopback.connect(port) == {:error, :econnrefused}
+
+      {:error, _reason} ->
+        false
     end
   end
 

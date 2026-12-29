@@ -15,7 +15,8 @@ defmodule EhosPlatform.K3d.Cluster do
     * `:name` — the cluster's name to k3d, and the prefix of its containers' names.
     * `:context` — the kubeconfig context of the cluster. k3d writes `k3d-<name>`, and
       `EhosPlatform.K3d.create/2` renames it when this is another.
-    * `:kubeconfig` — the file the kubeconfig is written to, at an absolute path, and that every
+    * `:kubeconfig` — the file the kubeconfig is written to, at an absolute path in a directory of the cluster's own, which `EhosPlatform.K3d.create/2` keeps
+      to this user (0700), and that every
       `k3d` command gets as `KUBECONFIG`, since `k3d cluster delete` otherwise writes the person's
       own `~/.kube/config` again; `nil` for the default file, as the developer's cluster has it.
     * `:registry`, `:registry_port` — the registry k3d makes with the cluster: the name the
@@ -62,7 +63,8 @@ defmodule EhosPlatform.K3d.Cluster do
   @doc """
   The developer's cluster, `ehos`, which `mix ehos.cluster` makes: its context is k3d's own,
   written into the default kubeconfig, and Docker starts its containers again, as before
-  eh-os D-268. `opts` sets `:config_file`, which it needs, and may set any other field.
+  eh-os D-268. `opts` sets `:config_file`, which it needs, and may set any other field. A
+  `:kubeconfig` it sets is checked as in `ehos_local/1`, and raises the same `ArgumentError`.
 
       iex> cluster = EhosPlatform.K3d.Cluster.ehos(config_file: "_build/k3d/ehos.yaml")
       iex> {cluster.name, cluster.context, cluster.kubeconfig, cluster.registry, cluster.subnet}
@@ -87,6 +89,7 @@ defmodule EhosPlatform.K3d.Cluster do
         opts
       )
     )
+    |> own_kubeconfig_when_set!()
     |> valid!()
   end
 
@@ -94,7 +97,8 @@ defmodule EhosPlatform.K3d.Cluster do
   A person's cluster, `ehos-local`, which `ehosctl local` makes: its context is `ehos-local`, in a
   kubeconfig of its own, and its containers wait for `ehosctl local start` (eh-os D-268). `opts`
   sets `:config_file` and `:kubeconfig`, an absolute path, which it needs, and may set any other
-  field. A kubeconfig that is not one raises an `ArgumentError`, as do a port of EHOS other than
+  field. The kubeconfig's directory is the cluster's own: `EhosPlatform.K3d.create/2` makes it
+  readable to this user alone (0700). A kubeconfig that is not one raises an `ArgumentError`, as do a port of EHOS other than
   443 and a `:k3s` that is not a release, here and in `ehos/1`.
 
       iex> cluster = EhosPlatform.K3d.Cluster.ehos_local(
@@ -123,6 +127,9 @@ defmodule EhosPlatform.K3d.Cluster do
     |> own_kubeconfig!()
     |> valid!()
   end
+
+  defp own_kubeconfig_when_set!(%__MODULE__{kubeconfig: nil} = cluster), do: cluster
+  defp own_kubeconfig_when_set!(cluster), do: own_kubeconfig!(cluster)
 
   # An empty KUBECONFIG is the default file to k3d and kubectl alike, and one with `:` a list to
   # k3d, so the kubeconfig of its own is one absolute path.
