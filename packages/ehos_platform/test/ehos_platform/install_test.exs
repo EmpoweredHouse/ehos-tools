@@ -3655,6 +3655,52 @@ defmodule EhosPlatform.InstallTest do
       assert to_string(message) =~ "Is the tunnel open? `ehosctl local tunnel` opens it."
     end
 
+    test "reads the host of an installation at ehos.localhost back", %{opts: opts} do
+      stopped_calls(
+        [{4, "deployed"}],
+        %{4 => local_values("0.50.0", @digest, %{"governance" => %{"host" => "ehos.localhost"}})},
+        [deployment([@digest])]
+      )
+
+      reader = Keyword.drop(opts, [:localhost, :local_registry, :license_server_url])
+      assert {:ok, %{host: "ehos.localhost"}} = Install.installed(reader)
+    end
+
+    test "says to give Docker more room, not to resize a server, when the cluster is small",
+         %{opts: opts} do
+      record_calls(fn
+        "helm", ["history" | _] ->
+          {"Error: release: not found\n", 1}
+
+        "kubectl", args ->
+          case step(args) do
+            ["get", "nodes", "-o", _jsonpath] -> {"1/4Gi", 0}
+            ["get", "secret", "ehos-local-ca" | _] -> {Base.encode64(@localhost_pem), 0}
+            _other -> nil
+          end
+
+        _program, _args ->
+          nil
+      end)
+
+      test = self()
+
+      assert {:ok, _report} =
+               Install.server(Keyword.put(opts, :progress, &send(test, {:progress, &1})))
+
+      assert {:warning, _head, explanation} =
+               Enum.find(
+                 for({:progress, line} <- drain(), do: line),
+                 &match?({:warning, _, _}, &1)
+               )
+
+      assert explanation =~
+               "Give Docker on this computer 2 CPUs or more and 6 GB of memory or more. Docker " <>
+                 "Desktop sets them in its settings, under Resources."
+
+      refute explanation =~ "Oracle"
+    end
+
     test "installs over a failed last revision without ending anything", %{opts: opts} do
       calls =
         stopped_calls(
@@ -3734,7 +3780,7 @@ defmodule EhosPlatform.InstallTest do
       refute Enum.any?(calls.(), &changes?/1)
     end
 
-    test "refuses to install over a failed revision that gave OpenBao another key, or that it cannot read",
+    test "refuses to install over a failed revision that gave OpenBao another key, and says one not read",
          %{opts: opts} do
       other_key = %{"secrets" => %{"seal" => %{"currentKeyId" => "ehos-2"}}}
 
@@ -3750,13 +3796,14 @@ defmodule EhosPlatform.InstallTest do
 
       assert Install.server(opts) ==
                {:error,
-                "Revision 5 of Helm, a change that failed, gives OpenBao another key of OpenBao " <>
-                  "than the revision that runs. OpenBao may hold its data under that key, so " <>
-                  "nothing installs over it here. Nothing was changed"}
+                "Revision 5 of Helm, a change that failed, gives OpenBao another key than the " <>
+                  "last revision that Helm deployed, or than the chart's when none was. OpenBao " <>
+                  "may hold its data under that key, so nothing installs over it here. Finish " <>
+                  "the change with Helm, and keep both keys until it ends. Nothing was changed"}
 
       refute Enum.any?(calls.(), &changes?/1)
 
-      # Helm cut revisions 3 and 4 from its history: either may have changed the key.
+      # Helm cut revisions 3 and 4 from its history: said, since many failures alone do that.
       calls =
         stopped_calls(
           [{2, "deployed"}, {5, "failed"}],
@@ -3764,21 +3811,31 @@ defmodule EhosPlatform.InstallTest do
           [deployment([@digest])]
         )
 
-      assert Install.server(opts) ==
-               {:error,
-                "Helm no longer has the values of 2 revisions of Helm, from 3 to 4, after the " <>
-                  "revision that runs, and one of them may have given OpenBao another key of " <>
-                  "OpenBao. Nothing installs over them here. Nothing was changed"}
+      test = self()
 
-      refute Enum.any?(calls.(), &changes?/1)
+      assert {:ok, _report} =
+               Install.server(Keyword.put(opts, :progress, &send(test, {:progress, &1})))
+
+      lines = for {:progress, line} <- drain(), do: line
+
+      assert Enum.any?(
+               lines,
+               &match?(
+                 {:warning, "ehosctl did not check 2 revisions of Helm, from 3 to 4.", _},
+                 &1
+               )
+             )
+
+      assert Enum.any?(calls.(), &upgrade?/1)
     end
 
     test "ends a stopped change only once the Helm that made it can no longer run", %{opts: opts} do
-      # The clock reads 09:15:42 UTC; Helm waits 10 minutes, and one more is given.
+      # The clock reads 09:15:42 UTC. Helm waits up to 10 minutes three times; one more is given,
+      # up to the next whole minute.
       for {updated, verdict} <- [
-            {"2026-10-31T10:05:00+01:00", :refused},
-            {"2026-10-31T09:04:43Z", :refused},
-            {"2026-10-31T09:04:41Z", :ended}
+            {"2026-10-31T09:45:10.123456789+01:00", {"08:45", "09:17"}},
+            {"2026-10-31T08:44:00Z", {"08:44", "09:16"}},
+            {"2026-10-31T08:43:59Z", :ended}
           ] do
         calls =
           stopped_calls(
@@ -3788,11 +3845,13 @@ defmodule EhosPlatform.InstallTest do
           )
 
         case verdict do
-          :refused ->
-            assert {:error, "The last change, revision 5 of Helm, started at " <> rest} =
-                     Install.server(opts)
+          {started, until} ->
+            assert Install.server(opts) ==
+                     {:error,
+                      "The last change, revision 5 of Helm, started at #{started} UTC on 31 " <>
+                        "October 2026, and the Helm that made it may still run until #{until} " <>
+                        "UTC on 31 October 2026. Run this again after that. Nothing was changed"}
 
-            assert rest =~ "Run this again after that. Nothing was changed"
             refute Enum.any?(calls.(), &changes?/1)
 
           :ended ->

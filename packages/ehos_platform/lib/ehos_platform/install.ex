@@ -426,12 +426,13 @@ defmodule EhosPlatform.Install do
       instead, waiting until what its objects own is deleted, since no EHOS ran on its database;
       the chart keeps that database and OpenBao's volume through an uninstall.
       A pending revision whose `:seal` is not `nil` is refused: a rollback could give OpenBao a
-      key that its data is not under. So is one that Helm started less than 11 minutes before,
+      key that its data is not under. So is one that Helm started less than 32 minutes before,
       or at a time it does not give: a run stopped with Ctrl-C leaves its Helm running for up to
-      10 minutes, and its Lease free after 2;
-    * a failed last revision is installed over, unless a revision since the one that runs gave
-      OpenBao another key, or Helm no longer has one of them (`installed/1`'s `:failed_seal`
-      and `:unchecked`): that is refused;
+      10 minutes for each of the chart's hooks before and after the release and its wait, and its
+      Lease free after 2;
+    * a failed last revision is installed over, unless a revision since the deployed one gave
+      OpenBao another key (`installed/1`'s `:failed_seal`), which is refused. Revisions since it
+      that were not read (`:unchecked`) get a warning;
     * a release older than the last revision's, where that one is pending or failed, is refused
       before anything changes, as is one where the last revision's release cannot be told: its
       EHOS may have migrated the database. A pending revision that is uninstalled has no such
@@ -2191,9 +2192,12 @@ defmodule EhosPlatform.Install do
 
   @pending ["pending-install", "pending-upgrade", "pending-rollback"]
 
-  # How long Helm waits in `server/1`'s install and in the end of a stopped change. A run stopped
-  # with Ctrl-C leaves Helm running that long, and its Lease runs out after 2 minutes (T-58).
+  # How long Helm waits in `server/1`'s install and in the end of a stopped change, for each of
+  # its waits: the chart's pre-upgrade hooks, the release, its post-install and post-upgrade hooks.
+  # A run stopped with Ctrl-C leaves Helm running up to three times that, and its Lease runs out
+  # after 2 minutes (T-58). Helm's clock stops while the computer sleeps, which this does not see.
   @helm_wait_minutes 10
+  @helm_runs_minutes 3 * @helm_wait_minutes + 1
 
   # ehos-tools#1253: a pending revision whose objects Helm applied, even in part, is ended by a
   # rollback to itself, never to the deployed one, whose EHOS would run on a database the pending
@@ -2227,15 +2231,14 @@ defmodule EhosPlatform.Install do
   # A pending or failed one may have migrated the database, so no older release is installed
   # over it. A server is left as it is: `ehosctl install` says how to end its stopped change.
   defp stopped_change(@local, opts) do
-    with {:ok, read} <- deployed(opts) do
-      running = if read.values, do: recorded(read.values), else: nothing_running(nil)
-      last = read.last && placed(read.last, read, running)
-
-      with {:ok, {_verb, _revision}} = ending <-
-             ending(last, ever_deployed(read.revisions, running), read, running, opts),
-           :ok <- helm_done(read.mark, opts),
-           do: ending
-    end
+    # `{:ok, :none}` and a refusal are returned as `ending/5` gives them.
+    with {:ok, read} <- deployed(opts),
+         running = if(read.values, do: recorded(read.values), else: nothing_running(nil)),
+         last = read.last && placed(read.last, read, running),
+         {:ok, {_verb, _revision}} = ending <-
+           ending(last, ever_deployed(read.revisions, running), read, running, opts),
+         :ok <- helm_done(read.mark, opts),
+         do: ending
   end
 
   defp stopped_change(_server, _opts), do: {:ok, :none}
@@ -2283,51 +2286,59 @@ defmodule EhosPlatform.Install do
          "it, or it stopped there. Nothing was changed"}
 
   # ehos-tools#1811: what `ehosctl install` refuses or asks for a server through `installed/1`'s
-  # `:failed_seal` and `:unchecked`, `local` refuses itself. Revisions since the one that runs
-  # that gave OpenBao another key, or that cannot be read, may hold the key its data is under.
+  # `:failed_seal` and `:unchecked`, `local` refuses or says itself. A revision since the one that
+  # runs that gave OpenBao another key may hold the key its data is under; one not read is said,
+  # as `unchecked/1` says why, since refusing it would leave no way on after many failures.
   defp failed_keys(read, running) do
-    with {:ok, changes} <- failed_changes(running, read) do
-      case {failed_seal(changes), unchecked(read)} do
-        {nil, []} ->
-          :ok
-
-        {nil, revisions} ->
-          {:error,
-           "Helm no longer has the values of #{numbered(revisions)}, after the revision that " <>
-             "runs, and one of them may have given OpenBao another key of OpenBao. Nothing " <>
-             "installs over them here. Nothing was changed"}
-
-        {revision, _unchecked} ->
-          {:error,
-           "Revision #{revision} of Helm, a change that failed, gives OpenBao another key of " <>
-             "OpenBao than the revision that runs. OpenBao may hold its data under that key, so " <>
-             "nothing installs over it here. Nothing was changed"}
-      end
-    end
+    with {:ok, changes} <- failed_changes(running, read),
+         do: keys_kept(failed_seal(changes), unchecked(read), read.target)
   end
 
-  # T-58: a run stopped with Ctrl-C leaves Helm on its change for up to `@helm_wait_minutes`, and
+  defp keys_kept(nil, unchecked, target) do
+    for {head, explanation} <- not_checked(unchecked),
+        do: target.progress.({:warning, head, explanation})
+
+    :ok
+  end
+
+  defp keys_kept(revision, _unchecked, _target),
+    do:
+      {:error,
+       "Revision #{revision} of Helm, a change that failed, gives OpenBao another key than " <>
+         "the last revision that Helm deployed, or than the chart's when none was. OpenBao may " <>
+         "hold its data under that key, so nothing installs over it here. Finish the change " <>
+         "with Helm, and keep both keys until it ends. Nothing was changed"}
+
+  # T-58: a run stopped with Ctrl-C leaves Helm on its change for up to `@helm_runs_minutes`, and
   # the Lease free after 2 minutes. A change is ended only once that Helm has stopped too.
   defp helm_done(last, opts) do
     now = Keyword.get(opts, :clock, ClockImpl).utc_now()
 
     case last.updated && DateTime.from_iso8601(last.updated) do
       {:ok, updated, _offset} ->
-        done = DateTime.add(updated, @helm_wait_minutes + 1, :minute)
-
-        if DateTime.compare(now, done) == :lt,
-          do:
-            {:error,
-             "The last change, revision #{last.revision} of Helm, started at " <>
-               "#{utc_minute(updated)}, and the Helm that made it may still run until " <>
-               "#{utc_minute(done)}. Run this again after that. Nothing was changed"},
-          else: :ok
+        helm_done(last.revision, updated, until_minute(updated), now)
 
       _unread ->
         {:error,
          "It cannot be told when the last change, revision #{last.revision} of Helm, started, " <>
            "so the Helm that made it may still run. Nothing was changed"}
     end
+  end
+
+  defp helm_done(revision, updated, done, now) do
+    if DateTime.compare(now, done) == :lt,
+      do:
+        {:error,
+         "The last change, revision #{revision} of Helm, started at #{utc_minute(updated)}, " <>
+           "and the Helm that made it may still run until #{utc_minute(done)}. Run this again " <>
+           "after that. Nothing was changed"},
+      else: :ok
+  end
+
+  # The first whole minute at least `@helm_runs_minutes` after `updated`, so the time said is exact.
+  defp until_minute(updated) do
+    done = DateTime.add(updated, @helm_runs_minutes + 1, :minute)
+    %{done | second: 0, microsecond: {0, 0}}
   end
 
   defp utc_minute(time),
@@ -2767,6 +2778,9 @@ defmodule EhosPlatform.Install do
     do: if(digest =~ ~r/\Asha256:[0-9a-f]{64}\z/, do: digest)
 
   defp recorded_digest(_none), do: nil
+
+  # `host/3` refuses `ehos.localhost`, which only `local` is given (eh-os D-268).
+  defp recorded_host(@local_host), do: @local_host
 
   defp recorded_host(host) when is_binary(host),
     do: if(match?({:ok, _}, host(host)), do: host)
@@ -3531,14 +3545,22 @@ defmodule EhosPlatform.Install do
         {:warning,
          "The nodes of the cluster have #{all(short, :has)}, and EHOS needs at least " <>
            "#{all(short, :needs)}.",
-         Enum.map_join(short, " ", & &1.risk) <>
-           " Give the server #{all(short, :give)}. On Oracle, run " <>
-           suggested(opts, "up " <> Enum.map_join(short, " ", & &1.oracle)) <> "."}
+         Enum.map_join(short, " ", & &1.risk) <> " " <> more_room(target, opts, short)}
       )
     end
 
     :ok
   end
+
+  defp more_room(%{local?: true}, _opts, short),
+    do:
+      "Give Docker on this computer #{all(short, :give)}. Docker Desktop sets them in its " <>
+        "settings, under Resources."
+
+  defp more_room(_target, opts, short),
+    do:
+      "Give the server #{all(short, :give)}. On Oracle, run " <>
+        suggested(opts, "up " <> Enum.map_join(short, " ", & &1.oracle)) <> "."
 
   defp all(short, part), do: Enum.map_join(short, " and ", &Map.fetch!(&1, part))
 

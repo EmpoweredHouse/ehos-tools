@@ -1,7 +1,7 @@
 project: ehos_platform
 kind: Added
 body: |-
-    `EhosPlatform.Install.server/1` installs the installation `local`, a cluster on this computer ([eh-os D-268](https://github.com/EmpoweredHouse/eh-os/blob/main/docs/adr/0268-ehosctl-local-runs-a-released-ehos-in-a-k3d-cluster-of-its-own-on-a-person-s-computer-with-the-code-that-mix-ehos-cluster-uses.md)). Three options are for it alone and refused for every other installation: `:localhost`, `:local_registry` and `:license_server_url`. It gets no pull credential. A change that stopped is ended by a rollback to the stopped revision, or uninstalled where no EHOS ever ran, once the Helm that made it can no longer run. No release older than a stopped or failed revision's is installed over it, nor any release over a failed revision that gave OpenBao another key.
+    `EhosPlatform.Install.server/1` installs the installation `local`, a cluster on this computer ([eh-os D-268](https://github.com/EmpoweredHouse/eh-os/blob/main/docs/adr/0268-ehosctl-local-runs-a-released-ehos-in-a-k3d-cluster-of-its-own-on-a-person-s-computer-with-the-code-that-mix-ehos-cluster-uses.md)). Three options are for it alone and refused for every other installation: `:localhost`, `:local_registry` and `:license_server_url`. It gets no pull credential. A change that stopped is ended by a rollback to the stopped revision, or uninstalled where no EHOS ever ran, once the Helm that made it can no longer run, 32 minutes after it started. No release older than a stopped or failed revision's is installed over it, nor any release over a failed revision that gave OpenBao another key.
 time: 2026-12-29T19:22:27.680552+01:00
 custom:
     Breaking: "No"
