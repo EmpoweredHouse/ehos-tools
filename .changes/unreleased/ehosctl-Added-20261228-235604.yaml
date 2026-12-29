@@ -1,0 +1,8 @@
+project: ehosctl
+kind: Added
+body: |-
+    `ehosctl second-factor show` says when the Enterprise license ended and how many people the requirement does not cover, and says that a requirement whose day had not come does not start. `--json` keeps `lapsed_on`, `started` and `not_covered` where EHOS gives them.
+time: 2026-12-28T23:56:04.995294+01:00
+custom:
+    Breaking: "No"
+    Issue: EmpoweredHouse/eh-os#2961

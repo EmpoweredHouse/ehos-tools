@@ -1,9 +1,0 @@
-project: ehosctl
-kind: Fixed
-body: |-
-    `ehosctl server down`, `status` and `tunnel` refuse when the folder of the installation holds no
-      state. Before, each of them wrote an empty state, and `down` said that the server was removed.
-time: 2026-12-28T23:00:00.000000+01:00
-custom:
-    Breaking: "No"
-    Issue: EmpoweredHouse/ehos-tools#1876
