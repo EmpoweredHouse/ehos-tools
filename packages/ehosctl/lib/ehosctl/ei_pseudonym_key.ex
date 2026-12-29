@@ -10,10 +10,11 @@ defmodule Ehosctl.EiPseudonymKey do
   offered another key, the reading says to restore the one that EHOS takes, which changes nothing
   for the recipients, or, when that one is lost or was replaced on purpose, as after a leak, to
   `accept` the offered one. That gives every recipient a new pseudonym for each person and cannot be
-  undone, so it asks first, unless `--yes`. A key that EHOS replaced before cannot be accepted: the
-  role's Secret holds it, or a pod still runs with it. `--json` prints EHOS's answer, kept to the
-  fields read, with what the text warns of under `warnings`, so that a script reads it before it
-  accepts a key.
+  undone, so it asks first, unless `--yes`. EHOS offers the other key until a recipient reads again,
+  also once the key it takes is back, and would then refuse that one for good: each text says not to
+  accept. A key that EHOS replaced before cannot be accepted: the role's Secret holds it, or a pod
+  still runs with it. `--json` prints EHOS's answer, kept to the fields read, with what the text warns
+  of under `warnings`, so that a script reads it before it accepts a key.
 
   It runs under `ehosctl ei-recipients` (`c:Ehosctl.Command.mounted/0`).
   """
@@ -114,8 +115,9 @@ defmodule Ehosctl.EiPseudonymKey do
   defp confirmed(fingerprint, false) do
     question =
       "Accept the pseudonym key with the fingerprint #{Refusal.shown(fingerprint)}? #{follows()} " <>
-        "You cannot undo this. " <>
-        unless_on_purpose("answer no, restore it and restart the role")
+        "#{for_good()} " <>
+        unless_on_purpose("answer no, restore it and restart the role") <>
+        " If you did this already, answer no. EHOS takes the restored key at the next read."
 
     case Terminal.confirm_at_terminal(question) do
       true ->
@@ -128,9 +130,9 @@ defmodule Ehosctl.EiPseudonymKey do
         {:error, :invalid,
          "The pseudonym key did not change, because nobody can answer here. " <>
            unless_on_purpose("restore it and restart the role") <>
-           " If you accept another key, each recipient gets a new pseudonym for each person, and " <>
-           "must read every view again from the start. You cannot undo this. To accept the key, " <>
-           "answer on a terminal, or give --yes."}
+           " If you did this already, do not accept another key. If you accept another key, each " <>
+           "recipient gets a new pseudonym for each person, and must read every view again from " <>
+           "the start. #{for_good()} To accept the key, answer on a terminal, or give --yes."}
     end
   end
 
@@ -146,6 +148,12 @@ defmodule Ehosctl.EiPseudonymKey do
     do:
       "Each recipient gets a new pseudonym for each person, and must read every view again from " <>
         "the start."
+
+  # Said after `follows/0`, before a person accepts a key.
+  defp for_good,
+    do:
+      "What it read before does not join with what it reads next. EHOS does not take a replaced " <>
+        "key again. You cannot undo this."
 
   # EHOS gives each field, null for none. One that is left out is no null: of an answer without
   # `offered`, the text would say that EHOS refused the last read.
@@ -204,9 +212,10 @@ defmodule Ehosctl.EiPseudonymKey do
   defp warnings(%{"acceptable" => true}),
     do: [
       {refused(),
-       "#{unless_on_purpose("restore it and restart the role")} If you did this already, the next " <>
-         "read clears this warning.\nIf the key that EHOS takes is lost, or you replaced it on " <>
-         "purpose, accept the offered one. #{follows()} You cannot undo this."}
+       "#{unless_on_purpose("restore it and restart the role")} If you did this already, do not " <>
+         "accept the offered key. The next read clears this warning.\nIf the key that EHOS takes " <>
+         "is lost, or you replaced it on purpose, accept the offered one. #{follows()} " <>
+         for_good()}
     ]
 
   defp warnings(_replaced_before),
