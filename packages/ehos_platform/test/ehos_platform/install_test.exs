@@ -3571,6 +3571,90 @@ defmodule EhosPlatform.InstallTest do
       refute Enum.any?(calls.(), &changes?/1)
     end
 
+    # Helm drops the oldest revisions past its limit, so neither what ran nor OpenBao's keys can
+    # be told: nothing is uninstalled, and nothing is rolled back over a key it cannot read.
+    test "uninstalls no stopped first install whose history Helm cut, since a revision it dropped may have run",
+         %{opts: opts} do
+      values = Map.new(3..4, &{&1, local_values("0.50.0", @pending_digest)})
+      calls = stopped_calls([{3, "failed"}, {4, "pending-install"}], values, [])
+
+      assert {:error, refusal} = Install.server(opts)
+      assert refusal =~ "may give OpenBao another key of OpenBao than its data is under"
+      refute Enum.any?(calls.(), &changes?/1)
+    end
+
+    test "says what the cluster on this computer needs when it is not there or does not answer, and GHCR refuses",
+         %{opts: opts, dir: dir} do
+      calls =
+        record_calls([
+          {{:kubectl, ["get", "nodes"]},
+           {"The connection to the server 127.0.0.1 was refused\n", 1}}
+        ])
+
+      assert Install.server(opts) ==
+               {:error,
+                "The cluster on this computer does not answer (exit status 1). Start it with " <>
+                  "`ehosctl local start`:\nThe connection to the server 127.0.0.1 was refused\n"}
+
+      refute Enum.any?(calls.(), &changes?/1)
+
+      stopped_calls([], %{}, [])
+      test = self()
+      stub(RegistryMock, :anonymous_pull, fn _repository -> {:error, "timeout"} end)
+      progress = fn event -> send(test, event) end
+      assert {:ok, _report} = Install.server(Keyword.put(opts, :progress, progress))
+
+      assert_received {:warning,
+                       "ehosctl could not check that ghcr.io/empoweredhouse/ehos is public (timeout).",
+                       "The install goes on. If the package is private, the cluster cannot pull it."}
+
+      record_calls(fn
+        "helm", ["history" | _] ->
+          {"Error: release: not found\n", 1}
+
+        "helm", ["pull" | _] ->
+          {"Error: failed to authorize: response status code 403: denied\n", 1}
+
+        _program, _args ->
+          nil
+      end)
+
+      assert {:error, message} = Install.server(opts)
+      assert to_string(message) =~ "GHCR refused EHOS's chart without a token"
+      assert to_string(message) =~ "`helm registry logout ghcr.io`"
+      refute to_string(message) =~ "GHCR_TOKEN"
+
+      File.rm!(kubeconfig(dir))
+
+      assert Install.server(opts) ==
+               {:error, "#{kubeconfig(dir)} is missing. Make the cluster on this computer first"}
+    end
+
+    test "ends no stopped change when the installation's place cannot be read", %{
+      opts: opts,
+      dir: dir
+    } do
+      File.write!(Path.join(dir, "installation.json"), "not json")
+
+      calls =
+        stopped_calls(
+          [{4, "deployed"}, {5, "pending-upgrade"}],
+          %{4 => local_values("0.49.0", @digest), 5 => local_values("0.50.0", @pending_digest)},
+          [deployment([@pending_digest])]
+        )
+
+      assert {:error, _refusal} = Install.server(opts)
+      refute Enum.any?(calls.(), &changes?/1)
+    end
+
+    test "keeps a server's words for a reader of an installation named local", %{opts: opts} do
+      record_calls([{{:helm, ["history"]}, {"Error: Kubernetes cluster unreachable\n", 1}}])
+
+      reader = Keyword.drop(opts, [:localhost, :local_registry, :license_server_url])
+      assert {:error, message} = Install.installed(reader)
+      assert to_string(message) =~ "Is the tunnel open? `ehosctl local tunnel` opens it."
+    end
+
     test "installs over a failed last revision without ending anything", %{opts: opts} do
       calls =
         stopped_calls(

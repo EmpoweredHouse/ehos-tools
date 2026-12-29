@@ -379,8 +379,8 @@ defmodule EhosPlatform.Install do
       compare-and-set. None: no check.
     * `:held` — a function that answers `:ok` while the caller still holds the installation's
       Lease (`EhosPlatform.InstallLease`, ehos-tools T-58), or `{:error, message}` once it lost
-      it. It is asked before each step that changes the cluster: for `local`, the end of a change
-      that stopped; the pull credential, the removal
+      it. It is asked before each step that changes the cluster: the pull credential, for
+      `local` the end of a change that stopped, the removal
       of an earlier Service, the Traefik switch, the prerequisites, the installation's authority,
       the public certificates' accounts, the Secrets' write, the cluster's name, the console's
       certificate, Helm, the removal of the installation's CA, and the restarts, again before each
@@ -423,14 +423,17 @@ defmodule EhosPlatform.Install do
       could fail on a database the newer one migrated: Helm writes a new revision from its
       manifest and marks that one deployed. Where no revision was ever deployed and no
       Deployment of EHOS is there (`installed/1`'s `:applied` is `false`), it is uninstalled
-      instead, waiting until what its objects own is deleted, since no EHOS ran on its database.
+      instead, waiting until what its objects own is deleted, since no EHOS ran on its database;
+      the chart keeps that database and OpenBao's volume through an uninstall.
       A pending revision whose `:seal` is not `nil` is refused: a rollback could give OpenBao a
       key that its data is not under;
     * a release older than the last revision's, where that one is pending or failed, is refused
       before anything changes, as is one where the last revision's release cannot be told: its
       EHOS may have migrated the database. A pending revision that is uninstalled has no such
       rule, since nothing ran on its database;
-    * a failure to reach the cluster says to start it, not to open a tunnel.
+    * a failure to reach the cluster says to start it with `<server_command> start`, not to open
+      a tunnel: for `local`, `:server_command` names the commands of the cluster on this
+      computer, such as `ehosctl local`.
 
   A server is left as it is: a stopped change refuses `ehosctl install`, which says how to end it.
   """
@@ -534,7 +537,7 @@ defmodule EhosPlatform.Install do
          :ok <- ImagePrefixes.check(Keyword.get(opts, :allowed_image_prefixes) || []),
          :ok <- own_secrets_read(opts),
          :ok <- traefik_serves(Keyword.get(opts, :installed)),
-         {:ok, kubeconfig} <- kubeconfig(dir, tunnel),
+         {:ok, kubeconfig} <- kubeconfig(dir, tunnel, local_path?(opts)),
          {:ok, host} <- console_host(opts, dir, tunnel),
          :ok <- AllowedDomains.check(allowed_domains || [], host),
          target = %__MODULE__{
@@ -562,13 +565,13 @@ defmodule EhosPlatform.Install do
          {:ok, github_app} <- github_app(target, Keyword.get(opts, :github_app)),
          # eh-os D-268: decided with the rest, before anything changes.
          {:ok, stopped} <- stopped_change(name, opts),
+         {:ok, installation} <- Server.description(dir, name),
          # ehos-tools T-58: each step that changes the cluster first asks whether the Lease is held.
          :ok <- held(opts, "the pull credential"),
          {:ok, registry_auth, pull_held?, pull_new?} <- credential(name, target, public, opts),
          :ok <- untold(dir, :pull_credential, pull_new?),
          # After the chart's pull and GHCR's answers, which `local`'s credential only checks.
          :ok <- end_stopped(target, stopped, opts),
-         {:ok, installation} <- Server.description(dir, name),
          # ehos-tools#887: before anything pulls an image, which the earlier Service can stop.
          :ok <- held(opts, "the removal of an earlier Service"),
          :ok <- PublicCertificates.earlier_service_removed(target),
@@ -2226,6 +2229,8 @@ defmodule EhosPlatform.Install do
 
   # `:none` only where no revision was ever deployed: a release uninstalled with its history and
   # installed again ran an EHOS before, whatever runs now.
+  # A history Helm cut past its limit may have lost a revision that ran; the check of OpenBao's
+  # keys refuses it first, since it cannot read each revision since the deployed one.
   defp ever_deployed(revisions, %{running: :none}) do
     if Enum.all?(revisions, &(&1.status in ["failed" | @pending])), do: :none, else: :before
   end
@@ -2300,21 +2305,22 @@ defmodule EhosPlatform.Install do
 
   defp end_stopped(target, {verb, revision}, opts) do
     with :ok <- held(opts, "the end of the stopped change") do
-      target.progress.({:step, ending(verb, revision)})
+      target.progress.({:step, ending_step(verb, revision)})
       helm(target, ending_args(verb, revision))
     end
   end
 
-  defp ending(:rollback, revision),
+  defp ending_step(:rollback, revision),
     do: "Ending revision #{revision} of Helm, which stopped, with a rollback to itself"
 
-  defp ending(:uninstall, revision),
+  defp ending_step(:uninstall, revision),
     do: "Removing revision #{revision} of Helm, which stopped before any EHOS ran"
 
   # A rollback to the stopped revision writes a new revision with its manifest, marked deployed,
-  # and does not wait; the install then waits for what it asks. The uninstall deletes what the
-  # release's objects own before it ends (`--cascade foreground`), so the install meets nothing
-  # that is still being deleted, such as a database's volume.
+  # and does not wait; the install then waits for what it asks. The uninstall waits until what
+  # the release's objects own is deleted too (`--cascade foreground`), such as their pods, so the
+  # install meets nothing of the stopped one. The chart keeps the governance database and
+  # OpenBao's volume through an uninstall (`helm.sh/resource-policy: keep`).
   defp ending_args(:rollback, revision),
     do: ["rollback", "ehos", "#{revision}", "--namespace", @namespace]
 
@@ -2610,7 +2616,7 @@ defmodule EhosPlatform.Install do
   # How the operator reaches the cluster again: a server through its tunnel, the installation
   # `local` once its cluster runs (eh-os D-268).
   defp reach_hint(opts) do
-    if Keyword.get(opts, :name) == @local,
+    if local_path?(opts),
       do: "Is the cluster on this computer running? #{suggested(opts, "start")} starts it.",
       else: "Is the tunnel open? #{tunnel_command(opts)} opens it."
   end
@@ -3291,18 +3297,20 @@ defmodule EhosPlatform.Install do
       String.valid?(text) and String.printable?(text) and
         not String.match?(text, ~r/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u)
 
-  defp kubeconfig(dir, tunnel) do
+  defp kubeconfig(dir, tunnel, local? \\ false) do
     path = Path.join(dir, "kubeconfig")
 
     cond do
       File.exists?(path) -> {:ok, path}
-      local_dir?(dir) -> {:error, "#{path} is missing. Make the cluster on this computer first"}
+      local? -> {:error, "#{path} is missing. Make the cluster on this computer first"}
       true -> {:error, "#{path} is missing. Open the tunnel first: #{tunnel}"}
     end
   end
 
-  # eh-os D-268: the installation `local` is a cluster on this computer, reached with no tunnel.
-  defp local_dir?(dir), do: Path.basename(dir) == @local
+  # eh-os D-268: `server/1` installing `local`, a cluster on this computer reached with no tunnel,
+  # whose `:server_command` has `start`. Only `local` may give `:localhost`; a reader such as
+  # `installed/1` keeps a server's words, whatever the name.
+  defp local_path?(opts), do: Keyword.get(opts, :localhost) == true
 
   # eh-os D-268: `local` serves at `ehos.localhost`, which `host/1` refuses for a server.
   defp console_host(opts, dir, tunnel) do
