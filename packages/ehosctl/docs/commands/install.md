@@ -476,7 +476,8 @@ release, in its last deployed revision.
 - If a later revision failed, `install` says so, and installs. If that revision changed the key of
   OpenBao, or `ehosctl` cannot read it, `install` refuses.
 - If `ehosctl` cannot read the name of a Secret of your own exactly, `install` refuses.
-- If somebody gave EHOS a database of your own with Helm, `install` refuses
+- If somebody gave EHOS a database of your own with Helm, or a Secret of your own for its database,
+  `install` refuses
   ([A database of your own for EHOS](#a-database-of-your-own-for-ehos)).
 
 ## A database of your own for EHOS
@@ -497,10 +498,17 @@ change nothing, if the last revision that Helm deployed has one of these values:
 | `governance.database.caSecretName` | the Secret with the certificate that signed the certificate of the database |
 | `governance.database.cloudnativepg.runtimeRoleSecret` | the Secret with your password for the server of EHOS, in the database that the chart makes |
 
-If EHOS uses a database or a password of your own, install the new version with Helm, and give the
-chart these values again. If EHOS already uses the database and the password that the chart makes,
-remove these values with Helm. Then run the command again. Helm moves no data from one database to
-another.
+If EHOS uses a database or a password of your own, make the change with Helm. Give the chart every
+value that the release has now, not only the values in this table. Helm can put a value that you
+leave out back to its default, such as the name of the Secret of a key.
+
+If EHOS already uses the database and the password that the chart makes, remove these values alone
+with Helm, and keep every other value. Then run the command again. Helm moves no data from one
+database to another.
+
+The commands do not check a revision that Helm did not deploy. If you moved EHOS to a database of
+your own and that revision failed, or if you uninstalled the release, do not run `install` or
+`upgrade`: finish the change with Helm first.
 
 ## Next steps
 

@@ -645,10 +645,12 @@ defmodule Ehosctl.Install do
            "Without them, EHOS would use the database and the password that its chart makes. " <>
              "That database can be new and empty.",
          advice:
-           "If EHOS uses a database or a password of your own, install this version with Helm, " <>
-             "and give the chart these values again. If EHOS already uses the database and the " <>
-             "password that its chart makes, remove these values with Helm, then run this " <>
-             "command again. Helm moves no data from one database to another."
+           "If EHOS uses a database or a password of your own, make this change with Helm, and " <>
+             "give the chart every value that the release has now. Helm can put a value that " <>
+             "you leave out back to its default, such as the name of the Secret of a key. If " <>
+             "EHOS already uses the database and the password that its chart makes, remove " <>
+             "these values alone with Helm, and keep every other value. Then run this command " <>
+             "again. Helm moves no data from one database to another."
        )}
 
   defp own_secrets_read(installed) do
