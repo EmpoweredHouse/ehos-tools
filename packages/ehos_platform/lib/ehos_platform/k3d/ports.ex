@@ -53,9 +53,11 @@ defmodule EhosPlatform.K3d.Ports do
   The ports of `cluster` that are taken, each with what holds it, in the order the cluster
   publishes them: EHOS's, then the registry's. `[]` when all are free.
 
-  A port that a container publishes on 127.0.0.1 is taken, also when a connection to it is
-  refused, as with Docker's userland proxy turned off. Otherwise a port is taken when `free?/2`
-  says so.
+  A port that this user cannot listen on, or that is in use, is asked by a connection, as
+  `free?/2` does. It is taken when something answers, or when a container publishes it on
+  127.0.0.1 or on every address, IPv6's included: with Docker's userland proxy turned off, such a
+  port refuses a connection while nothing in its container listens. A range of ports that
+  Docker shows as one binding, such as `0.0.0.0:442-444`, is not read.
 
   Options: `:loopback`, as `free?/2` takes it, and `:runner`, the `EhosPlatform.CommandRunner`
   that asks Docker which container publishes a port.
