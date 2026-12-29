@@ -178,9 +178,12 @@ value that is a reason:
 - a value that leaves as it is, and left as a pseudonym before. The pseudonym hid whom or what the
   value names. The review does not always show a mark for such a value.
 
-If the candidate has no export document, or EHOS refused it, no view leaves with this version. The
-review says so, with the reasons of EHOS. A recipient still gets the description of the application
-that EHOS writes.
+The business description of the application leaves only with a view. It starts to leave with the first
+view that leaves, and stops with the last one. The review does not name the description: if you
+approve the first view, you approve the description too.
+
+If the candidate has no export document, or EHOS refused it, nothing of the application leaves with
+this version. The review says that no view leaves, with the reasons of EHOS.
 
 The review compares what leaves, not the contracts. A value can start to leave because its contract
 no longer marks it as personal data. The review then shows it without that mark. To find such a

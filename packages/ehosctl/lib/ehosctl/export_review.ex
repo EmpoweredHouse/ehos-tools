@@ -9,10 +9,10 @@ defmodule Ehosctl.ExportReview do
   EHOS lists only what changes. It marks personal data, free text, and an identifier when the
   contract does not say whose it is, and each value for which the approver needs the right to
   register the application (`widens`). A side whose document EHOS refused (`paused`), or that has
-  none (`none`), lets no view leave. The description of the application still leaves, so the text
-  says that no view leaves, and never that nothing does. A state, a change or a way out that this
-  `ehosctl` does not know, as a later EHOS may give, is said as EHOS gives it, so that the text
-  neither passes over it nor takes it for another.
+  none (`none`), lets nothing leave. The business description of the application leaves only with a
+  view. EHOS does not list it, so the text speaks of the views alone. A state, a change or a way out
+  that this `ehosctl` does not know, as a later EHOS may give, is said as EHOS gives it, so that the
+  text neither passes over it nor takes it for another.
   """
 
   alias Ehosctl.Refusal
