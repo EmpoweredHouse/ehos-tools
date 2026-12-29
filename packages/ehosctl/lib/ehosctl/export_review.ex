@@ -405,6 +405,10 @@ defmodule Ehosctl.ExportReview do
   defp free_text(%{"to" => "plain"}), do: ["Free text: names inside it leave as they are."]
   defp free_text(_later), do: ["Free text: names inside it can leave."]
 
+  # `how/2` prints such a pseudonym as nobody's, so this says it also where EHOS does not mark it.
+  defp untyped_id(%{"to" => "pseudonym", "pseudonym" => %{"to" => "untyped:id"}}),
+    do: [@untyped_id]
+
   defp untyped_id(%{"untyped_id" => false}), do: []
   defp untyped_id(%{"to" => "pseudonym"}), do: [@untyped_id]
   defp untyped_id(_value), do: [@untyped_id <> " Make sure that it names no person."]

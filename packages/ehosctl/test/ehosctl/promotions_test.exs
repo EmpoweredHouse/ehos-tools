@@ -1145,6 +1145,7 @@ defmodule Ehosctl.PromotionsTest do
               {"author_id", "ehos.person", false},
               {"member_id", "member", false},
               {"batch_id", "untyped:id", true},
+              {"lot_id", "untyped:id", false},
               {"later_id", "member\e[2J", false}
             ] do
           value(field, %{
@@ -1170,6 +1171,8 @@ defmodule Ehosctl.PromotionsTest do
                  Label: "Label of member_id".
                - batch_id: as a pseudonym. The contract does not say what this identifier names.
                  Label: "Label of batch_id".
+               - lot_id: as a pseudonym. The contract does not say what this identifier names.
+                 Label: "Label of lot_id".
                - later_id: as a pseudonym of "member\e[2J".
                  Label: "Label of later_id".
              The pseudonym of a person who signs in through EHOS is the same in every application. So a recipient can join what the applications let out about that person.
