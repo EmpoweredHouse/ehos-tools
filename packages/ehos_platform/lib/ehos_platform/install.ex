@@ -170,6 +170,7 @@ defmodule EhosPlatform.Install do
   # The Secret of the pseudonym key the chart makes for the role `ei` when
   # `ei.pseudonymKey.existingSecret` is empty.
   @ei_pseudonym_key "ehos-ei-pseudonym-key"
+  @ei_deployment "ehos-ei"
   # eh-os D-36: the SMTP server's password, in EHOS's namespace, which the chart names.
   @smtp_secret "ehos-smtp"
   # eh-os D-222: the client secret of the installation's GitHub App, in EHOS's namespace, under
@@ -2084,17 +2085,21 @@ defmodule EhosPlatform.Install do
   before Helm recorded its end, which may be after Helm applied some or all of its objects. Its
   `:applied` says which, from the image of EHOS each Deployment in `ehos-system` names, by
   digest: `true` when one or more name the pending revision's image, so that its EHOS may have
-  started and migrated its database, also when the deployed revision names that image too;
-  `false` when no Deployment is there, or when every image of EHOS they name is the deployed
-  revision's alone; and `nil` when that cannot be told: the pending revision names no digest, the
-  Deployments name no image of EHOS or one of another revision, such as a
-  failed one between the two, neither revision names its `image.repository`, or the revision or
-  the Deployments could not be read. An image of EHOS is one from the `image.repository` of the
+  started and migrated its database; `false` when no Deployment is there, or when every image of
+  EHOS they name is the deployed revision's; and `nil` when that cannot be told: the pending
+  revision names no digest, the Deployments name no image of EHOS or one of another revision, such
+  as a failed one between the two, neither revision names its `image.repository`, or the revision
+  or the Deployments could not be read. An image of EHOS is one from the `image.repository` of the
   pending revision, the deployed one or a revision between the two, or one by the digest of the
   deployed revision or of a revision between. Before it gives `false` where a Deployment runs the
   deployed image, it reads the values of each revision between, and gives `nil` instead when one
   names no digest or cannot be read, when the history no longer lists one, or when more than 20
   are between.
+
+  When both revisions name one image, the Deployment of the role `ei` tells instead, if one of the
+  two runs the role and the other does not: `true` when it is there and the pending one runs the
+  role, or is gone and the pending one does not, else `false`. If both have the same setting of the
+  role, it is `nil`.
 
   Options as `server/1`'s: `:name`, `:home`, `:runner`, `:server_command`, `:name_option`,
   `:name_in_commands`.
@@ -2353,8 +2358,7 @@ defmodule EhosPlatform.Install do
   # ehos-tools#1253: a pending revision whose objects Helm applied, even in part, is ended by a
   # rollback to itself, never to the deployed one, whose EHOS would run on a database the pending
   # one may have migrated. The chart runs EHOS's image by digest only, so the digest tells
-  # the two apart. With one image it does not, and the change ends the same way: going back would
-  # undo what was asked for last, such as the stop of the role `ei`.
+  # the two apart.
   defp placed(%{status: status, revision: revision} = last, read, running)
        when status in @pending do
     on_release = read.release ++ ["--output", "json"]
@@ -2365,7 +2369,7 @@ defmodule EhosPlatform.Install do
         since = since_deployed({revision, values}, between)
 
         Map.merge(last, %{
-          applied: applied(read, values, between, running.digest),
+          applied: applied(read, values, between, running),
           seal: pending_seal(since, values, running),
           ei: pending_role(since, running)
         })
@@ -2615,10 +2619,30 @@ defmodule EhosPlatform.Install do
 
   defp seal_kept(names), do: names |> with_seal_defaults() |> seal()
 
-  defp applied(read, values, between, deployed) do
-    with pending when is_binary(pending) <- recorded_digest(at(values, ["image", "digest"])),
-         {:ok, deployments} <- deployments(read.target) do
-      images = List.flatten(deployments)
+  defp applied(read, values, between, %{digest: deployed} = running) do
+    case recorded_digest(at(values, ["image", "digest"])) do
+      nil -> nil
+      ^deployed -> applied_role(read.target, role_on?(recorded(values)), role_on?(running))
+      pending -> applied_image(read, values, between, {pending, deployed})
+    end
+  end
+
+  # A change of the settings alone has the deployed image. Helm deletes the Deployment of the role
+  # when it applies a revision without it. So a rollback goes to the revision that the cluster has:
+  # it neither starts a role that was stopped nor leaves the pods of one, which only a change from
+  # the revision with them deletes.
+  defp applied_role(_target, same, same), do: nil
+
+  defp applied_role(target, runs?, _ran?) do
+    case deployments(target) do
+      {:ok, deployments} -> List.keymember?(deployments, @ei_deployment, 0) == runs?
+      _untold -> nil
+    end
+  end
+
+  defp applied_image(read, values, between, {pending, deployed}) do
+    with {:ok, deployments} <- deployments(read.target) do
+      images = Enum.flat_map(deployments, fn {_name, images} -> images end)
 
       cond do
         Enum.any?(images, &by?(&1, pending)) -> true
@@ -2702,7 +2726,7 @@ defmodule EhosPlatform.Install do
   defp by?(_image, nil), do: false
   defp by?(image, digest), do: String.ends_with?(image, "@" <> digest)
 
-  # The images each Deployment in `ehos-system` names for its pods' containers.
+  # The name of each Deployment in `ehos-system`, and the images it names for its pods' containers.
   defp deployments(target) do
     args =
       kubectl_args(target, [
@@ -2717,7 +2741,7 @@ defmodule EhosPlatform.Install do
 
     with {output, 0} <- target.runner.run("kubectl", args),
          {:ok, %{"items" => items}} when is_list(items) <- object_in(output) do
-      {:ok, for(%{} = item <- items, do: images(item))}
+      {:ok, for(%{} = item <- items, do: {at(item, ["metadata", "name"]), images(item)})}
     end
   end
 

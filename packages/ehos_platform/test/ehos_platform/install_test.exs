@@ -7981,26 +7981,35 @@ defmodule EhosPlatform.InstallTest do
       end
     end
 
-    # A change of the settings alone. Its rollback to itself keeps what was asked for last.
-    test "says a pending revision with the deployed image is applied when a Deployment names it",
-         %{
-           opts: opts,
-           home: home
-         } do
-      for {deployments, applied} <- [
-            {[deployment([@digest]), deployment(["openbao:2"])], true},
-            {[], false},
-            {[deployment(["openbao:2"])], nil}
+    # A change of the settings alone. The way out is the revision that the cluster has: it neither
+    # starts a role that was stopped nor leaves the pods of one.
+    test "tells by the Deployment of the role ei if a change of it is applied that keeps the image",
+         %{opts: opts, home: home} do
+      role = &{Jason.encode!(%{"image" => %{"digest" => @digest}, "ei" => %{"enabled" => &1}}), 0}
+      ehos = deployment([@digest], "ehos-governance")
+      with_role = [ehos, deployment([@digest], "ehos-ei")]
+
+      for {deployed, pending, answer, applied} <- [
+            {true, false, {%{"items" => with_role}, 0}, false},
+            {true, false, {%{"items" => [ehos]}, 0}, true},
+            {true, false, {%{"items" => []}, 0}, true},
+            {false, true, {%{"items" => with_role}, 0}, true},
+            {false, true, {%{"items" => [ehos]}, 0}, false},
+            {nil, true, {%{"items" => [ehos]}, 0}, false},
+            {true, false, {"Unable to connect", 1}, nil}
           ] do
+        {body, status} = answer
+
         mock_runs([
           {"helm", history([{4, "deployed"}, {5, "pending-upgrade"}])},
-          {"helm", values(@digest)},
+          {"helm", role.(deployed)},
           {"helm", manifest(nil)},
-          {"helm", values(@digest)},
-          {"kubectl", {Jason.encode!(%{"items" => deployments}, pretty: true), 0}}
+          {"helm", role.(pending)},
+          {"kubectl", {Jason.encode!(body, pretty: true), status}}
         ])
 
-        assert Install.installed(opts) == {:ok, pending_upgrade(applied)}
+        assert {{^deployed, ^pending, ^answer}, {:ok, %{last: %{applied: ^applied, ei: 5}}}} =
+                 {{deployed, pending, answer}, Install.installed(opts)}
 
         assert drain() ==
                  Enum.map(helm_reads(home, 4) ++ [pending_values(home, 5)], &{:helm, &1}) ++
@@ -8008,9 +8017,10 @@ defmodule EhosPlatform.InstallTest do
       end
     end
 
-    test "cannot tell whether a pending revision is applied when it names no digest or cannot be read",
+    test "cannot tell whether a pending revision is applied when it names the deployed image and keeps the role ei, or cannot be read",
          %{opts: opts, home: home} do
       for {answers, read_deployments?, seal} <- [
+            {[{"helm", values(@digest)}], false, nil},
             {[{"helm", {Jason.encode!(%{"installed" => @installed}), 0}}], false, nil},
             {[{"helm", {"Error: timed out\n", 1}}], false, :unread},
             {[{"helm", {:error, :timeout}}], false, :unread},

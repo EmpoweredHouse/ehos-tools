@@ -1,7 +1,7 @@
 project: ehos_platform
 kind: Changed
 body: |-
-    `EhosPlatform.Install.installed/1` gives `applied: true` for a pending revision with the image of the deployed one, if a Deployment names that image. Before, it gave `nil`. A rollback to the pending revision then ends the change and keeps what it set.
+    `EhosPlatform.Install.installed/1` tells if Helm applied a pending revision that turned the role `ei` on or off and has the image of the deployed one: `:applied` is then as the Deployment of the role says. Before, it was `nil`, as it still is if both have the same setting of the role.
 time: 2026-12-29T21:46:01.000000+01:00
 custom:
     Breaking: "No"
