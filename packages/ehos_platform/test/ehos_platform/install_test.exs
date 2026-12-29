@@ -7975,10 +7975,36 @@ defmodule EhosPlatform.InstallTest do
       end
     end
 
-    test "cannot tell whether a pending revision is applied when it names the deployed image or cannot be read",
+    # A change of the settings alone. Its rollback to itself keeps what was asked for last.
+    test "says a pending revision with the deployed image is applied when a Deployment names it",
+         %{
+           opts: opts,
+           home: home
+         } do
+      for {deployments, applied} <- [
+            {[deployment([@digest]), deployment(["openbao:2"])], true},
+            {[], false},
+            {[deployment(["openbao:2"])], nil}
+          ] do
+        mock_runs([
+          {"helm", history([{4, "deployed"}, {5, "pending-upgrade"}])},
+          {"helm", values(@digest)},
+          {"helm", manifest(nil)},
+          {"helm", values(@digest)},
+          {"kubectl", {Jason.encode!(%{"items" => deployments}, pretty: true), 0}}
+        ])
+
+        assert Install.installed(opts) == {:ok, pending_upgrade(applied)}
+
+        assert drain() ==
+                 Enum.map(helm_reads(home, 4) ++ [pending_values(home, 5)], &{:helm, &1}) ++
+                   [{:kubectl, deployments_read(home)}]
+      end
+    end
+
+    test "cannot tell whether a pending revision is applied when it names no digest or cannot be read",
          %{opts: opts, home: home} do
       for {answers, read_deployments?, seal} <- [
-            {[{"helm", values(@digest)}], false, nil},
             {[{"helm", {Jason.encode!(%{"installed" => @installed}), 0}}], false, nil},
             {[{"helm", {"Error: timed out\n", 1}}], false, :unread},
             {[{"helm", {:error, :timeout}}], false, :unread},

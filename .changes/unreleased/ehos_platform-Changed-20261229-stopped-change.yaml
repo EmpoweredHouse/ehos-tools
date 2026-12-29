@@ -1,0 +1,8 @@
+project: ehos_platform
+kind: Changed
+body: |-
+    `EhosPlatform.Install.installed/1` gives `applied: true` for a pending revision with the image of the deployed one, if a Deployment names that image. Before, it gave `nil`. A rollback to the pending revision then ends the change and keeps what it set.
+time: 2026-12-29T21:46:01.000000+01:00
+custom:
+    Breaking: "No"
+    Issue: EmpoweredHouse/ehos_contract#808

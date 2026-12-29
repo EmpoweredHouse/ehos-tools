@@ -2080,9 +2080,10 @@ defmodule EhosPlatform.Install do
   before Helm recorded its end, which may be after Helm applied some or all of its objects. Its
   `:applied` says which, from the image of EHOS each Deployment in `ehos-system` names, by
   digest: `true` when one or more name the pending revision's image, so that its EHOS may have
-  started and migrated its database; `false` when no Deployment is there, or when every image of
-  EHOS they name is the deployed revision's; and `nil` when that cannot be told: the two revisions
-  name one image, the Deployments name no image of EHOS or one of another revision, such as a
+  started and migrated its database, also when the deployed revision names that image too;
+  `false` when no Deployment is there, or when every image of EHOS they name is the deployed
+  revision's alone; and `nil` when that cannot be told: the pending revision names no digest, the
+  Deployments name no image of EHOS or one of another revision, such as a
   failed one between the two, neither revision names its `image.repository`, or the revision or
   the Deployments could not be read. An image of EHOS is one from the `image.repository` of the
   pending revision, the deployed one or a revision between the two, or one by the digest of the
@@ -2348,7 +2349,8 @@ defmodule EhosPlatform.Install do
   # ehos-tools#1253: a pending revision whose objects Helm applied, even in part, is ended by a
   # rollback to itself, never to the deployed one, whose EHOS would run on a database the pending
   # one may have migrated. The chart runs EHOS's image by digest only, so the digest tells
-  # the two apart.
+  # the two apart. With one image it does not, and the change ends the same way: going back would
+  # undo what was asked for last, such as the stop of the role `ei`.
   defp placed(%{status: status, revision: revision} = last, read, running)
        when status in @pending do
     on_release = read.release ++ ["--output", "json"]
@@ -2600,8 +2602,7 @@ defmodule EhosPlatform.Install do
   defp seal_kept(names), do: names |> with_seal_defaults() |> seal()
 
   defp applied(read, values, between, deployed) do
-    with pending when is_binary(pending) and pending != deployed <-
-           recorded_digest(at(values, ["image", "digest"])),
+    with pending when is_binary(pending) <- recorded_digest(at(values, ["image", "digest"])),
          {:ok, deployments} <- deployments(read.target) do
       images = List.flatten(deployments)
 
