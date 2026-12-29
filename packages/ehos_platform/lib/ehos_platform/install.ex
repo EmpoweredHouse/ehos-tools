@@ -2268,7 +2268,8 @@ defmodule EhosPlatform.Install do
 
       {:ok,
        Map.merge(named, %{
-         ei: runs? == true,
+         # A chart from before the role has no values for its key, and ignores `ei.enabled`.
+         ei: runs? == true and is_map(at(values, ["ei", "pseudonymKey"])),
          own_pseudonym: is_map_key(own, "ei.pseudonymKey.existingSecret")
        })}
     end

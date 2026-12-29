@@ -237,7 +237,9 @@ defmodule EhosPlatform.RecoveryCheck do
       if is_pseudonym(value):
           found["ei-pseudonym-sha256"] = hashlib.sha256(value).hexdigest()
           return found
-      runs = given(running, "ei.enabled") is True
+      # A chart from before the role has no values for its key, and ignores ei.enabled.
+      runs = given(running, "ei.enabled") is True and isinstance(
+          given(running, "ei.pseudonymKey"), dict)
       own = named(running, PSEUDONYM, OBJECT_NAME, None) is not None
       if held is not None or runs or own or "ei-pseudonym-sha256" in (answer["record"] or {}):
           answer["lacking"] = {

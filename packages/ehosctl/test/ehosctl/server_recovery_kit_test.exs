@@ -23,7 +23,7 @@ defmodule Ehosctl.ServerRecoveryKitTest do
 
   @seal ~s("secrets":{"seal":{"currentKeyId":"ehos-2","previousKeyId":"ehos-1"}})
   @values "{#{@seal}}"
-  @with_ei ~s({#{@seal},"ei":{"enabled":true}})
+  @with_ei ~s({#{@seal},"ei":{"enabled":true,"pseudonymKey":{"existingSecret":""}}})
 
   # Once the role `ei` ran, or must have a key, its first run no longer ends the life of a kit.
   @until_a_key_changes "the next `ehosctl server up`, `allow` or `admin remove`, and until one of these keys changes"

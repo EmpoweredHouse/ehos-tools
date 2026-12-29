@@ -669,7 +669,8 @@ defmodule Ehosctl.ServerRestoreKeysTest do
     end
 
     test "that its Secret does not hold is not written, and is named", %{sealed: file} do
-      on = %{values: ~s({"secrets":{"seal":{"currentKeyId":"ehos-1"}},"ei":{"enabled":true}})}
+      role = ~s("ei":{"enabled":true,"pseudonymKey":{"existingSecret":""}})
+      on = %{values: ~s({"secrets":{"seal":{"currentKeyId":"ehos-1"}},#{role}})}
       other = %{@pseudonym => %{"key" => @other_pseudonym_key}}
 
       keep_off =

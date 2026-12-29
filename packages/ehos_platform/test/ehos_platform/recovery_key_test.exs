@@ -168,7 +168,12 @@ defmodule EhosPlatform.RecoveryKeyTest do
          %{opts: opts} do
       last_kit = %{"ehos-recovery-kit" => %{"second-factor-sha256" => hash(@second_factor)}}
 
-      for values <- [@values, Map.put(@values, "ei", ei(false))],
+      # The chart of an EHOS from before the role ei ignores the setting that turns it on.
+      before_the_role = %{"enabled" => true}
+
+      for values <- [
+            @values | Enum.map([ei(false), before_the_role], &Map.put(@values, "ei", &1))
+          ],
           record <- [%{}, last_kit] do
         mock_cluster([{1, "deployed", values}], Map.merge(chart_secrets(), record))
         assert {:ok, [_current, _second_factor], nil} = RecoveryKey.read(opts)

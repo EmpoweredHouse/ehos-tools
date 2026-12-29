@@ -386,7 +386,8 @@ defmodule Ehosctl.ServerExportAgeTest do
         {~s([{"revision":1,"status":"deployed","updated":"","description":""}]), 0}
 
       "helm", ["get", "values" | _args], _limit ->
-        {~s({"secrets":{"seal":{"currentKeyId":"ehos-1"}},"ei":{"enabled":true}}), 0}
+        {~s({"secrets":{"seal":{"currentKeyId":"ehos-1"}},"ei":{"enabled":true,"pseudonymKey":{"existingSecret":""}}}),
+         0}
     end)
 
     stub(Ehosctl.CommandRunnerMock, :run, fn

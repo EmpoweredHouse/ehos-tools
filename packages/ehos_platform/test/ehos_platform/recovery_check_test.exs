@@ -160,6 +160,15 @@ defmodule EhosPlatform.RecoveryCheckTest do
       refute explanation =~ @by_hand
     end
 
+    test "miss no pseudonym key where the chart is from before the role ei, which it ignores",
+         context do
+      revisions = [{1, "deployed", Map.put(@values, "ei", %{"enabled" => true})}]
+      check = both(cluster(revisions: revisions), context)
+
+      assert check.lacking == nil
+      assert RecoveryCheck.warnings(check, "acme") == []
+    end
+
     # T-67: the other keys are compared all the same.
     test "warn of a pseudonym key that the cluster must have and does not", context do
       with_pseudonym = Map.put(@kit, "ei-pseudonym", @pseudonym)
