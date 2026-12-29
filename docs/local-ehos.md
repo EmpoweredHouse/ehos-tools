@@ -198,15 +198,34 @@ This way needs more than the first one:
   token can read each package that you can see, and EHOS copies it into each environment of the
   cluster.
 
-1. In the checkout of eh-os, give the cluster the token, then deploy EHOS again. Do this one time
-   for each cluster. `read -rs` waits for the token without showing it, and keeps it out of the
-   history of your shell. `kubectl` reads the token from its standard input. So other users of the
-   computer do not see it in the list of processes, and no program gets it in its environment.
+1. In the checkout of eh-os, give the cluster the token. Do this one time for each cluster.
+   Replace `<your GitHub user>` in this command, then run it. It waits for the token and shows no
+   prompt. Paste the token, then press Enter. The terminal does not show the token.
 
    ```sh
-   (unset v; set +ax; IFS= read -rs v &&
-     printf '{"auths":{"ghcr.io":{"username":"%s","password":"%s"}}}' '<your GitHub user>' "$v" |
+   (unset v; set +ax; IFS= read -rs v && [ -n "$v" ] &&
+     printf '%s:%s' '<your GitHub user>' "$v" | base64 | tr -d '\n' |
+     sed 's/.*/{"auths":{"ghcr.io":{"auth":"&"}}}/' |
      kubectl --context k3d-ehos -n ehos-system create secret docker-registry ehos-pull-credential --from-file=.dockerconfigjson=/dev/stdin)
+   ```
+
+   `kubectl` then prints `secret/ehos-pull-credential created`. If the command prints nothing, the
+   token was empty and the cluster got no credential: run the command again.
+
+   If `kubectl` prints `AlreadyExists`, the cluster has a credential already. To replace it, delete
+   it, then run the command above again:
+
+   ```sh
+   kubectl --context k3d-ehos -n ehos-system delete secret ehos-pull-credential
+   ```
+
+   The shell does not keep the token in its history. `kubectl` reads the token from its standard
+   input. So other users of the computer do not see it in the list of processes, and no program
+   gets it in its environment.
+
+   Then deploy EHOS again:
+
+   ```sh
    mix ehos.cluster deploy
    ```
 
