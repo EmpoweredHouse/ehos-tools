@@ -12,6 +12,11 @@ defmodule EhosPlatform.Tools do
   pinned beside them, apart from `all/0`: no command of this package runs it, and `ehosctl server up`
   does not need it.
 
+  `k3d`, which makes a local cluster (`EhosPlatform.K3d`, eh-os D-268), is pinned beside them,
+  apart from `all/0` too: a server needs it neither to be made nor to be installed into. It is not
+  in `for_program/1` yet, so a caller that runs a program's pin through it runs the system's k3d
+  until that caller can install this one, as `ehosctl local` will.
+
   `ssh`, `sh` and `gh` are the system's, at whatever version it has.
   """
 
@@ -22,6 +27,8 @@ defmodule EhosPlatform.Tools do
   ]
 
   @age %{tool: "age", program: "age", version: "1.3.2"}
+
+  @k3d %{tool: "k3d", program: "k3d", version: "5.9.0"}
 
   @typedoc "A pinned tool: its name to mise, the program it gives, and its version."
   @type t :: %{tool: String.t(), program: String.t(), version: String.t()}
@@ -44,6 +51,16 @@ defmodule EhosPlatform.Tools do
   """
   @spec age() :: t()
   def age, do: @age
+
+  @doc """
+  The pinned `k3d`, which makes, starts, stops and deletes a local cluster (eh-os D-268): the one
+  eh-os's `.tool-versions` pins, which its Cluster job runs.
+
+      iex> EhosPlatform.Tools.k3d()
+      %{tool: "k3d", program: "k3d", version: "5.9.0"}
+  """
+  @spec k3d() :: t()
+  def k3d, do: @k3d
 
   @doc """
   The pinned tool that gives `program`, or `nil` for one that is the system's.
