@@ -2640,19 +2640,22 @@ defmodule EhosPlatform.Install do
     end
   end
 
-  defp applied_image(read, values, between, {pending, deployed}) do
-    with {:ok, deployments} <- deployments(read.target) do
-      images = Enum.flat_map(deployments, fn {_name, images} -> images end)
-
-      cond do
-        Enum.any?(images, &by?(&1, pending)) -> true
-        deployments == [] -> false
-        # Only the deployed image can give `false`: without it, the revisions between say nothing.
-        not Enum.any?(images, &by?(&1, deployed)) -> nil
-        true -> deployed_alone(images, read, values, between, deployed)
-      end
-    else
+  defp applied_image(read, values, between, digests) do
+    case deployments(read.target) do
+      {:ok, []} -> false
+      {:ok, deployments} -> applied_by_images(deployments, read, values, between, digests)
       _untold -> nil
+    end
+  end
+
+  defp applied_by_images(deployments, read, values, between, {pending, deployed}) do
+    images = Enum.flat_map(deployments, fn {_name, images} -> images end)
+
+    cond do
+      Enum.any?(images, &by?(&1, pending)) -> true
+      # Only the deployed image can give `false`: without it, the revisions between say nothing.
+      not Enum.any?(images, &by?(&1, deployed)) -> nil
+      true -> deployed_alone(images, read, values, between, deployed)
     end
   end
 
