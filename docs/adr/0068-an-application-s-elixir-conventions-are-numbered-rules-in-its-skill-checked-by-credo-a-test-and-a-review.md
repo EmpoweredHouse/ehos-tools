@@ -108,8 +108,8 @@ These conventions are in the written set, and we did not take them:
   review.
 - Good, because the rules cover defects too, not only style: a migration that never runs, a foreign
   key with no index, a job that repeats a permanent error.
-- Good, because the database does the work of a query. In the trial below, a query takes 10 ms or
-  less, where the old code took 190 and 46 ms.
+- Good, because the database does the work of a query. In the trial below, the query that finds who
+  gets a reminder takes 10 ms or less, where the old code took 190 and 46 ms.
 - Good, because a new application gets no new dependency. Its `mix precommit` took 3.17 s before
   this change and 3.17 s after it, the median of 5 runs on one machine.
 - Good, because `mix precommit` of an existing application checks nothing new.
