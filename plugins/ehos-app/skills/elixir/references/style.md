@@ -88,6 +88,8 @@ Each of these reads well line by line and breaks on the next input:
 - **No `length/1` to test a list's shape** (Credo's `Warning.ExpensiveEmptyEnumCheck` for the
   empty case): match on `[]`, `[_]`, `[_, _ | _]`, which is constant time and reads as the case it
   handles.
+- **Two filters are one pass**: `Enum.filter/2` with both conditions, not `Enum.filter/2` beside
+  `Enum.reject/2` (Credo's `Refactor.FilterReject` and `Refactor.RejectFilter`).
 - **Look for the named function before `Enum.reduce/3`**: `Map.new/2`, `Enum.group_by/3`,
   `Enum.split_with/2`, `Enum.frequencies_by/2`, `Enum.sum_by/2`. `for` filters and maps in one
   pass, or by a pattern.

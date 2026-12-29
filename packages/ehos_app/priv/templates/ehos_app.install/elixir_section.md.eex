@@ -104,7 +104,9 @@ it is the router's pipelines' and the context's, which takes the actor.
 - **`\\` only on a public function, for `opts`** read with `Keyword.validate!/2`. A number or a text
   with a meaning is a module attribute with its unit: `@link_ttl_seconds`.
 - **Bind the result of an `if`**, never rebind inside it. **No `acc ++ [item]` in a loop, no
-  `length/1` to test a list's shape**, a predicate ends in `?` and never starts with `is_`.
+  `length/1` to test a list's shape**, no `Enum.filter/2` beside an `Enum.reject/2`: one pass has
+  both conditions. A predicate ends in `?` and never starts with `is_`, and a guard is positive:
+  `is_binary(code)`, not `not is_nil(code)`.
 - **In a contract's part**, `evolve/2` may end in `def evolve(state, _), do: state`, the order in
   which a decision refuses is the contract's, and a callback has `@impl` in place of a `@spec`.
 - <%= if @credo do %>`.credo.exs` holds what Credo can check<%= if @strict do %>, strict<% end %>; `mix precommit` runs it, and `ehosctl verify`
