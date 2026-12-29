@@ -68,7 +68,7 @@ truth; the reasoning lives in the doc named in the heading, not here.
 - [ ] Reversible: `change` that Ecto can invert, or both `up` and `down`.
 - [ ] Rule 16 of `ehos-app:elixir`: a generator made the file, and no one wrote its version by
       hand. The version is a time in UTC. One later than the commit that adds the file was written
-      by hand (`TZ=UTC git log --diff-filter=A --date=iso-local --format=%ad -- <file>`). One that
+      by hand (`TZ=UTC git log --diff-filter=A --date=iso-local --format=%cd -- <file>`). One that
       ends in `00` is a sign and no proof, since the clock gives it once in 60: ask.
 - [ ] Rule 16, indexes: a new foreign key, and a column that a query of the change filters or sorts
       by, has its index.
