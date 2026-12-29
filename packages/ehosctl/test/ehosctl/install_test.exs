@@ -59,6 +59,7 @@ defmodule Ehosctl.InstallTest do
            warnings: [],
            failed_seal: nil,
            failed_ei: nil,
+           failed_version: nil,
            removed: nil,
            unchecked: [],
            revision: nil,
@@ -1068,22 +1069,36 @@ defmodule Ehosctl.InstallTest do
       on = %{revision: 32, running: @running, ei: true}
       off = %{on | ei: false}
       none = %{revision: nil, running: :none, ei: nil}
-      other = &%{revision: &1, version: "0.51.0"}
+      removed = "Run `#{helm} uninstall ehos` to remove it, because nothing ran before it."
 
       for {installed, applied, ei, way_out} <- [
             {on, true, nil, itself},
-            {on, true, other.(34),
+            {on, true, 34,
              itself <> " The role ei runs in revision 32, and not in revision 34." <> chosen},
-            {on, false, other.(33),
-             back <> " The role ei runs in revision 32, and not in revision 33." <> chosen},
-            {off, true, other.(34),
+            # The pending revision has the setting of the deployed one then.
+            {on, true, 33,
+             itself <>
+               " The role ei runs in revision 32 and revision 34, and not in revision 33." <>
+               chosen},
+            {off, false, 33,
+             back <>
+               " The role ei runs in revision 33, and not in revision 32 or revision 34." <>
+               chosen},
+            {off, true, 34,
              itself <> " The role ei runs in revision 34, and not in revision 32." <> chosen},
-            {none, true, other.(34), itself <> " The role ei runs in revision 34." <> chosen},
+            {none, true, 34, itself <> " The role ei runs in revision 34." <> chosen},
+            {none, true, 33,
+             itself <> " The role ei runs in revision 33, and not in revision 34." <> chosen},
+            # The uninstall leaves no role.
+            {none, false, 34, removed},
             {on, true, :unread,
              itself <>
                " The role ei runs in revision 32. ehosctl could not read each later revision, " <>
                "and one of them can have stopped it." <> chosen},
-            {off, true, :unread, itself}
+            {off, true, :unread,
+             itself <>
+               " ehosctl could not read each later revision, and one of them can run the role " <>
+               "ei." <> chosen}
           ] do
         last = %{
           revision: 34,
@@ -1097,6 +1112,32 @@ defmodule Ehosctl.InstallTest do
         assert Ehosctl.Install.settled(Map.put(installed, :last, last), "acme", []) ==
                  {:error, :failed,
                   head <> way_out <> " Then run this command again. ehosctl changed nothing."}
+      end
+    end
+
+    # The way out is the deployed revision, also after a later one that stopped the role.
+    test "says that the deployed revision runs the role ei when an uninstall stopped" do
+      stub_home("/home/someone")
+
+      helm =
+        "helm --kubeconfig /home/someone/.ehos/acme/kubeconfig --kube-context ehos-acme -n ehos-system"
+
+      last = %{revision: 33, status: "uninstalling", description: "Deletion in progress"}
+      head = pending("acme", "revision 33 of Helm, is uninstalling (Deletion in progress)", helm)
+      back = "Run `#{helm} rollback ehos 32`, the last deployed revision, to end it."
+
+      runs =
+        " The role ei runs in revision 32. A rollback gives the role the setting of the revision " <>
+          "that it goes to. While the role runs, production data can leave the installation. " <>
+          "After the rollback, give --no-ei to ehosctl install or ehosctl upgrade to stop the " <>
+          "role, or --ei to run it."
+
+      for {ei, said} <- [{true, runs}, {false, ""}, {nil, ""}] do
+        installed = %{revision: 32, running: @running, ei: ei, last: last}
+
+        assert Ehosctl.Install.settled(installed, "acme", []) ==
+                 {:error, :failed,
+                  head <> back <> said <> " Then run this command again. ehosctl changed nothing."}
       end
     end
 
@@ -2541,7 +2582,7 @@ defmodule Ehosctl.InstallTest do
       running: running
     } do
       last = %{revision: 5, status: "failed", description: "context deadline exceeded"}
-      other = %{failed_ei: %{revision: 5, version: "0.51.0"}, last: last}
+      other = %{failed_ei: 5, failed_version: "0.51.0", last: last}
       on_4 = %{running: running, revision: 4}
 
       for {now, why} <- [
@@ -2596,7 +2637,7 @@ defmodule Ehosctl.InstallTest do
       still =
         " The role ei can still run. While it runs, production data can leave the installation."
 
-      failed = %{revision: 5, version: "0.51.0"}
+      failed = 5
       after_helm = %EhosPlatform.Failure{said: "The console did not answer.", applied: true}
 
       for {now, argv, answer, said} <- [
@@ -3012,6 +3053,7 @@ defmodule Ehosctl.InstallTest do
              warnings: [],
              failed_seal: nil,
              failed_ei: nil,
+             failed_version: nil,
              removed: nil,
              unchecked: [],
              revision: nil,

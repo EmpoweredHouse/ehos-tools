@@ -1449,28 +1449,28 @@ defmodule Ehosctl.Install do
   end
 
   # Why nobody can tell if the role runs: what each revision of Helm does with it, else `nil`.
-  defp role_unknown(%{failed_ei: %{revision: revision}, running: :none}),
-    do:
-      "Helm has no deployed revision of EHOS. The role runs in revision #{revision}, and Helm can " <>
-        "have applied that one."
-
-  defp role_unknown(%{failed_ei: %{revision: revision}, ei: true} = installed),
-    do:
-      "The role runs in #{deployed(installed)} of Helm, the last deployed one. Revision " <>
-        "#{revision} came later and stops it, and Helm can have applied that one."
-
-  defp role_unknown(%{failed_ei: %{revision: revision}} = installed),
-    do:
-      "The role does not run in #{deployed(installed)} of Helm, the last deployed one. Revision " <>
-        "#{revision} came later and runs it, and Helm can have applied that one."
-
-  # Where the role does not run, the warning of these revisions is enough: no data leaves.
-  defp role_unknown(%{ei: true, unchecked: [_ | _]} = installed),
+  # Where the role does not run, the warning of the unread revisions is enough: no data leaves.
+  defp role_unknown(%{failed_ei: nil, ei: true, unchecked: [_ | _]} = installed),
     do:
       "The role runs in #{deployed(installed)} of Helm, the last deployed one. ehosctl could not " <>
         "read each later revision, and one of them can have stopped it."
 
-  defp role_unknown(_installed), do: nil
+  defp role_unknown(%{failed_ei: nil}), do: nil
+
+  defp role_unknown(%{failed_ei: revision, running: :none}),
+    do:
+      "Helm has no deployed revision of EHOS. The role runs in revision #{revision}, and Helm can " <>
+        "have applied that one."
+
+  defp role_unknown(%{failed_ei: revision, ei: true} = installed),
+    do:
+      "The role runs in #{deployed(installed)} of Helm, the last deployed one. Revision " <>
+        "#{revision} came later and stops it, and Helm can have applied that one."
+
+  defp role_unknown(%{failed_ei: revision} = installed),
+    do:
+      "The role does not run in #{deployed(installed)} of Helm, the last deployed one. Revision " <>
+        "#{revision} came later and runs it, and Helm can have applied that one."
 
   # A command without the flags, such as `resources add-database`, and an upgrade to the version
   # that runs, which installs nothing, name the command that takes them. It stops the role: a
@@ -1492,20 +1492,15 @@ defmodule Ehosctl.Install do
     end
   end
 
-  # A newer EHOS of the change that failed can have changed the database already, and an older one
+  # A newer EHOS of a change that failed can have changed the database already, and an older one
   # can fail on that: then the command moves on to the newer one.
-  defp role_command(%{failed_ei: failed}, name, version) do
+  defp role_command(%{failed_version: failed}, name, version) do
     on = "--installation #{EhosPlatform.Shell.word(name)}"
 
-    if newer?(failed, version),
-      do: "ehosctl upgrade #{on} --to #{EhosPlatform.Shell.word(failed.version)} --no-ei",
+    if is_binary(failed) and Version.compare(failed, version) == :gt,
+      do: "ehosctl upgrade #{on} --to #{EhosPlatform.Shell.word(failed)} --no-ei",
       else: "ehosctl install #{on} --version #{EhosPlatform.Shell.word(version)} --no-ei"
   end
-
-  defp newer?(%{version: theirs}, version) when is_binary(theirs),
-    do: Version.compare(theirs, version) == :gt
-
-  defp newer?(_failed, _version), do: false
 
   @doc """
   Whether the role `ei` can run now, as `installed` says: the deployed revision runs it, or a later
@@ -2112,31 +2107,53 @@ defmodule Ehosctl.Install do
     Output.mentioned([" Run ", {:command, command}, tail], " " <> capitalized(words))
   end
 
-  defp role_after(%{ei: %{revision: revision}}, %{running: :none}),
-    do: " The role ei runs in revision #{revision}." <> role_chosen()
+  defp role_after(last, installed) do
+    case role_runs(last, installed) do
+      nil ->
+        ""
 
-  defp role_after(%{ei: %{revision: revision}}, %{ei: true} = installed),
+      said ->
+        " #{said} A rollback gives the role the setting of the revision that it goes to. While " <>
+          "the role runs, production data can leave the installation. After the rollback, give " <>
+          "--no-ei to ehosctl install or ehosctl upgrade to stop the role, or --ei to run it."
+    end
+  end
+
+  # Which revisions run the role, where they differ or where nobody can tell; else `nil`. An
+  # uninstall, the way out where Helm applied nothing over nothing, leaves no role.
+  defp role_runs(%{applied: false}, %{running: :none}), do: nil
+
+  defp role_runs(%{ei: :unread}, %{ei: true} = installed),
     do:
-      " The role ei runs in #{deployed(installed)}, and not in revision #{revision}." <>
-        role_chosen()
+      "The role ei runs in #{deployed(installed)}. ehosctl could not read each later revision, " <>
+        "and one of them can have stopped it."
 
-  defp role_after(%{ei: %{revision: revision}}, installed),
-    do:
-      " The role ei runs in revision #{revision}, and not in #{deployed(installed)}." <>
-        role_chosen()
+  defp role_runs(%{ei: :unread}, _installed),
+    do: "ehosctl could not read each later revision, and one of them can run the role ei."
 
-  defp role_after(%{ei: :unread}, %{ei: true} = installed),
-    do:
-      " The role ei runs in #{deployed(installed)}. ehosctl could not read each later revision, " <>
-        "and one of them can have stopped it." <> role_chosen()
+  defp role_runs(%{ei: other, revision: pending}, installed) when is_integer(other) do
+    # The pending revision has the deployed one's setting, unless `other` is its own number.
+    deployed = if installed.running == :none, do: [], else: [deployed(installed)]
+    same = if pending == other, do: deployed, else: deployed ++ ["revision #{pending}"]
 
-  defp role_after(_last, _installed), do: ""
+    case {same, installed.ei} do
+      {[], _off} ->
+        "The role ei runs in revision #{other}."
 
-  defp role_chosen,
-    do:
-      " A rollback gives the role the setting of the revision that it goes to. While the role " <>
-        "runs, production data can leave the installation. After the rollback, give --no-ei to " <>
-        "ehosctl install or ehosctl upgrade to stop the role, or --ei to run it."
+      {same, true} ->
+        "The role ei runs in #{Enum.join(same, " and ")}, and not in revision #{other}."
+
+      {same, _off} ->
+        "The role ei runs in revision #{other}, and not in #{Enum.join(same, " or ")}."
+    end
+  end
+
+  # An uninstall that stopped, or a status that Helm did not have when this was written: the way
+  # out is the deployed revision, and nothing read the later ones.
+  defp role_runs(last, %{ei: true} = installed) when not is_map_key(last, :ei),
+    do: "The role ei runs in #{deployed(installed)}."
+
+  defp role_runs(_last, _installed), do: nil
 
   # A rollback applies the manifest its revision was rendered with, and the chart renders the
   # data of its own Secret there: an older key can take the place of a newer one.

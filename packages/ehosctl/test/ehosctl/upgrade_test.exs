@@ -1400,7 +1400,7 @@ defmodule Ehosctl.UpgradeTest do
     } do
       last = %{revision: 5, status: "failed", description: "context deadline exceeded"}
       warned = "! The last attempt, revision 5 of Helm, failed (context deadline exceeded).\n"
-      failed = %{revision: 4, failed_ei: %{revision: 5, version: "0.51.0"}, last: last}
+      failed = %{revision: 4, failed_ei: 5, failed_version: "0.51.0", last: last}
 
       for deployed <- [true, false] do
         runs(recorded("0.51.0"), Map.put(failed, :ei, deployed))
@@ -1434,8 +1434,7 @@ defmodule Ehosctl.UpgradeTest do
     test "names the install that settles it after a change of it that failed, on the version that runs",
          %{opts: opts} do
       last = %{revision: 5, status: "failed", description: "context deadline exceeded"}
-      failed_ei = %{revision: 5, version: "0.52.0"}
-      runs(recorded("0.52.0"), %{revision: 4, ei: true, failed_ei: failed_ei, last: last})
+      runs(recorded("0.52.0"), %{revision: 4, ei: true, failed_ei: 5, last: last})
 
       assert ehosctl(~w(upgrade --yes), opts) ==
                {2, "",
@@ -2406,6 +2405,7 @@ defmodule Ehosctl.UpgradeTest do
              warnings: [],
              failed_seal: nil,
              failed_ei: nil,
+             failed_version: nil,
              removed: nil,
              unchecked: [],
              revision: 3,

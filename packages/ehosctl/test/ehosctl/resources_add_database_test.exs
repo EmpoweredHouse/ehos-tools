@@ -531,7 +531,8 @@ defmodule Ehosctl.ResourcesAddDatabaseTest do
           running: %{@running | "version" => "0.51.0"},
           revision: 4,
           ei: true,
-          failed_ei: %{revision: 5, version: version},
+          failed_ei: 5,
+          failed_version: version,
           last: last
         })
 
@@ -841,6 +842,7 @@ defmodule Ehosctl.ResourcesAddDatabaseTest do
              warnings: [],
              failed_seal: nil,
              failed_ei: nil,
+             failed_version: nil,
              removed: nil,
              unchecked: [],
              revision: 3,

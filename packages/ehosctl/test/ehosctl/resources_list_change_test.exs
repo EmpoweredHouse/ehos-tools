@@ -124,7 +124,8 @@ defmodule Ehosctl.ResourcesListChangeTest do
         running: @with_role,
         revision: 4,
         ei: false,
-        failed_ei: %{revision: 5, version: "0.51.0"},
+        failed_ei: 5,
+        failed_version: "0.51.0",
         last: %{revision: 5, status: "failed", description: "context deadline exceeded"}
       })
 
@@ -402,6 +403,7 @@ defmodule Ehosctl.ResourcesListChangeTest do
              warnings: [],
              failed_seal: nil,
              failed_ei: nil,
+             failed_version: nil,
              removed: nil,
              unchecked: [],
              revision: 3,

@@ -1962,10 +1962,12 @@ defmodule EhosPlatform.Install do
       `secrets.seal`'s Secret or ids to others than the running one has, or left one of them
       out, else `nil`: OpenBao may hold its data under that key, so a caller does not install
       over it;
-    * `:failed_ei` — the last of those later revisions that runs the role `ei` where the running
-      one does not, or does not where it does (`t:other_role/0`), else `nil`: Helm may have
-      applied that change, so `:ei` does not say if the role runs, and a caller does not choose
-      for the person. It says nothing of the revisions in `:unchecked`;
+    * `:failed_ei` — the number of the last of those later revisions that runs the role `ei` where
+      the running one does not, or does not where it does, else `nil`: Helm may have applied that
+      change, so `:ei` does not say if the role runs, and a caller does not choose for the person.
+      It says nothing of the revisions in `:unchecked`;
+    * `:failed_version` — the newest version of EHOS among those later revisions, `nil` when none
+      says one: it may have migrated the database, which an older EHOS may not run on;
     * `:revision` — the number of the deployed revision these were read from, which a caller
       reads again to tell that nothing deployed since; `nil` when none was;
     * `:last` — the release's last revision when it is not the one that runs: its `:revision`,
@@ -1976,9 +1978,10 @@ defmodule EhosPlatform.Install do
       could not be read and no other is known to; else a map of `:revisions`, the last one with
       each other key, the newest first, and `:all_read?`. With nothing deployed, the pending
       revision's key is the one they are compared with. OpenBao's data may be under any of them.
-      It also has `:ei`: the newest revision since the deployed one with another setting of the
-      role `ei` (`t:other_role/0`), `:unread` when none is known and one could not be read, else
-      `nil`. A rollback that ends the change gives the role the setting of the revision it goes to.
+      It also has `:ei`: the number of the newest revision since the deployed one that runs the
+      role `ei` where that one does not, or does not where it does, `:unread` when none is known
+      and one could not be read, else `nil`. A rollback that ends the change gives the role the
+      setting of the revision it goes to.
     * `:removed` — when the last revision is `uninstalled`, its `:revision` and the `:names` it
       set, as text to show, of Secrets or ids that the settings above do not have; else `nil`. An
       install over it would give EHOS or OpenBao other keys;
@@ -2004,7 +2007,8 @@ defmodule EhosPlatform.Install do
           external_under_development: boolean() | nil,
           warnings: [{String.t(), String.t()}],
           failed_seal: pos_integer() | nil,
-          failed_ei: other_role() | nil,
+          failed_ei: pos_integer() | nil,
+          failed_version: String.t() | nil,
           removed: %{revision: pos_integer(), names: [String.t()]} | nil,
           unchecked: [pos_integer()],
           revision: pos_integer() | nil,
@@ -2016,7 +2020,7 @@ defmodule EhosPlatform.Install do
               required(:description) => String.t(),
               optional(:applied) => boolean() | nil,
               optional(:seal) => pending_seal(),
-              optional(:ei) => other_role() | :unread | nil
+              optional(:ei) => pos_integer() | :unread | nil
             }
             | nil
         }
@@ -2024,12 +2028,6 @@ defmodule EhosPlatform.Install do
   @typedoc "The revisions with another key of OpenBao under a pending one, as `t:installed/0` says."
   @type pending_seal ::
           %{revisions: [pos_integer(), ...], all_read?: boolean()} | :unread | nil
-
-  @typedoc """
-  A revision whose role `ei` is on where the deployed revision's is off, or the reverse: its
-  number, and the version of EHOS it installs, `nil` when it does not say.
-  """
-  @type other_role :: %{revision: pos_integer(), version: String.t() | nil}
 
   @typedoc "What `what_runs/1` reads: three fields of `t:installed/0`."
   @type what_runs :: %{
@@ -2456,7 +2454,7 @@ defmodule EhosPlatform.Install do
   # would leave no way on after many failures, as `unchecked/1` says.
   defp failed_keys(read, running, opts) do
     with {:ok, changes} <- failed_changes(running, read),
-         do: keys_kept(other_seal(changes), unchecked(read), Keyword.get(opts, :unchecked))
+         do: keys_kept(last_with(changes, :seal?), unchecked(read), Keyword.get(opts, :unchecked))
   end
 
   defp keys_kept(nil, [], _agreed), do: :ok
@@ -2597,10 +2595,9 @@ defmodule EhosPlatform.Install do
 
   defp pending_role({all_read?, revisions}, running) do
     other =
-      revisions
-      |> Enum.reverse()
-      |> Enum.map(fn {revision, values} -> change(revision, values, running) end)
-      |> other_role()
+      Enum.find_value(revisions, fn {revision, values} ->
+        if role_on?(recorded(values)) != role_on?(running), do: revision
+      end)
 
     other || if(all_read?, do: nil, else: :unread)
   end
@@ -3091,8 +3088,9 @@ defmodule EhosPlatform.Install do
        Map.merge(installed, %{
          warnings:
            installed.warnings ++ not_checked(unchecked) ++ Enum.flat_map(changes, &left_out/1),
-         failed_seal: other_seal(changes),
-         failed_ei: other_role(changes),
+         failed_seal: last_with(changes, :seal?),
+         failed_ei: last_with(changes, :ei?),
+         failed_version: newest_version(changes),
          removed: removed,
          unchecked: unchecked
        })}
@@ -3199,7 +3197,7 @@ defmodule EhosPlatform.Install do
   # A server's caller asks before it installs; `local` refuses unless its caller agreed, so it
   # names that way on. `:failed_ei` cannot tell of these revisions either.
   @finish_first "Finish that change with Helm first. If one of them was a change with --ei or " <>
-                  "--no-ei, give that flag again."
+                  "--no-ei, give that flag to `ehosctl install`."
 
   defp not_checked(revisions, advice \\ @finish_first)
 
@@ -3235,18 +3233,20 @@ defmodule EhosPlatform.Install do
          "what that change set, set it again with Helm after this command."}
     ]
 
-  # The number of the last of `changes` with another Secret or id of OpenBao, also one left out.
-  defp other_seal(changes) do
-    changes |> Enum.filter(& &1.seal?) |> List.last() |> then(&(&1 && &1.revision))
+  # The number of the last of `changes` that changed `what`: `:seal?`, OpenBao's Secret or an id,
+  # also one left out, or `:ei?`, whether the role `ei` runs.
+  defp last_with(changes, what) do
+    changes
+    |> Enum.filter(& &1[what])
+    |> List.last()
+    |> then(&(&1 && &1.revision))
   end
 
-  # The last of `changes` whose role `ei` runs where the running revision's does not, or the
-  # reverse, as `t:other_role/0` says.
-  defp other_role(changes) do
+  defp newest_version(changes) do
     changes
-    |> Enum.filter(& &1.ei?)
-    |> List.last()
-    |> then(&(&1 && Map.take(&1, [:revision, :version])))
+    |> Enum.map(& &1.version)
+    |> Enum.reject(&is_nil/1)
+    |> Enum.max(Version, fn -> nil end)
   end
 
   defp secret_names(%{own_secrets: own, second_factor_key_secret: nil}), do: own

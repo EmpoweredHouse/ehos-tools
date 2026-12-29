@@ -7627,7 +7627,8 @@ defmodule EhosPlatform.InstallTest do
                   installed(@installed)
                   | revision: 4,
                     mark: mark(5, "failed"),
-                    last: %{revision: 5, status: "failed", description: "failed at 5"}
+                    last: %{revision: 5, status: "failed", description: "failed at 5"},
+                    failed_version: @installed["version"]
                 }}
 
       assert for({:helm, args} <- drain(), do: args) ==
@@ -8084,26 +8085,21 @@ defmodule EhosPlatform.InstallTest do
     test "names the newest revision since the deployed one that turned the role ei on or off", %{
       opts: opts
     } do
-      values = fn ei, version ->
-        {Jason.encode!(%{
-           "installed" => %{@installed | "version" => version},
-           "ei" => %{"enabled" => ei}
-         }), 0}
-      end
+      values = &{Jason.encode!(%{"installed" => @installed, "ei" => %{"enabled" => &1}}), 0}
 
       for {running, failed, pending, ei} <- [
             {true, true, true, nil},
-            {true, true, false, %{revision: 6, version: "0.52.0"}},
-            {false, false, true, %{revision: 6, version: "0.52.0"}},
-            {true, false, true, %{revision: 5, version: "0.51.1"}},
-            {true, false, false, %{revision: 6, version: "0.52.0"}}
+            {true, true, false, 6},
+            {false, false, true, 6},
+            {true, false, true, 5},
+            {true, false, false, 6}
           ] do
         mock_runs([
           {"helm", history([{4, "deployed"}, {5, "failed"}, {6, "pending-upgrade"}])},
-          {"helm", values.(running, "0.51.0")},
+          {"helm", values.(running)},
           {"helm", manifest(nil)},
-          {"helm", values.(pending, "0.52.0")},
-          {"helm", values.(failed, "0.51.1")}
+          {"helm", values.(pending)},
+          {"helm", values.(failed)}
         ])
 
         assert {{^running, ^failed, ^pending}, {:ok, %{last: %{revision: 6, ei: ^ei}}}} =
@@ -8111,12 +8107,12 @@ defmodule EhosPlatform.InstallTest do
       end
 
       # The one between cannot be read.
-      for {pending, ei} <- [{true, :unread}, {false, %{revision: 6, version: "0.52.0"}}] do
+      for {pending, ei} <- [{true, :unread}, {false, 6}] do
         mock_runs([
           {"helm", history([{4, "deployed"}, {5, "failed"}, {6, "pending-upgrade"}])},
-          {"helm", values.(true, "0.51.0")},
+          {"helm", values.(true)},
           {"helm", manifest(nil)},
-          {"helm", values.(pending, "0.52.0")},
+          {"helm", values.(pending)},
           {"helm", {"Error: timed out\n", 1}}
         ])
 
@@ -8668,9 +8664,7 @@ defmodule EhosPlatform.InstallTest do
 
     # Helm can have applied a change that failed, so the deployed revision does not say if the role
     # runs, through which production data leaves the installation.
-    test "names the last later revision that turned the role ei on or off, and its EHOS", %{
-      opts: opts
-    } do
+    test "names the last later revision that turned the role ei on or off", %{opts: opts} do
       on = %{"enabled" => true}
       off = %{"enabled" => false}
 
@@ -8685,40 +8679,41 @@ defmodule EhosPlatform.InstallTest do
             {on, [on], nil},
             {nil, [off], nil}
           ] do
-        later = Enum.with_index(later, 5)
-        failed_ei = revision && %{revision: revision, version: "0.51.#{revision}"}
-
-        values = fn {ei, at} ->
-          {Jason.encode!(%{
-             "installed" => %{@installed | "version" => "0.51.#{at}"},
-             "ei" => ei
-           }), 0}
-        end
+        values = &{Jason.encode!(%{"installed" => @installed, "ei" => &1}), 0}
 
         mock_helm(
           [
-            history([{4, "deployed"} | Enum.map(later, fn {_ei, at} -> {at, "failed"} end)]),
-            values.({deployed, 4}),
+            history([{4, "deployed"} | later |> Enum.with_index(5) |> Enum.map(&failed_at/1)]),
+            values.(deployed),
             manifest(nil)
           ] ++ Enum.map(later, values)
         )
 
-        assert {{^deployed, ^later}, {:ok, %{failed_ei: ^failed_ei, failed_seal: nil}}} =
+        assert {{^deployed, ^later}, {:ok, %{failed_ei: ^revision, failed_seal: nil}}} =
                  {{deployed, later}, Install.installed(opts)}
       end
     end
 
-    # As a revision that a person made with Helm, without the values that `ehosctl` records.
-    test "names a failed change of the role ei with no version when it says none", %{opts: opts} do
-      for installed <- [nil, %{@installed | "version" => "newest"}] do
-        mock_helm([
-          history([{4, "deployed"}, {5, "failed"}]),
-          {Jason.encode!(%{"installed" => @installed, "ei" => %{"enabled" => true}}), 0},
-          manifest(nil),
-          {Jason.encode!(%{"installed" => installed}), 0}
-        ])
+    # Its migrations can have run, and an older EHOS can fail on the database then. A revision that
+    # a person made with Helm can say no version.
+    test "gives the newest EHOS of the later revisions", %{opts: opts} do
+      for {later, newest} <- [
+            {["0.52.0", "0.51.0"], "0.52.0"},
+            {["0.9.0", "0.10.0"], "0.10.0"},
+            {["0.51.0", nil], "0.51.0"},
+            {["newest"], nil}
+          ] do
+        values = &{Jason.encode!(%{"installed" => %{@installed | "version" => &1}}), 0}
 
-        assert {:ok, %{failed_ei: %{revision: 5, version: nil}}} = Install.installed(opts)
+        mock_helm(
+          [
+            history([{4, "deployed"} | later |> Enum.with_index(5) |> Enum.map(&failed_at/1)]),
+            values.("0.51.0"),
+            manifest(nil)
+          ] ++ Enum.map(later, values)
+        )
+
+        assert {^later, {:ok, %{failed_version: ^newest}}} = {later, Install.installed(opts)}
       end
     end
 
@@ -8728,10 +8723,7 @@ defmodule EhosPlatform.InstallTest do
         {Jason.encode!(%{"installed" => @installed, "ei" => %{"enabled" => true}}), 0}
       ])
 
-      version = @installed["version"]
-
-      assert {:ok, %{running: :none, ei: nil, failed_ei: %{revision: 1, version: ^version}}} =
-               Install.installed(opts)
+      assert {:ok, %{running: :none, ei: nil, failed_ei: 1}} = Install.installed(opts)
     end
 
     # Helm keeps 10 revisions by default, and one that is not read may have changed OpenBao's key.
@@ -8742,7 +8734,7 @@ defmodule EhosPlatform.InstallTest do
         "Helm no longer has each of them, or there are too many to read. If a person changed " <>
           "the key of OpenBao in one, and that change did not succeed, OpenBao can use another " <>
           "key than ehosctl gives it. Finish that change with Helm first. If one of them was a " <>
-          "change with --ei or --no-ei, give that flag again."
+          "change with --ei or --no-ei, give that flag to `ehosctl install`."
 
       for {listed, unchecked, said} <- [
             {6..6, [5], "revision 5 of Helm"},
@@ -10236,7 +10228,9 @@ defmodule EhosPlatform.InstallTest do
 
   # A Deployment of `ehos-system` as kubectl gives it, its pods running `images`, an image of
   # EHOS named by digest as the chart names it.
-  defp deployment(images) do
+  defp failed_at({_values, revision}), do: {revision, "failed"}
+
+  defp deployment(images, name \\ "d") do
     named =
       for image <- images,
           do:
@@ -10246,7 +10240,7 @@ defmodule EhosPlatform.InstallTest do
             )
 
     %{
-      "metadata" => %{"name" => "d"},
+      "metadata" => %{"name" => name},
       "spec" => %{
         "replicas" => 2,
         "template" => %{
@@ -10408,6 +10402,7 @@ defmodule EhosPlatform.InstallTest do
       warnings: [],
       failed_seal: nil,
       failed_ei: nil,
+      failed_version: nil,
       removed: nil,
       unchecked: [],
       revision: if(running != :none, do: 1),
