@@ -117,7 +117,7 @@ needs, that item is N/A, and the report names the release of `ehos_app` that bri
 `CHANGELOG.md` names one. The other items hold in every application, and rules 8, 11, 13 and 14 in
 a contract's part too.
 
-- [ ] Rule 1 *(tools)*: a collaborator a caller's test replaces is a behaviour, and each of its
+- [ ] Rule 1: a collaborator a caller's test replaces is a behaviour, and each of its
       `@callback`s has a `@doc`; an Oban worker calls its collaborators through their `current()`.
 - [ ] Rule 2 *(tools)*: a test replaces a behaviour with a Hammox mock.
 - [ ] Rule 3: no test hook in production code.
