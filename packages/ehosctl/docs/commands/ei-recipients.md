@@ -167,13 +167,14 @@ another key. `ehosctl ei-recipients pseudonym-key` shows the fingerprint. It nev
 If EHOS refused the last read because of another key, the command shows that key as offered. What you
 do then depends on why the key changed:
 
-- **You did not replace the key on purpose.** Look for the key that EHOS takes in the recovery kit, and
+- **Nobody replaced the key on purpose.** Look for the key that EHOS takes in the recovery kit, and
   in the Secret that the role used before. If you find it, restore it, and restart the role. The
   [installation guide](https://github.com/EmpoweredHouse/eh-os/blob/main/docs/INSTALLING.md#back-up-the-pseudonym-key-of-the-role-ei)
-  says how. Nothing then changes for the recipients. Do not accept the offered key after that. The
-  command shows it until a recipient reads again.
-- **You replaced the key on purpose, for example because it leaked, or the key that EHOS takes is lost.**
-  Run `ehosctl ei-recipients pseudonym-key accept FINGERPRINT`.
+  says how. Nothing then changes for the recipients. If the role has that key again, do not accept the
+  offered one, also if another person restored the key. The command shows the offered key until a
+  recipient reads again.
+- **A person replaced the key on purpose, for example because it leaked, or the key that EHOS takes is
+  lost.** Run `ehosctl ei-recipients pseudonym-key accept FINGERPRINT`.
 
 **`accept` gives each recipient a new pseudonym for each person.** Each recipient must then read every
 view again from the start, so tell its owner. It cannot connect the new pseudonyms to the old ones.

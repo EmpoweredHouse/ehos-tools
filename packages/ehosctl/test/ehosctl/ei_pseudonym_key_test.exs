@@ -55,7 +55,8 @@ defmodule Ehosctl.EiPseudonymKeyTest do
                 """, ""}
     end
 
-    # After a leak, a person replaces the key on purpose, and must not put it back.
+    # After a leak, a person replaces the key on purpose, and nobody must put it back. The person who
+    # reads this can be another one, also after somebody restored the key.
     test "says what to do about another key: restore the one that EHOS takes, or accept the other",
          %{provider: provider, opts: opts} do
       api(provider, "GET", @path, 200, @another)
@@ -70,10 +71,10 @@ defmodule Ehosctl.EiPseudonymKeyTest do
                 At             1 March 2030, 02:00 UTC
 
                 ! EHOS refused the last read, because the role ei used another pseudonym key.
-                  The key that EHOS takes can still be in the recovery kit, or in an earlier Secret of the role. If you did not replace that key on purpose, restore it and restart the role. Then nothing changes for the recipients. If you did this already, do not accept the offered key. The next read clears this warning.
-                  If the key that EHOS takes is lost, or you replaced it on purpose, accept the offered one. Each recipient gets a new pseudonym for each person, and must read every view again from the start. What it read before does not join with what it reads next. EHOS does not take a replaced key again. You cannot undo this.
+                  The key that EHOS takes can still be in the recovery kit, or in an earlier Secret of the role. If nobody replaced that key on purpose, restore it and restart the role. Then nothing changes for the recipients. If the role has that key again, do not accept the offered one. The next read clears this warning.
+                  If the key that EHOS takes is lost, or a person replaced it on purpose, for example because it leaked, accept the offered one. Each recipient gets a new pseudonym for each person, and must read every view again from the start. What it read before does not join with what it reads next. EHOS does not take a replaced key again. You cannot undo this.
 
-                Only if the key that EHOS takes is lost, or you replaced it on purpose:
+                Only if the key that EHOS takes is lost, or a person replaced it on purpose:
                   ehosctl ei-recipients pseudonym-key accept #{@offered} --installation local
                 """, ""}
     end
@@ -129,7 +130,7 @@ defmodule Ehosctl.EiPseudonymKeyTest do
       assert head =~ "used another pseudonym key"
 
       assert explanation =~
-               "If you did not replace that key on purpose, restore it and restart the role."
+               "If nobody replaced that key on purpose, restore it and restart the role."
 
       assert explanation =~ "You cannot undo this."
 
@@ -195,16 +196,17 @@ defmodule Ehosctl.EiPseudonymKeyTest do
           "read every view again from the start. What it read before does not join with what it " <>
           "reads next. EHOS does not take a replaced key again. You cannot undo this. The key " <>
           "that EHOS takes can still be in the recovery kit, or in an earlier Secret of the role. " <>
-          "If you did not replace that key on purpose, answer no, restore it and restart the " <>
-          "role. Then nothing changes for the recipients. If you did this already, answer no. " <>
-          "EHOS takes the restored key at the next read. [y/N] "
+          "If nobody replaced that key on purpose, answer no, restore it and restart the role. " <>
+          "Then nothing changes for the recipients. If the role has that key again, answer no. " <>
+          "EHOS takes it at the next read. Answer yes only if that key is lost, or a person " <>
+          "replaced it on purpose, for example because it leaked. [y/N] "
 
       # With --json or CI, no line over the question names the installation.
       for {argv, env} <- [{argv, %{}}, {argv ++ ["--json"], %{}}, {argv, %{"CI" => "true"}}] do
         stub_env(env)
-        assert {2, stdout, stderr} = ehosctl(argv, opts)
+        assert {2, "", stderr} = ehosctl(argv, opts)
         assert stderr =~ question
-        assert stdout <> stderr =~ "You did not confirm, so the pseudonym key did not change."
+        assert stderr =~ "You did not confirm, so the pseudonym key did not change."
       end
 
       stub_env(%{})
@@ -216,9 +218,10 @@ defmodule Ehosctl.EiPseudonymKeyTest do
                {2, "",
                 "ehosctl: The pseudonym key did not change, because nobody can answer here. The key " <>
                   "that EHOS takes can still be in the recovery kit, or in an earlier Secret of the " <>
-                  "role. If you did not replace that key on purpose, restore it and restart the " <>
-                  "role. Then nothing changes for the recipients. If you did this already, do not " <>
-                  "accept another key. If you accept another key, each recipient gets a new " <>
+                  "role. If nobody replaced that key on purpose, restore it and restart the role. " <>
+                  "Then nothing changes for the recipients. If the role has that key again, do not " <>
+                  "accept another one. Accept another one only if that key is lost, or a person " <>
+                  "replaced it on purpose, for example because it leaked. Each recipient gets a new " <>
                   "pseudonym for each person, and must read every view again from the start. What " <>
                   "it read before does not join with what it reads next. EHOS does not take a " <>
                   "replaced key again. You cannot undo this. To accept the key, answer on a " <>
@@ -260,7 +263,7 @@ defmodule Ehosctl.EiPseudonymKeyTest do
 
       assert help =~
                "Accept the key that the role ei offers. Do this only if the key that EHOS takes is " <>
-                 "lost, or you replaced it on purpose. Each recipient then gets a new pseudonym " <>
+                 "lost, or a person replaced it on purpose. Each recipient then gets a new pseudonym " <>
                  "for each person. You cannot undo this. In any other case, restore the key that " <>
                  "EHOS takes."
     end
