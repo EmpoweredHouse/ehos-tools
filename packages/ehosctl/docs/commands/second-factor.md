@@ -51,7 +51,8 @@ A gap before a license that you bought ahead is not an end.
 - A new Enterprise license covers everyone again. Each person that it adds gets at least 7 days:
   they need a second factor from the day, or from 7 days after the license is installed if that
   is later. EHOS mails them, and asks them at each sign-in.
-- You can turn the requirement off, or move the day later, with no license.
+- You can turn the requirement off, or move the day later, with no license. A later day does not
+  change whom the requirement covers.
 
 `ehosctl second-factor show` then says when the license ended, and how many people the
 requirement does not cover:

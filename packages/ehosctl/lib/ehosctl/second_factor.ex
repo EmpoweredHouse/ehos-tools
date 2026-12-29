@@ -185,8 +185,11 @@ defmodule Ehosctl.SecondFactor do
 
   # The rows of an ended license need all three fields; an older EHOS sends none of them, and a
   # requirement that did not start always has an end.
+  # A requirement that did not start is never in force.
   defp cover?(%{"lapsed_on" => day} = reading) when is_binary(day),
-    do: starts_on?(day) and is_boolean(reading["started"]) and count?(reading["not_covered"])
+    do:
+      starts_on?(day) and is_boolean(reading["started"]) and count?(reading["not_covered"]) and
+        not (reading["started"] == false and reading["in_force"] == true)
 
   defp cover?(reading),
     do:
@@ -233,7 +236,7 @@ defmodule Ehosctl.SecondFactor do
 
   defp headline(%{"lapsed_on" => day} = reading) when is_binary(day),
     do:
-      "EHOS requires a second factor from #{from(reading["starts_on"])} of each person " <>
+      "From #{from(reading["starts_on"])}, EHOS requires a second factor of each person " <>
         "whose account existed when the Enterprise license ended."
 
   defp headline(reading),
@@ -241,6 +244,8 @@ defmodule Ehosctl.SecondFactor do
 
   @locked "a person with no second factor can open only the page that adds one, and cannot " <>
             "sign in a terminal."
+  @locked_covered "a covered person with no second factor can open only the page that adds " <>
+                    "one, and cannot sign in a terminal."
 
   # EHOS mails only when the day is set or moves and the installation sends mail, so the mail is said
   # with both conditions.
@@ -249,13 +254,17 @@ defmodule Ehosctl.SecondFactor do
       "The Enterprise license ended before the day, so the requirement does not start.\n" <>
         "A new Enterprise license starts it, and gives each person it covers at least 7 days."
 
-  defp what_follows(%{"in_force" => true}), do: "This is in force now: " <> @locked
+  defp what_follows(%{"in_force" => true} = reading),
+    do: "This is in force now: " <> locked(reading)
 
-  defp what_follows(%{"in_force" => false}),
+  defp what_follows(%{"in_force" => false} = reading),
     do:
       "Until then, EHOS asks each covered person with no second factor to add one at each sign-in.\n" <>
         "If the day is set or moves and the installation sends mail, EHOS mails them too.\n" <>
-        "From the day, " <> @locked
+        "From the day, " <> locked(reading)
+
+  defp locked(%{"lapsed_on" => day}) when is_binary(day), do: @locked_covered
+  defp locked(_reading), do: @locked
 
   defp turned_off(reading) do
     Output.lines([
