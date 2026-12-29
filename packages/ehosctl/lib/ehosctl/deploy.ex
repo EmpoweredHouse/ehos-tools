@@ -1036,9 +1036,11 @@ defmodule Ehosctl.Deploy do
     installation = Keyword.fetch!(opts, :installation)
     path = "/api/v1/deployments/preview?" <> URI.encode_query(environment: env)
 
-    answer = Api.answer(installation, :post, path, body, opts)
-
-    with {:ok, preview, opened_given?} <- previewed(answer, installation, application, env) do
+    with {:ok, preview, opened_given?} <-
+           installation
+           |> Api.answer(:post, path, body, opts)
+           |> previewed(installation, application, env)
+           |> warned(left_out, json?) do
       # A document left out is said with the others, so `--json` keeps it too.
       warnings = left_out ++ relay(preview) ++ unread(assistant_sent?, opened_given?)
 
@@ -1060,6 +1062,14 @@ defmodule Ehosctl.Deploy do
           Output.code(:failed)
       end
     end
+  end
+
+  # A refusal prints no preview, so what stays out of the deployment is said with it.
+  defp warned({:ok, _preview, _opened_given?} = previewed, _left_out, _json?), do: previewed
+
+  defp warned(error, left_out, json?) do
+    Output.warnings(left_out, json?)
+    Refusal.with_fields(error, beside("warnings", Output.warnings_json(left_out)))
   end
 
   # The preview of the application and the environment asked for, and no other.

@@ -1490,6 +1490,24 @@ defmodule Ehosctl.DeployTest do
 
       assert left_out ==
                posted(%{"environment" => "staging"}, @manifest, "/api/v1/deployments/preview")
+
+      # A refusal prints no preview, and still says which document stayed out.
+      warnings = JSON.decode!(stdout)["warnings"]
+      message = "You may not preview a deployment to staging."
+      preview_answer(provider, 403, %{"error" => "forbidden", "message" => message})
+      assert {3, "", said} = ehosctl(bundle_preview(dir), opts)
+
+      assert said =~ "! #{provider.issuer} does not take export documents yet.\n"
+      assert String.ends_with?(said, "\nehosctl: #{message}\n")
+
+      assert {3, "", refused} = ehosctl(bundle_preview(dir) ++ ["--json"], opts)
+
+      assert JSON.decode!(refused)["error"] == %{
+               "kind" => "refused",
+               "code" => "forbidden",
+               "message" => message,
+               "warnings" => warnings
+             }
     end
 
     test "names what the assistant document opens to an AI assistant, and why it needs " <>
