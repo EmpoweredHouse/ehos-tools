@@ -4,7 +4,7 @@ From an empty machine to an application deployed on [EHOS](https://github.com/Em
 signed in to and used: one command per step, what it prints when it works, and what to do when it
 does not. The examples make an application `shop` in a repository `EmpoweredHouse/shop`, deployed
 to the environment `production` of an installation at `https://ehos.example.com`. The output
-shown is that of `ehosctl` 0.59.0, which creates applications from `ehos_app` 0.42.0.
+shown is that of `ehosctl` 0.77.0, which creates applications from `ehos_app` 0.51.0.
 
 A step marked **administrator** needs a role on the installation that a developer may not hold,
 and one marked **organisation owner** needs EmpoweredHouse's GitHub organisation. If that is not
@@ -79,7 +79,7 @@ mise use -g github:EmpoweredHouse/ehos-tools
 ehosctl --version
 ```
 
-It works when `ehosctl --version` prints the version, `ehosctl 0.29.0` or later. The
+It works when `ehosctl --version` prints the version, `ehosctl 0.77.0` or later. The
 same output names the template `init` creates applications from.
 
 - **GitHub refuses mise because the limit of requests is reached:** give mise a token
@@ -87,7 +87,7 @@ same output names the template `init` creates applications from.
 - **`command not found`:** mise is not active in your shell, or asdf's shims hide it
   ([With asdf](../packages/ehosctl/README.md#with-asdf)).
 - **An older version than the newest release:** mise hides a release for a while after it is
-  published. Name the version: `mise use -g github:EmpoweredHouse/ehos-tools@0.29.0`
+  published. Name the version: `mise use -g github:EmpoweredHouse/ehos-tools@0.77.0`
   ([Upgrading](../packages/ehosctl/README.md#upgrading)).
 
 ## 2 · Generate the application
@@ -102,7 +102,7 @@ underscores. EHOS names the application with dashes instead, since it becomes a 
 `my_shop` is `my-shop` in every `ehosctl` command after this one, and in its address. The
 repository may be named otherwise; the image takes the repository's name.
 
-It works when, after about a minute and a half, it ends with the outcome below, and `git log`
+It works when, after about two minutes, it ends with the outcome below, and `git log`
 shows one commit. Each step and what it prints go to stderr before it. ERLANG and ELIXIR are the
 versions that this `ehosctl` pins:
 
@@ -114,6 +114,8 @@ versions that this `ehosctl` pins:
   Name in EHOS   shop
 
 Start Docker before mix setup: it starts the PostgreSQL of the project in Docker.
+When the repository has its origin remote, run `ehosctl link` in it. Each command there then uses the installation you link.
+To work with Claude Code, start `claude` in the project and trust the folder. Then run `MIX_ENV=dev mix ehos_app.review plugins`: it prints the commands that install the plugins of the project.
 
 Next:
   cd shop
@@ -130,23 +132,64 @@ Next:
 - **It used an older template than you expected:** each `ehosctl` generates the template it pins.
   `ehosctl versions` says whether a newer `ehosctl` is out.
 
-If your `ehosctl` is newer than this output, `init` also says how to work on the application with
-Claude Code: start `claude` in `shop/` and trust the folder. Then run `MIX_ENV=dev mix ehos_app.review plugins`, and run the
-install commands that it prints.
+## 3 · Set it up, open it, and run the gates
 
-## 3 · The database, and the gates
+### Set it up
 
 Start Docker, then set the project up. `mix setup` starts the project's PostgreSQL from
-`compose.yaml`, on port 5435 of this machine alone, and creates the databases:
+`compose.yaml`, on port 5435 of this machine alone, and creates the database:
 
 ```sh
 mix setup
+```
+
+`docker compose down` stops the database when you are done with it, and `docker compose down -v`
+also deletes its data.
+
+### Start the application, and sign in
+
+```sh
+mix phx.server
+```
+
+The application answers at `http://localhost:4000`. No EHOS runs on your computer, so the
+application has a sign-in of its own for development. The terminal prints its address, among the
+lines of the log:
+
+```text
+[ehos_contract_auth] Development sign-in, with a key made at this start:
+    http://localhost:4000/dev/sign-in?token=…
+  This address is printed once. To see it again while the application runs:
+    cat _build/dev/ehos_contract_auth/dev_sign_in
+```
+
+1. Open the whole address, with its token.
+2. Select `shop.clerk`, an actor of the example, and then **Sign in**. If you leave **Subject**
+   empty, the name of the person is `dev`.
+3. On the home page, select **Your access**.
+4. Open `http://localhost:4000/entries/new`, and record an entry.
+
+It works when **Your access** says that you are signed in as `dev`. The table has `Yes` for
+`shop.record_entry` and `No` for `shop.flag_entry`. The form says "The entry is recorded."
+
+To try the application as an auditor, sign out, open the address again and select `shop.auditor`.
+A restart of the application signs you out, and prints a new address. The generated
+`DEVELOPMENT.md`, "Running and trying it", says more. To stop the application, press Ctrl+C twice.
+
+- **A warning says that `ehos_contract_auth` could not fetch the key set:** no EHOS answers on your
+  computer. The development sign-in works without it.
+- **`mix phx.server` stops with `port 4000 already in use`, or 4001:** another program uses the
+  port. Stop it, or give this application other ports, as `DEVELOPMENT.md` says.
+
+### Run the gates
+
+```sh
 mix precommit
 ```
 
-It works when `mix precommit` passes every test and ends with
-`ehos_contract.check: 0 errors, 0 warnings, 0 notices`. `docker compose down` stops the database
-when you are done with it, and `docker compose down -v` also deletes its data.
+It works when every test passes, and the command prints
+`ehos_contract.check: 0 errors, 0 warnings, 0 notices`. Credo runs last, and ends with
+`found no issues`.
 
 - **`mix setup` stops at `docker compose`:** Docker is not running, or another program uses port
   5435. Start Docker, or export `PGPORT` with a free port and run `mix setup` again
@@ -278,7 +321,10 @@ ehosctl env show production
 It works when the environment has a PostgreSQL bound as its default:
 
 ```text
-production, production
+Environment   production
+Type          production
+Quota         the installation's
+Limits        the installation's
 
 KIND      RESOURCE  FOR      SCHEMA  USED  ID
 postgres  shared    default  <none>  no    66d53e11-…
@@ -491,7 +537,7 @@ NEEDS     ASKS FOR        BOUND TO
 database  postgres >= 16  trial, PostgreSQL 18, schema ehos_shop_shop_try
 
 Next:
-  ehosctl deploy shop --env shop-try --manifest _build/deploy/ehos.bundle/ehos.manifest.json --image IMAGE --installation shop
+  ehosctl deploy shop --env shop-try --bundle _build/deploy/ehos.bundle --image IMAGE --installation shop
 ```
 
 EHOS cannot check which commit such an image came from. To show it with the deployment, state it
@@ -609,8 +655,10 @@ Open `https://shop.production.ehos.example.com`: the application's home page, wi
 when your browser is signed in to the console already) and back, then shows who EHOS says you are,
 each capability the contracts declare, and whether one of your roles grants it. A project made
 before `ehos_app` 0.11.0 opens on Phoenix's welcome page instead, with the **Sign in** button at
-the top; the next `mix ehos_app.install` replaces that page while nobody changed it. The commands
-themselves are, for now, run from the terminal:
+the top; the next `mix ehos_app.install` replaces that page while nobody changed it.
+
+The page `/entries/new` records an entry, as in step 3. You can also run each command from the
+terminal:
 
 ```sh
 ehosctl apps
