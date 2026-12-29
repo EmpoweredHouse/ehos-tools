@@ -118,6 +118,10 @@ defp editable(%Order{status: :pending}), do: :ok
 defp editable(%Order{}), do: {:error, :not_editable}
 ```
 
+Another request can ship the order between the read and the write. Where that does harm, the write
+asks again (`where: o.status == :pending` in an `update_all`), or the row is read with a lock in the
+same transaction.
+
 ## Nothing nested
 
 **No `case`, `with`, `cond` or `if` block inside another** (`test/conventions_test.exs`). Move the
