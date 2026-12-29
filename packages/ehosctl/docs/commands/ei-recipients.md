@@ -128,20 +128,24 @@ the role, the list says so.
 ## See what applications export
 
 `ehosctl ei-exports` shows each application in production, with the views that leave and the names of
-their fields. It also shows what does not leave, with the reason:
+their fields. If a view that its contract marks does not leave, or a field of it, the command gives
+the reason:
 
 ```text
 planning in production
 Version          sha256:1a2b3c4d5e6f
-State            Its views leave to each recipient
+State            Its views and its business description leave to each recipient
 Leaves           orders: order_id, due_on
-Does not leave   operator_notes: the contract blocks the view
+Does not leave   drafts: the view has no table
 
-Each recipient also reads the description of the business of each application.
+stock in production
+Version          sha256:2b3c4d5e6f70
+State            The deployment has no export document, so nothing of the application leaves
 ```
 
-If EHOS refused the export document of a deployment, no view of that application leaves. The reasons
-say what to correct. The command needs no license.
+If an application marks no view, its deployment has no export document. The command does not show a
+view that its contract does not mark. If EHOS refused the export document of a deployment, nothing of
+that application leaves. The reasons say what to correct. The command needs no license.
 
 ## Show or replace the pseudonym key
 

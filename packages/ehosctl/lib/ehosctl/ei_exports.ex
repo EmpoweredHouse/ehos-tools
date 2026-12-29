@@ -6,11 +6,12 @@ defmodule Ehosctl.EiExports do
   "What applications let out"), as the console's tab Empowered Intelligence shows it. The call needs
   `ehos.ei_recipient.manage` at the whole platform, and its refusal is printed in EHOS's words.
 
-  Each application is printed with the state of its export document, the views that leave with the
-  names of their fields, and what does not leave with the reason. A state or a reason that this
-  `ehosctl` does not know, as a later EHOS may give, is said as EHOS gives it, so that the text
-  neither passes over it nor takes it for another. `--json` prints EHOS's answer, kept to the
-  fields read, with the label of each view.
+  A view leaves only when its contract marks it, and the application's business description leaves
+  only with a view. Each application is printed with the state of its export document, the views that
+  leave with the names of their fields, and what does not leave of the marked ones, with the reason.
+  A state or a reason that this `ehosctl` does not know, as a later EHOS may give, is said as EHOS
+  gives it, so that the text neither passes over it nor takes it for another. `--json` prints EHOS's
+  answer, kept to the fields read, with the label of each view.
   """
 
   @behaviour Ehosctl.Command
@@ -39,9 +40,10 @@ defmodule Ehosctl.EiExports do
   def spec do
     [
       about:
-        "List what each application in production lets out to the recipients of the role ei: the " <>
-          "views that leave, and what does not leave with the reason. Each recipient reads all " <>
-          "of these views.",
+        "List what each application in production lets out to the recipients of the role ei. A " <>
+          "view leaves only when its contract marks it. If a marked view does not leave, or a " <>
+          "field of it, the list gives the reason. Each recipient reads all of the views that " <>
+          "leave.",
       flags: Output.json_flag()
     ]
   end
@@ -100,20 +102,14 @@ defmodule Ehosctl.EiExports do
         "An application shows here when a person promotes it to a production environment."
       )
 
-  defp text(exports),
-    do:
-      Output.lines([
-        exports |> Enum.map(&group/1) |> Output.fields(),
-        "",
-        "Each recipient also reads the description of the business of each application."
-      ])
+  defp text(exports), do: exports |> Enum.map(&group/1) |> Output.fields()
 
   defp group(export),
     do:
       {"#{Refusal.shown(export["application"])} in #{Refusal.shown(export["environment"])}",
        [
          {"Version", Refusal.shown(export["version"])},
-         {"State", state(export["state"], export["views"])}
+         {"State", state(export["state"])}
        ] ++
          listed("Reasons", Enum.map(export["reasons"], &Refusal.shown/1)) ++
          listed("Leaves", Enum.map(export["views"], &view/1)) ++
@@ -122,13 +118,16 @@ defmodule Ehosctl.EiExports do
   defp listed(_label, []), do: []
   defp listed(label, lines), do: [{label, Enum.join(lines, "\n")}]
 
-  defp state("exported", []), do: "The export document lets no view leave"
-  defp state("exported", _views), do: "Its views leave to each recipient"
-  defp state("paused", _views), do: "EHOS refused the export document, so no view leaves"
-  defp state("none", _views), do: "The deployment has no export document, so no view leaves"
+  # EHOS refuses a document of which no view leaves, so with `exported` at least one does.
+  defp state("exported"), do: "Its views and its business description leave to each recipient"
 
-  defp state(later, _views),
-    do: "A state that this ehosctl does not know, #{Refusal.shown(later)}"
+  defp state("paused"),
+    do: "EHOS refused the export document, so nothing of the application leaves"
+
+  defp state("none"),
+    do: "The deployment has no export document, so nothing of the application leaves"
+
+  defp state(later), do: "A state that this ehosctl does not know, #{Refusal.shown(later)}"
 
   defp view(view) do
     also = if view["document"], do: ", also as documents", else: ""
@@ -142,7 +141,6 @@ defmodule Ehosctl.EiExports do
 
   defp stay(%{"name" => name, "reason" => reason}), do: "#{Refusal.shown(name)}: #{why(reason)}"
 
-  defp why("blocked"), do: "the contract blocks the view"
   defp why("no_table"), do: "the view has no table"
   defp why("refused"), do: "the check of the contracts refuses the view"
   defp why("dropped"), do: "EHOS does not know how the field leaves"

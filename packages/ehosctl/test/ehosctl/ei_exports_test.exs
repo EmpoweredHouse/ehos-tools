@@ -22,7 +22,6 @@ defmodule Ehosctl.EiExportsTest do
       %{"name" => "colours", "label" => "Colours", "document" => false, "fields" => []}
     ],
     "notExported" => [
-      %{"name" => "operator_notes", "reason" => "blocked"},
       %{"name" => "drafts", "reason" => "no_table"},
       %{"name" => "salaries", "reason" => "refused"},
       %{"name" => "orders.colour", "reason" => "dropped"},
@@ -47,42 +46,34 @@ defmodule Ehosctl.EiExportsTest do
        %{provider: provider, opts: opts} do
     none = %{@paused | "application" => "stock", "state" => "none", "reasons" => []}
     later = %{none | "application" => "team", "state" => "delayed"}
-    blocked = %{@exported | "application" => "vault", "views" => [], "notExported" => []}
-    exported(provider, [@paused, @exported, none, later, blocked])
+    exported(provider, [@paused, @exported, none, later])
 
     assert ehosctl(~w(ei-exports), opts) ==
              {0,
               """
               ledger in production
               Version          sha256:1a2b3c4d5e6f
-              State            EHOS refused the export document, so no view leaves
+              State            EHOS refused the export document, so nothing of the application leaves
               Reasons          export document: the export document must be a JSON object
 
               planning in production
               Version          sha256:1a2b3c4d5e6f
-              State            Its views leave to each recipient
+              State            Its views and its business description leave to each recipient
               Leaves           orders: order_id, due_on
                                notes, also as documents: text
                                colours: <none>
-              Does not leave   operator_notes: the contract blocks the view
-                               drafts: the view has no table
+              Does not leave   drafts: the view has no table
                                salaries: the check of the contracts refuses the view
                                orders.colour: EHOS does not know how the field leaves
                                plans: a reason that this ehosctl does not know, embargoed
 
               stock in production
               Version          sha256:1a2b3c4d5e6f
-              State            The deployment has no export document, so no view leaves
+              State            The deployment has no export document, so nothing of the application leaves
 
               team in production
               Version          sha256:1a2b3c4d5e6f
               State            A state that this ehosctl does not know, delayed
-
-              vault in production
-              Version          sha256:1a2b3c4d5e6f
-              State            The export document lets no view leave
-
-              Each recipient also reads the description of the business of each application.
               """, ""}
   end
 
