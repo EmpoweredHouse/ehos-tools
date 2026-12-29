@@ -1,0 +1,13 @@
+project: ehos_app
+kind: Fixed
+body: |-
+    `mix format` leaves the words of a contract, such as `command` and `event`, without
+      parentheses, as the documentation of `ehos_contract` shows them: the installer adds
+      `:ehos_contract` to `import_deps` in `.formatter.exs`. A new application gets its example
+      contract and its domain in that form. An upgrade adds the entry too, and keeps the entries
+      of the developer. `mix format` keeps the parentheses that it added before: remove them by
+      hand.
+time: 2026-12-29T22:11:53.133812+01:00
+custom:
+    Breaking: "No"
+    Issue: EmpoweredHouse/ehos-tools#1931
