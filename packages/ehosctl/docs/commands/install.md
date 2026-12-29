@@ -325,6 +325,10 @@ refuse until you give `--ei` or `--no-ei`. The commands that change the
 [list of databases outside the installation](add-database.md#what-the-command-does) refuse too. They
 do the same if the role runs and they could not read each later revision of Helm.
 
+If a change stopped before it ended, `ehosctl` says how to end it with a rollback. If that change
+turned the role on or off, it also says which revision of Helm runs the role. After the rollback,
+give `--ei` or `--no-ei`.
+
 `--no-ei` stops the role, and no recipient can read. The recipients, their keys and the pseudonym key
 stay, so they read again after you turn the role on. A recipient then starts an interrupted read
 again.

@@ -1045,6 +1045,61 @@ defmodule Ehosctl.InstallTest do
       end
     end
 
+    # Each later command keeps what the revision has that the rollback goes to.
+    test "says which revision runs the role ei when a stopped change has another setting of it" do
+      stub_home("/home/someone")
+
+      helm =
+        "helm --kubeconfig /home/someone/.ehos/acme/kubeconfig --kube-context ehos-acme -n ehos-system"
+
+      head = pending("acme", "revision 34 of Helm, is pending-upgrade (Preparing upgrade)", helm)
+
+      itself =
+        "A Deployment of EHOS names the image of revision 34. Run `#{helm} rollback ehos 34` " <>
+          "to end it. That rollback writes a new revision from revision 34 and marks it deployed."
+
+      back = "Run `#{helm} rollback ehos 32`, the last deployed revision, to end it."
+
+      chosen =
+        " A rollback gives the role the setting of the revision that it goes to. While the role " <>
+          "runs, production data can leave the installation. After the rollback, give --no-ei " <>
+          "to ehosctl install or ehosctl upgrade to stop the role, or --ei to run it."
+
+      on = %{revision: 32, running: @running, ei: true}
+      off = %{on | ei: false}
+      none = %{revision: nil, running: :none, ei: nil}
+      other = &%{revision: &1, version: "0.51.0"}
+
+      for {installed, applied, ei, way_out} <- [
+            {on, true, nil, itself},
+            {on, true, other.(34),
+             itself <> " The role ei runs in revision 32, and not in revision 34." <> chosen},
+            {on, false, other.(33),
+             back <> " The role ei runs in revision 32, and not in revision 33." <> chosen},
+            {off, true, other.(34),
+             itself <> " The role ei runs in revision 34, and not in revision 32." <> chosen},
+            {none, true, other.(34), itself <> " The role ei runs in revision 34." <> chosen},
+            {on, true, :unread,
+             itself <>
+               " The role ei runs in revision 32. ehosctl could not read each later revision, " <>
+               "and one of them can have stopped it." <> chosen},
+            {off, true, :unread, itself}
+          ] do
+        last = %{
+          revision: 34,
+          status: "pending-upgrade",
+          description: "Preparing upgrade",
+          applied: applied,
+          seal: nil,
+          ei: ei
+        }
+
+        assert Ehosctl.Install.settled(Map.put(installed, :last, last), "acme", []) ==
+                 {:error, :failed,
+                  head <> way_out <> " Then run this command again. ehosctl changed nothing."}
+      end
+    end
+
     # ehos-tools#1811: only OpenBao's data tells which of the two keys it needs.
     test "gives no command when a stopped change has another key of OpenBao, and says how to choose the revision" do
       stub_home("/home/someone")

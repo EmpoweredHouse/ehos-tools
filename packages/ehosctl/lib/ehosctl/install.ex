@@ -2014,6 +2014,10 @@ defmodule Ehosctl.Install do
   names each revision that has one, and says how to end the change and give OpenBao the key that
   its data needs. It gives no command, since only OpenBao's data tells which key that is. When the
   seal could not be read, the same is said before the way out, for the case that there is one.
+
+  Its `:ei` comes after the way out: a rollback gives the role `ei` the setting of the revision it
+  goes to, and each later command keeps that. So the text says which revision runs the role, and
+  how to stop it or run it.
   """
   @spec settled(Platform.installed(), String.t(), keyword()) ::
           :ok | {:error, :failed, Ehosctl.Failure.message()}
@@ -2034,7 +2038,7 @@ defmodule Ehosctl.Install do
          " If it stopped, the history of the Helm release ehos shows the revisions."
        ) <>
        way_out(last, installed, helm, kubectl) <>
-       " Then run this command again. ehosctl changed nothing."}
+       role_after(last, installed) <> " Then run this command again. ehosctl changed nothing."}
   end
 
   def settled(_installed, _name, _opts), do: :ok
@@ -2098,6 +2102,32 @@ defmodule Ehosctl.Install do
     {command, tail, words} = way_back(installed, helm)
     Output.mentioned([" Run ", {:command, command}, tail], " " <> capitalized(words))
   end
+
+  defp role_after(%{ei: %{revision: revision}}, %{running: :none}),
+    do: " The role ei runs in revision #{revision}." <> role_chosen()
+
+  defp role_after(%{ei: %{revision: revision}}, %{ei: true} = installed),
+    do:
+      " The role ei runs in #{deployed(installed)}, and not in revision #{revision}." <>
+        role_chosen()
+
+  defp role_after(%{ei: %{revision: revision}}, installed),
+    do:
+      " The role ei runs in revision #{revision}, and not in #{deployed(installed)}." <>
+        role_chosen()
+
+  defp role_after(%{ei: :unread}, %{ei: true} = installed),
+    do:
+      " The role ei runs in #{deployed(installed)}. ehosctl could not read each later revision, " <>
+        "and one of them can have stopped it." <> role_chosen()
+
+  defp role_after(_last, _installed), do: ""
+
+  defp role_chosen,
+    do:
+      " A rollback gives the role the setting of the revision that it goes to. While the role " <>
+        "runs, production data can leave the installation. After the rollback, give --no-ei to " <>
+        "ehosctl install or ehosctl upgrade to stop the role, or --ei to run it."
 
   # A rollback applies the manifest its revision was rendered with, and the chart renders the
   # data of its own Secret there: an older key can take the place of a newer one.

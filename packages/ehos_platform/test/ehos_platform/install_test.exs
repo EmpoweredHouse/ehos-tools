@@ -7818,7 +7818,8 @@ defmodule EhosPlatform.InstallTest do
                         status: "pending-upgrade",
                         description: "pending-upgrade at 7",
                         applied: nil,
-                        seal: seal
+                        seal: seal,
+                        ei: seal
                       }
                   }}
 
@@ -7858,7 +7859,8 @@ defmodule EhosPlatform.InstallTest do
                       status: "pending-upgrade",
                       description: "pending-upgrade at 25",
                       applied: false,
-                      seal: nil
+                      seal: nil,
+                      ei: nil
                     }
                 }}
 
@@ -7892,7 +7894,8 @@ defmodule EhosPlatform.InstallTest do
                         status: "pending-upgrade",
                         description: "pending-upgrade at #{pending}",
                         applied: nil,
-                        seal: :unread
+                        seal: :unread,
+                        ei: :unread
                       }
                   }}
 
@@ -7963,7 +7966,8 @@ defmodule EhosPlatform.InstallTest do
                         status: status,
                         description: "#{status} at 1",
                         applied: applied,
-                        seal: nil
+                        seal: nil,
+                        ei: nil
                       }
                   }}
 
@@ -8073,6 +8077,50 @@ defmodule EhosPlatform.InstallTest do
 
       assert {:ok, %{last: %{seal: %{revisions: [6], all_read?: false}}}} =
                Install.installed(opts)
+    end
+
+    # A rollback to the deployed revision gives the role back what that revision has.
+    test "names the newest revision since the deployed one that turned the role ei on or off", %{
+      opts: opts
+    } do
+      values = fn ei, version ->
+        {Jason.encode!(%{
+           "installed" => %{@installed | "version" => version},
+           "ei" => %{"enabled" => ei}
+         }), 0}
+      end
+
+      for {running, failed, pending, ei} <- [
+            {true, true, true, nil},
+            {true, true, false, %{revision: 6, version: "0.52.0"}},
+            {false, false, true, %{revision: 6, version: "0.52.0"}},
+            {true, false, true, %{revision: 5, version: "0.51.1"}},
+            {true, false, false, %{revision: 6, version: "0.52.0"}}
+          ] do
+        mock_runs([
+          {"helm", history([{4, "deployed"}, {5, "failed"}, {6, "pending-upgrade"}])},
+          {"helm", values.(running, "0.51.0")},
+          {"helm", manifest(nil)},
+          {"helm", values.(pending, "0.52.0")},
+          {"helm", values.(failed, "0.51.1")}
+        ])
+
+        assert {{^running, ^failed, ^pending}, {:ok, %{last: %{revision: 6, ei: ^ei}}}} =
+                 {{running, failed, pending}, Install.installed(opts)}
+      end
+
+      # The one between cannot be read.
+      for {pending, ei} <- [{true, :unread}, {false, %{revision: 6, version: "0.52.0"}}] do
+        mock_runs([
+          {"helm", history([{4, "deployed"}, {5, "failed"}, {6, "pending-upgrade"}])},
+          {"helm", values.(true, "0.51.0")},
+          {"helm", manifest(nil)},
+          {"helm", values.(pending, "0.52.0")},
+          {"helm", {"Error: timed out\n", 1}}
+        ])
+
+        assert {^pending, {:ok, %{last: %{ei: ^ei}}}} = {pending, Install.installed(opts)}
+      end
     end
 
     test "names no other key of OpenBao for a first install, but one that failed before it had",
@@ -10152,7 +10200,8 @@ defmodule EhosPlatform.InstallTest do
     {Jason.encode!(%{"installed" => @installed, "image" => image}), 0}
   end
 
-  # What installed/1 reads with revision 4 deployed and 5 left pending-upgrade.
+  # What installed/1 reads with revision 4 deployed and 5 left pending-upgrade. No revision has
+  # another role `ei`, so that is `:unread` exactly where the key of OpenBao is.
   defp pending_upgrade(applied, seal \\ nil),
     do: %{
       installed(@installed)
@@ -10163,7 +10212,8 @@ defmodule EhosPlatform.InstallTest do
           status: "pending-upgrade",
           description: "pending-upgrade at 5",
           applied: applied,
-          seal: seal
+          seal: seal,
+          ei: seal
         },
         mark: mark(5, "pending-upgrade")
     }
@@ -10178,7 +10228,8 @@ defmodule EhosPlatform.InstallTest do
           status: "pending-upgrade",
           description: "pending-upgrade at 6",
           applied: applied,
-          seal: seal
+          seal: seal,
+          ei: seal
         }
     }
 

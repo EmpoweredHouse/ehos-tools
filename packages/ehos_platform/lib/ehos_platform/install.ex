@@ -1974,6 +1974,9 @@ defmodule EhosPlatform.Install do
       could not be read and no other is known to; else a map of `:revisions`, the last one with
       each other key, the newest first, and `:all_read?`. With nothing deployed, the pending
       revision's key is the one they are compared with. OpenBao's data may be under any of them.
+      It also has `:ei`: the newest revision since the deployed one with another setting of the
+      role `ei` (`t:other_role/0`), `:unread` when none is known and one could not be read, else
+      `nil`. A rollback that ends the change gives the role the setting of the revision it goes to.
     * `:removed` — when the last revision is `uninstalled`, its `:revision` and the `:names` it
       set, as text to show, of Secrets or ids that the settings above do not have; else `nil`. An
       install over it would give EHOS or OpenBao other keys;
@@ -2010,7 +2013,8 @@ defmodule EhosPlatform.Install do
               required(:status) => String.t(),
               required(:description) => String.t(),
               optional(:applied) => boolean() | nil,
-              optional(:seal) => pending_seal()
+              optional(:seal) => pending_seal(),
+              optional(:ei) => other_role() | :unread | nil
             }
             | nil
         }
@@ -2358,18 +2362,25 @@ defmodule EhosPlatform.Install do
     case values(read.runner, on_release, revision, read.opts) do
       {:ok, values} ->
         between = between(read, on_release, revision)
+        since = since_deployed({revision, values}, between)
 
         Map.merge(last, %{
           applied: applied(read, values, between, running.digest),
-          seal: pending_seal({revision, values}, between, running)
+          seal: pending_seal(since, values, running),
+          ei: pending_role(since, running)
         })
 
       _unread ->
-        Map.merge(last, %{applied: nil, seal: :unread})
+        Map.merge(last, %{applied: nil, seal: :unread, ei: :unread})
     end
   end
 
   defp placed(last, _read, _running), do: last
+
+  # The pending revision and those between it and the deployed one, the newest first, and whether
+  # each of them could be read.
+  defp since_deployed(pending, {:ok, between}), do: {true, [pending | between]}
+  defp since_deployed(pending, _unread), do: {false, [pending]}
 
   # eh-os D-268: what `local` does with a last revision that is not the one that runs, decided
   # before anything changes. A pending one is ended by a rollback to itself (ehos-tools#1253),
@@ -2571,21 +2582,25 @@ defmodule EhosPlatform.Install do
   # ehos-tools#1811: a rollback can give OpenBao another key than the one its data is under, and the
   # digest of EHOS does not tell it. With nothing deployed there is no key to go back to but one of
   # a revision before the pending one.
-  defp pending_seal({_revision, values} = pending, between, running) do
+  defp pending_seal({all_read?, revisions}, values, running) do
     kept =
       if running.running == :none, do: seal_of(values), else: seal_kept(secret_names(running))
-
-    {all_read?, revisions} =
-      case between do
-        {:ok, between} -> {true, [pending | between]}
-        _unread -> {false, [pending]}
-      end
 
     case {other_seals(revisions, kept), all_read?} do
       {[], true} -> nil
       {[], false} -> :unread
       {others, all_read?} -> %{revisions: others, all_read?: all_read?}
     end
+  end
+
+  defp pending_role({all_read?, revisions}, running) do
+    other =
+      revisions
+      |> Enum.reverse()
+      |> Enum.map(fn {revision, values} -> change(revision, values, running) end)
+      |> other_role()
+
+    other || if(all_read?, do: nil, else: :unread)
   end
 
   # The newest revision of each seal other than `kept`; `revisions` are the newest first.
