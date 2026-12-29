@@ -1256,10 +1256,14 @@ defmodule Ehosctl.PromotionsTest do
           Label: "Label of area".
       """
 
+      nothing =
+        "EHOS found no value that starts to leave the installation, that no longer leaves it, or " <>
+          "that leaves in another way.\n"
+
       for {views, said} <- [
             {[view("orders", "renamed", fields)], changes},
             {place, places},
-            {[], "The same values leave the installation as before.\n"}
+            {[], nothing}
           ] do
         export = %{unchanged(from, to) | "views" => views}
         api(provider, "GET", @review_path, 200, exporting(export))
@@ -1275,7 +1279,10 @@ defmodule Ehosctl.PromotionsTest do
       none = %{"state" => "none", "reasons" => []}
       reason = "export document: the export document must be a JSON object"
       paused = %{"state" => "paused", "reasons" => [reason]}
-      nothing = "The same values leave the installation as before.\n"
+
+      nothing =
+        "EHOS found no value that starts to leave the installation, that no longer leaves it, or " <>
+          "that leaves in another way.\n"
 
       no_view =
         "No view of ledger leaves the installation from production, with or without this " <>

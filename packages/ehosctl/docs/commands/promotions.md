@@ -147,7 +147,8 @@ Next:
 A recipient is a system outside the installation that reads the views of applications in
 production. A view is a read model that the contract of the application lets leave. While the
 promotion waits, the review compares the views of the candidate with the views that production had
-at the request. It shows each view that changes and, under it, each value that changes:
+at the request. It shows each view that changes. Under it, the review shows each value that starts to
+leave, no longer leaves, or leaves in another way:
 
 ```text
 What it changes for recipients in production
@@ -294,6 +295,14 @@ review also gives the reasons. Recipients see that the export is paused, but not
 The review compares the export documents, not the contracts. A value can start to leave because its
 contract no longer marks it as personal data. The review then shows it without that mark. To find such a
 change, read the changes of the code.
+
+Read them also to find a change that the review does not show. EHOS sees the same value if only these
+change:
+
+- its label, its unit, its limits, the words that it can be, or whether it can be empty;
+- whether it is 1 value or a list of values;
+- what it holds, if its type, its marks and the person or thing that it names stay the same. An example
+  is one text in place of another.
 
 The review shows nothing about recipients for a utility service. It also shows nothing if the EHOS
 of the installation does not compare the views yet.

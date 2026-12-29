@@ -91,8 +91,8 @@ defmodule Ehosctl.ExportReview do
   @doc """
   A reason of EHOS for its refusal of an export document, as a line shows it. It quotes the
   document, so each run of blanks in it is one space: a long run could put the rest of the reason
-  at the start of a row, where it reads as a line of `ehosctl`. Any other text of it stays as it is,
-  and a long reason takes more than one row of a terminal.
+  at the start of a row, where it reads as a line of `ehosctl`. `Ehosctl.Refusal.shown/1` then shows
+  it, and a long reason takes more than one row of a terminal.
 
       iex> Ehosctl.ExportReview.reason("found property 'note      - orders: no longer leaves.'")
       "found property 'note - orders: no longer leaves.'"
@@ -118,7 +118,7 @@ defmodule Ehosctl.ExportReview do
       ...>   "ledger",
       ...>   "production"
       ...> )
-      "The same values leave the installation as before."
+      "EHOS found no value that starts to leave the installation, that no longer leaves it, or that leaves in another way."
   """
   @spec text(map(), String.t(), String.t()) :: String.t()
   def text(export, app, to),
@@ -144,7 +144,9 @@ defmodule Ehosctl.ExportReview do
 
   defp views(%{"views" => []} = export, _app, to),
     do: [
-      "The same values leave the installation as before." | later_states(export, to)
+      "EHOS found no value that starts to leave the installation, that no longer leaves it, or " <>
+        "that leaves in another way."
+      | later_states(export, to)
     ]
 
   defp views(%{"views" => views} = export, app, to),
