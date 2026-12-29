@@ -5,8 +5,10 @@ defmodule Ehosctl.ExportReview do
   review, which `Ehosctl.PromotionReview` reads and prints.
 
   A view is a read model that the contract lets a recipient, a system outside the installation,
-  read from production. A value of it leaves as it is (`plain`) or as a pseudonym (`pseudonym`).
-  EHOS lists only what changes. When another read model takes the place of a view under the same
+  read from production. A value of it leaves as it is (`plain`) or as a pseudonym (`pseudonym`), and
+  EHOS says whose pseudonym it is on each side. An identifier that was a pseudonym for recipients,
+  also in another place, and now leaves as it is, is an `exit` from `pseudonym`. EHOS lists only what
+  changes, and every value of a view that starts or stops. When another read model takes the place of a view under the same
   name, it lists the old view, which stops, and the new one, which starts, each with every value.
   When another value takes the place of a value in a view that keeps its read model, it lists the
   old value and the new one in the same way.
@@ -26,6 +28,7 @@ defmodule Ehosctl.ExportReview do
   @states ~w(exported paused none)
   @value_changes ~w(starts stops exit personal)
   @exits ~w(plain pseudonym)
+  @ehos_person "ehos.person"
 
   # As many columns of a terminal as are shown of a label: with what stands before and after it, it
   # fits in a row of 80.
@@ -76,10 +79,10 @@ defmodule Ehosctl.ExportReview do
 
   defp view?(_view), do: false
 
-  defp value?(%{"from" => _from, "to" => _to} = value),
+  defp value?(%{"from" => from, "to" => to, "pseudonym" => %{"from" => was, "to" => is}} = value),
     do:
       is_binary(value["field"]) and texts?(value["path"]) and is_binary(value["change"]) and
-        Enum.all?(~w(label from to), &text_or_nil?(value[&1])) and
+        Enum.all?([value["label"], from, to, was, is], &text_or_nil?/1) and
         Enum.all?(~w(personal free_text untyped_id widens), &is_boolean(value[&1]))
 
   defp value?(_value), do: false
@@ -146,6 +149,7 @@ defmodule Ehosctl.ExportReview do
     do:
       production(export["from"], export["changed"], app, to) ++
         each_view(views) ++
+        people(views) ++
         candidate(export["to"], app, to) ++ later_states(export, to) ++ widening(views, to)
 
   # EHOS compares with production's document at the request. Once that one changed (`changed`), what
@@ -219,9 +223,12 @@ defmodule Ehosctl.ExportReview do
          | views
        ]),
        do:
-         old_view(old) ++
+         old_view(old, ["Another read model takes its place, under the same name."], [model(old)]) ++
            view(new, ["It is another read model than before, under the same name."], [model(new)]) ++
            each_view(views)
+
+  defp each_view([%{"change" => "stops"} = view | views]),
+    do: old_view(view, [], []) ++ each_view(views)
 
   defp each_view([view | views]), do: view(view, [], []) ++ each_view(views)
   defp each_view([]), do: []
@@ -232,23 +239,21 @@ defmodule Ehosctl.ExportReview do
       "  In the code, this view is the read model #{Refusal.shown(view["read_model"])} of the " <>
         "contract #{Refusal.shown(view["contract"])}."
 
-  # The view whose place another read model takes, for the approver to compare with the new one that
-  # comes after it. The same value can leave from the new one, so the line of a value says how it
-  # left, and not that it no longer leaves. Of the marks, it has the one for personal data: once the
-  # contract takes that mark away, the new view does not show it.
-  defp old_view(%{"document" => %{"from" => documents}, "fields" => values} = view) do
-    said = [left("stops"), "Another read model takes its place, under the same name."]
-
-    named_first("- ", [view["view"]], said, view["label"]) ++
-      [model(view)] ++
+  # A view that stops, also one whose place another read model takes, for the approver to compare
+  # with the new one that comes after it. The same value can leave from the new one, so the line of a
+  # value says how it left, and not that it no longer leaves. Of the marks, it has the one for
+  # personal data: once the contract takes that mark away, the new view does not show it.
+  defp old_view(%{"document" => %{"from" => documents}, "fields" => values} = view, place, model) do
+    named_first("- ", [view["view"]], [left("stops") | place], view["label"]) ++
+      model ++
       if(documents, do: ["  Recipients used to read it as documents too."], else: []) ++
       Enum.flat_map(values, &old_value(&1, []))
   end
 
-  defp old_value(%{"from" => from} = value, place) do
+  defp old_value(value, place) do
     said =
-      ["it used to leave #{how(from)}." | place] ++
-        unknown([from]) ++ personal(value) ++ later_changes(value["change"])
+      ["it used to leave #{how(value, "from")}." | place] ++
+        unknown([value["from"]]) ++ personal(value) ++ later_changes(value["change"])
 
     named_first("  - ", [value["field"] | value["path"]], said, value["label"])
   end
@@ -274,12 +279,14 @@ defmodule Ehosctl.ExportReview do
   defp unmarked?(_value), do: false
 
   # Each value, and whether it is one whose place another takes (`:old`) or the one that takes it
-  # (`:new`). EHOS gives the two next to each other, as it gives two such views.
+  # (`:new`). EHOS gives the two next to each other, as it gives two such views. The new one is an
+  # `exit` where it was a pseudonym for recipients in another place.
   defp placed([
          %{"change" => "stops", "field" => field, "path" => path} = old,
-         %{"change" => "starts", "field" => field, "path" => path} = new
+         %{"change" => change, "field" => field, "path" => path} = new
          | values
-       ]),
+       ])
+       when change in ~w(starts exit),
        do: [{old, :old}, {new, :new} | placed(values)]
 
   defp placed([value | values]), do: [{value, nil} | placed(values)]
@@ -292,8 +299,6 @@ defmodule Ehosctl.ExportReview do
 
   defp later_change(change),
     do: "EHOS gives a change of it that this ehosctl does not know: #{Refusal.shown(change)}."
-
-  defp documents("stops", _document), do: []
 
   # A value that starts to leave goes into the documents too, so a view that already is read as
   # documents says it as well.
@@ -315,7 +320,9 @@ defmodule Ehosctl.ExportReview do
   defp value(view_change, {value, place}) do
     said =
       [leaves(view_change, value) | another(place)] ++
-        later_exits(value) ++ marks(value) ++ later_changes(value["change"])
+        revealed(value) ++
+        unknown(Enum.uniq([value["to"], value["from"]])) ++
+        marks(value) ++ later_changes(value["change"])
 
     named_first("  - ", [value["field"] | value["path"]], said, value["label"])
   end
@@ -323,9 +330,26 @@ defmodule Ehosctl.ExportReview do
   defp another(:new), do: ["It is another value than before, under the same name."]
   defp another(nil), do: []
 
-  # Of the ways out that the line names: it names none of a value that no longer leaves.
-  defp later_exits(%{"to" => nil}), do: []
-  defp later_exits(%{"from" => from, "to" => to}), do: unknown(Enum.uniq([to, from]))
+  # The pseudonym can be one of another place, which EHOS does not name.
+  defp revealed(%{"from" => "pseudonym", "to" => "plain"} = value),
+    do: [
+      "Until now, it left #{how(value, "from")}. If you approve, a recipient can see whom or what " <>
+        "it names."
+    ]
+
+  defp revealed(_value), do: []
+
+  # Said once, since it is about what the other applications let out too.
+  defp people(views) do
+    if Enum.any?(views, fn %{"fields" => values} -> Enum.any?(values, &person?/1) end),
+      do: [
+        "The pseudonym of a person who signs in through EHOS is the same in every application. So " <>
+          "a recipient can join what the applications let out about that person."
+      ],
+      else: []
+  end
+
+  defp person?(%{"pseudonym" => %{"to" => whose}}), do: whose == @ehos_person
 
   defp unknown(exits) do
     for exit <- exits,
@@ -336,19 +360,36 @@ defmodule Ehosctl.ExportReview do
   defp later_changes(change) when change in @value_changes, do: []
   defp later_changes(change), do: [later_change(change)]
 
-  # Every value of a view that starts to leave does, so its line says only how. One that left as a
-  # pseudonym from the read model whose place the view takes has a `from`, and its line says both.
-  defp leaves("starts", %{"from" => nil, "to" => to}), do: how(to) <> "."
-  defp leaves(_view_change, %{"to" => nil}), do: "no longer leaves."
-  defp leaves(_view_change, %{"from" => nil, "to" => to}), do: "starts to leave #{how(to)}."
-  defp leaves(_view_change, %{"from" => same, "to" => same}), do: "still leaves #{how(same)}."
+  # Every value of a view that starts to leave does, so its line says only how. `revealed/1` says of
+  # a value that was a pseudonym how it left until now.
+  defp leaves("starts", %{"from" => nil} = value), do: how(value, "to") <> "."
 
-  defp leaves(_view_change, %{"from" => from, "to" => to}),
-    do: "leaves #{how(to)}, no longer #{how(from)}."
+  defp leaves("starts", %{"from" => "pseudonym", "to" => "plain"} = value),
+    do: how(value, "to") <> "."
 
-  defp how("plain"), do: "as it is"
-  defp how("pseudonym"), do: "as a pseudonym"
-  defp how(later), do: "as " <> Refusal.shown(later)
+  defp leaves(_view_change, %{"from" => "pseudonym", "to" => "plain"} = value),
+    do: "leaves #{how(value, "to")}."
+
+  defp leaves(_view_change, %{"to" => nil} = value),
+    do: "no longer leaves. It used to leave #{how(value, "from")}."
+
+  defp leaves(_view_change, %{"from" => nil} = value), do: "starts to leave #{how(value, "to")}."
+
+  defp leaves(_view_change, %{"from" => same, "to" => same} = value),
+    do: "still leaves #{how(value, "to")}."
+
+  defp leaves(_view_change, value),
+    do: "leaves #{how(value, "to")}, no longer #{how(value, "from")}."
+
+  # How `value` leaves on `side`, and whose pseudonym it is there. `untyped_id/1` says so of an
+  # identifier that the contract does not explain.
+  defp how(value, side), do: way(value[side], value["pseudonym"][side])
+
+  defp way("plain", _whose), do: "as it is"
+  defp way("pseudonym", whose) when whose in [nil, "untyped:id"], do: "as a pseudonym"
+  defp way("pseudonym", @ehos_person), do: "as a pseudonym of a person who signs in through EHOS"
+  defp way("pseudonym", whose), do: "as a pseudonym of #{Refusal.shown(whose)}"
+  defp way(later, _whose), do: "as " <> Refusal.shown(later)
 
   # What an approver must know of a value that leaves. A pseudonym hides the names in free text
   # and what an identifier names. A way out that this ehosctl does not know may hide neither.

@@ -157,7 +157,7 @@ What it changes for recipients in production
   1 value starts to leave as it is, with no mark. EHOS marks only what the contracts say of a value.
   - contact_email: starts to leave as it is. Personal data.
     Label: "Contact's email".
-  - seller_id: leaves as a pseudonym, no longer as it is.
+  - seller_id: leaves as a pseudonym of seller, no longer as it is.
     Label: "Seller".
   - note: starts to leave as it is. Free text: names inside it leave as they are.
     Label: "Note".
@@ -168,6 +168,15 @@ What it changes for recipients in production
 The label is the text that the application gives to the view or the value. `ehosctl` cuts a label
 that takes more than 60 columns of the terminal. So a label stays in one row of a terminal with 80
 columns or more. `--json` gives the whole label.
+
+A value leaves as it is or as a pseudonym. A pseudonym is a code that EHOS puts in place of the
+value, the same one each time. A recipient can tell that rows are about the same person or thing, but
+not which one. The review says whose pseudonym it is:
+
+- For a person or a thing of the application, it gives the word of the contract, such as `seller`.
+- For a person who signs in through EHOS, it says so. This pseudonym is the same in every application.
+  So a recipient can join what the applications let out about that person.
+- If the contract does not say what the identifier names, the review gives the mark for that.
 
 Read the values that have a mark first:
 
@@ -184,6 +193,20 @@ something about a person.
 The review also names a value that leaves as before, when the contract now marks it as personal
 data, or no longer does.
 
+An identifier can leave as it is when recipients had only its pseudonym until now. The review then
+says so:
+
+```text
+  - customer_id: leaves as it is. Until now, it left as a pseudonym of customer. If you approve, a recipient can see whom or what it names.
+    Label: "Customer".
+```
+
+EHOS looks for the pseudonym in what production let out before, also in another view or under another
+name. EHOS does not find it if the contract does not say what the identifier names and the view or the
+value has another name now. The review then shows the identifier as a value that starts to leave.
+
+If a view stops, the review shows all its values, and how each one left.
+
 Another read model can take the place of a view and keep its name. The review then shows 2 views of
 that name: the old view, which stops, and the new view, which starts. Each one has all its values, so
 that you can compare them:
@@ -194,7 +217,7 @@ that you can compare them:
   In the code, this view is the read model orders of the contract sales.
   - id: it used to leave as it is.
     Label: "Order".
-  - customer_id: it used to leave as a pseudonym.
+  - customer_id: it used to leave as a pseudonym of customer.
     Label: "Customer".
 - orders: starts to leave the installation. It is another read model than before, under the same name.
   Label: "Orders".
@@ -202,7 +225,7 @@ that you can compare them:
   1 value starts to leave as it is, with no mark. EHOS marks only what the contracts say of a value.
   - id: as it is.
     Label: "Order".
-  - customer_id: leaves as it is, no longer as a pseudonym.
+  - customer_id: as it is. Until now, it left as a pseudonym of customer. If you approve, a recipient can see whom or what it names.
     Label: "Customer".
 ```
 
@@ -222,9 +245,9 @@ is another value when one of these is different:
 The review then shows the old value and, right after it, the new value:
 
 ```text
-  - seller_id: it used to leave as a pseudonym. Another value takes its place, under the same name.
+  - seller_id: it used to leave as a pseudonym of seller. Another value takes its place, under the same name.
     Label: "Seller".
-  - seller_id: starts to leave as a pseudonym. It is another value than before, under the same name.
+  - seller_id: starts to leave as a pseudonym of company. It is another value than before, under the same name.
     Label: "Seller".
 ```
 
@@ -235,8 +258,7 @@ For some of these changes, the person who approves the promotion must hold both
 value that is a reason:
 
 - personal data that starts to leave;
-- a value that leaves as it is, and left as a pseudonym before. The pseudonym hid whom or what the
-  value names. The review does not always show a mark for such a value.
+- an identifier that leaves as it is, when recipients had only its pseudonym until now.
 
 The business description of the application leaves only with a view. It starts to leave with the first
 view that leaves, and stops with the last one. The review says when it starts and when it stops:
