@@ -32,10 +32,11 @@ ehosctl ei-recipients remove "Empowered Intelligence"
 ## What a recipient reads
 
 - A recipient reads each view that an application in production exports. The application decides
-  what it exports, in its contracts.
-- It also reads the business description of each application in production.
-- Each recipient reads the same views. A new application in production adds to what each recipient
-  reads. You cannot limit one recipient to some applications.
+  what it exports: a view leaves only when its contract marks it.
+- It also reads the business description of each application that exports a view.
+- If an application marks no view, a recipient reads nothing of that application.
+- Each recipient reads the same views. If an application in production starts to export a view, each
+  recipient can read that view too. You cannot limit one recipient to some applications.
 - EHOS puts a pseudonym in place of each identifier of a person. A recipient gets the same
   pseudonym for that person in each read. Two recipients get different ones.
 - EHOS decides each read and records it.
