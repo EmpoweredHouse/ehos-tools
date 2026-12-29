@@ -106,6 +106,21 @@ defmodule Ehosctl.NamedPipeTest do
       assert NamedPipe.read(100, fn _pipe -> 1 end) == {:ok, 1, {:ok, ""}}
     end
 
+    # As when the reader misses the close of the pipe, which a test cannot make occur: `cat` holds
+    # the first pipe for the reader, and lets it go only when the path is opened again and closed.
+    test "ends when only another close of the pipe ends the reader" do
+      script = ~S"""
+      exec 3>"$0"
+      printf secret >&3
+      mv "$0" "$0.first"
+      mkfifo "$0"
+      cat "$0" >/dev/null 2>&1 </dev/null &
+      """
+
+      assert NamedPipe.read(100, &System.cmd("sh", ["-c", script, &1])) ==
+               {:ok, {"", 0}, {:ok, "secret"}}
+    end
+
     # A program that holds both ends would wait forever for a reader that went away.
     test "keeps nothing over the limit, and lets the program end" do
       assert NamedPipe.read(100, fn pipe ->

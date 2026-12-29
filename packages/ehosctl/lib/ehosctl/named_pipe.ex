@@ -65,9 +65,10 @@ defmodule Ehosctl.NamedPipe do
       # Held open both ways while the program runs, which never waits for another side: the
       # reader opens at once, the bytes of a program that ends before they are read are kept, and
       # the reader comes to the end when this closes, whether the program opened the pipe or not.
+      # If macOS does not tell the reader of that close, another one does, as in `closed_again/2`.
       with {:ok, held} <- opened(pipe, [:read, :write]),
            {:ok, result, reader} <- while_held(held, pipe, max_bytes, fun),
-           do: {:ok, result, Task.await(reader, :infinity)}
+           do: {:ok, result, let_through(reader, pipe)}
     end)
   end
 
@@ -155,6 +156,18 @@ defmodule Ehosctl.NamedPipe do
       nil ->
         passed(pipe)
         ended(writer, pipe)
+    end
+  end
+
+  # The program has ended, and this side has closed the pipe: the reader ends too.
+  defp let_through(reader, pipe) do
+    case Task.yield(reader, 100) do
+      {:ok, read} ->
+        read
+
+      nil ->
+        passed(pipe)
+        let_through(reader, pipe)
     end
   end
 
