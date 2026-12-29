@@ -202,8 +202,11 @@ says so:
 ```
 
 EHOS looks for the pseudonym in what production let out before, also in another view or under another
-name. EHOS does not find it if the contract does not say what the identifier names and the view or the
-value has another name now. The review then shows the identifier as a value that starts to leave.
+name. In 2 cases, EHOS does not know the identifier again, and the review shows it as a value that
+starts to leave:
+
+- The contract does not say what the identifier names, and the view or the value has another name now.
+- The person or the thing that the identifier names has another name in the contract now.
 
 If a view stops, the review shows all its values, and how each one left.
 
@@ -238,9 +241,10 @@ the read model of every view.
 Another value can take the place of a value in the same way, in a view that keeps its read model. It
 is another value when one of these is different:
 
-- its type in the contract;
-- what it names;
-- its mark for free text or for an identifier.
+- its type in the contract, such as a list of words that becomes text;
+- the person or the thing that it names;
+- if the 2 values leave the same way: whose pseudonym they are, or the mark for free text or for an
+  identifier.
 
 The review then shows the old value and, right after it, the new value:
 
