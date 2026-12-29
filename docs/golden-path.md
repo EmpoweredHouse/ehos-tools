@@ -155,8 +155,8 @@ mix phx.server
 ```
 
 The application answers at `http://localhost:4000`. No EHOS runs on your computer, so the
-application has a sign-in of its own for development. The terminal prints its address, among the
-lines of the log. `mix setup` prints such an address too, but that one does not work:
+application has a sign-in of its own for development. `mix setup` prints an address for it that
+does not work any more. Use the one that `mix phx.server` prints, among the lines of the log:
 
 ```text
 [ehos_contract_auth] Development sign-in, with a key made at this start:
