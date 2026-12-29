@@ -73,7 +73,9 @@ truth; the reasoning lives in the doc named in the heading, not here.
 - [ ] Rule 16, indexes: a new foreign key, and a column that a query of the change filters or sorts
       by, has its index. On a table that already has many rows in an environment, the index is in a
       migration of its own, with `concurrently: true`: `create index` holds back every write. That
-      migration sets `@disable_ddl_transaction true`: PostgreSQL refuses the index in a transaction.
+      migration sets `@disable_ddl_transaction true` and `@disable_migration_lock true`, and drops
+      the index before it creates it, as `data.md` of `ehos-app:elixir` shows. Without the second
+      attribute the migration never ends.
 - [ ] New columns are nullable or defaulted; constraints land after the data is clean.
 - [ ] Migrations run **before** the new release starts, so the old release must survive the new
       schema: a drop (`remove`, `drop`, `drop_if_exists`) ships in two deploys — code that stops

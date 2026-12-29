@@ -175,8 +175,10 @@ that find a row. The column a page sorts by is yours to add.
 
 **An index on a table that already has many rows gets a migration of its own.** `create index`
 holds back every write to the table until the index is built, and migrations run while the old
-release still serves people. With `concurrently: true` the writes go on. PostgreSQL then takes it
-only outside a transaction:
+release still serves people. With `concurrently: true` the writes go on. PostgreSQL then refuses it
+inside a transaction, and waits for each older transaction to end. Ecto opens one for the migration
+and holds another one for its lock, so the migration turns both off. With the first attribute alone
+it waits for Ecto's lock, and never ends:
 
 ```elixir
 defmodule Shop.Repo.Migrations.IndexOrdersOnPaidAt do
