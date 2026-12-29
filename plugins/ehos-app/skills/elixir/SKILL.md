@@ -66,7 +66,7 @@ Each is explained, with an example, in its reference.
    conditions, `with` for two or more steps that can fail. So a `with` of one step is a `case`,
    and `if record do` is a `case` with a `nil` branch. No block of one inside another, no pipe
    into one. A `with` has no `else` when each step answers its own failure; an `else` lists the
-   shapes it translates, with no catch-all.
+   shapes it translates, with no catch-all but where every failure gets one handling.
 9. **Tests build data with factories**, read as scenarios, and compare the whole answer with `==`:
    the happy path first in a `describe`, private helpers at the bottom of the file, no `impl` in a
    test's name, and no literal for what the factory gave.

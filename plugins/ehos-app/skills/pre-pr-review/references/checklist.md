@@ -126,7 +126,8 @@ a contract's part too.
 - [ ] Rule 7: a page or controller orchestrates, and its `*HTML` or `*JSON` module shapes the wire.
 - [ ] Rule 8, nesting: no `case`, `with`, `cond` or `if` block inside another, and no pipe into one.
 - [ ] Rule 8, `with`: two steps or more that can fail (one is a `case`), no tagged tuple and no
-      `||` in a step, and an `else` that lists its shapes with no catch-all.
+      `||` in a step, and an `else` that lists its shapes, with no catch-all but where every failure
+      gets one handling.
 - [ ] Rule 8, the construct: clauses for an argument's shape, `if` for a boolean and never for
       whether a record exists, `cond` for three or more unrelated conditions.
 - [ ] Rule 9 *(tools)*: tests build data with factories, read as scenarios, and compare with `==`.
