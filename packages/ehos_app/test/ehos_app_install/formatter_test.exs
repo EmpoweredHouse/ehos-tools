@@ -57,6 +57,24 @@ defmodule Mix.Tasks.EhosApp.InstallTest.Formatter do
       assert notices_about(again, "mix format") == []
       assert again.warnings == []
     end
+
+    test "does not say it imported them where Igniter cannot add to the list, and warns" do
+      own = String.replace(@own, "[:ecto, :ash]", "~w(ecto ash)a")
+      upgrade = installed() |> replace_file(@path, own) |> install_on()
+
+      assert_unchanged(upgrade, @path)
+      assert notices_about(upgrade, "mix format") == []
+
+      assert upgrade.warnings == [
+               """
+               Could not import dependency :ehos_contract into `.formatter.exs`.
+
+               Please add the import manually, i.e
+
+                   import_deps: [:ehos_contract]
+               """
+             ]
+    end
   end
 
   defp formatter(igniter), do: igniter |> content(@path) |> Code.eval_string() |> elem(0)

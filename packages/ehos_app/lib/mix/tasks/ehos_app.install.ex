@@ -2406,8 +2406,15 @@ if Code.ensure_loaded?(Igniter) do
         else:
           igniter
           |> Igniter.Project.Formatter.import_dep(:ehos_contract)
-          |> contract_words()
-          |> contract_formatter_notice(generated?)
+          |> contract_words_imported(generated?)
+    end
+
+    # Igniter adds to a literal list alone. On any other form it leaves the file as it is and warns
+    # to add the entry by hand, and the project's `mix format` still adds the parentheses.
+    defp contract_words_imported(igniter, generated?) do
+      if :ehos_contract in imported_deps(igniter),
+        do: igniter |> contract_words() |> contract_formatter_notice(generated?),
+        else: igniter
     end
 
     # Evaluated as Mix evaluates it, and as Igniter does for each run. Not through
