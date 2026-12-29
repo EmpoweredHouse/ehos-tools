@@ -559,6 +559,7 @@ if Code.ensure_loaded?(Igniter) do
       # The drain's clock is a setting of ehos_contract's release this version pins: a project
       # on a commit of its own may not have it.
       |> elixir_tools(app, web, repo, fresh?, pins.ehos_contract != :other)
+      |> conventions_marker()
       |> callback_docs(app, fresh?)
       |> harness(app, web, igniter.args.options[:example])
       |> example(igniter.args.options[:example], app, web)
@@ -4101,6 +4102,78 @@ if Code.ensure_loaded?(Igniter) do
       #{path} names `/ehos-app:retro`, a skill the ehos-app plugin no longer has. Name
       `/ehos-core:retro` in its place: it keeps that file now.
       """)
+    end
+
+    # test/conventions_test.exs is the developer's once written, but it asked each module for the
+    # marker of a contract's part under its name before ehos_contract 0.16.0, which no module
+    # has: every read model and query that uses Ecto.Query was a stray (ehos-tools#1402). Only that
+    # name changes, and only where it is code, so the developer's lists, comments and strings
+    # stay. Not through a symbolic link, whose target can be another checkout's.
+    @former_marker :__eh_os_implementation__
+    @marker :__ehos_implementation__
+
+    defp conventions_marker(igniter) do
+      path = "test/conventions_test.exs"
+      igniter = Igniter.include_existing_file(igniter, path)
+      content = file_content(igniter, path)
+
+      case {former_markers(content), linked?(path)} do
+        {[], _linked?} ->
+          igniter
+
+        {_places, true} ->
+          Igniter.add_notice(igniter, """
+          #{path} asks for `#{@former_marker}/0`, which ehos_contract names
+          `#{@marker}/0` since 0.16.0, so it takes each read model and query that uses
+          Ecto.Query for a stray. The file is reached through a symbolic link, so the installer
+          did not change it: change the name in the file the link points to.
+          """)
+
+        {places, false} ->
+          revised_file(igniter, path, content, rename_marker(content, places))
+      end
+    end
+
+    # Where the code has the name, as an atom or a call, by line and column. A file that does not
+    # parse never gets here: Igniter raises when it reads one.
+    defp former_markers(content) do
+      {_quoted, places} =
+        content
+        |> Code.string_to_quoted!(
+          columns: true,
+          emit_warnings: false,
+          literal_encoder: &{:ok, {:__block__, &2, [&1]}}
+        )
+        |> Macro.prewalk([], &{&1, former_marker(&1) ++ &2})
+
+      places
+    end
+
+    defp former_marker({:__block__, meta, [@former_marker]}),
+      do: [{meta[:line], meta[:column]}]
+
+    defp former_marker({{:., _, [_module, @former_marker]}, meta, _args}),
+      do: [{meta[:line], meta[:column]}]
+
+    defp former_marker({@former_marker, meta, _args}), do: [{meta[:line], meta[:column]}]
+    defp former_marker(_node), do: []
+
+    # An atom's column is its colon's, so the name is the first one from the column on.
+    defp rename_marker(content, places) do
+      lines = String.split(content, "\n")
+
+      places
+      |> Enum.uniq()
+      |> Enum.sort(:desc)
+      |> Enum.reduce(lines, fn {line, column}, lines ->
+        List.update_at(lines, line - 1, fn text ->
+          {before, rest} = String.split_at(text, column - 1)
+
+          before <>
+            String.replace(rest, to_string(@former_marker), to_string(@marker), global: false)
+        end)
+      end)
+      |> Enum.join("\n")
     end
 
     # The schema lock under the library's name before 0.16.0 holds the fields old rows were

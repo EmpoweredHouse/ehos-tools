@@ -1,0 +1,8 @@
+project: ehos_app
+kind: Fixed
+body: |-
+    `test/conventions_test.exs` accepts a read model and a query that use `Ecto.Query`. Before, it asked for the function `__eh_os_implementation__/0`, which `ehos_contract` names `__ehos_implementation__/0`, so it reported each of them as a module that owns no table. An upgrade corrects the name in the test that an earlier version wrote, and changes nothing else in that file. If you added a read model or a query to `@own_tables` or `@older` to pass the test, you can remove it. If a symbolic link leads to the file, the installer does not change it, and a notice says what to change.
+time: 2026-12-24T12:28:45.598525+01:00
+custom:
+    Breaking: "No"
+    Issue: EmpoweredHouse/ehos-tools#1402
