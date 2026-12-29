@@ -513,6 +513,44 @@ defmodule Ehosctl.ResourcesAddDatabaseTest do
       assert server[:own_secrets] == own
     end
 
+    test "refuses after a change of the role ei that failed, and says what settles it", %{
+      opts: opts,
+      argv: argv,
+      github: github
+    } do
+      FakeGitHub.releases(github, "EmpoweredHouse/eh-os", [release(@image, @chart, "0.51.0")])
+      last = %{revision: 5, status: "failed", description: "context deadline exceeded"}
+
+      for {version, command} <- [
+            {"0.51.0", "ehosctl install --installation acme --version 0.51.0 --no-ei"},
+            {nil, "ehosctl install --installation acme --version 0.51.0 --no-ei"},
+            # An older EHOS can fail on a database that this one changed.
+            {"0.52.0", "ehosctl upgrade --installation acme --to 0.52.0 --no-ei"}
+          ] do
+        runs(%{
+          running: %{@running | "version" => "0.51.0"},
+          revision: 4,
+          ei: true,
+          failed_ei: 5,
+          failed_version: version,
+          last: last
+        })
+
+        assert ehosctl(argv, opts) ==
+                 {2, "",
+                  """
+                  ehosctl cannot tell if the role ei runs. ehosctl changed nothing.
+                    The role runs in revision 4 of Helm, the last deployed one. Revision 5 came later and stops it, and Helm can have applied that one. While the role runs, production data can leave the installation.
+                  What to do:
+                    Stop the role before you run this command again. To run the role, give --ei in place of --no-ei:
+                    env -u SMTP_PASSWORD -u GITHUB_APP_CLIENT_SECRET #{command}
+                  """}
+
+        refute_received {:render, _opts}
+        refute_received {:server, _opts}
+      end
+    end
+
     # eh-os D-240: an EHOS before 0.43.0 would leave the value out, and bind nothing.
     test "lists a lowered channel binding, and warns before it asks", %{
       opts: opts,
@@ -803,6 +841,8 @@ defmodule Ehosctl.ResourcesAddDatabaseTest do
              ei: nil,
              warnings: [],
              failed_seal: nil,
+             failed_ei: nil,
+             failed_version: nil,
              removed: nil,
              unchecked: [],
              revision: 3,

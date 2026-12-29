@@ -1,8 +1,0 @@
-project: ehos_app
-kind: Fixed
-body: |-
-    The review gate no longer refuses a command that only writes text naming the command that opens a pull request: a comment, or the quoted text and quoted heredoc that `cat`, `tee` or `echo` write, when every other program in the command runs no text, such as `cd`, `mkdir` or `ls`, and the shell expands nothing in it. Text a command may run, such as `bash -c '…'`, an unquoted heredoc, or anything after a `$` or a backtick, is still read as a command.
-time: 2026-12-27T15:45:07.981171+01:00
-custom:
-    Breaking: "No"
-    Issue: EmpoweredHouse/ehos-tools#1803

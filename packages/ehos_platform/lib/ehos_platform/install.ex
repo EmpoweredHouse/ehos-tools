@@ -61,6 +61,26 @@ defmodule EhosPlatform.Install do
   # The annotation on CoreDNS's pod template that holds the hash of the rule its pods took.
   @coredns_rule "ehos.empowered.house/coredns-rule"
   @local_host "ehos.localhost"
+  # eh-os D-268: the installation on this computer, a k3d cluster that `ehosctl local` makes, and
+  # the options only it takes, and that it needs.
+  @local "local"
+  @local_options [:localhost, :local_registry, :license_server_url]
+  # What only `local` may also be given, when its caller asked the person.
+  @local_choices [:unchecked]
+  # A server's options that `local` takes no value of, since one of its own takes their place, or
+  # since its Lease, held throughout, keeps other commands out.
+  @server_options [
+    :host,
+    :token,
+    :username,
+    :allowed_image_prefixes,
+    :public_certificates,
+    :expected_mark
+  ]
+  # The prefix of a registry on this computer, as k3d names the one it makes with a cluster: a
+  # host under `localhost`, its port and no path, which `EhosPlatform.ImagePrefixes.check/1`
+  # refuses for a server, where a registry alone would admit every image on it.
+  @local_registry ~r/\A[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)*\.localhost:(?<port>[1-9][0-9]{0,4})\/\z/
   @namespace "ehos-system"
 
   # D-30: CloudNativePG is a prerequisite release, pinned here, by the digest of its OCI chart as
@@ -150,6 +170,7 @@ defmodule EhosPlatform.Install do
   # The Secret of the pseudonym key the chart makes for the role `ei` when
   # `ei.pseudonymKey.existingSecret` is empty.
   @ei_pseudonym_key "ehos-ei-pseudonym-key"
+  @ei_deployment "ehos-ei"
   # eh-os D-36: the SMTP server's password, in EHOS's namespace, which the chart names.
   @smtp_secret "ehos-smtp"
   # eh-os D-222: the client secret of the installation's GitHub App, in EHOS's namespace, under
@@ -170,7 +191,8 @@ defmodule EhosPlatform.Install do
                 runner: CommandRunnerImpl,
                 progress: &__MODULE__.quiet/1,
                 clock: ClockImpl,
-                ingress_uncapped: []
+                ingress_uncapped: [],
+                local?: false
               ]
 
   @typedoc """
@@ -186,7 +208,8 @@ defmodule EhosPlatform.Install do
           progress: (Report.event() -> any()),
           clock: module(),
           server_command: String.t(),
-          ingress_uncapped: [String.t()]
+          ingress_uncapped: [String.t()],
+          local?: boolean()
         }
 
   @doc false
@@ -353,7 +376,10 @@ defmodule EhosPlatform.Install do
     * `:ei` — whether the role `ei` runs, at `https://ei.<host>/`, through which a recipient, a
       system outside the installation, reads what production applications export: `true` or
       `false`, written into the chart's `ei.enabled`. None leaves it to the chart, which does not
-      run it. A `false` removes no recipient, and leaves the pseudonym key in the cluster.
+      run it. A `false` removes no recipient, and leaves the pseudonym key in the cluster. Where
+      the chart has no such role, and so made no pseudonym key, this is warned of through
+      `:progress`, and the report gives no address. It cannot be told where `:own_secrets` names
+      the Secret of that key, or an earlier EHOS left the chart's own.
     * `:secrets_written` — a function that writes the caller's own Secrets for this install, such
       as a database's managing role, `:ok` or `{:error, message}`. It runs with the SMTP password
       and the GitHub App's secret this run was given, after the last read of `:expected_mark`
@@ -368,7 +394,8 @@ defmodule EhosPlatform.Install do
       compare-and-set. None: no check.
     * `:held` — a function that answers `:ok` while the caller still holds the installation's
       Lease (`EhosPlatform.InstallLease`, ehos-tools T-58), or `{:error, message}` once it lost
-      it. It is asked before each step that changes the cluster: the pull credential, the removal
+      it. It is asked before each step that changes the cluster: the pull credential, for
+      `local` the end of a change that stopped, the removal
       of an earlier Service, the Traefik switch, the prerequisites, the installation's authority,
       the public certificates' accounts, the Secrets' write, the cluster's name, the console's
       certificate, Helm, the removal of the installation's CA, and the restarts, again before each
@@ -383,6 +410,56 @@ defmodule EhosPlatform.Install do
       defaults to `EHOS_STATE_PASSPHRASE`, the key to the one `EhosPlatform.Server.up/1` recorded,
       else `~/.ssh/ehos_oci`.
     * `:progress`, `:runner`, `:env` and `:clock` — as for `EhosPlatform.Server`.
+
+  ## The installation `local`
+
+  The installation named `local` is a k3d cluster on this computer (eh-os D-268), which
+  `ehosctl local` makes, with its kubeconfig in `~/.ehos/local` and its context `ehos-local`, as
+  for a server. Three options are for it alone, refused for every other name, and it is refused
+  without each of them:
+
+    * `:localhost` — `true`: the console's host is `#{@local_host}`, which `:host` refuses.
+    * `:local_registry` — the prefix of the cluster's own registry, such as
+      `k3d-ehos-local-registry.localhost:5111/`: a host under `localhost`, its port and no path,
+      which `:allowed_image_prefixes` refuses. The chart allows EHOS's own prefix and this one,
+      and no other.
+    * `:license_server_url` — `""`, the empty address of the license server, written into the
+      chart's `governance.license.serverUrl`, so EHOS makes no call to one (eh-os D-212).
+
+  It may also take `:unchecked`, refused for every other name, as a failed revision below says.
+
+  It also needs `:held`, since it ends a change that stopped, and `:installed`, with the version
+  of the release. It takes none of `:host`, `:token`, `:username`, `:allowed_image_prefixes`,
+  `:public_certificates` and `:expected_mark`: its Lease keeps other commands out. For `local`:
+
+    * no pull credential is read, written or given to the chart, and `GHCR_TOKEN` is not read:
+      EHOS's images are public, and the person's own are in the cluster's registry;
+    * a last revision that Helm left `pending-install`, `pending-upgrade` or `pending-rollback`
+      is ended, after the checks, the chart's pull and GHCR's answers, and before anything else
+      changes, by a rollback to that same revision, never to the deployed one, whose older EHOS
+      could fail on a database the newer one migrated: Helm writes a new revision from its
+      manifest and marks that one deployed. Where no revision was ever deployed and no
+      Deployment of EHOS is there (`installed/1`'s `:applied` is `false`), it is uninstalled
+      instead, waiting until what its objects own is deleted, since no EHOS ran on its database;
+      the chart keeps that database and OpenBao's volume through an uninstall.
+      A pending revision whose `:seal` is not `nil` is refused: a rollback could give OpenBao a
+      key that its data is not under. So is one that Helm started up to 32 minutes before,
+      or at a time it does not give: a run stopped with Ctrl-C leaves its Helm running for up to
+      10 minutes for each of the chart's hooks before and after the release and its wait, and its
+      Lease free after 2;
+    * a failed last revision is installed over, unless a revision since the deployed one gave
+      OpenBao another key (`installed/1`'s `:failed_seal`), which is refused. So are revisions
+      since it that were not read, `installed/1`'s `:unchecked`, unless the caller asked the
+      person and gives their numbers, in that order, as `:unchecked`, which only `local` takes;
+    * a release older than the last revision's, where that one is pending or failed, is refused
+      before anything changes, as is one where the last revision's release cannot be told: its
+      EHOS may have migrated the database. A pending revision that is uninstalled has no such
+      rule, since nothing ran on its database;
+    * a failure to reach the cluster says to start it with `<server_command> start`, not to open
+      a tunnel: for `local`, `:server_command` names the commands of the cluster on this
+      computer, such as `ehosctl local`.
+
+  A server is left as it is: a stopped change refuses `ehosctl install`, which says how to end it.
   """
   @spec server(keyword()) :: result()
   def server(opts) do
@@ -392,9 +469,76 @@ defmodule EhosPlatform.Install do
     _source = required!(opts, :source)
     name = Keyword.get(opts, :name, "trial")
 
-    if Server.valid_name?(name),
-      do: install_server(name, opts),
-      else: {:error, Server.name_rule()}
+    cond do
+      not Server.valid_name?(name) -> {:error, Server.name_rule()}
+      refusal = local_refusal(name, opts) -> {:error, refusal}
+      true -> install_server(name, opts)
+    end
+  end
+
+  # eh-os D-268: the options of `local`, a cluster on this computer, are refused for any other
+  # installation, and `local` is refused without them and with those of a server that would take
+  # their place. So `ehosctl install`, which gives none of them, installs no `local`, and a server
+  # never gets them. `local` holds its Lease while it runs (ehos-tools T-58), and asks for the
+  # release it installs, which it compares with a change that stopped.
+  defp local_refusal(@local, opts) do
+    missing = Enum.find(@local_options ++ [:held, :installed], &(Keyword.get(opts, &1) == nil))
+    taken = Enum.find(@server_options, &(Keyword.get(opts, &1) not in [nil, false]))
+    registry = Keyword.get(opts, :local_registry)
+
+    cond do
+      missing ->
+        "The installation local needs #{missing}. Nothing was changed"
+
+      taken ->
+        "The installation local takes no #{taken}: the cluster on this computer has its own " <>
+          "settings, and its Lease keeps other commands out. Nothing was changed"
+
+      Keyword.get(opts, :localhost) != true ->
+        "localhost takes only true, for the console at #{@local_host}. Nothing was changed"
+
+      not local_registry?(registry) ->
+        "#{inspect(registry)} is not the prefix of a registry on this computer: a host under " <>
+          "localhost, its port and a slash, with no path. Nothing was changed"
+
+      Keyword.get(opts, :license_server_url) != "" ->
+        "license_server_url takes only the empty address, \"\", for which EHOS makes no call " <>
+          "to a license server. Nothing was changed"
+
+      not match?({:ok, _version}, wanted_version(opts)) ->
+        "The installation local needs installed, with the version of the release it installs. " <>
+          "Nothing was changed"
+
+      true ->
+        nil
+    end
+  end
+
+  defp local_refusal(_name, opts) do
+    case Enum.find(@local_options ++ @local_choices, &(Keyword.get(opts, &1) != nil)) do
+      nil ->
+        nil
+
+      option ->
+        "#{option} is only for the installation local, the cluster on this computer. " <>
+          "Nothing was changed"
+    end
+  end
+
+  defp local_registry?(registry) when is_binary(registry) do
+    case Regex.named_captures(@local_registry, registry) do
+      %{"port" => port} -> String.to_integer(port) <= 65_535
+      nil -> false
+    end
+  end
+
+  defp local_registry?(_other), do: false
+
+  defp wanted_version(opts) do
+    case Keyword.get(opts, :installed) do
+      %{"version" => version} when is_binary(version) -> Version.parse(version)
+      _none -> :error
+    end
   end
 
   defp install_server(name, opts) do
@@ -417,8 +561,8 @@ defmodule EhosPlatform.Install do
          :ok <- ImagePrefixes.check(Keyword.get(opts, :allowed_image_prefixes) || []),
          :ok <- own_secrets_read(opts),
          :ok <- traefik_serves(Keyword.get(opts, :installed)),
-         {:ok, kubeconfig} <- kubeconfig(dir, tunnel),
-         {:ok, host} <- host(opts, dir, tunnel),
+         {:ok, kubeconfig} <- kubeconfig(dir, tunnel, local_path?(opts)),
+         {:ok, host} <- console_host(opts, dir, tunnel),
          :ok <- AllowedDomains.check(allowed_domains || [], host),
          target = %__MODULE__{
            context: "ehos-#{name}",
@@ -428,7 +572,8 @@ defmodule EhosPlatform.Install do
            runner: runner,
            progress: progress,
            clock: Keyword.get(opts, :clock, ClockImpl),
-           server_command: server_command
+           server_command: server_command,
+           local?: name == @local
          },
          :ok <- reachable(target, opts),
          {:ok, uncapped} <- ingress_uncapped(target, uncapped_given),
@@ -442,11 +587,15 @@ defmodule EhosPlatform.Install do
          opts = Keyword.put(opts, :moved_notice, moved_notice(public, host, ca_file, opts)),
          {:ok, smtp_password} <- smtp_password(target, opts),
          {:ok, github_app} <- github_app(target, Keyword.get(opts, :github_app)),
+         # eh-os D-268: decided with the rest, before anything changes.
+         {:ok, stopped} <- stopped_change(name, opts),
+         {:ok, installation} <- Server.description(dir, name),
          # ehos-tools T-58: each step that changes the cluster first asks whether the Lease is held.
          :ok <- held(opts, "the pull credential"),
-         {:ok, registry_auth, pull_held?, pull_new?} <- credential(target, public, opts),
+         {:ok, registry_auth, pull_held?, pull_new?} <- credential(name, target, public, opts),
          :ok <- untold(dir, :pull_credential, pull_new?),
-         {:ok, installation} <- Server.description(dir, name),
+         # After the chart's pull and GHCR's answers, which `local`'s credential only checks.
+         :ok <- end_stopped(target, stopped, opts),
          # ehos-tools#887: before anything pulls an image, which the earlier Service can stop.
          :ok <- held(opts, "the removal of an earlier Service"),
          :ok <- PublicCertificates.earlier_service_removed(target),
@@ -466,7 +615,9 @@ defmodule EhosPlatform.Install do
              # a move writes the operator's ca.crt only when it switches (eh-os#1301).
              ca_file: if(public, do: PublicCertificates.roots(), else: ca_file),
              allowed_image_prefixes:
-               ImagePrefixes.with_ehos(Keyword.get(opts, :allowed_image_prefixes)),
+               ImagePrefixes.with_ehos(Keyword.get(opts, :allowed_image_prefixes)) ++
+                 List.wrap(Keyword.get(opts, :local_registry)),
+             license_server_url: Keyword.get(opts, :license_server_url),
              pull_credential?: pull_held?,
              own_pull_credential?: pull_held?,
              installation: installation,
@@ -535,6 +686,7 @@ defmodule EhosPlatform.Install do
          {:ok, untold} <- told(dir, unsaid(seal, second_factor, pseudonym)) do
       moved(target, public, ca_file)
       waiting_addresses(target, waiting)
+      opts = role_reported(target, keys_after.pseudonym, opts)
 
       secrets =
         installed_secrets(
@@ -705,6 +857,31 @@ defmodule EhosPlatform.Install do
     do: [%Secret{kind: :ei_pseudonym_key, place: "#{@namespace}/#{name}", new?: new?}]
 
   defp pseudonym_secret(_change, _keys, _new?), do: []
+
+  # `opts` without the role `ei` where this EHOS does not run it, so that the report has no address.
+  # The chart makes the pseudonym key with the role, unless the installation names a Secret of its
+  # own: with no key after Helm, the chart has no such role, and ignored `ei.enabled`. A Secret of
+  # the installation's own says nothing of this: the pods keep the key they read as they started.
+  defp role_reported(target, {@ei_pseudonym_key, nil}, opts) do
+    if own_pseudonym_key?(opts) do
+      opts
+    else
+      target.progress.(
+        {:warning, "This EHOS does not run the role ei, so no recipient can read.",
+         "Its chart made no pseudonym key, and each chart with this role makes one. The " <>
+           "installation keeps the setting: when you upgrade to an EHOS with the role, the " <>
+           "role starts, and production data can leave the installation. To prevent this, give " <>
+           "--no-ei."}
+      )
+
+      Keyword.delete(opts, :ei)
+    end
+  end
+
+  defp role_reported(_target, _key, opts), do: opts
+
+  defp own_pseudonym_key?(opts),
+    do: is_map_key(Keyword.get(opts, :own_secrets) || %{}, "ei.pseudonymKey.existingSecret")
 
   # The keys this run does not report, whose warnings stay for the next run: OpenBao's key when this
   # run could not read it; a key of second factors it could not read, or that replaced another; and
@@ -1786,6 +1963,12 @@ defmodule EhosPlatform.Install do
       `secrets.seal`'s Secret or ids to others than the running one has, or left one of them
       out, else `nil`: OpenBao may hold its data under that key, so a caller does not install
       over it;
+    * `:failed_ei` — the number of the last of those later revisions that runs the role `ei` where
+      the running one does not, or does not where it does, else `nil`: Helm may have applied that
+      change, so `:ei` does not say if the role runs, and a caller does not choose for the person.
+      It says nothing of the revisions in `:unchecked`;
+    * `:failed_version` — the newest version of EHOS among those later revisions, `nil` when none
+      says one: it may have migrated the database, which an older EHOS may not run on;
     * `:revision` — the number of the deployed revision these were read from, which a caller
       reads again to tell that nothing deployed since; `nil` when none was;
     * `:last` — the release's last revision when it is not the one that runs: its `:revision`,
@@ -1796,6 +1979,10 @@ defmodule EhosPlatform.Install do
       could not be read and no other is known to; else a map of `:revisions`, the last one with
       each other key, the newest first, and `:all_read?`. With nothing deployed, the pending
       revision's key is the one they are compared with. OpenBao's data may be under any of them.
+      It also has `:ei`: the number of the newest revision since the deployed one that runs the
+      role `ei` where that one does not, or does not where it does, `:unread` when none is known
+      and one could not be read, else `nil`. A rollback that ends the change gives the role the
+      setting of the revision it goes to.
     * `:removed` — when the last revision is `uninstalled`, its `:revision` and the `:names` it
       set, as text to show, of Secrets or ids that the settings above do not have; else `nil`. An
       install over it would give EHOS or OpenBao other keys;
@@ -1821,6 +2008,8 @@ defmodule EhosPlatform.Install do
           external_under_development: boolean() | nil,
           warnings: [{String.t(), String.t()}],
           failed_seal: pos_integer() | nil,
+          failed_ei: pos_integer() | nil,
+          failed_version: String.t() | nil,
           removed: %{revision: pos_integer(), names: [String.t()]} | nil,
           unchecked: [pos_integer()],
           revision: pos_integer() | nil,
@@ -1831,7 +2020,8 @@ defmodule EhosPlatform.Install do
               required(:status) => String.t(),
               required(:description) => String.t(),
               optional(:applied) => boolean() | nil,
-              optional(:seal) => pending_seal()
+              optional(:seal) => pending_seal(),
+              optional(:ei) => pos_integer() | :unread | nil
             }
             | nil
         }
@@ -1896,15 +2086,20 @@ defmodule EhosPlatform.Install do
   `:applied` says which, from the image of EHOS each Deployment in `ehos-system` names, by
   digest: `true` when one or more name the pending revision's image, so that its EHOS may have
   started and migrated its database; `false` when no Deployment is there, or when every image of
-  EHOS they name is the deployed revision's; and `nil` when that cannot be told: the two revisions
-  name one image, the Deployments name no image of EHOS or one of another revision, such as a
-  failed one between the two, neither revision names its `image.repository`, or the revision or
-  the Deployments could not be read. An image of EHOS is one from the `image.repository` of the
+  EHOS they name is the deployed revision's; and `nil` when that cannot be told: the pending
+  revision names no digest, the Deployments name no image of EHOS or one of another revision, such
+  as a failed one between the two, neither revision names its `image.repository`, or the revision
+  or the Deployments could not be read. An image of EHOS is one from the `image.repository` of the
   pending revision, the deployed one or a revision between the two, or one by the digest of the
   deployed revision or of a revision between. Before it gives `false` where a Deployment runs the
   deployed image, it reads the values of each revision between, and gives `nil` instead when one
   names no digest or cannot be read, when the history no longer lists one, or when more than 20
   are between.
+
+  When both revisions name one image, the Deployment of the role `ei` tells instead, if one of the
+  two runs the role and the other does not: `true` when it is there and the pending one runs the
+  role, or is gone and the pending one does not, else `false`. If both have the same setting of the
+  role, it is `nil`.
 
   Options as `server/1`'s: `:name`, `:home`, `:runner`, `:server_command`, `:name_option`,
   `:name_in_commands`.
@@ -2149,6 +2344,17 @@ defmodule EhosPlatform.Install do
 
   @pending ["pending-install", "pending-upgrade", "pending-rollback"]
 
+  # How long Helm waits in `server/1`'s install and in the end of a stopped change, for each of
+  # its waits: the chart's pre-upgrade hooks, the release, its post-install and post-upgrade hooks.
+  # A run stopped with Ctrl-C leaves Helm running up to three times that, and its Lease runs out
+  # after 2 minutes (T-58). It holds while Helm waits once in each phase: the chart's pre-upgrade
+  # hooks are a NetworkPolicy and one Job, and its post-install and post-upgrade hooks one
+  # EhosResource for each outside database, which Helm does not wait on as it waits on a Job.
+  # A chart with more Jobs among its hooks needs more. Helm's clock stops while the computer
+  # sleeps, which this does not see.
+  @helm_wait_minutes 10
+  @helm_runs_minutes 3 * @helm_wait_minutes + 1
+
   # ehos-tools#1253: a pending revision whose objects Helm applied, even in part, is ended by a
   # rollback to itself, never to the deployed one, whose EHOS would run on a database the pending
   # one may have migrated. The chart runs EHOS's image by digest only, so the digest tells
@@ -2160,37 +2366,244 @@ defmodule EhosPlatform.Install do
     case values(read.runner, on_release, revision, read.opts) do
       {:ok, values} ->
         between = between(read, on_release, revision)
+        since = since_deployed({revision, values}, between)
 
         Map.merge(last, %{
-          applied: applied(read, values, between, running.digest),
-          seal: pending_seal({revision, values}, between, running)
+          applied: applied(read, values, between, running),
+          seal: pending_seal(since, values, running),
+          ei: pending_role(since, running)
         })
 
       _unread ->
-        Map.merge(last, %{applied: nil, seal: :unread})
+        Map.merge(last, %{applied: nil, seal: :unread, ei: :unread})
     end
   end
 
   defp placed(last, _read, _running), do: last
 
+  # The pending revision and those between it and the deployed one, the newest first, and whether
+  # each of them could be read.
+  defp since_deployed(pending, {:ok, between}), do: {true, [pending | between]}
+  defp since_deployed(pending, _unread), do: {false, [pending]}
+
+  # eh-os D-268: what `local` does with a last revision that is not the one that runs, decided
+  # before anything changes. A pending one is ended by a rollback to itself (ehos-tools#1253),
+  # or, where nothing was ever deployed and no Deployment of EHOS is there, by an uninstall,
+  # since no EHOS ran on its database. Neither while revisions since the deployed one have other
+  # keys of OpenBao (ehos-tools#1811): a rollback could give OpenBao a key its data is not under.
+  # A pending or failed one may have migrated the database, so no older release is installed
+  # over it. A server is left as it is: `ehosctl install` says how to end its stopped change.
+  defp stopped_change(@local, opts) do
+    # `{:ok, :none}` and a refusal are returned as `ending/5` gives them.
+    with {:ok, read} <- deployed(opts),
+         running = if(read.values, do: recorded(read.values), else: nothing_running(nil)),
+         last = read.last && placed(read.last, read, running),
+         {:ok, {_verb, _revision}} = ending <-
+           ending(last, ever_deployed(read.revisions, running), read, running, opts),
+         :ok <- helm_done(read.mark, opts),
+         do: ending
+  end
+
+  defp stopped_change(_server, _opts), do: {:ok, :none}
+
+  # `:none` only where no revision was ever deployed: a release uninstalled with its history and
+  # installed again ran an EHOS before, whatever runs now.
+  # A history Helm cut past its limit may have lost a revision that ran; a pending last one is
+  # refused first by the check of OpenBao's keys, which cannot read each revision since the
+  # deployed one.
+  defp ever_deployed(revisions, %{running: :none}) do
+    if Enum.all?(revisions, &(&1.status in ["failed" | @pending])), do: :none, else: :before
+  end
+
+  defp ever_deployed(_revisions, _running), do: :deployed
+
+  defp ending(nil, _deployed, _read, _running, _opts), do: {:ok, :none}
+
+  defp ending(%{status: status}, _deployed, _read, _running, _opts)
+       when status in ["deployed", "superseded", "uninstalled"],
+       do: {:ok, :none}
+
+  defp ending(%{status: "failed"} = last, _deployed, read, running, opts) do
+    with :ok <- failed_keys(read, running, opts),
+         :ok <- not_older(last, read, opts),
+         do: {:ok, :none}
+  end
+
+  defp ending(%{status: status, seal: seal} = last, _deployed, _read, _running, _opts)
+       when status in @pending and not is_nil(seal),
+       do:
+         {:error,
+          "The last change, revision #{last.revision} of Helm, which stopped before it ended, " <>
+            "or a change between it and the revision that runs, may give OpenBao another key " <>
+            "of OpenBao than its data is under. A rollback to end it could take the needed key " <>
+            "out, so nothing chooses that key here. Nothing was changed"}
+
+  defp ending(%{status: status, applied: false} = last, :none, _read, _running, _opts)
+       when status in @pending,
+       do: {:ok, {:uninstall, last.revision}}
+
+  defp ending(%{status: status} = last, _deployed, read, _running, opts) when status in @pending,
+    do: with(:ok <- not_older(last, read, opts), do: {:ok, {:rollback, last.revision}})
+
+  defp ending(last, _deployed, _read, _running, _opts),
+    do:
+      {:error,
+       "The last change, revision #{last.revision} of Helm, is #{last.status}: Helm is still on " <>
+         "it, or it stopped there. Nothing was changed"}
+
+  # ehos-tools#1811: what `ehosctl install` refuses or asks for a server through `installed/1`'s
+  # `:failed_seal` and `:unchecked`, `local` refuses itself. A revision since the deployed one that
+  # gave OpenBao another key may hold the key its data is under. One not read is installed over
+  # once the caller asked the person and gives its number in `:unchecked`: refusing it for good
+  # would leave no way on after many failures, as `unchecked/1` says.
+  defp failed_keys(read, running, opts) do
+    with {:ok, changes} <- failed_changes(running, read),
+         do: keys_kept(last_with(changes, :seal?), unchecked(read), Keyword.get(opts, :unchecked))
+  end
+
+  defp keys_kept(nil, [], _agreed), do: :ok
+  defp keys_kept(nil, unchecked, unchecked), do: :ok
+
+  defp keys_kept(nil, unchecked, _agreed) do
+    [{head, explanation}] =
+      not_checked(unchecked, "Finish that change with Helm first, or agree to install over them.")
+
+    {:error, head <> " " <> explanation <> " Nothing was changed"}
+  end
+
+  defp keys_kept(revision, _unchecked, _agreed),
+    do:
+      {:error,
+       "Revision #{revision} of Helm, a change that failed, gives OpenBao another key than " <>
+         "the last revision that Helm deployed, or than the chart's when none was. OpenBao may " <>
+         "hold its data under that key, so nothing installs over it here. Finish the change " <>
+         "with Helm, and keep both keys until it ends. Nothing was changed"}
+
+  # T-58: a run stopped with Ctrl-C leaves Helm on its change for up to `@helm_runs_minutes`, and
+  # the Lease free after 2 minutes. A change is ended only once that Helm has stopped too.
+  defp helm_done(last, opts) do
+    now = Keyword.get(opts, :clock, ClockImpl).utc_now()
+
+    case last.updated && DateTime.from_iso8601(last.updated) do
+      {:ok, updated, _offset} ->
+        helm_done(last.revision, updated, until_minute(updated), now)
+
+      _unread ->
+        {:error,
+         "It cannot be told when the last change, revision #{last.revision} of Helm, started, " <>
+           "so the Helm that made it may still run. Nothing was changed"}
+    end
+  end
+
+  defp helm_done(revision, updated, done, now) do
+    if DateTime.compare(now, done) == :lt,
+      do:
+        {:error,
+         "The last change, revision #{revision} of Helm, started at #{utc_minute(updated)}, " <>
+           "and the Helm that made it may still run until #{utc_minute(done)}. Run this again " <>
+           "after that. Nothing was changed"},
+      else: :ok
+  end
+
+  # The first whole minute at least `@helm_runs_minutes` after `updated`, so the time said is exact.
+  defp until_minute(updated) do
+    done = DateTime.add(updated, @helm_runs_minutes + 1, :minute)
+    %{done | second: 0, microsecond: {0, 0}}
+  end
+
+  defp utc_minute(time),
+    do: time |> DateTime.shift_zone!("Etc/UTC") |> Calendar.strftime("%H:%M UTC on %-d %B %Y")
+
+  # eh-os D-268: no older EHOS on a database that a newer one may have migrated.
+  defp not_older(last, read, opts) do
+    {:ok, wanted} = wanted_version(opts)
+    on_release = read.release ++ ["--output", "json"]
+
+    with {:ok, values} <- values(read.runner, on_release, last.revision, opts),
+         do: not_older_than(wanted, version_of(values), last.revision)
+  end
+
+  defp not_older_than(wanted, {:ok, theirs}, revision) do
+    if Version.compare(wanted, theirs) == :lt,
+      do:
+        {:error,
+         "EHOS #{wanted} is older than #{theirs}, which revision #{revision} of Helm installs, " <>
+           "and that EHOS may have changed the database. An older EHOS can fail on it. Install " <>
+           "#{theirs} or a later release. Nothing was changed"},
+      else: :ok
+  end
+
+  defp not_older_than(wanted, :error, revision),
+    do:
+      {:error,
+       "It cannot be told which release revision #{revision} of Helm installs, and that EHOS " <>
+         "may have changed the database, so neither that EHOS #{wanted} is not older. Nothing " <>
+         "was changed"}
+
+  defp version_of(values) do
+    case at(values, ["installed", "version"]) do
+      version when is_binary(version) -> Version.parse(version)
+      _none -> :error
+    end
+  end
+
+  defp end_stopped(_target, :none, _opts), do: :ok
+
+  defp end_stopped(target, {verb, revision}, opts) do
+    with :ok <- held(opts, "the end of the stopped change") do
+      target.progress.({:step, ending_step(verb, revision)})
+      helm(target, ending_args(verb, revision))
+    end
+  end
+
+  defp ending_step(:rollback, revision),
+    do: "Ending revision #{revision} of Helm, which stopped, with a rollback to itself"
+
+  defp ending_step(:uninstall, revision),
+    do: "Removing revision #{revision} of Helm, which stopped before any EHOS ran"
+
+  # A rollback to the stopped revision writes a new revision with its manifest, marked deployed,
+  # and does not wait; the install then waits for what it asks. The uninstall waits until what
+  # the release's objects own is deleted too (`--cascade foreground`), such as their pods, so the
+  # install meets nothing of the stopped one. The chart keeps the governance database and
+  # OpenBao's volume through an uninstall (`helm.sh/resource-policy: keep`).
+  defp ending_args(:rollback, revision),
+    do: ["rollback", "ehos", "#{revision}", "--namespace", @namespace]
+
+  defp ending_args(:uninstall, _revision),
+    do: [
+      "uninstall",
+      "ehos",
+      "--namespace",
+      @namespace,
+      "--cascade",
+      "foreground",
+      "--wait",
+      "--timeout",
+      "#{@helm_wait_minutes}m"
+    ]
+
   # ehos-tools#1811: a rollback can give OpenBao another key than the one its data is under, and the
   # digest of EHOS does not tell it. With nothing deployed there is no key to go back to but one of
   # a revision before the pending one.
-  defp pending_seal({_revision, values} = pending, between, running) do
+  defp pending_seal({all_read?, revisions}, values, running) do
     kept =
       if running.running == :none, do: seal_of(values), else: seal_kept(secret_names(running))
-
-    {all_read?, revisions} =
-      case between do
-        {:ok, between} -> {true, [pending | between]}
-        _unread -> {false, [pending]}
-      end
 
     case {other_seals(revisions, kept), all_read?} do
       {[], true} -> nil
       {[], false} -> :unread
       {others, all_read?} -> %{revisions: others, all_read?: all_read?}
     end
+  end
+
+  defp pending_role({all_read?, revisions}, running) do
+    other =
+      Enum.find_value(revisions, fn {revision, values} ->
+        if role_on?(recorded(values)) != role_on?(running), do: revision
+      end)
+
+    other || if(all_read?, do: nil, else: :unread)
   end
 
   # The newest revision of each seal other than `kept`; `revisions` are the newest first.
@@ -2206,11 +2619,30 @@ defmodule EhosPlatform.Install do
 
   defp seal_kept(names), do: names |> with_seal_defaults() |> seal()
 
-  defp applied(read, values, between, deployed) do
-    with pending when is_binary(pending) and pending != deployed <-
-           recorded_digest(at(values, ["image", "digest"])),
-         {:ok, deployments} <- deployments(read.target) do
-      images = List.flatten(deployments)
+  defp applied(read, values, between, %{digest: deployed} = running) do
+    case recorded_digest(at(values, ["image", "digest"])) do
+      nil -> nil
+      ^deployed -> applied_role(read.target, role_on?(recorded(values)), role_on?(running))
+      pending -> applied_image(read, values, between, {pending, deployed})
+    end
+  end
+
+  # A change of the settings alone has the deployed image. Helm deletes the Deployment of the role
+  # when it applies a revision without it. So a rollback goes to the revision that the cluster has:
+  # it neither starts a role that was stopped nor leaves the pods of one, which only a change from
+  # the revision with them deletes.
+  defp applied_role(_target, same, same), do: nil
+
+  defp applied_role(target, runs?, _ran?) do
+    case deployments(target) do
+      {:ok, deployments} -> List.keymember?(deployments, @ei_deployment, 0) == runs?
+      _untold -> nil
+    end
+  end
+
+  defp applied_image(read, values, between, {pending, deployed}) do
+    with {:ok, deployments} <- deployments(read.target) do
+      images = Enum.flat_map(deployments, fn {_name, images} -> images end)
 
       cond do
         Enum.any?(images, &by?(&1, pending)) -> true
@@ -2294,7 +2726,7 @@ defmodule EhosPlatform.Install do
   defp by?(_image, nil), do: false
   defp by?(image, digest), do: String.ends_with?(image, "@" <> digest)
 
-  # The images each Deployment in `ehos-system` names for its pods' containers.
+  # The name of each Deployment in `ehos-system`, and the images it names for its pods' containers.
   defp deployments(target) do
     args =
       kubectl_args(target, [
@@ -2309,7 +2741,7 @@ defmodule EhosPlatform.Install do
 
     with {output, 0} <- target.runner.run("kubectl", args),
          {:ok, %{"items" => items}} when is_list(items) <- object_in(output) do
-      {:ok, for(%{} = item <- items, do: images(item))}
+      {:ok, for(%{} = item <- items, do: {at(item, ["metadata", "name"]), images(item)})}
     end
   end
 
@@ -2448,8 +2880,15 @@ defmodule EhosPlatform.Install do
   end
 
   defp tunnel_hint({:error, message}, opts),
-    do:
-      {:error, Failure.added(message, "\nIs the tunnel open? #{tunnel_command(opts)} opens it.")}
+    do: {:error, Failure.added(message, "\n" <> reach_hint(opts))}
+
+  # How the operator reaches the cluster again: a server through its tunnel, the installation
+  # `local` once its cluster runs (eh-os D-268).
+  defp reach_hint(opts) do
+    if local_path?(opts),
+      do: "Is the cluster on this computer running? #{suggested(opts, "start")} starts it.",
+      else: "Is the tunnel open? #{tunnel_command(opts)} opens it."
+  end
 
   # What to check where the cluster can be one without a tunnel, and no `:server_command` is given.
   defp connection_hint({:error, message}),
@@ -2533,6 +2972,9 @@ defmodule EhosPlatform.Install do
     do: if(digest =~ ~r/\Asha256:[0-9a-f]{64}\z/, do: digest)
 
   defp recorded_digest(_none), do: nil
+
+  # `host/3` refuses `ehos.localhost`, which only `local` is given (eh-os D-268).
+  defp recorded_host(@local_host), do: @local_host
 
   defp recorded_host(host) when is_binary(host),
     do: if(match?({:ok, _}, host(host)), do: host)
@@ -2670,7 +3112,9 @@ defmodule EhosPlatform.Install do
        Map.merge(installed, %{
          warnings:
            installed.warnings ++ not_checked(unchecked) ++ Enum.flat_map(changes, &left_out/1),
-         failed_seal: failed_seal(changes),
+         failed_seal: last_with(changes, :seal?),
+         failed_ei: last_with(changes, :ei?),
+         failed_version: newest_version(changes),
          removed: removed,
          unchecked: unchecked
        })}
@@ -2718,17 +3162,29 @@ defmodule EhosPlatform.Install do
 
   defp failed_changes(_running, _read), do: {:ok, []}
 
-  # What the revision has that `running` does not: the names, and whether OpenBao's differ.
+  # What the revision has that `running` does not: the names, and whether OpenBao's differ and
+  # whether the role `ei` runs in one alone. With no value, the chart does not run it.
   defp change(revision, values, running) do
+    changed = recorded(values)
     kept = with_seal_defaults(secret_names(running))
-    names = secret_names(recorded(values))
+    names = secret_names(changed)
+
+    version =
+      case version_of(values) do
+        {:ok, version} -> to_string(version)
+        :error -> nil
+      end
 
     %{
       revision: revision,
+      version: version,
       names: Map.to_list(names) -- Map.to_list(Map.merge(@chart_secrets, kept)),
-      seal?: seal(with_seal_defaults(names)) != seal(kept)
+      seal?: seal(with_seal_defaults(names)) != seal(kept),
+      ei?: role_on?(changed) != role_on?(running)
     }
   end
+
+  defp role_on?(%{ei: ei}), do: ei == true
 
   # ehos-tools#1811: `helm uninstall --keep-history` leaves the last revision, whose keys the data
   # of OpenBao may still need. An older revision says nothing of what was used last.
@@ -2762,14 +3218,21 @@ defmodule EhosPlatform.Install do
 
   defp unchecked(_read), do: []
 
-  defp not_checked([]), do: []
+  # A server's caller asks before it installs; `local` refuses unless its caller agreed, so it
+  # names that way on. `:failed_ei` cannot tell of these revisions either.
+  @finish_first "Finish that change with Helm first. If one of them was a change with --ei or " <>
+                  "--no-ei, give that flag to `ehosctl install`."
 
-  defp not_checked(revisions) do
+  defp not_checked(revisions, advice \\ @finish_first)
+
+  defp not_checked([], _advice), do: []
+
+  defp not_checked(revisions, advice) do
     [
       {"ehosctl did not check #{numbered(revisions)}.",
        "Helm no longer has each of them, or there are too many to read. If a person changed the " <>
          "key of OpenBao in one, and that change did not succeed, OpenBao can use another key " <>
-         "than ehosctl gives it. Finish that change with Helm first."}
+         "than ehosctl gives it. " <> advice}
     ]
   end
 
@@ -2794,12 +3257,20 @@ defmodule EhosPlatform.Install do
          "what that change set, set it again with Helm after this command."}
     ]
 
-  # The last of `changes` that gave OpenBao another Secret or id, or left one out.
-  defp failed_seal(changes) do
+  # The number of the last of `changes` that changed `what`: `:seal?`, OpenBao's Secret or an id,
+  # also one left out, or `:ei?`, whether the role `ei` runs.
+  defp last_with(changes, what) do
     changes
-    |> Enum.filter(& &1.seal?)
+    |> Enum.filter(& &1[what])
     |> List.last()
     |> then(&(&1 && &1.revision))
+  end
+
+  defp newest_version(changes) do
+    changes
+    |> Enum.map(& &1.version)
+    |> Enum.reject(&is_nil/1)
+    |> Enum.max(Version, fn -> nil end)
   end
 
   defp secret_names(%{own_secrets: own, second_factor_key_secret: nil}), do: own
@@ -3133,12 +3604,26 @@ defmodule EhosPlatform.Install do
       String.valid?(text) and String.printable?(text) and
         not String.match?(text, ~r/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u)
 
-  defp kubeconfig(dir, tunnel) do
+  defp kubeconfig(dir, tunnel, local? \\ false) do
     path = Path.join(dir, "kubeconfig")
 
-    if File.exists?(path),
-      do: {:ok, path},
-      else: {:error, "#{path} is missing. Open the tunnel first: #{tunnel}"}
+    cond do
+      File.exists?(path) -> {:ok, path}
+      local? -> {:error, "#{path} is missing. Make the cluster on this computer first"}
+      true -> {:error, "#{path} is missing. Open the tunnel first: #{tunnel}"}
+    end
+  end
+
+  # eh-os D-268: `server/1` installing `local`, a cluster on this computer reached with no tunnel,
+  # whose `:server_command` has `start`. Only `local` may give `:localhost`; a reader such as
+  # `installed/1` keeps a server's words, whatever the name.
+  defp local_path?(opts), do: Keyword.get(opts, :localhost) == true
+
+  # eh-os D-268: `local` serves at `ehos.localhost`, which `host/1` refuses for a server.
+  defp console_host(opts, dir, tunnel) do
+    if Keyword.get(opts, :localhost) == true,
+      do: {:ok, @local_host},
+      else: host(opts, dir, tunnel)
   end
 
   defp host(opts, dir, tunnel) do
@@ -3238,6 +3723,11 @@ defmodule EhosPlatform.Install do
         room(target, opts, output)
         recent_kubernetes(target)
 
+      {output, status} when is_integer(status) and target.local? ->
+        {:error,
+         "The cluster on this computer does not answer (exit status #{status}). Start it with " <>
+           "#{suggested(opts, "start")}:\n" <> output}
+
       {output, status} when is_integer(status) ->
         {:error,
          "The cluster does not answer through the tunnel (exit status #{status}). Open it with " <>
@@ -3283,14 +3773,22 @@ defmodule EhosPlatform.Install do
         {:warning,
          "The nodes of the cluster have #{all(short, :has)}, and EHOS needs at least " <>
            "#{all(short, :needs)}.",
-         Enum.map_join(short, " ", & &1.risk) <>
-           " Give the server #{all(short, :give)}. On Oracle, run " <>
-           suggested(opts, "up " <> Enum.map_join(short, " ", & &1.oracle)) <> "."}
+         Enum.map_join(short, " ", & &1.risk) <> " " <> more_room(target, opts, short)}
       )
     end
 
     :ok
   end
+
+  defp more_room(%{local?: true}, _opts, short),
+    do:
+      "Give Docker on this computer #{all(short, :give)}. Docker Desktop sets them in its " <>
+        "settings, under Resources."
+
+  defp more_room(_target, opts, short),
+    do:
+      "Give the server #{all(short, :give)}. On Oracle, run " <>
+        suggested(opts, "up " <> Enum.map_join(short, " ", & &1.oracle)) <> "."
 
   defp all(short, part), do: Enum.map_join(short, " and ", &Map.fetch!(&1, part))
 
@@ -4068,7 +4566,24 @@ defmodule EhosPlatform.Install do
   # one. The user and token, when given, are what Helm pulls a release's chart with too. Also
   # whether the cluster then holds a credential, and whether the token is new for the cluster,
   # which pulled with another one, or none, before (ehos-tools T-30).
-  defp credential(target, public, opts) do
+  defp credential(@local, target, public, opts), do: local_credential(target, public, opts)
+  defp credential(_server, target, public, opts), do: credential_from_token(target, public, opts)
+
+  # eh-os D-268: `local` needs no token and applies none. EHOS's images are public, and the
+  # person's own come from the cluster's registry, so GHCR_TOKEN is not read, no credential is
+  # written or kept, and the chart is given none, whatever the cluster holds.
+  defp local_credential(target, public, opts) do
+    with :ok <- chart_pulls(target),
+         :ok <- pulled_anonymously(uncredentialed(public, false), target, opts) do
+      target.progress.(
+        {:step, "Installing without a pull credential: the images of EHOS are public"}
+      )
+
+      {:ok, nil, false, false}
+    end
+  end
+
+  defp credential_from_token(target, public, opts) do
     case given_token(opts) do
       nil ->
         with {:ok, held?} <- pull_credential(target),
@@ -4128,8 +4643,8 @@ defmodule EhosPlatform.Install do
       {:error, reason} ->
         target.progress.(
           {:warning, "ehosctl could not check that #{repository} is public (#{reason}).",
-           "The install goes on. If the package is private, the cluster cannot pull it. Then set " <>
-             "GHCR_TOKEN, and run the command again."}
+           "The install goes on. If the package is private, the cluster cannot pull it." <>
+             if(target.local?, do: "", else: " Then set GHCR_TOKEN, and run the command again.")}
         )
 
         pulled_anonymously(rest, target, opts)
@@ -4137,10 +4652,18 @@ defmodule EhosPlatform.Install do
       :refused ->
         {:error,
          "GHCR refuses to give #{repository} without a token: the package is private, or does " <>
-           "not exist. Set GHCR_TOKEN to a classic GitHub token with read:packages alone. Then " <>
-           "run the command again"}
+           "not exist. " <> private_package(target.local?)}
     end
   end
+
+  # eh-os D-268: `local` reads no GHCR_TOKEN, so it says nothing of one.
+  defp private_package(true),
+    do: "The installation local installs only public images. Nothing was changed"
+
+  defp private_package(false),
+    do:
+      "Set GHCR_TOKEN to a classic GitHub token with read:packages alone. Then run the " <>
+        "command again"
 
   defp username(target, opts) do
     case Keyword.get_lazy(opts, :username, fn -> Env.from(opts).get("GHCR_USERNAME") end) do
@@ -6106,6 +6629,8 @@ defmodule EhosPlatform.Install do
     * `:allowed_domains` — the chart's `environments.domains.allowed` (eh-os D-155), a list of
       domains `EhosPlatform.AllowedDomains.check/2` takes. None leaves it to the chart, which
       allows none.
+    * `:license_server_url` — the chart's `governance.license.serverUrl` (eh-os D-212); `""`
+      makes no call to a license server. None leaves it to the chart, EmpoweredHouse's.
     * `:second_factor_key_secret` — the chart's `governance.secondFactorKey.existingSecret`
       (eh-os D-257), the name of a Secret. None leaves it to the chart, which makes one.
     * `:own_secrets` — the names of the installation's other own Secrets, and the ids of OpenBao's
@@ -6163,7 +6688,7 @@ defmodule EhosPlatform.Install do
             "--create-namespace",
             "--wait",
             "--timeout",
-            "10m"
+            "#{@helm_wait_minutes}m"
           ] ++ values
         )
         |> or_expired(opts)
@@ -6393,6 +6918,8 @@ defmodule EhosPlatform.Install do
 
     # eh-os D-155: the company's domains a person may map an entry to; JSON, as a list.
     allowed = allowed_args(Keyword.get(opts, :allowed_domains))
+    # eh-os D-212, D-268: the license server's address; JSON, so that an empty one stays a string.
+    license = license_args(Keyword.get(opts, :license_server_url))
 
     own =
       if Keyword.get(opts, :own_pull_credential?, false),
@@ -6416,8 +6943,15 @@ defmodule EhosPlatform.Install do
       recorded ++
       sign_in ++
       four_eyes ++
-      mail ++ github_app ++ second_factor_key ++ ei ++ own_secrets ++ allowed ++ own ++ public
+      mail ++
+      github_app ++
+      second_factor_key ++ ei ++ own_secrets ++ allowed ++ license ++ own ++ public
   end
+
+  defp license_args(url) when is_binary(url),
+    do: ["--set-json", "governance.license.serverUrl=#{Jason.encode!(url)}"]
+
+  defp license_args(nil), do: []
 
   # eh-os D-158: the chart's `publicCertificates`, with cert-manager's own HTTP-01 solver, so its
   # policy and cert-manager name the same digest. `public` is a keyword of
@@ -6602,7 +7136,7 @@ defmodule EhosPlatform.Install do
       case {pulled, Path.wildcard(Path.join(charts, "*.tgz"))} do
         {{_output, 0}, [package]} -> {:ok, package}
         {{_output, 0}, _none} -> {:error, "`helm pull` saved no single chart in #{charts}"}
-        {result, _} -> refused(pull_failure(reference, result), auth)
+        {result, _} -> refused(pull_failure(reference, result), auth, target.local?)
       end
     end
   end
@@ -6640,7 +7174,7 @@ defmodule EhosPlatform.Install do
     do: {:error, "The registry configuration cannot be written: #{:file.format_error(reason)}"}
 
   # A chart GHCR would not give says how to give it the credential, rather than Helm's 403 alone.
-  defp refused({:error, message} = error, auth) do
+  defp refused({:error, message} = error, auth, local?) do
     cond do
       not (to_string(message) =~ ~r/response status code 40[13]|: (unauthorized|denied):/i) ->
         error
@@ -6651,6 +7185,16 @@ defmodule EhosPlatform.Install do
            message,
            "\nGHCR refused EHOS's chart to GHCR_TOKEN: it needs read:packages, and must not " <>
              "have expired"
+         )}
+
+      # eh-os D-268: `local` pulls without a token, so only an old login can be in the way.
+      local? ->
+        {:error,
+         Failure.added(
+           message,
+           "\nGHCR refused EHOS's chart without a token: the package is private, or does not " <>
+             "exist, or Helm used an old login for ghcr.io. If the package is public, remove " <>
+             "the old login with `helm registry logout ghcr.io` and `docker logout ghcr.io`"
          )}
 
       true ->

@@ -1334,7 +1334,8 @@ defmodule Ehosctl.UpgradeTest do
                 moved(
                   "0.51.0",
                   "0.52.0",
-                  "#{@console_alone}\nRole ei   runs at https://ei.ehos.acme.example.org/"
+                  "#{@console_alone}\n" <>
+                    "Role ei   runs after the move, at https://ei.ehos.acme.example.org/"
                 ), ""}
 
       assert said() == [
@@ -1393,11 +1394,66 @@ defmodule Ehosctl.UpgradeTest do
       assert said() == [{:server, install(opts, "trial", "0.50.0")}]
     end
 
+    # The deployed revision does not say if it runs: the change that failed can have been applied.
+    test "asks for a flag after a change of it that failed, but for an EHOS without the role", %{
+      opts: opts
+    } do
+      last = %{revision: 5, status: "failed", description: "context deadline exceeded"}
+      warned = "! The last attempt, revision 5 of Helm, failed (context deadline exceeded).\n"
+      failed = %{revision: 4, failed_ei: 5, failed_version: "0.51.0", last: last}
+
+      for deployed <- [true, false] do
+        runs(recorded("0.51.0"), Map.put(failed, :ei, deployed))
+
+        assert {2, "", refusal} = ehosctl(~w(upgrade --yes), opts)
+
+        assert refusal =~
+                 "ehosctl cannot tell if the role ei runs. ehosctl changed nothing.\n"
+
+        assert refusal =~ "\n  Give --no-ei to stop the role, or --ei to run it.\n"
+        assert said() == []
+
+        for {flag, ei, row} <- [
+              {"--no-ei", false, "stops: no recipient can read. #{@role_leaves}"},
+              {"--ei", true, "runs after the move, at https://ei.ehos.acme.example.org/"}
+            ] do
+          assert {0, stdout, ^warned} = ehosctl(["upgrade", flag, "--yes"], opts)
+          assert stdout == moved("0.51.0", "0.52.0", "#{@console_alone}\nRole ei   #{row}")
+          assert said() == [{:server, install(opts, "trial", "0.52.0", ei: ei)}]
+        end
+
+        assert {0, moved, ^warned} =
+                 ehosctl(~w(upgrade --to 0.50.0 --allow-downgrade --yes), opts)
+
+        assert moved =~ "\nRole ei   stops: EHOS 0.50.0 has no such role. #{@role_leaves}\n"
+        assert said() == [{:server, install(opts, "trial", "0.50.0")}]
+      end
+    end
+
+    # An upgrade to the version that runs installs nothing, so its flag would change nothing.
+    test "names the install that settles it after a change of it that failed, on the version that runs",
+         %{opts: opts} do
+      last = %{revision: 5, status: "failed", description: "context deadline exceeded"}
+      runs(recorded("0.52.0"), %{revision: 4, ei: true, failed_ei: 5, last: last})
+
+      assert ehosctl(~w(upgrade --yes), opts) ==
+               {2, "",
+                """
+                ehosctl cannot tell if the role ei runs. ehosctl changed nothing.
+                  The role runs in revision 4 of Helm, the last deployed one. Revision 5 came later and stops it, and Helm can have applied that one. While the role runs, production data can leave the installation.
+                What to do:
+                  An upgrade to the version that runs does not change the role. Stop the role with this command. To run the role, give --ei in place of --no-ei:
+                  ehosctl install --installation trial --version 0.52.0 --no-ei
+                """}
+
+      assert said() == []
+    end
+
     test "says where it runs without the host, when the cluster does not say it", %{opts: opts} do
       runs(recorded("0.51.0"), %{ei: true, host: nil})
 
       assert {0, moved, ""} = ehosctl(~w(upgrade --yes), opts)
-      assert moved =~ "\nRole ei   runs at https://ei.<host of the console>/\n"
+      assert moved =~ "\nRole ei   runs after the move, at https://ei.<host of the console>/\n"
     end
 
     test "given to the version that runs, names it in the command that installs it", %{opts: opts} do
@@ -2348,6 +2404,8 @@ defmodule Ehosctl.UpgradeTest do
              ei: nil,
              warnings: [],
              failed_seal: nil,
+             failed_ei: nil,
+             failed_version: nil,
              removed: nil,
              unchecked: [],
              revision: 3,

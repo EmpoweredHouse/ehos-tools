@@ -64,6 +64,43 @@ defmodule Ehosctl.EiRecipientsTest do
     %{opts: Keyword.put(opts, :dir, dir), key_file: Path.join(dir, "ei-key.json")}
   end
 
+  test "says that an older EHOS has no recipients, and leaves no file", %{
+    provider: provider,
+    opts: opts
+  } do
+    api(provider, "GET", "/api/v1", 200, %{
+      "component" => "ehos",
+      "version" => "0.50.0",
+      "produces" => ["ehos.api/v1"],
+      "accepts" => [],
+      "requires" => %{},
+      "routes" => [%{"method" => "GET", "path" => "/api/v1/license"}]
+    })
+
+    for {method, argv} <- [
+          {"GET", ~w(ei-recipients)},
+          {"POST", ~w(ei-recipients add EI --key-file ei-key.json)},
+          {"GET", ~w(ei-recipients remove EI --yes)},
+          {"GET", ~w(ei-recipients keys add EI --key-file ei-key.json)},
+          {"GET", ~w(ei-recipients keys remove EI #{@kid} --yes)}
+        ] do
+      api(provider, method, @path, 404, %{
+        "error" => "no_route",
+        "message" =>
+          "EHOS's API has no route #{method} #{@path}. GET /api/v1 lists the routes that it has."
+      })
+
+      assert {argv, ehosctl(argv, opts)} ==
+               {argv,
+                {1, "",
+                 "ehosctl: #{provider.issuer} runs EHOS 0.50.0, which has no `#{method} " <>
+                   "#{@path}`: this command needs a later EHOS. The operator upgrades EHOS to " <>
+                   "have it.\n"}}
+
+      assert File.ls!(opts[:dir]) == []
+    end
+  end
+
   describe "ei-recipients" do
     test "lists each key of each recipient with its end, and says where the recipients read",
          %{provider: provider, opts: opts} do

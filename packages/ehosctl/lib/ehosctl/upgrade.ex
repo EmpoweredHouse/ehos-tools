@@ -143,7 +143,7 @@ defmodule Ehosctl.Upgrade do
          {:ok, from} <- running(installed, releases, opts),
          :ok <-
            Install.host_kept(parsed.options[:host], installed.host, name, opts, &"give #{&1}"),
-         {:ok, kept} <- Install.kept(parsed, installed, wanted["version"]),
+         {:ok, kept} <- Install.kept(parsed, installed, name, wanted["version"]),
          {:ok, move} <- move(from, wanted, parsed, name),
          # Nothing moves on the version that runs: its answer names the install that would ask.
          :ok <-
@@ -261,7 +261,12 @@ defmodule Ehosctl.Upgrade do
                  signs_in(Keyword.get(opts, :sign_in)) ++
                  approves(Keyword.get(opts, :four_eyes), installed, wanted["version"]) ++
                  [mails(Keyword.get(opts, :mail))] ++
-                 role(installed.ei, Keyword.get(opts, :ei), wanted["version"], host) ++
+                 role(
+                   Install.role_can_run?(installed),
+                   Keyword.get(opts, :ei),
+                   wanted["version"],
+                   host
+                 ) ++
                  allows(Keyword.get(opts, :allowed_domains), installed.allowed_domains) ++
                  pulls(
                    parsed,
@@ -543,10 +548,13 @@ defmodule Ehosctl.Upgrade do
        "the person who deployed or asked for a promotion approves it, without a second person"}
     ]
 
-  # The role `ei`, where it runs now or after the move: `now` as the running EHOS has it, `then`
-  # as the chart of `version` is given it, nil also for an EHOS that has no such role.
-  defp role(true, true, _version, host), do: [{"Role ei", "runs at #{role_address(host)}"}]
-  defp role(_now, true, _version, host), do: [{"Role ei", "starts, at #{role_address(host)}"}]
+  # The role `ei`, where it can run now or runs after the move: `then` as the chart of `version` is
+  # given it, nil also for an EHOS that has no such role. One that is on now does not have to run:
+  # the change that turned it on can have failed, or this EHOS can lack the role.
+  defp role(true, true, _version, host),
+    do: [{"Role ei", "runs after the move, at #{role_address(host)}"}]
+
+  defp role(false, true, _version, host), do: [{"Role ei", "starts, at #{role_address(host)}"}]
 
   defp role(true, false, _version, _host),
     do: [{"Role ei", "stops: no recipient can read. " <> role_leaves()}]
@@ -554,7 +562,7 @@ defmodule Ehosctl.Upgrade do
   defp role(true, nil, version, _host),
     do: [{"Role ei", "stops: EHOS #{version} has no such role. " <> role_leaves()}]
 
-  defp role(_now, _then, _version, _host), do: []
+  defp role(false, _then, _version, _host), do: []
 
   defp role_address(nil), do: "https://ei.<host of the console>/"
   defp role_address(host), do: "https://ei.#{host}/"

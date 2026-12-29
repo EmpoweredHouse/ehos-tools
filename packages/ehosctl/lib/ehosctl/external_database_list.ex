@@ -17,7 +17,7 @@ defmodule Ehosctl.ExternalDatabaseList do
     5. It prints what changes, asks before it writes, unless `--yes`, and reads the release's
        deployed revision again: one that moved since step 2 is refused.
     6. It installs the version that runs again, as `upgrade` does (`Ehosctl.Install.install/4`),
-       with every other setting kept from what runs (`Ehosctl.Install.kept/3`). EHOS's check
+       with every other setting kept from what runs (`Ehosctl.Install.kept/4`). EHOS's check
        before the upgrade then refuses, before Helm changes anything, what the chart alone cannot
        see: a database that a resource binding names leaving the list (eh-os D-187), and one
        marked gone while an environment that is not removed is bound to it (eh-os D-192).
@@ -90,7 +90,7 @@ defmodule Ehosctl.ExternalDatabaseList do
          :ok <- Install.host_kept(nil, installed.host, name, opts, &upgrade_first(name, &1)),
          :ok <- readable_mail(installed.mail, name, version),
          {:ok, kept} <-
-           Install.kept(parsed, %{installed | external_databases: listed}, version),
+           Install.kept(parsed, %{installed | external_databases: listed}, name, version),
          env = Ehosctl.SystemEnv.current().all(),
          # The mail is kept as it runs, as `resources add-database` keeps it.
          :ok <- Install.password_given(kept[:mail], installed.mail, env, true),
