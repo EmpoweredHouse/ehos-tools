@@ -10,7 +10,7 @@ defmodule Ehosctl.ExportReview do
   name, it lists the old view, which stops, and the new one, which starts, each with every value.
   When another value takes the place of a value in a view that keeps its read model, it lists the
   old value and the new one in the same way.
-  It marks personal data, free text, and an identifier when the contract does not say whose it is,
+  It marks personal data, free text, and an identifier when the contract does not say what it names,
   and each value for which the approver needs the right to register the application (`widens`). A
   side whose document EHOS refused (`paused`), or that has none (`none`), lets no view leave. The
   business description of the application leaves only while a view does, and `description` says so
@@ -32,6 +32,8 @@ defmodule Ehosctl.ExportReview do
   @label_columns 60
   # Blank characters, some of which Unicode counts as letters or symbols, each with the marks on it.
   @blanks ~r/(?:[\p{Z}\x{115F}\x{1160}\x{2800}\x{3164}\x{FFA0}\x{1D159}]\p{M}*)+/u
+
+  @untyped_id "The contract does not say what this identifier names."
 
   @doc """
   Whether `state` is what EHOS says of the export document of a build or of a side of a promotion:
@@ -335,9 +337,9 @@ defmodule Ehosctl.ExportReview do
   defp how(later), do: "as " <> Refusal.shown(later)
 
   # What an approver must know of a value that leaves. A pseudonym hides the names in free text
-  # and whose an identifier is. A way out that this ehosctl does not know may hide neither.
+  # and what an identifier names. A way out that this ehosctl does not know may hide neither.
   defp marks(%{"to" => nil}), do: []
-  defp marks(%{"to" => "pseudonym"} = value), do: personal(value)
+  defp marks(%{"to" => "pseudonym"} = value), do: personal(value) ++ untyped_id(value)
   defp marks(value), do: personal(value) ++ free_text(value) ++ untyped_id(value)
 
   defp free_text(%{"free_text" => false}), do: []
@@ -345,7 +347,8 @@ defmodule Ehosctl.ExportReview do
   defp free_text(_later), do: ["Free text: names inside it can leave."]
 
   defp untyped_id(%{"untyped_id" => false}), do: []
-  defp untyped_id(_value), do: ["An identifier: the contract does not say whose it is."]
+  defp untyped_id(%{"to" => "pseudonym"}), do: [@untyped_id]
+  defp untyped_id(_value), do: [@untyped_id <> " Make sure that it names no person."]
 
   defp personal(%{"change" => "personal", "personal" => true}),
     do: ["The contract now marks it as personal data."]

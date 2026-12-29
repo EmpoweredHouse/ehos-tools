@@ -863,7 +863,7 @@ defmodule Ehosctl.PromotionsTest do
                  Label: "Contact's email".
                - seller_id: leaves as a pseudonym, no longer as it is.
                  Label: "Seller".
-               - delivery.courier_ref: starts to leave as it is. An identifier: the contract does not say whose it is.
+               - delivery.courier_ref: starts to leave as it is. The contract does not say what this identifier names. Make sure that it names no person.
                  Label: "Delivery".
              - price_lists: no longer leaves the installation.
                Label: "Price lists".
@@ -1066,7 +1066,7 @@ defmodule Ehosctl.PromotionsTest do
                  Label: "Label of courier_id".
                - email: still leaves as it is. The contract now marks it as personal data. Free text: names inside it leave as they are.
                  Label: "Label of email".
-               - city: still leaves as a pseudonym. The contract no longer marks it as personal data.
+               - city: still leaves as a pseudonym. The contract no longer marks it as personal data. The contract does not say what this identifier names.
                - remarks: starts to leave as it is. Personal data. Free text: names inside it leave as they are.
                  Label: "Label of remarks".
                - area: starts to leave as region. This ehosctl does not know what region means.
@@ -1120,7 +1120,7 @@ defmodule Ehosctl.PromotionsTest do
       changes = """
       - orders: EHOS gives a change of it that this ehosctl does not know: renamed.
         Label: "Label of orders".
-        - area: starts to leave as region. This ehosctl does not know what region means. Free text: names inside it can leave. An identifier: the contract does not say whose it is.
+        - area: starts to leave as region. This ehosctl does not know what region means. Free text: names inside it can leave. The contract does not say what this identifier names. Make sure that it names no person.
           Label: "Label of area".
         - city: leaves as it is, no longer as region. This ehosctl does not know what region means.
           Label: "Label of city".

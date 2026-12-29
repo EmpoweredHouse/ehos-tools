@@ -172,7 +172,7 @@ Read the values that have a mark first:
 | --- | --- |
 | Personal data | The contract marks the value as data about a person, and lets it leave. |
 | Free text | A person can type anything in it. EHOS removes no names from it. |
-| An identifier | The contract does not say whose it is. It can identify a person. |
+| This identifier | The contract does not say what it names. If it leaves as it is, it can identify a person. |
 
 The review also names a value that leaves as before, when the contract now marks it as personal
 data, or no longer does.
