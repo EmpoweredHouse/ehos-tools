@@ -472,8 +472,9 @@ jobs:
       # On macOS the action installs with Homebrew, which has no ready PostgreSQL for an Intel Mac
       # and compiles one (#1899). Postgres.app, which postgresql.org lists, is built for both
       # processors. The major version is the one above, and the user and the `initdb` settings
-      # are the action's, so that the four targets test against the same server. It goes when `macos-15-intel` does, in
-      # August 2027. To move it: the release's version, and the SHA-256 GitHub shows for the file.
+      # are the action's, so that the four targets test against the same server. It goes when
+      # `macos-15-intel` does, in August 2027. To move it: the release's version, and the SHA-256
+      # GitHub shows for the file.
       - name: PostgreSQL 18 from Postgres.app
         if: matrix.target == 'macos_x64'
         env:
