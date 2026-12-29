@@ -32,10 +32,12 @@ ehosctl ei-recipients remove "Empowered Intelligence"
 ## What a recipient reads
 
 - A recipient reads each view that an application in production exports. The application decides
-  what it exports, in its contracts.
-- It also reads the business description of each application in production.
-- Each recipient reads the same views. A new application in production adds to what each recipient
-  reads. You cannot limit one recipient to some applications.
+  what it exports: a view leaves only when its contract marks it.
+- It also reads the business description of each application that exports a view. It can read each
+  earlier change of the description that EHOS recorded, also from before the first view left.
+- If an application marks no view, a recipient reads nothing of that application.
+- Each recipient reads the same views. If an application in production starts to export a view, each
+  recipient can read that view too. You cannot limit one recipient to some applications.
 - EHOS puts a pseudonym in place of each identifier of a person. A recipient gets the same
   pseudonym for that person in each read. Two recipients get different ones.
 - EHOS decides each read and records it.
@@ -127,20 +129,34 @@ the role, the list says so.
 ## See what applications export
 
 `ehosctl ei-exports` shows each application in production, with the views that leave and the names of
-their fields. It also shows what does not leave, with the reason:
+the fields that leave. If a view or a field in the export document does not leave, the command gives
+the reason:
 
 ```text
 planning in production
 Version          sha256:1a2b3c4d5e6f
-State            Its views leave to each recipient
+State            The views below and the business description leave to each recipient
 Leaves           orders: order_id, due_on
-Does not leave   operator_notes: the contract blocks the view
+Does not leave   drafts: the view has no table
 
-Each recipient also reads the description of the business of each application.
+stock in production
+Version          sha256:2b3c4d5e6f70
+State            The deployment has no export document, so nothing of the application leaves
 ```
 
-If EHOS refused the export document of a deployment, no view of that application leaves. The reasons
-say what to correct. The command needs no license.
+The export document of a deployment lists the views that the contracts of the application mark. The
+command does not show a view without a mark. For example, a deployment has no export document in
+these cases:
+
+- No contract of the application marks a view.
+- None of the marked views can leave: they have no table, or the check of the contracts refuses them.
+- The version came to EHOS without its bundle, or before EHOS took export documents. Then
+  [deploy](deploy.md) a new build with its bundle, and [promote](promotions.md) it.
+
+If EHOS refused the export document, no view and no business description leaves from that environment.
+The reasons say what to correct. Recipients see that the export is paused, but not the reasons.
+
+The command needs no license.
 
 ## Show or replace the pseudonym key
 
@@ -183,7 +199,8 @@ The command shows the offered key until a recipient reads again.
   `secrets` gives the place of the key file. No field gives the private key.
 - `remove --json` gives the recipient as it was, and `keys remove --json` gives the key.
 - `ehosctl ei-exports --json` gives `exports`, each with its `environment`, `application`,
-  `deployment`, `version`, `state`, `reasons`, `views` and `notExported`.
+  `deployment`, `version`, `state`, `reasons`, `views` and `notExported`. If `state` is `exported`,
+  the business description of the application leaves too. No field names it.
 - `pseudonym-key --json` and `accept --json` give `pinned`, `pinnedAt`, `offered`, `offeredAt` and
   `acceptable`. If the role offered another key, `pseudonym-key --json` also gives `warnings`, which say
   what to do. Read them before a script accepts a key. The `warnings` of `accept --json` first say what
