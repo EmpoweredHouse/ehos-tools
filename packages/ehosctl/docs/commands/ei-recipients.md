@@ -129,13 +129,13 @@ the role, the list says so.
 ## See what applications export
 
 `ehosctl ei-exports` shows each application in production, with the views that leave and the names of
-their fields. If a view that its contract marks does not leave, or a field of it, the command gives
+the fields that leave. If a view or a field in the export document does not leave, the command gives
 the reason:
 
 ```text
 planning in production
 Version          sha256:1a2b3c4d5e6f
-State            Its views and its business description leave to each recipient
+State            The views below and the business description leave to each recipient
 Leaves           orders: order_id, due_on
 Does not leave   drafts: the view has no table
 
@@ -144,9 +144,19 @@ Version          sha256:2b3c4d5e6f70
 State            The deployment has no export document, so nothing of the application leaves
 ```
 
-If an application marks no view, its deployment has no export document. The command does not show a
-view that its contract does not mark. If EHOS refused the export document of a deployment, nothing of
-that application leaves. The reasons say what to correct. The command needs no license.
+The export document of a deployment lists the views that the contracts of the application mark. The
+command does not show a view without a mark. For example, a deployment has no export document in
+these cases:
+
+- No contract of the application marks a view.
+- None of the marked views can leave: they have no table, or the check of the contracts refuses them.
+- The version came to EHOS without its bundle, or before EHOS took export documents. Then
+  [deploy](deploy.md) a new build with its bundle.
+
+If EHOS refused the export document, no view and no business description leaves from that environment.
+The reasons say what to correct. The role `ei` also gives them to each recipient.
+
+The command needs no license.
 
 ## Show or replace the pseudonym key
 
@@ -188,7 +198,8 @@ The command shows the offered key until a recipient reads again.
   `secrets` gives the place of the key file. No field gives the private key.
 - `remove --json` gives the recipient as it was, and `keys remove --json` gives the key.
 - `ehosctl ei-exports --json` gives `exports`, each with its `environment`, `application`,
-  `deployment`, `version`, `state`, `reasons`, `views` and `notExported`.
+  `deployment`, `version`, `state`, `reasons`, `views` and `notExported`. If `state` is `exported`,
+  the business description of the application leaves too. No field names it.
 - `pseudonym-key --json` and `accept --json` give `pinned`, `pinnedAt`, `offered`, `offeredAt` and
   `acceptable`. If the role offered another key, `pseudonym-key --json` also gives `warnings`, which say
   what to do. Read them before a script accepts a key. The `warnings` of `accept --json` first say what

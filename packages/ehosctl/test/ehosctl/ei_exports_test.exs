@@ -53,12 +53,12 @@ defmodule Ehosctl.EiExportsTest do
               """
               ledger in production
               Version          sha256:1a2b3c4d5e6f
-              State            EHOS refused the export document, so nothing of the application leaves
+              State            EHOS refused the export document, so no view and no business description leaves
               Reasons          export document: the export document must be a JSON object
 
               planning in production
               Version          sha256:1a2b3c4d5e6f
-              State            Its views and its business description leave to each recipient
+              State            The views below and the business description leave to each recipient
               Leaves           orders: order_id, due_on
                                notes, also as documents: text
                                colours: <none>

@@ -8,7 +8,8 @@ defmodule Ehosctl.EiExports do
 
   A view leaves only when its contract marks it, and the application's business description leaves
   only with a view. Each application is printed with the state of its export document, the views that
-  leave with the names of their fields, and what does not leave of the marked ones, with the reason.
+  leave with the names of their fields that leave, and what the document names that does not leave,
+  with the reason. The document names no view without a mark, and no field that the contract keeps.
   A state or a reason that this `ehosctl` does not know, as a later EHOS may give, is said as EHOS
   gives it, so that the text neither passes over it nor takes it for another. `--json` prints EHOS's
   answer, kept to the fields read, with the label of each view.
@@ -41,9 +42,10 @@ defmodule Ehosctl.EiExports do
     [
       about:
         "List what each application in production lets out to the recipients of the role ei. A " <>
-          "view leaves only when its contract marks it. If a marked view does not leave, or a " <>
-          "field of it, the list gives the reason. Each recipient reads all of the views that " <>
-          "leave.",
+          "view leaves only when its contract marks it, and the business description of the " <>
+          "application leaves only with a view. If a view or a field in the export document " <>
+          "does not leave, the list gives the reason. Each recipient reads all of the views " <>
+          "that leave.",
       flags: Output.json_flag()
     ]
   end
@@ -119,10 +121,12 @@ defmodule Ehosctl.EiExports do
   defp listed(label, lines), do: [{label, Enum.join(lines, "\n")}]
 
   # EHOS refuses a document of which no view leaves, so with `exported` at least one does.
-  defp state("exported"), do: "Its views and its business description leave to each recipient"
+  defp state("exported"),
+    do: "The views below and the business description leave to each recipient"
 
+  # Not "nothing": the role still tells each recipient that the export is paused, and why.
   defp state("paused"),
-    do: "EHOS refused the export document, so nothing of the application leaves"
+    do: "EHOS refused the export document, so no view and no business description leaves"
 
   defp state("none"),
     do: "The deployment has no export document, so nothing of the application leaves"
