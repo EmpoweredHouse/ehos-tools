@@ -40,6 +40,7 @@ defmodule EhosPlatform.Install do
   alias EhosPlatform.Move
   alias EhosPlatform.PrivateFile
   alias EhosPlatform.PublicCertificates
+  alias EhosPlatform.RecoveryKey
   alias EhosPlatform.RegistryImpl
   alias EhosPlatform.Report
   alias EhosPlatform.Secret
@@ -697,7 +698,7 @@ defmodule EhosPlatform.Install do
   # that cannot be told after the chart, and `:none` where the role does not run.
   defp pseudonym_change(_before, :none), do: :none
   defp pseudonym_change(_before, :unread), do: :unread
-  defp pseudonym_change(_before, {_name, nil}), do: :none
+  defp pseudonym_change(_before, {_name, none}) when none in [nil, :unusable], do: :none
   defp pseudonym_change({_name, hash}, {_name_after, hash}), do: :kept
   defp pseudonym_change(_before, _after), do: :new
 
@@ -867,8 +868,16 @@ defmodule EhosPlatform.Install do
 
   defp second_factor_hash(_none), do: nil
 
-  defp pseudonym_hash({:ok, %{"data" => %{"key" => key}}}) when is_binary(key),
-    do: :crypto.hash(:sha256, key)
+  # `:unusable` for a value that EHOS cannot read as a key. It is none to keep, as for the recovery
+  # kit, but no missing one either: the chart keeps a value that its Secret has.
+  defp pseudonym_hash({:ok, %{"data" => %{"key" => key}}}) when is_binary(key) and key != "" do
+    with {:ok, bytes} <- Base.decode64(key),
+         true <- RecoveryKey.pseudonym?(bytes) do
+      :crypto.hash(:sha256, key)
+    else
+      _no_key -> :unusable
+    end
+  end
 
   defp pseudonym_hash(_none), do: nil
 
