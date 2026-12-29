@@ -273,6 +273,11 @@ defmodule Mix.Tasks.EhosApp.InstallTest.AgentHarness do
 
       assert lines_with(content(new_project, "docs/elixir.md"), "entries/entry.ex") == []
 
+      assert lines_with(content(new_project, "docs/elixir.md"), "gen.migration") == [
+               "- **A migration is made by its generator**: `mix ecto.gen.migration <name>`, or",
+               "  `mix ehos_contract.gen.migration` for a read model's table. The version in the file's name is the"
+             ]
+
       # Where the platform documents itself moved to ARCHITECTURE.md, to keep AGENTS.md short.
       assert headings(section) == [
                "# EHOS application",
@@ -294,7 +299,7 @@ defmodule Mix.Tasks.EhosApp.InstallTest.AgentHarness do
              Load `/ehos-app:elixir` and read [docs/elixir.md](docs/elixir.md) before writing Elixir or a test.
              In short: a collaborator a test replaces is a behaviour, mocked with Hammox, and a contract's part
              gets none; a page or controller makes one context call and renders
-             (`lib/test_web/AGENTS.md`); no `case` or `with` inside another.
+             (`lib/test_web/AGENTS.md`); no block inside another, and a `with` of one step is a `case`.
              """
 
       assert subsection(section, "## Safety") == """

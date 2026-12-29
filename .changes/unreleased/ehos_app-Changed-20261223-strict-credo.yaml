@@ -1,0 +1,15 @@
+project: ehos_app
+kind: Changed
+body: |-
+    The Credo of a new project is strict. It also refuses a public function with no `@spec`, a
+      pipe into a `case`, `if`, `cond` or `with`, a tagged tuple in a `with`, and a guard on
+      `not is_nil`. `test/conventions_test.exs` fails when a `case`, `with`, `cond` or `if`
+      block is inside another, and when a `with` has one step. A project made before keeps its
+      `.credo.exs` and its test. A notice says how to adopt the new ones, also where only the
+      test is an earlier version's. An upgrade rewrites the template's section of
+      `docs/elixir.md` with the rules that these checks hold, and with rules on migrations and
+      their indexes, a refusal inside a transaction, an id from a URL, and what a job answers.
+time: 2026-12-23T12:00:00.000000+01:00
+custom:
+    Breaking: "No"
+    Issue: EmpoweredHouse/ehos-tools#908

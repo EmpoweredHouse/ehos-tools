@@ -12,13 +12,14 @@ defmodule <%= inspect(@module) %> do
 
   @doc false
   @spec child_spec(keyword()) :: Supervisor.child_spec()
-  def child_spec(_opts) do
-    case Application.get_env(:ehos_contract, :bus) do
-      {EhosContract.Bus.Local, opts} -> EhosContract.Bus.Local.child_spec(opts)
-      EhosContract.Bus.Local -> EhosContract.Bus.Local.child_spec([])
-      _other -> %{id: EhosContract.Bus.Local, start: {__MODULE__, :start_link, []}}
-    end
-  end
+  def child_spec(_opts), do: :ehos_contract |> Application.get_env(:bus) |> bus_spec()
+
+  defp bus_spec({EhosContract.Bus.Local, opts}), do: EhosContract.Bus.Local.child_spec(opts)
+  defp bus_spec(EhosContract.Bus.Local), do: EhosContract.Bus.Local.child_spec([])
+
+  # No bus, `nil`, or an adapter that needs no process of its own here, alone or with its options.
+  defp bus_spec(bus) when is_atom(bus) or is_tuple(bus),
+    do: %{id: EhosContract.Bus.Local, start: {__MODULE__, :start_link, []}}
 
   @doc false
   @spec start_link() :: :ignore

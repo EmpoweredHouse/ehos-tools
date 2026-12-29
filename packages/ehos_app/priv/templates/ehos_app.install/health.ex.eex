@@ -30,6 +30,7 @@ defmodule <%= inspect(@module) %> do
   The listener, for the supervision tree: Bandit on `config <%= inspect(@app) %>, <%= inspect(@module) %>, port:`,
   or nothing with `server: false`, as in tests.
   """
+  @spec child_spec(term()) :: Supervisor.child_spec()
   def child_spec(_opts) do
     config = Application.get_env(<%= inspect(@app) %>, __MODULE__, [])
 

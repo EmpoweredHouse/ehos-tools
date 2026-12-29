@@ -47,6 +47,8 @@ The rules:
   recording. A query is never confirmed: hide, in its contract, a query whose answer the person
   should not give to an assistant. `mix ehos_contract.assistant` writes what is open. Opening a
   capability does not authorize it: the credential still decides each call.
+- **A function in an implementation is written as** [docs/elixir.md](../../../docs/elixir.md),
+  "Control flow and style", says, with the exceptions it lists for a contract's part.
 - **Every command has a test** that dispatches it with a credential (`EhosContract.Auth.Testing`),
   and every invariant a `rejected` scenario.
 - **A deployed contract has history**: every stored event is read again with today's

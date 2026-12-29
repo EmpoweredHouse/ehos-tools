@@ -220,20 +220,42 @@ defmodule Mix.Tasks.EhosApp.InstallTest.TestTools do
       igniter = installed()
 
       assert content(igniter, ".credo.exs") == ~S'''
-             # Credo, as `mix precommit` runs it, and `ehosctl verify` from 0.28.0: its default checks, and
-             # the opt-in ones that hold a rule of docs/elixir.md. Change it here; neither passes flags of
+             # Credo, as `mix precommit` runs it, and `ehosctl verify` from 0.28.0: its default checks, strict,
+             # and the opt-in ones that hold a rule of docs/elixir.md. Change it here; neither passes flags of
              # its own.
              %{
                configs: [
                  %{
                    name: "default",
+                   strict: true,
                    files: %{
                      included: ["lib/", "test/", "config/", "priv/repo/"],
                      excluded: [~r"/_build/", ~r"/deps/"]
                    },
                    checks: %{
+                     # The order of aliases tells a reader nothing, and depends on the application's name.
+                     disabled: [{Credo.Check.Readability.AliasOrder, []}],
                      extra: [
-                       {Credo.Check.Refactor.AppendSingleItem, []}
+                       {Credo.Check.Design.AliasUsage, if_nested_deeper_than: 2, if_called_more_often_than: 3},
+                       {Credo.Check.Readability.BlockPipe, []},
+                       # Not what phx.new writes, nor a function component, which declares `attr` and `slot`.
+                       {Credo.Check.Readability.Specs,
+                        files: %{
+                          included: ["lib/"],
+                          excluded: [
+                            ~r"/lib/[^/]+/release\.ex$",
+                            ~r"/lib/[^/]+_web\.ex$",
+                            ~r"/lib/[^/]+_web/telemetry\.ex$",
+                            ~r"/lib/[^/]+_web/controllers/(error_json|page_controller)\.ex$",
+                            ~r"/lib/[^/]+_web/components/",
+                            ~r"/lib/[^/]+_web/.*(components|_html)\.ex$"
+                          ]
+                        }},
+                       {Credo.Check.Readability.WithCustomTaggedTuple, []},
+                       {Credo.Check.Refactor.AppendSingleItem, []},
+                       {Credo.Check.Refactor.FilterReject, []},
+                       {Credo.Check.Refactor.NegatedIsNil, []},
+                       {Credo.Check.Refactor.RejectFilter, []}
                      ]
                    }
                  }
@@ -244,8 +266,9 @@ defmodule Mix.Tasks.EhosApp.InstallTest.TestTools do
       assert content(igniter, "test/conventions_test.exs") == ~S'''
              defmodule ConventionsTest do
                @moduledoc """
-               The rules of docs/elixir.md a test can hold: a table is queried only by the module that owns it,
-               so nothing else imports, requires, aliases or calls `Ecto.Query`.
+               The rules of docs/elixir.md a test can hold. A table is queried only by the module that owns it,
+               so nothing else imports, requires, aliases or calls `Ecto.Query`. Control flow is flat: no
+               `case`, `with`, `cond` or `if` block inside another, and a `with` of one step is a `case`.
                """
 
                use ExUnit.Case, async: true
@@ -258,6 +281,10 @@ defmodule Mix.Tasks.EhosApp.InstallTest.TestTools do
                # Modules written before the rule. Remove one once its queries are its table owner's functions;
                # the second test fails when one here no longer uses Ecto.Query, so the list only shrinks.
                @older []
+
+               # Files written before the rules on control flow, or by phx.new. Remove one once it keeps them;
+               # the last test fails when one here already does, so this list only shrinks too.
+               @older_flow ["lib/test_web/components/core_components.ex"]
 
                test "only a module that owns a table uses Ecto.Query" do
                  strays =
@@ -279,12 +306,72 @@ defmodule Mix.Tasks.EhosApp.InstallTest.TestTools do
                  assert stale == [], "No longer uses Ecto.Query; remove it from the list: #{inspect(stale)}"
                end
 
+               test "no case, with, cond or if block stands inside another" do
+                 nested = lines(&nested_blocks/1)
+
+                 assert nested == [],
+                        "A block inside another; give the inner decision a function of its own " <>
+                          "(docs/elixir.md): #{Enum.join(nested, ", ")}"
+               end
+
+               test "a with has two steps or more" do
+                 short = lines(&short_withs/1)
+
+                 assert short == [],
+                        "A with of one step is a case (docs/elixir.md): #{Enum.join(short, ", ")}"
+               end
+
+               test "every file the list above names still breaks a rule on control flow" do
+                 stale = Enum.filter(@older_flow, &(broken_in(&1) == []))
+
+                 assert stale == [], "Keeps the rules now; remove it from the list: #{inspect(stale)}"
+               end
+
+               defp broken_in(path), do: Enum.flat_map([&nested_blocks/1, &short_withs/1], & &1.(quoted(path)))
+
+               # Where a rule on control flow is broken, as `path:line`.
+               defp lines(broken) do
+                 for path <- Path.wildcard("lib/**/*.ex"),
+                     path not in @older_flow,
+                     line <- path |> quoted() |> broken.(),
+                     do: "#{path}:#{line}"
+               end
+
+               # Read inside each function, so an `if Code.ensure_loaded?(...)` around a module is no block.
+               defp nested_blocks(ast) do
+                 for function <- functions(ast),
+                     {_outer, _, args} <- blocks(function),
+                     {_inner, meta, _} <- blocks(args),
+                     uniq: true,
+                     do: meta[:line]
+               end
+
+               defp functions(ast), do: ast |> Macro.prewalker() |> Enum.filter(&function?/1)
+
+               defp function?({name, _, [_ | _]}), do: name in [:def, :defp, :defmacro, :defmacrop]
+               defp function?(_node), do: false
+
+               defp blocks(ast), do: ast |> Macro.prewalker() |> Enum.filter(&block?/1)
+
+               # A one-line `if x, do: a, else: b` is a value, not a block: its metadata has no `do`.
+               defp block?({name, _, [_ | _]}) when name in [:case, :cond, :with], do: true
+               defp block?({name, meta, [_ | _]}) when name in [:if, :unless], do: Keyword.has_key?(meta, :do)
+               defp block?(_node), do: false
+
+               defp short_withs(ast) do
+                 for {:with, meta, [_ | _] = args} <- Macro.prewalker(ast),
+                     Enum.count(args, &match?({:<-, _, _}, &1)) < 2,
+                     do: meta[:line]
+               end
+
+               defp quoted(path), do: path |> File.read!() |> Code.string_to_quoted!(token_metadata: true)
+
                # Read as code, so a comment or a string that names it does not count: each module, a nested
                # one by its full name and apart from the module around it, that imports, requires or aliases
                # `Ecto.Query` (`alias Ecto.{Changeset, Query}` too), or calls one of its functions by name.
                defp using_ecto_query do
                  for path <- Path.wildcard("lib/**/*.ex"),
-                     {module, body} <- path |> File.read!() |> Code.string_to_quoted!() |> modules([]),
+                     {module, body} <- path |> quoted() |> modules([]),
                      uses_ecto_query?(body),
                      do: module
                end
@@ -349,7 +436,7 @@ defmodule Mix.Tasks.EhosApp.InstallTest.TestTools do
       assert {output, 0} =
                run_conventions(dir, [{"Shop.CopiesOut", :read_model}, {"Shop.Loans", :query}])
 
-      assert output =~ "2 passed"
+      assert output =~ "5 passed"
     end
 
     @tag :tmp_dir
@@ -431,12 +518,14 @@ defmodule Mix.Tasks.EhosApp.InstallTest.TestTools do
                """
                docs/elixir.md's rules are held by Credo and test/conventions_test.exs in a new project.
                Neither was added here: the installer adds them only where it finds Phoenix's welcome
-               page untouched and no ehos.yaml, since other code may already break them. To adopt
-               them, add {:credo, "~> 1.7", only: [:dev, :test], runtime: false}, append "credo" to the
-               precommit alias, and fix what `mix credo` finds. ehosctl verify runs Credo, from 0.28.0,
-               once mix.lock has it. The two files are in ehos_app's priv/templates/ehos_app.install/
-               (credo.exs and conventions_test.exs.eex, as test/conventions_test.exs): list in the test
-               the modules that already use Ecto.Query outside a table's owner.
+               page untouched, no ehos.yaml and no test/support/mocks.ex, since other code may already
+               break them. To adopt them, add {:credo, "~> 1.7", only: [:dev, :test], runtime: false},
+               append "credo" to the precommit alias, and fix what `mix credo` finds. ehosctl verify
+               runs Credo, from 0.28.0, once mix.lock has it. The two files are in ehos_app's
+               priv/templates/ehos_app.install/ (credo.exs and conventions_test.exs.eex, as
+               test/conventions_test.exs): list in the test the modules that already use Ecto.Query
+               outside a table's owner and, in place of its <%= %> tag, the files that already break its
+               rules on control flow, or [].
                """
              ]
 
@@ -515,11 +604,87 @@ defmodule Mix.Tasks.EhosApp.InstallTest.TestTools do
                part, a projection or a query, owns or reads its read model's table as its contract says.
              '''
 
-      assert rule(igniter, "docs/elixir.md", "- **No `acc ++ [item]` in a loop") == ~S'''
-             - **No `acc ++ [item]` in a loop, no `length/1` to test a list's shape**, a predicate ends in `?`
-               and never starts with `is_`. A review reads for them:
-               this project runs no Credo.
-             '''
+      docs = content(igniter, "docs/elixir.md")
+
+      assert lines_with(docs, "No test holds this or") == [
+               "  is a value, not a block. No test holds this or the two steps"
+             ]
+
+      assert lines_with(docs, "this project runs no Credo") == [
+               "- A review reads for these rules: this project runs no Credo."
+             ]
+    end
+
+    test "leaves Credo's configuration of an earlier version, and says what this one checks" do
+      earlier = File.read!("test/fixtures/credo_0.22.0.exs.txt")
+
+      igniter =
+        installed()
+        |> replace_file(".credo.exs", earlier)
+        |> replace_file("test/conventions_test.exs", "defmodule ConventionsTest do\nend\n")
+        |> install_on()
+
+      assert notices(igniter, ".credo.exs is as an earlier version") == [
+               """
+               .credo.exs is as an earlier version of ehos_app wrote it, and was left as it is. This
+               version's is strict and has more checks, and its test/conventions_test.exs also holds
+               docs/elixir.md's rules on control flow; the project's code may already break either. To
+               adopt them, take both files from ehos_app's priv/templates/ehos_app.install/
+               (credo.exs, and conventions_test.exs.eex as test/conventions_test.exs), keep what the
+               project's test lists, fix what `mix credo` finds, and list in the test's @older_flow, in
+               place of its <%= %> tag, the files that already break the rules on control flow, or [].
+               """
+             ]
+
+      igniter = apply_igniter!(igniter)
+
+      assert content(igniter, ".credo.exs") == earlier
+
+      assert content(igniter, "test/conventions_test.exs") ==
+               "defmodule ConventionsTest do\nend\n"
+
+      # The docs name no check that the project does not have.
+      docs = content(igniter, "docs/elixir.md")
+      assert lines_with(docs, "No test holds this or the two steps") != []
+
+      assert lines_with(docs, "`.credo.exs` holds") == [
+               "- `.credo.exs` holds what Credo can check; `mix precommit` runs it, and `ehosctl verify`"
+             ]
+
+      igniter |> Igniter.compose_task("ehos_app.install", []) |> assert_unchanged()
+    end
+
+    test "says nothing of Credo to a project with this version's configuration, or its own" do
+      assert notices(install_on(installed()), ".credo.exs is as") == []
+
+      own = installed() |> replace_file(".credo.exs", "%{configs: []}\n") |> install_on()
+      assert notices(own, ".credo.exs is as") == []
+      assert notices(own, "test/conventions_test.exs is as") == []
+    end
+
+    test "says what the conventions test now checks where Credo's configuration is the project's" do
+      earlier = "defmodule ConventionsTest do\n  @own_tables []\nend\n"
+
+      igniter =
+        installed()
+        |> replace_file(".credo.exs", "%{configs: []}\n")
+        |> replace_file("test/conventions_test.exs", earlier)
+        |> install_on()
+
+      assert notices(igniter, ".credo.exs is as") == []
+
+      assert notices(igniter, "test/conventions_test.exs is as") == [
+               """
+               test/conventions_test.exs is as an earlier version of ehos_app wrote it, and was left as
+               it is. This version's also holds docs/elixir.md's rules on control flow, which the
+               project's code may already break. To adopt them, take conventions_test.exs.eex from
+               ehos_app's priv/templates/ehos_app.install/ as test/conventions_test.exs, keep what the
+               project's test lists, and list in its @older_flow, in place of its <%= %> tag, the files
+               that already break the rules, or [].
+               """
+             ]
+
+      assert igniter |> apply_igniter!() |> content("test/conventions_test.exs") == earlier
     end
 
     test "leaves a project with a mocks module of its own to its way" do
@@ -529,7 +694,11 @@ defmodule Mix.Tasks.EhosApp.InstallTest.TestTools do
           "test/support/mocks.ex",
           "Mox.defmock(Test.Mock, for: Test.B)\n"
         )
-        |> install_again()
+        |> install_on()
+
+      assert [_notice] = notices(igniter, "docs/elixir.md's rules are held")
+
+      igniter = apply_igniter!(igniter)
 
       # Hammox alone, for the access page this run gave it, whose test holds Access to its
       # behaviour. This file defines no Test.Mocks to declare the mock in, so it is left as it
@@ -871,8 +1040,133 @@ defmodule Mix.Tasks.EhosApp.InstallTest.TestTools do
     end
   end
 
-  # The conventions test the installer writes, run in a process of its own, since it reads `lib/`
-  # of its working directory: over `parts`, modules that import Ecto.Query and carry the marker
+  describe "the generated conventions test" do
+    @describetag :tmp_dir
+
+    # ehos-tools#908's module, with `submit/2` as one `with` of one step inside another.
+    @nested """
+    defmodule Order do
+      def add(order, item) do
+        case Map.fetch(order, :items) do
+          {:ok, items} ->
+            case Enum.find(items, &(&1 == item)) do
+              nil -> {:ok, [item | items]}
+              _found -> {:error, :already_added}
+            end
+
+          :error ->
+            {:error, :no_items}
+        end
+      end
+
+      def submit(order) do
+        if order.open? do
+          with {:ok, items} <- Map.fetch(order, :items) do
+            {:ok, items}
+          end
+        else
+          {:error, :closed}
+        end
+      end
+    end
+    """
+
+    @flat """
+    defmodule Order do
+      def add(order, item) do
+        case Map.fetch(order, :items) do
+          {:ok, items} -> if item in items, do: {:error, :already_added}, else: {:ok, [item | items]}
+          :error -> {:error, :no_items}
+        end
+      end
+
+      def submit(%{open?: false}), do: {:error, :closed}
+
+      def submit(%{open?: true} = order) do
+        with {:ok, items} <- Map.fetch(order, :items),
+             :ok <- some(items) do
+          {:ok, items}
+        end
+      end
+
+      defp some([]), do: {:error, :no_items}
+      defp some([_ | _]), do: :ok
+    end
+    """
+
+    test "names each block inside another, and each with of one step", %{tmp_dir: dir} do
+      {output, status} = run_on_order(dir, @nested)
+
+      assert status != 0
+      assert output =~ "function of its own (docs/elixir.md): lib/order.ex:5, lib/order.ex:17"
+      assert output =~ "A with of one step is a case (docs/elixir.md): lib/order.ex:17"
+    end
+
+    test "passes flat code, a one-line if as a value included", %{tmp_dir: dir} do
+      assert {_output, 0} = run_on_order(dir, @flat)
+    end
+
+    test "passes flat code in a module that an if around it compiles", %{tmp_dir: dir} do
+      assert {_output, 0} =
+               run_on_order(dir, "if Code.ensure_loaded?(Mix) do\n#{@flat}end\n")
+    end
+
+    test "leaves a file its list names, until the file keeps the rules", %{tmp_dir: dir} do
+      listed = &String.replace(&1, "@older_flow []", ~s(@older_flow ["lib/order.ex"]))
+
+      assert {_output, 0} = run_on_order(dir, @nested, listed)
+
+      {output, status} = run_on_order(dir, @flat, listed)
+      assert status != 0
+      assert output =~ ~s(Keeps the rules now; remove it from the list: ["lib/order.ex"])
+    end
+  end
+
+  # What `mix precommit` of a new project asks of its code, asked of what `phx.new` and the
+  # installer wrote together. The `e2e` job runs the whole gate, for a release of ehosctl alone.
+  describe "a new project's own code" do
+    @describetag :tmp_dir
+
+    test "keeps the rules of its conventions test", %{tmp_dir: dir} do
+      write_project(dir)
+
+      assert {_output, 0} = run_files(dir, ["test/conventions_test.exs"])
+    end
+
+    test "gives its Credo nothing to report", %{tmp_dir: dir} do
+      write_project(dir)
+      {:ok, _started} = Application.ensure_all_started(:credo)
+
+      report =
+        ExUnit.CaptureIO.capture_io(fn ->
+          config = Path.join(dir, ".credo.exs")
+          credo = Credo.run([dir, "--config-file", config, "--format", "oneline"])
+          send(self(), {:issues, Credo.Execution.get_issues(credo)})
+        end)
+
+      assert_received {:issues, issues}
+      assert issues == [], report
+    end
+  end
+
+  defp write_project(dir) do
+    for {path, content} <- installed().assigns.test_files,
+        Path.extname(path) in [".ex", ".exs"] do
+      file = Path.join(dir, path)
+      File.mkdir_p!(Path.dirname(file))
+      File.write!(file, content)
+    end
+  end
+
+  # The generated test, in a project that is the test and `lib/order.ex`.
+  defp run_on_order(dir, order, change \\ & &1) do
+    File.mkdir_p!(Path.join(dir, "lib"))
+    File.write!(Path.join(dir, "lib/order.ex"), order)
+    write_conventions(dir, change)
+    run_files(dir, ["conventions_test.exs"])
+  end
+
+  # The generated test over `parts`, modules that import Ecto.Query and carry the marker
   # ehos_contract gives a part of that kind. This package has neither library, so Ecto.Query is an
   # empty module here, and `test/generated_project/conventions_test.exs` runs the test with both.
   defp run_conventions(dir, parts) do
@@ -890,10 +1184,24 @@ defmodule Mix.Tasks.EhosApp.InstallTest.TestTools do
 
     File.write!(Path.join(dir, "ecto_query.exs"), "defmodule Ecto.Query, do: nil\n")
     File.write!(Path.join(dir, "lib/parts.ex"), modules)
-    test = content(installed(), "test/conventions_test.exs")
-    File.write!(Path.join(dir, "conventions_test.exs"), test)
+    write_conventions(dir)
+    run_files(dir, ["ecto_query.exs", "lib/parts.ex", "conventions_test.exs"])
+  end
 
-    files = ["ecto_query.exs", "lib/parts.ex", "conventions_test.exs"]
+  # Without the file of phx.new that its list names, which `dir` does not have.
+  defp write_conventions(dir, change \\ & &1) do
+    test =
+      installed()
+      |> content("test/conventions_test.exs")
+      |> String.replace(~r/@older_flow \[.*\]/, "@older_flow []")
+      |> change.()
+
+    File.write!(Path.join(dir, "conventions_test.exs"), test)
+  end
+
+  # Files run by ExUnit in a process of its own, since the test reads `lib/` of its working
+  # directory, with nothing of the project compiled.
+  defp run_files(dir, files) do
     args = ["-e", "ExUnit.start()" | Enum.flat_map(files, &["-r", &1])]
     System.cmd("elixir", args, cd: dir, stderr_to_stdout: true)
   end

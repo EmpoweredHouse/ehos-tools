@@ -69,10 +69,9 @@ defmodule Mix.Tasks.EhosApp.InstallTest.SignIn do
       assert sections(sign_in, "  def child_spec(opts) do", "  end") == [
                """
                  def child_spec(opts) do
-                   if Application.get_env(:ehos_contract_auth, :sign_in) do
-                     EhosContract.Auth.SignIn.child_spec(opts)
-                   else
-                     %{id: EhosContract.Auth.SignIn, start: {__MODULE__, :start_link, [opts]}}
+                   case Application.get_env(:ehos_contract_auth, :sign_in) do
+                     nil -> %{id: EhosContract.Auth.SignIn, start: {__MODULE__, :start_link, [opts]}}
+                     settings when is_list(settings) -> EhosContract.Auth.SignIn.child_spec(opts)
                    end
                  end
                """

@@ -1,7 +1,8 @@
 defmodule ConventionsTest do
   @moduledoc """
-  The rules of docs/elixir.md a test can hold: a table is queried only by the module that owns it,
-  so nothing else imports, requires, aliases or calls `Ecto.Query`.
+  The rules of docs/elixir.md a test can hold. A table is queried only by the module that owns it,
+  so nothing else imports, requires, aliases or calls `Ecto.Query`. Control flow is flat: no
+  `case`, `with`, `cond` or `if` block inside another, and a `with` of one step is a `case`.
   """
 
   use ExUnit.Case, async: true
@@ -14,6 +15,10 @@ defmodule ConventionsTest do
   # Modules written before the rule. Remove one once its queries are its table owner's functions;
   # the second test fails when one here no longer uses Ecto.Query, so the list only shrinks.
   @older []
+
+  # Files written before the rules on control flow, or by phx.new. Remove one once it keeps them;
+  # the last test fails when one here already does, so this list only shrinks too.
+  @older_flow <%= inspect(@older_flow) %>
 
   test "only a module that owns a table uses Ecto.Query" do
     strays =
@@ -35,12 +40,72 @@ defmodule ConventionsTest do
     assert stale == [], "No longer uses Ecto.Query; remove it from the list: #{inspect(stale)}"
   end
 
+  test "no case, with, cond or if block stands inside another" do
+    nested = lines(&nested_blocks/1)
+
+    assert nested == [],
+           "A block inside another; give the inner decision a function of its own " <>
+             "(docs/elixir.md): #{Enum.join(nested, ", ")}"
+  end
+
+  test "a with has two steps or more" do
+    short = lines(&short_withs/1)
+
+    assert short == [],
+           "A with of one step is a case (docs/elixir.md): #{Enum.join(short, ", ")}"
+  end
+
+  test "every file the list above names still breaks a rule on control flow" do
+    stale = Enum.filter(@older_flow, &(broken_in(&1) == []))
+
+    assert stale == [], "Keeps the rules now; remove it from the list: #{inspect(stale)}"
+  end
+
+  defp broken_in(path), do: Enum.flat_map([&nested_blocks/1, &short_withs/1], & &1.(quoted(path)))
+
+  # Where a rule on control flow is broken, as `path:line`.
+  defp lines(broken) do
+    for path <- Path.wildcard("lib/**/*.ex"),
+        path not in @older_flow,
+        line <- path |> quoted() |> broken.(),
+        do: "#{path}:#{line}"
+  end
+
+  # Read inside each function, so an `if Code.ensure_loaded?(...)` around a module is no block.
+  defp nested_blocks(ast) do
+    for function <- functions(ast),
+        {_outer, _, args} <- blocks(function),
+        {_inner, meta, _} <- blocks(args),
+        uniq: true,
+        do: meta[:line]
+  end
+
+  defp functions(ast), do: ast |> Macro.prewalker() |> Enum.filter(&function?/1)
+
+  defp function?({name, _, [_ | _]}), do: name in [:def, :defp, :defmacro, :defmacrop]
+  defp function?(_node), do: false
+
+  defp blocks(ast), do: ast |> Macro.prewalker() |> Enum.filter(&block?/1)
+
+  # A one-line `if x, do: a, else: b` is a value, not a block: its metadata has no `do`.
+  defp block?({name, _, [_ | _]}) when name in [:case, :cond, :with], do: true
+  defp block?({name, meta, [_ | _]}) when name in [:if, :unless], do: Keyword.has_key?(meta, :do)
+  defp block?(_node), do: false
+
+  defp short_withs(ast) do
+    for {:with, meta, [_ | _] = args} <- Macro.prewalker(ast),
+        Enum.count(args, &match?({:<-, _, _}, &1)) < 2,
+        do: meta[:line]
+  end
+
+  defp quoted(path), do: path |> File.read!() |> Code.string_to_quoted!(token_metadata: true)
+
   # Read as code, so a comment or a string that names it does not count: each module, a nested
   # one by its full name and apart from the module around it, that imports, requires or aliases
   # `Ecto.Query` (`alias Ecto.{Changeset, Query}` too), or calls one of its functions by name.
   defp using_ecto_query do
     for path <- Path.wildcard("lib/**/*.ex"),
-        {module, body} <- path |> File.read!() |> Code.string_to_quoted!() |> modules([]),
+        {module, body} <- path |> quoted() |> modules([]),
         uses_ecto_query?(body),
         do: module
   end
