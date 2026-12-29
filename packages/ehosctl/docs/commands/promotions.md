@@ -205,17 +205,19 @@ says so:
 
 EHOS looks for the pseudonym in every view of these versions of the application:
 
-- the last version that was active in production and brought an export document;
+- the last version that was active in production and brought an export document that EHOS accepted;
 - each version that people deployed to production after it, also one that failed.
 
-EHOS does not look in earlier versions. In these cases, EHOS does not know the identifier again, and the
+EHOS does not look in earlier versions. It knows the identifier again by the person or thing that it
+names, or by the same field of the same view. In these cases, EHOS does not know it again, and the
 review shows it as a value that starts to leave:
 
-- None of these versions let out an identifier of the same person or thing. For example, the view did
-  not leave from them, or that person or thing has another name in the contract now.
-- The contract does not say what the identifier names, and the value has another name now.
-- The contract does not say what the identifier names, and both the view and its read model have
-  another name now.
+- The identifier leaves from another field or view, and none of these versions let out one of the same
+  person or thing. For example, that person or thing has another name in the contract now.
+- The view did not leave from these versions, and no other view let out such an identifier.
+- The contract does not say what the identifier names, and the field has another name now.
+- The contract does not say what the identifier names, and the view has another name now. Its read
+  model, or the contract of the read model, has another name too.
 
 So a recipient can still hold a pseudonym of such an identifier.
 
