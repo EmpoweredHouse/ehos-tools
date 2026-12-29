@@ -997,6 +997,10 @@ defmodule Ehosctl.PromotionsTest do
         }),
         stopped("owner_ref", "plain", %{}),
         revealed("owner_ref", %{}),
+        # No mark, and still not one of the values that the review counts as such: its line says why
+        # to look at it.
+        stopped("status", "plain", %{}),
+        value("status", %{}),
         stopped("delivery", "plain", %{"path" => ["area"]}),
         value("delivery", %{"path" => ["area"], "to" => "pseudonym"}),
         value("delivery", %{"path" => ["driver_ref"], "to" => "pseudonym"}),
@@ -1023,6 +1027,10 @@ defmodule Ehosctl.PromotionsTest do
                  Label: "Label of owner_ref".
                - owner_ref: leaves as it is. It is another value than before, under the same name. Until now, it left as a pseudonym of member. If you approve, a recipient can see whom or what it names.
                  Label: "Label of owner_ref".
+               - status: it used to leave as it is. Another value takes its place, under the same name.
+                 Label: "Label of status".
+               - status: starts to leave as it is. It is another value than before, under the same name.
+                 Label: "Label of status".
                - delivery.area: it used to leave as it is. Another value takes its place, under the same name.
                  Label: "Label of delivery".
                - delivery.area: starts to leave as a pseudonym of member. It is another value than before, under the same name.
