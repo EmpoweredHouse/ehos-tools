@@ -44,12 +44,13 @@ defmodule Ehosctl.RestoredKey do
           | :declined
 
   @typedoc """
-  What a part did: its key, the Secret, how it ended, the names of the Secrets that keep what it
-  replaced, the sentences that say so (`nil` for none), and the commands that a person runs instead.
+  What a part did: its key, the Secret (`nil` for one of the role `ei` whose name cannot be read), how
+  it ended, the names of the Secrets that keep what it replaced, the sentences that say so (`nil` for
+  none), and the commands that a person runs instead.
   """
   @type part :: %{
           key: :openbao | :second_factor | :ei_pseudonym,
-          secret: String.t(),
+          secret: String.t() | nil,
           result: result(),
           kept: [String.t()],
           said: [String.t() | nil],

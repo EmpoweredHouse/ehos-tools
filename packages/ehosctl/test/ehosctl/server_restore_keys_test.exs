@@ -367,7 +367,16 @@ defmodule Ehosctl.ServerRestoreKeysTest do
       seal = ~s("secrets":{"seal":{"currentKeyId":"ehos-1"}})
       ei = ~s({#{seal},"ei":{"enabled":true,"pseudonymKey":{"existingSecret":"our-pseudonyms"}}})
 
-      for {state, meanwhile} <- [{%{}, %{values: ei}}, {%{later: ei}, %{}}] do
+      # Kubernetes takes no Secret of this name, and Helm keeps it in the values all the same.
+      odd = String.replace(ei, "our-pseudonyms", "Our_Pseudonyms")
+
+      for {state, meanwhile} <- [
+            {%{}, %{values: ei}},
+            {%{later: ei}, %{}},
+            {%{values: odd}, %{}},
+            {%{later: odd}, %{}},
+            {%{}, %{values: odd}}
+          ] do
         cluster = cluster(right_factor(state))
         answer([fn -> FakeKeyCluster.change(cluster, &Map.merge(&1, meanwhile)) end])
 
@@ -703,6 +712,48 @@ defmodule Ehosctl.ServerRestoreKeysTest do
         assert List.last(keys) == %{
                  "name" => "ei-pseudonym",
                  "secret" => "ehos-system/#{@pseudonym}",
+                 "result" => "refused",
+                 "kept" => []
+               }
+
+        assert FakeKeyCluster.changes(cluster) == []
+      end
+    end
+
+    test "whose Secret has a name that ehosctl cannot read is not compared, and says so", %{
+      sealed: file
+    } do
+      for {runs?, first} <- [
+            {false,
+             "If EHOS took the key of the kit last, keep the role ei off until that key is back."},
+            {true,
+             "The pods of the role ei can be the only place that still has it. Copy it from there " <>
+               "first, as the page of this command says. Before that, do not stop or restart the " <>
+               "role, and do not run `ehosctl install` or `ehosctl upgrade`."}
+          ] do
+        values =
+          ~s({"secrets":{"seal":{"currentKeyId":"ehos-1"}},"ei":{"enabled":#{runs?},) <>
+            ~s("pseudonymKey":{"existingSecret":"Our_Pseudonyms"}}})
+
+        cluster = others_in_place(%{}, %{values: values})
+        answer([])
+
+        {1, "", stderr} = restore(file)
+        assert stderr =~ "The Secret ehos-system/#{@seal} holds OpenBao's key of the kit already"
+
+        assert stderr =~
+                 "ehosctl cannot read which Secret the role ei takes the pseudonym key from, so " <>
+                   "it did not look for the key of the kit there. This command does not write " <>
+                   "that key. #{first} The page of `ehosctl server recovery-kit` says how to put " <>
+                   "the key of the kit back by hand, and how to name its Secret with Helm. If you " <>
+                   "replaced that key on purpose, do not put it back. ehosctl restored no data."
+
+        {1, "", stderr} = restore(file, ["--json"])
+        assert %{"error" => %{"keys" => keys}} = JSON.decode!(stderr)
+
+        assert List.last(keys) == %{
+                 "name" => "ei-pseudonym",
+                 "secret" => nil,
                  "result" => "refused",
                  "kept" => []
                }

@@ -56,6 +56,25 @@ defmodule EhosPlatform.RecoveryKeyTest do
     assert message =~ "revision 2 of Helm, names another Secret or id"
   end
 
+  test "a caller that needs some of the names alone is not refused for another that cannot be read",
+       %{opts: opts} do
+    odd = Map.put(@values, "ei", ei(true, "Own_Pseudonyms"))
+    read = &Install.recovery_key_secrets(opts ++ [same: &1])
+
+    for {revisions, pseudonym} <- [
+          {[{1, "deployed", odd}], :unreadable},
+          {[{1, "deployed", @values}, {2, "failed", odd}], "ehos-ei-pseudonym-key"}
+        ] do
+      mock_cluster(revisions, %{})
+
+      assert {:ok, %{seal: "ehos-openbao-seal", pseudonym: ^pseudonym}} =
+               read.([:seal, :current_id, :previous_id, :second_factor])
+
+      assert {:error, message} = read.([:seal, :pseudonym])
+      assert message =~ "cannot be read exactly from the Helm release ehos"
+    end
+  end
+
   describe "read/1" do
     test "gives the exact bytes of the chart's keys, with the id of OpenBao's", %{opts: opts} do
       mock_cluster([{1, "deployed", @values}], %{

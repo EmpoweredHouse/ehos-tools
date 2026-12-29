@@ -150,6 +150,7 @@ the role reads:
 | --- | --- |
 | The key of the kit | It says that the Secret holds the key already |
 | Another key, or no key | It says that the Secret does not hold the key, and the exit code is 1 |
+| ehosctl cannot read its name from the Helm release | It says so, and the exit code is 1 |
 
 > **If the role runs and its Secret has no key, do not stop or restart the role.** First
 > [copy the key of its pods](#if-the-role-runs-and-its-secret-has-no-key).
@@ -242,8 +243,9 @@ If another program writes that Secret from a store of your own, change the key i
 
 With `--json`, the command still asks its questions, on standard error. It prints one object:
 `installation` and `keys`. Each entry of `keys` has `name`, `secret`, `result` and `kept`,
-the Secrets that keep what ehosctl replaced. If a key is not in place, the error has the same `keys`. No
-key and no hash of a key is in the output.
+the Secrets that keep what ehosctl replaced. `secret` is `null` when ehosctl cannot read the name of the
+Secret of the pseudonym key. If a key is not in place, the error has the same `keys`. No key and no hash
+of a key is in the output.
 
 | `result` | Meaning |
 | --- | --- |

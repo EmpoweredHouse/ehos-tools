@@ -170,8 +170,8 @@ defmodule Ehosctl.ServerRestoreKeys do
   defp unpacked({:error, message}),
     do: {:error, :failed, message <> " ehosctl changed nothing."}
 
-  # A change of the role `ei` that failed must not keep OpenBao's key out: with OpenBao sealed,
-  # nobody can finish that change.
+  # A change of the role `ei` that failed, or a name of its Secret that nobody can read, must not
+  # keep OpenBao's key out: with OpenBao sealed, nobody can finish that change.
   defp names(name, opts, limit \\ []) do
     read = cluster(name, opts) ++ [same: RestoredKey.names()] ++ limit
 
@@ -313,9 +313,12 @@ defmodule Ehosctl.ServerRestoreKeys do
 
   # T-67: only a person knows whether the kit's key is the one that EHOS took last. One that leaked
   # must not go back, and EHOS takes it with no refusal on a database from before the first read.
+  defp pseudonym(%{names: %{pseudonym: :unreadable}} = run),
+    do: {:ok, %{pseudonym_part(nil) | said: [pseudonym_not_found(first(run.names.ei, nil))]}}
+
   defp pseudonym(run) do
     name = run.names.pseudonym
-    part = %{key: :ei_pseudonym, secret: name, result: :refused, kept: [], said: [], to_do: []}
+    part = pseudonym_part(name)
 
     with {:ok, secret} <- KeySecret.read(run.target, name) do
       if RestoredKey.holds?(secret, RestoredKey.fields(run, :ei_pseudonym)),
@@ -323,6 +326,9 @@ defmodule Ehosctl.ServerRestoreKeys do
         else: {:ok, %{part | said: [pseudonym_refused(name, first(run.names.ei, secret))]}}
     end
   end
+
+  defp pseudonym_part(name),
+    do: %{key: :ei_pseudonym, secret: name, result: :refused, kept: [], said: [], to_do: []}
 
   defp pseudonym_in_place(name),
     do:
@@ -335,6 +341,15 @@ defmodule Ehosctl.ServerRestoreKeys do
         "command does not write that key, because it cannot see which key EHOS took last. " <>
         "#{first} The page of `ehosctl server recovery-kit` says how to put the key of the kit " <>
         "back by hand. If you replaced that key on purpose, do not put it back."
+
+  # A name such as `Our_Pseudonyms`, which Helm keeps in the values and no Secret can have.
+  defp pseudonym_not_found(first),
+    do:
+      "ehosctl cannot read which Secret the role ei takes the pseudonym key from, so it did not " <>
+        "look for the key of the kit there. This command does not write that key. #{first} The " <>
+        "page of `ehosctl server recovery-kit` says how to put the key of the kit back by hand, " <>
+        "and how to name its Secret with Helm. If you replaced that key on purpose, do not put it " <>
+        "back."
 
   # What to do about the role before the key: `ei?` says whether it runs, and `secret` is what it
   # reads the key from. A role with another key takes the reads of its recipients. With no key
@@ -511,7 +526,7 @@ defmodule Ehosctl.ServerRestoreKeys do
         Enum.map(parts, fn part ->
           %{
             "name" => word(part.key),
-            "secret" => KeySecret.place(part.secret),
+            "secret" => part.secret && KeySecret.place(part.secret),
             "result" => word(part.result),
             "kept" => Enum.map(part.kept, &KeySecret.place/1)
           }

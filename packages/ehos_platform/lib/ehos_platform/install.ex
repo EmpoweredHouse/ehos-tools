@@ -2001,6 +2001,7 @@ defmodule EhosPlatform.Install do
   # What Kubernetes takes as the name of a Secret, and the chart as the id of OpenBao's key.
   @secret_object ~r/\A[a-z0-9]([a-z0-9.-]{0,251}[a-z0-9])?\z/
   @seal_key_id ~r/\A[A-Za-z0-9][A-Za-z0-9._-]{0,63}\z/
+  @key_names [:seal, :current_id, :previous_id, :second_factor, :pseudonym]
 
   @typedoc """
   Where the keys that a recovery kit holds are, as the deployed revision names them: the Secrets of
@@ -2008,14 +2009,16 @@ defmodule EhosPlatform.Install do
   (`:pseudonym`), in `ehos-system`, and the ids of the keys in OpenBao's, the previous one `nil`
   when it is not named. `:ei` says whether that revision runs the role, and `:own_pseudonym`
   whether it names a Secret for that key, in which the chart makes none. With neither, the
-  installation may never have run the role, and then has no pseudonym key.
+  installation may never have run the role, and then has no pseudonym key. A name or an id that
+  cannot be read is `:unreadable`, for a caller that did not ask for it (`recovery_key_secrets/1`'s
+  `:same`).
   """
   @type recovery_key_secrets :: %{
-          seal: String.t(),
-          current_id: String.t(),
-          previous_id: String.t() | nil,
-          second_factor: String.t(),
-          pseudonym: String.t(),
+          seal: String.t() | :unreadable,
+          current_id: String.t() | :unreadable,
+          previous_id: String.t() | nil | :unreadable,
+          second_factor: String.t() | :unreadable,
+          pseudonym: String.t() | :unreadable,
           ei: boolean(),
           own_pseudonym: boolean()
         }
@@ -2039,8 +2042,8 @@ defmodule EhosPlatform.Install do
   id, or can no longer be read: EHOS or OpenBao may then use the key of that one. Options as
   `installed/1`'s, and:
 
-    * `:same`, the names that a later revision must not change, for a caller that needs some of them
-      alone, such as `[:seal, :current_id, :previous_id]`. All by default.
+    * `:same`, the names that must be told and that a later revision must not change, for a caller
+      that needs some of them alone, such as `[:seal, :current_id, :previous_id]`. All by default.
     * `:deadline`, the time at which Helm is stopped, of `c:EhosPlatform.Clock.monotonic/0` of the
       `:clock`. Each read of Helm also has a limit of its own.
   """
@@ -2052,9 +2055,10 @@ defmodule EhosPlatform.Install do
          {:ok, revisions} <- history(target.runner, on_release(target), opts),
          {:ok, deployed} <- key_revision(deployed_of(revisions)),
          {:ok, values} <- values(target.runner, on_release, deployed, opts),
-         {:ok, named} <- key_secrets(values),
+         asked = opts[:same] || @key_names,
+         {:ok, named} <- key_secrets(values, asked),
          {:ok, later} <- later_revisions(revisions, deployed),
-         same = Map.take(named, opts[:same] || Map.keys(named)),
+         same = Map.take(named, asked),
          :ok <- same_key_secrets(later, same, &values(target.runner, on_release, &1, opts)) do
       %{ei: runs?, own_secrets: own} = recorded(values)
 
@@ -2069,7 +2073,9 @@ defmodule EhosPlatform.Install do
   defp key_revision(nil), do: {:error, "EHOS is not installed there: Helm deployed no revision"}
   defp key_revision(%{revision: revision}), do: {:ok, revision}
 
-  defp key_secrets(values) do
+  # A name that nobody asked for refuses nothing: one of the role `ei` must not keep OpenBao's key
+  # out.
+  defp key_secrets(values, asked) do
     names = values |> recorded() |> secret_names() |> with_seal_defaults()
 
     named = %{
@@ -2083,7 +2089,7 @@ defmodule EhosPlatform.Install do
         matching(names["ei.pseudonymKey.existingSecret"], @secret_object) || @ei_pseudonym_key
     }
 
-    if :unreadable in Map.values(named),
+    if Enum.any?(asked, &(named[&1] == :unreadable)),
       do:
         {:error,
          "The names of the Secrets of OpenBao's key, of the key of second factors and of the " <>
@@ -2116,7 +2122,7 @@ defmodule EhosPlatform.Install do
   defp same_key_secrets(later, same, read) do
     Enum.reduce_while(later, :ok, fn revision, :ok ->
       with {:ok, values} <- read.(revision),
-           {:ok, named} <- key_secrets(values),
+           {:ok, named} <- key_secrets(values, Map.keys(same)),
            ^same <- Map.take(named, Map.keys(same)) do
         {:cont, :ok}
       else
