@@ -233,8 +233,13 @@ program:
 )
 ```
 
-This does the same for the pseudonym key. Keep the role `ei` [off](install.md#run-the-role-ei) until
-you have done this step and the next one:
+This does the same for the pseudonym key.
+
+> **If the role `ei` runs and its Secret has no key, do not turn the role off yet.** Its pods can have a
+> newer key than the kit, and the key goes with them. First
+> [copy the key of its pods](server-restore-keys.md#if-the-role-runs-and-its-secret-has-no-key).
+
+Then keep the role [off](install.md#run-the-role-ei) until you have done this step and the next one:
 
 ```sh
 (
