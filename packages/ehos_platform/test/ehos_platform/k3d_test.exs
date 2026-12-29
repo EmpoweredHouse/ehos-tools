@@ -176,6 +176,12 @@ defmodule EhosPlatform.K3dTest do
                      ~s(such as v1.37.1-k3s1, not "latest"),
                    fn -> Cluster.ehos(config_file: "k3d.yaml", k3s: "latest") end
 
+      # The node's form of the version, which no image tag can hold.
+      assert_raise ArgumentError,
+                   ~s(the k3s of the cluster ehos must be a release as rancher/k3s tags it, ) <>
+                     ~s(such as v1.37.1-k3s1, not "v1.37.1+k3s1"),
+                   fn -> Cluster.ehos(config_file: "k3d.yaml", k3s: "v1.37.1+k3s1") end
+
       assert_raise ArgumentError,
                    "the cluster ehos-local publishes EHOS on 443, which its address names",
                    fn ->
@@ -247,7 +253,8 @@ defmodule EhosPlatform.K3dTest do
 
       assert calls.() == [
                {"k3d", ["cluster", "list", "--output", "json"], nil},
-               {"k3d", ["cluster", "create", "--config", ehos.config_file], nil}
+               {"k3d", ["cluster", "create", "--config", ehos.config_file], nil},
+               {"kubectl", ["config", "get-contexts", "--output=name"], []}
              ]
     end
 
@@ -405,11 +412,24 @@ defmodule EhosPlatform.K3dTest do
       assert mode(local.kubeconfig) == 0o600
     end
 
-    test "keeps one whose kubeconfig file is not written yet", %{local: local} do
-      mock_docker(clusters: [%{name: "ehos-local", running: true}])
+    test "writes the kubeconfig of a kept cluster again when a stopped run left none", %{
+      local: local
+    } do
+      calls = mock_docker(clusters: [%{name: "ehos-local", running: true}])
 
       assert K3d.create(local, runner: CommandRunnerMock) == {:ok, :kept}
-      refute File.exists?(local.kubeconfig)
+      assert Enum.any?(calls.(), &match?({"k3d", ["kubeconfig", "merge" | _], _}, &1))
+      assert mode(local.kubeconfig) == 0o600
+    end
+
+    test "writes k3d's context of ehos again when the default kubeconfig lacks it", %{
+      ehos: ehos
+    } do
+      calls = mock_docker(clusters: [%{name: "ehos", running: true, contexts: []}])
+
+      assert K3d.create(ehos, runner: CommandRunnerMock) == {:ok, :kept}
+      assert Enum.any?(calls.(), &match?({"k3d", ["kubeconfig", "merge", "ehos" | _], _}, &1))
+      refute Enum.any?(calls.(), fn {_program, args, _env} -> "rename-context" in args end)
     end
 
     test "refuses one made before EHOS was served on 443, since k3d cannot add the port", %{
@@ -606,6 +626,31 @@ defmodule EhosPlatform.K3dTest do
                   "FATA failed to read a log line\n"}
     end
 
+    test "refuses a start k3d failed while a container of the cluster stays stopped", %{
+      local: local
+    } do
+      mock_docker(
+        clusters: [%{name: "ehos-local"}],
+        started: {"FATA failed to start the registry\n", 1},
+        stopped: ["k3d-ehos-local-registry.localhost"]
+      )
+
+      assert K3d.start(local, runner: CommandRunnerMock, loopback: LoopbackMock) ==
+               {:error,
+                "k3d could not start every container of the cluster ehos-local. k3d said:\n" <>
+                  "FATA failed to start the registry\n"}
+    end
+
+    test "says the address moved when one policy still names the old one", %{local: local} do
+      mock_docker(
+        clusters: [%{name: "ehos-local"}],
+        pinned: ["192.168.107.3/32", "192.168.107.2/32"]
+      )
+
+      assert K3d.start(local, runner: CommandRunnerMock, loopback: LoopbackMock) ==
+               {:ok, {:moved, ["192.168.107.3/32"]}}
+    end
+
     test "says when the Service never names the node's address", %{local: local} do
       stub(ClockMock, :sleep, fn 2_000 -> :ok end)
       mock_docker(clusters: [%{name: "ehos-local"}], node_address: "192.168.107.2")
@@ -737,6 +782,18 @@ defmodule EhosPlatform.K3dTest do
 
       assert K3d.delete(local, runner: CommandRunnerMock) == {:ok, :deleted}
       refute Enum.any?(calls.(), &match?({"kubectl", _args, _env}, &1))
+    end
+
+    test "takes out the context a stopped delete left, when the cluster is gone", %{local: local} do
+      calls = mock_docker(clusters: [%{name: "ehos", contexts: ["k3d-ehos", "ehos-local"]}])
+      File.mkdir_p!(Path.dirname(local.kubeconfig))
+      File.write!(local.kubeconfig, "apiVersion: v1\n")
+
+      assert K3d.delete(local, runner: CommandRunnerMock) == {:ok, :absent}
+
+      assert List.last(calls.()) ==
+               {"kubectl",
+                ["--kubeconfig", local.kubeconfig, "config", "delete-context", "ehos-local"], []}
     end
 
     test "deletes nothing when k3d lists no such cluster", %{local: local} do
@@ -942,7 +999,16 @@ defmodule EhosPlatform.K3dTest do
     {{"", 0}, %{state | contexts: Enum.uniq(state.contexts ++ ["k3d-" <> name])}}
   end
 
-  defp fake("kubectl", [_, _, "config", "get-contexts", "--output=name"], _env, state),
+  # kubectl reads a kubeconfig that is not there as one with no contexts.
+  defp fake(
+         "kubectl",
+         ["--kubeconfig", file, "config", "get-contexts", "--output=name"],
+         _,
+         state
+       ),
+       do: {{if(File.exists?(file), do: Enum.join(state.contexts, "\n"), else: ""), 0}, state}
+
+  defp fake("kubectl", ["config", "get-contexts", "--output=name"], _env, state),
     do: {{Enum.join(state.contexts, "\n"), 0}, state}
 
   defp fake("kubectl", [_, _, "config", "rename-context", from, to], _env, state),
@@ -970,18 +1036,28 @@ defmodule EhosPlatform.K3dTest do
        do:
          {{"WARNING: a line Docker prints\n" <> only_cluster(state).definition <> "\n", 0}, state}
 
+  # Whether each container of the cluster runs; `:stopped` names those that do not.
+  defp fake("docker", ["inspect", "--format", "{{.State.Running}}" | containers], _env, state) do
+    stopped = Keyword.get(state.opts, :stopped, [])
+    running = for container <- containers, do: "#{container not in stopped}\n"
+    {{"WARNING: a line Docker prints\n" <> Enum.join(running), 0}, state}
+  end
+
   defp fake("docker", ["inspect", "--format", _format, _server], _env, state),
     do: {{Keyword.get(state.opts, :node_address, "192.168.107.3") <> " \n", 0}, state}
 
   defp fake("docker", ["ps", "--filter", "publish=443" | _], _env, state) do
-    held = for {name, %{running: true}} <- state.clusters, do: "k3d-#{name}-serverlb\t#{name}\n"
+    held =
+      for {name, %{running: true}} <- state.clusters,
+          do: "k3d-#{name}-serverlb\t#{name}\t127.0.0.1:443->443/tcp\n"
+
     {{Enum.join(held), 0}, state}
   end
 
   defp fake("docker", ["ps", "--filter", "publish=5111" | _], _env, state) do
     held =
       for {name, %{running: true}} <- state.clusters,
-          do: "k3d-#{name}-registry.localhost\t#{name}\n"
+          do: "k3d-#{name}-registry.localhost\t#{name}\t127.0.0.1:5111->5000/tcp\n"
 
     {{Enum.join(held), 0}, state}
   end
@@ -1026,8 +1102,8 @@ defmodule EhosPlatform.K3dTest do
 
   # kubectl's warnings come before its JSON, in the same output.
   defp policies(state) do
-    cidr = Keyword.get(state.opts, :pinned, "192.168.107.3/32")
-    policies = %{"items" => [api_policy(cidr)]}
+    cidrs = state.opts |> Keyword.get(:pinned, "192.168.107.3/32") |> List.wrap()
+    policies = %{"items" => Enum.map(cidrs, &api_policy/1)}
     {{"Warning: a resource list could not be read\n" <> Jason.encode!(policies), 0}, state}
   end
 

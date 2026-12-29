@@ -53,44 +53,76 @@ defmodule EhosPlatform.K3d.Ports do
   The ports of `cluster` that are taken, each with what holds it, in the order the cluster
   publishes them: EHOS's, then the registry's. `[]` when all are free.
 
+  A port that a container publishes on 127.0.0.1 is taken, also when a connection to it is
+  refused, as with Docker's userland proxy turned off. Otherwise a port is taken when `free?/2`
+  says so.
+
   Options: `:loopback`, as `free?/2` takes it, and `:runner`, the `EhosPlatform.CommandRunner`
-  that asks Docker which container publishes a taken port.
+  that asks Docker which container publishes a port.
   """
   @spec taken(Cluster.t(), keyword()) :: [{:inet.port_number(), holder()}]
   def taken(%Cluster{} = cluster, opts \\ []) do
     runner = Keyword.get(opts, :runner, CommandRunnerImpl)
+    loopback = Keyword.get(opts, :loopback, LoopbackImpl)
 
     for port <- [cluster.https_port, cluster.registry_port],
-        not free?(port, opts),
-        do: {port, holder(runner, port)}
+        holder = holding(port, loopback, runner),
+        holder != :free,
+        do: {port, holder}
+  end
+
+  defp holding(port, loopback, runner) do
+    case loopback.listen(port) do
+      :ok -> :free
+      {:error, reason} when reason in [:eacces, :eaddrinuse] -> asked(port, loopback, runner)
+      {:error, _reason} -> holder(runner, port)
+    end
+  end
+
+  # With Docker's userland proxy off, a published port refuses a connection while nothing in
+  # its container listens: Docker still holds it.
+  defp asked(port, loopback, runner) do
+    case {loopback.connect(port), holder(runner, port)} do
+      {{:error, :econnrefused}, :unknown} -> :free
+      {_answer, holder} -> holder
+    end
   end
 
   # k3d labels each container of a cluster with the cluster's name, the registry it makes with the
-  # cluster's included. Only a line Docker gave counts: its warnings share the output.
+  # cluster's included. Docker's `publish` filter matches the port alone, so the address of each
+  # binding is read too. Only a line Docker gave counts: its warnings share the output.
   defp holder(runner, port) do
     args = [
       "ps",
       "--filter",
       "publish=#{port}",
       "--format",
-      ~S({{.Names}}	{{.Label "k3d.cluster"}})
+      ~S({{.Names}}	{{.Label "k3d.cluster"}}	{{.Ports}})
     ]
 
     case runner.run("docker", args) do
       {output, 0} ->
-        output |> String.split("\n", trim: true) |> Enum.find_value(:unknown, &held/1)
+        output |> String.split("\n", trim: true) |> Enum.find_value(:unknown, &held(&1, port))
 
       _no_answer ->
         :unknown
     end
   end
 
-  defp held(line) do
+  defp held(line, port) do
     case String.split(line, "\t") do
-      [_container, cluster] when cluster != "" -> {:cluster, cluster}
-      [container, ""] -> {:container, container}
+      [container, cluster, ports] -> loopback?(ports, port) && holder_named(container, cluster)
       _other -> nil
     end
+  end
+
+  defp holder_named(container, ""), do: {:container, container}
+  defp holder_named(_container, cluster), do: {:cluster, cluster}
+
+  # A binding on 127.0.0.1, or on every address, IPv6's included, holds the port at 127.0.0.1.
+  defp loopback?(ports, port) do
+    prefixes = for address <- ["127.0.0.1", "0.0.0.0", "[::]", "::"], do: "#{address}:#{port}->"
+    ports |> String.split(", ") |> Enum.any?(&String.starts_with?(&1, prefixes))
   end
 
   @doc """

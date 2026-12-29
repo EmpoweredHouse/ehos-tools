@@ -166,22 +166,13 @@ defmodule EhosPlatform.K3d do
   # sobelow_skip ["Traversal.FileModule"]
   defp private_kubeconfig(%Cluster{kubeconfig: kubeconfig} = cluster) do
     with :ok <- private_dir(kubeconfig),
-         :ok <- private_file(kubeconfig) do
+         :ok <- in_path(File.chmod(kubeconfig, 0o600), kubeconfig) do
       :ok
     else
       {:error, {path, reason}} ->
         {:error,
          "Could not keep the kubeconfig of the cluster #{cluster.name} to this user at " <>
            "#{path}: #{:file.format_error(reason)}"}
-    end
-  end
-
-  # A cluster that was kept may have no kubeconfig file yet: there is nothing to keep private.
-  # sobelow_skip ["Traversal.FileModule"]
-  defp private_file(kubeconfig) do
-    case File.chmod(kubeconfig, 0o600) do
-      {:error, :enoent} -> :ok
-      result -> in_path(result, kubeconfig)
     end
   end
 
@@ -248,19 +239,15 @@ defmodule EhosPlatform.K3d do
          do: restart_policy(cluster, runner)
   end
 
-  # k3d names the context `k3d-<name>`. A cluster with another context gets k3d's written again,
-  # and renamed, unless its kubeconfig has it already.
-  defp name_context(%Cluster{context: context, name: name}, _runner)
-       when context == "k3d-" <> name,
-       do: :ok
-
+  # k3d names the context `k3d-<name>`. A kubeconfig without the cluster's context, as after a run
+  # stopped before k3d wrote it, gets k3d's written again, renamed when the cluster names another.
   defp name_context(cluster, runner) do
     with {:ok, contexts} <- contexts(cluster, runner) do
-      if cluster.context in contexts, do: :ok, else: rename_context(cluster, runner)
+      if cluster.context in contexts, do: :ok, else: restore_context(cluster, runner)
     end
   end
 
-  defp rename_context(cluster, runner) do
+  defp restore_context(cluster, runner) do
     merge = [
       "kubeconfig",
       "merge",
@@ -269,14 +256,20 @@ defmodule EhosPlatform.K3d do
       "--kubeconfig-switch-context=false"
     ]
 
-    with :ok <- ran("k3d", k3d(cluster, runner, merge)),
-         do:
-           kubectl(
-             cluster,
-             runner,
-             ["config", "rename-context", "k3d-" <> cluster.name, cluster.context]
-           )
+    with :ok <- ran("k3d", k3d(cluster, runner, merge)), do: rename_context(cluster, runner)
   end
+
+  defp rename_context(%Cluster{context: context, name: name}, _runner)
+       when context == "k3d-" <> name,
+       do: :ok
+
+  defp rename_context(cluster, runner),
+    do:
+      kubectl(
+        cluster,
+        runner,
+        ["config", "rename-context", "k3d-" <> cluster.name, cluster.context]
+      )
 
   defp contexts(cluster, runner) do
     case runner.run("kubectl", config_args(cluster, ["config", "get-contexts", "--output=name"])) do
@@ -469,6 +462,7 @@ defmodule EhosPlatform.K3d do
          _balancer = runner.run("docker", ["start", Cluster.load_balancer(cluster)]),
          started = k3d(cluster, runner, ["cluster", "start", cluster.name]),
          :ok <- api_ready(cluster, runner, clock, started, @api_attempts),
+         :ok <- running(cluster, runner, started),
          {:ok, node} <- node_addresses(cluster, runner),
          {:ok, api} <- settled(cluster, runner, clock, node, @api_attempts),
          {:ok, pinned} <- pinned_addresses(cluster, runner, api.ports) do
@@ -495,10 +489,11 @@ defmodule EhosPlatform.K3d do
 
   defp own?({_port, holder}, cluster), do: holder == {:cluster, cluster.name}
 
-  # Whether the policies admit every address the Service sends to. A chart that read no address
-  # admits any (`pinned/2` leaves that out), and so does a cluster where EHOS is not installed.
+  # Whether each policy admits every address the Service sends to: a policy that a stopped
+  # upgrade left with the old address keeps its pods from the API server. A policy that admits
+  # any address is left out by `pinned/2`, and a cluster where EHOS is not installed has none.
   defp current(addresses, pinned) do
-    if MapSet.size(pinned) == 0 or MapSet.subset?(addresses, pinned),
+    if Enum.all?(pinned, &MapSet.subset?(addresses, &1)),
       do: :current,
       else: {:moved, Enum.sort(addresses)}
   end
@@ -521,6 +516,30 @@ defmodule EhosPlatform.K3d do
            "k3d said:\n" <> said(started)}
     end
   end
+
+  # k3d starts the node before its helpers, so the API server can answer while the registry did
+  # not start: a failed start is accepted only when every container of the cluster runs.
+  defp running(_cluster, _runner, {_output, 0}), do: :ok
+
+  defp running(cluster, runner, started) do
+    containers = Cluster.containers(cluster)
+    args = ["inspect", "--format", "{{.State.Running}}" | containers]
+
+    if all_running?(runner.run("docker", args), length(containers)),
+      do: :ok,
+      else:
+        {:error,
+         "k3d could not start every container of the cluster #{cluster.name}. k3d said:\n" <>
+           said(started)}
+  end
+
+  # Docker's warnings share the output, so only its answers count.
+  defp all_running?({output, 0}, count) do
+    answers = output |> String.split("\n", trim: true) |> Enum.filter(&(&1 in ["true", "false"]))
+    answers == List.duplicate("true", count)
+  end
+
+  defp all_running?(_result, _count), do: false
 
   defp said({output, _status}) when is_binary(output), do: output
   defp said({:error, :not_found}), do: "`k3d` is not installed"
@@ -589,25 +608,35 @@ defmodule EhosPlatform.K3d do
   end
 
   @doc """
-  The addresses EHOS's network policies let a pod reach the API server at: each `ipBlock` of an
-  egress rule to one of `ports`, except one that admits any address.
+  The addresses each of EHOS's network policies lets a pod reach the API server at: for each
+  policy, the `ipBlock`s of its egress rules to one of `ports`. A policy that has none, or one that
+  admits any address, is left out.
 
-      iex> EhosPlatform.K3d.pinned(%{"items" => [%{"spec" => %{"egress" => [
-      ...>   %{"to" => [%{"ipBlock" => %{"cidr" => "192.168.107.3/32"}}], "ports" => [%{"port" => 6443}]},
-      ...>   %{"to" => [%{"ipBlock" => %{"cidr" => "0.0.0.0/0"}}], "ports" => [%{"port" => 6443}]},
-      ...>   %{"to" => [%{"ipBlock" => %{"cidr" => "10.0.0.0/8"}}], "ports" => [%{"port" => 53}]}
-      ...> ]}}]}, MapSet.new([6443]))
-      MapSet.new(["192.168.107.3/32"])
+      iex> EhosPlatform.K3d.pinned(%{"items" => [
+      ...>   %{"spec" => %{"egress" => [
+      ...>     %{"to" => [%{"ipBlock" => %{"cidr" => "192.168.107.3/32"}}], "ports" => [%{"port" => 6443}]},
+      ...>     %{"to" => [%{"ipBlock" => %{"cidr" => "10.0.0.0/8"}}], "ports" => [%{"port" => 53}]}
+      ...>   ]}},
+      ...>   %{"spec" => %{"egress" => [
+      ...>     %{"to" => [%{"ipBlock" => %{"cidr" => "0.0.0.0/0"}}], "ports" => [%{"port" => 6443}]}
+      ...>   ]}}
+      ...> ]}, MapSet.new([6443]))
+      [MapSet.new(["192.168.107.3/32"])]
   """
-  @spec pinned(map(), MapSet.t(pos_integer())) :: MapSet.t(String.t())
+  @spec pinned(map(), MapSet.t(pos_integer())) :: [MapSet.t(String.t())]
   def pinned(policies, ports) do
     for policy <- policies["items"] || [],
-        rule <- get_in(policy, ["spec", "egress"]) || [],
+        cidrs = api_cidrs(policy, ports),
+        cidrs != [] and not Enum.any?(cidrs, &String.ends_with?(&1, "/0")),
+        do: MapSet.new(cidrs)
+  end
+
+  defp api_cidrs(policy, ports) do
+    for rule <- get_in(policy, ["spec", "egress"]) || [],
         Enum.any?(rule["ports"] || [], &MapSet.member?(ports, &1["port"])),
         to <- rule["to"] || [],
         cidr = get_in(to, ["ipBlock", "cidr"]),
-        is_binary(cidr) and not String.ends_with?(cidr, "/0"),
-        into: MapSet.new(),
+        is_binary(cidr),
         do: cidr
   end
 
@@ -653,13 +682,14 @@ defmodule EhosPlatform.K3d do
 
   k3d deletes the registry that it made with the cluster when it reads the cluster's
   configuration, which is written again first. It takes its entries out of the cluster's
-  kubeconfig, and the context it was renamed to is taken out too.
+  kubeconfig, and the context it was renamed to is taken out too, also when the cluster is
+  already gone.
   """
   @spec delete(Cluster.t(), keyword()) :: {:ok, :deleted | :absent} | error()
   def delete(%Cluster{} = cluster, opts \\ []) do
     case presence(cluster, opts) do
       :present -> remove(cluster, runner(opts), progress(opts))
-      :absent -> {:ok, :absent}
+      :absent -> forgotten(cluster, runner(opts))
       {:error, _message} = error -> error
     end
   end
@@ -675,6 +705,11 @@ defmodule EhosPlatform.K3d do
            ),
          :ok <- forget_context(cluster, runner),
          do: {:ok, :deleted}
+  end
+
+  # A delete that stopped after k3d removed the cluster can have left the renamed context.
+  defp forgotten(cluster, runner) do
+    with :ok <- forget_context(cluster, runner), do: {:ok, :absent}
   end
 
   defp forget_context(%Cluster{context: context, name: name}, _runner)

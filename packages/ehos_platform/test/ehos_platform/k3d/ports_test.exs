@@ -87,6 +87,36 @@ defmodule EhosPlatform.K3d.PortsTest do
       assert Ports.taken(cluster, loopback: LoopbackMock, runner: CommandRunnerMock) == []
     end
 
+    test "counts a port a container publishes as taken, also when it refuses a connection", %{
+      cluster: cluster
+    } do
+      stub(LoopbackMock, :listen, fn _port -> {:error, :eaddrinuse} end)
+      stub(LoopbackMock, :connect, fn _port -> {:error, :econnrefused} end)
+
+      stub(CommandRunnerMock, :run, fn
+        "docker", ["ps", "--filter", "publish=443" | _] ->
+          {"k3d-ehos-serverlb\tehos\t127.0.0.1:443->443/tcp\n", 0}
+
+        "docker", ["ps", "--filter", "publish=5111" | _] ->
+          {"", 0}
+      end)
+
+      assert Ports.taken(cluster, loopback: LoopbackMock, runner: CommandRunnerMock) ==
+               [{443, {:cluster, "ehos"}}]
+    end
+
+    test "names no container that publishes the port on another address", %{cluster: cluster} do
+      stub(LoopbackMock, :listen, fn _port -> {:error, :eaddrinuse} end)
+      stub(LoopbackMock, :connect, fn _port -> :ok end)
+
+      stub(CommandRunnerMock, :run, fn "docker", ["ps" | _] ->
+        {"proxy\t\t127.0.0.2:443->443/tcp, 127.0.0.2:5111->5111/tcp\n", 0}
+      end)
+
+      assert Ports.taken(cluster, loopback: LoopbackMock, runner: CommandRunnerMock) ==
+               [{443, :unknown}, {5111, :unknown}]
+    end
+
     test "names the cluster, the container or nothing that holds each taken port", %{
       cluster: cluster
     } do
@@ -99,13 +129,13 @@ defmodule EhosPlatform.K3d.PortsTest do
                                            "--filter",
                                            "publish=443",
                                            "--format",
-                                           ~S({{.Names}}	{{.Label "k3d.cluster"}})
+                                           ~S({{.Names}}	{{.Label "k3d.cluster"}}	{{.Ports}})
                                          ] ->
-        {"WARNING: a line Docker prints\nk3d-ehos-serverlb\tehos\n", 0}
+        {"WARNING: a line Docker prints\nk3d-ehos-serverlb\tehos\t127.0.0.1:443->443/tcp\n", 0}
       end)
 
       expect(CommandRunnerMock, :run, fn "docker", ["ps", "--filter", "publish=5111" | _] ->
-        {"registry\t\n", 0}
+        {"registry\t\t0.0.0.0:5111->5000/tcp, [::]:5111->5000/tcp\n", 0}
       end)
 
       assert Ports.taken(cluster, loopback: LoopbackMock, runner: CommandRunnerMock) ==

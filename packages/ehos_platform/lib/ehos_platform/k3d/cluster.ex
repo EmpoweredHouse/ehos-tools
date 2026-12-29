@@ -147,16 +147,17 @@ defmodule EhosPlatform.K3d.Cluster do
 
   # A caller's mistake raises, as in the rest of the package. 443 is what EHOS's address names
   # (eh-os D-45), and the k3s is compared with what the nodes run.
-  defp valid!(%__MODULE__{https_port: 443} = cluster) do
-    case Definition.kubernetes(cluster.k3s) do
-      {:ok, _version} ->
-        cluster
-
-      :error ->
-        raise ArgumentError,
-              "the k3s of the cluster #{cluster.name} must be a release as rancher/k3s tags " <>
-                "it, such as #{Definition.k3s()}, not #{inspect(cluster.k3s)}"
-    end
+  # rancher/k3s tags a release `v1.37.1-k3s1`; a node reports `v1.37.1+k3s1`, which no image tag
+  # can hold.
+  defp valid!(%__MODULE__{https_port: 443, k3s: k3s} = cluster) do
+    if is_binary(k3s) and Regex.match?(~r/\Av\d+\.\d+\.\d+-k3s\d+\z/, k3s),
+      do: cluster,
+      else:
+        raise(
+          ArgumentError,
+          "the k3s of the cluster #{cluster.name} must be a release as rancher/k3s tags it, " <>
+            "such as #{Definition.k3s()}, not #{inspect(k3s)}"
+        )
   end
 
   defp valid!(cluster),
