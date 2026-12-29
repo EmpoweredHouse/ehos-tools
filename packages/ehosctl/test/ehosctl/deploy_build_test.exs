@@ -988,6 +988,59 @@ defmodule Ehosctl.DeployBuildTest do
              ]
     end
 
+    test "under --json, says in the answer and in an error that the documents stay out",
+         %{provider: provider, opts: opts, tmp_dir: tmp_dir} do
+      serve_bundle_v4(provider, 404)
+      serve_bundle_v3(provider, 404)
+      dir = Path.join(tmp_dir, "bundle")
+      BundleFixture.write(dir, @manifest, [], @assistant, @ei_export)
+      command = deploy(["--bundle", dir, "--image", @image, "--json"])
+
+      warnings = [
+        %{
+          "head" => "#{provider.issuer} does not take export documents yet.",
+          "explanation" =>
+            "Its EHOS does not read ehos.bundle/v4, so ehosctl leaves ei_export.json out of " <>
+              "what it sends. No view of the application then leaves the installation. After the " <>
+              "operator upgrades EHOS, send the bundle again."
+        },
+        %{
+          "head" => "#{provider.issuer} does not take assistant documents yet.",
+          "explanation" =>
+            "Its EHOS does not read ehos.bundle/v3, so ehosctl leaves ehos.assistant.json out " <>
+              "of what it sends. The application opens nothing to an AI assistant there until " <>
+              "the operator upgrades EHOS."
+        }
+      ]
+
+      answer(provider, 201, Map.put(deployment(nil), "source", nil))
+      {0, decided, ""} = ehosctl(command ++ ["--no-wait"], opts)
+      assert JSON.decode!(decided)["warnings"] == warnings
+
+      {0, active, ""} = ehosctl(command, opts)
+      assert %{"outcome" => "active", "warnings" => ^warnings} = JSON.decode!(active)
+
+      # EHOS decided the deployment, and then refuses to say what became of it.
+      FakeProvider.stub_api(provider, "GET", @deployments, fn _ ->
+        {403, %{"error" => "missing_capability", "message" => "You may not read them."}}
+      end)
+
+      {3, "", unread} = ehosctl(command, opts)
+      assert JSON.decode!(unread)["error"]["warnings"] == warnings
+
+      answer(provider, 409, %{"error" => "no_room", "message" => "The quota has no room."})
+      {1, "", refused} = ehosctl(command, opts)
+
+      assert JSON.decode!(refused) == %{
+               "error" => %{
+                 "kind" => "failed",
+                 "code" => "no_room",
+                 "message" => "The quota has no room.",
+                 "warnings" => warnings
+               }
+             }
+    end
+
     test "deploys nothing when EHOS answers neither 200 nor 404 to whether it reads v4",
          %{provider: provider, opts: opts, tmp_dir: tmp_dir} do
       answer(provider, 201, Map.put(deployment(nil), "source", nil))

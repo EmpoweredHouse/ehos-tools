@@ -17,8 +17,8 @@ defmodule Ehosctl.Builds do
   assistant document goes only to an EHOS that reads `ehos.bundle/v3`, and the export document only
   to one that reads `v4`. To any other the bundle goes without it, under an index of an earlier
   version that ehosctl writes (`Ehosctl.Bundle.for_installation/3`), so the build EHOS keeps has
-  that index's digest; a document left out is a warning, after the build, or in its `warnings`
-  under `--json`.
+  that index's digest; a document left out is a warning, after the build or before an error, or in
+  the `warnings` of either under `--json`.
   In a GitHub Actions job it states what it reads of the checkout and of the event
   (`Ehosctl.Checkout`), and EHOS takes the repository, ref, commit and run from the job's token;
   elsewhere it states nothing, and the build is the person's who registered it, deployed by its id
@@ -247,14 +247,14 @@ defmodule Ehosctl.Builds do
       |> Api.answer(:post, path(app), body, opts)
       |> registered(opts, app, stated)
       |> openapi_taken(bundle.openapi, opts)
-      |> with_warnings(left_out, app)
+      |> with_warnings(left_out, app, parsed.flags.json)
     end
   end
 
   # An installation whose EHOS does not read a bundle's version gets the build without the
   # document that the version added. The warning goes with the build, so that `--json` keeps it
-  # too; a refusal says what went wrong without it.
-  defp with_warnings({:ok, registered}, left_out, app) do
+  # too. It goes with an error as well: EHOS may hold the build although it did not answer.
+  defp with_warnings({:ok, registered}, left_out, app, _json?) do
     case left_out ++ export_warnings(registered.json.build, app) do
       [] ->
         {:ok, registered}
@@ -265,7 +265,12 @@ defmodule Ehosctl.Builds do
     end
   end
 
-  defp with_warnings(refused, _left_out, _app), do: refused
+  defp with_warnings(error, [], _app, _json?), do: error
+
+  defp with_warnings(error, left_out, _app, json?) do
+    Output.warnings(left_out, json?)
+    Refusal.with_fields(error, %{"warnings" => Output.warnings_json(left_out)})
+  end
 
   # eh-os D-260: EHOS keeps a build whose export document it refuses and answers as it does for
   # any other, so without this the person learns nothing of the refusal. A state that this ehosctl

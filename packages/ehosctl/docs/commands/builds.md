@@ -41,8 +41,9 @@ graph documents, if the EHOS of the installation reads the version of the bundle
 | The assistant document, `ehos.assistant.json` | What the application opens to an AI assistant | `ehos.bundle/v3` |
 | The export document, `ei_export.json` | Which data of the application a recipient outside the installation can read | `ehos.bundle/v4` |
 
-If EHOS does not read that version yet, `register` leaves the document out and writes a warning.
-Under `--json`, the warning is in `warnings`. If EHOS reads neither version, both documents stay
+If EHOS does not read that version yet, `register` leaves the document out and writes a warning,
+also when EHOS then refuses the build. Under `--json`, the warning is in `warnings`, beside the
+build or in the error. If EHOS reads neither version, both documents stay
 out, each with its warning. An upgrade of EHOS adds nothing to a build that EHOS already keeps.
 After the upgrade, register the bundle again. In a job, that needs a new run attempt.
 

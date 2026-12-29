@@ -250,6 +250,38 @@ defmodule Ehosctl.BuildsTest do
              ]
     end
 
+    test "says that the document stays out also when EHOS does not register the build",
+         %{provider: provider, opts: opts, tmp_dir: tmp_dir} do
+      serve_bundle_v4(provider, 404)
+      {bundle, _v4} = export_bundle(tmp_dir, nil)
+      command = ["builds", "register", bundle, "--image", @image]
+      warning = "! #{export_left_out_head(provider)}\n  #{@export_left_out}\n"
+
+      answer(provider, "POST", 409, %{
+        "error" => "already_registered",
+        "message" => "This run attempt registered another bundle."
+      })
+
+      assert ehosctl(command, opts) ==
+               {1, "", warning <> "ehosctl: This run attempt registered another bundle.\n"}
+
+      {1, "", stderr} = ehosctl(command ++ ["--json"], opts)
+
+      assert JSON.decode!(stderr) == %{
+               "error" => %{
+                 "kind" => "failed",
+                 "code" => "already_registered",
+                 "message" => "This run attempt registered another bundle.",
+                 "warnings" => [
+                   %{
+                     "head" => export_left_out_head(provider),
+                     "explanation" => @export_left_out
+                   }
+                 ]
+               }
+             }
+    end
+
     test "asks about v3 only for an assistant document, and names the rest of a v4 bundle in " <>
            "the earliest version that holds it",
          %{provider: provider, opts: opts, tmp_dir: tmp_dir} do

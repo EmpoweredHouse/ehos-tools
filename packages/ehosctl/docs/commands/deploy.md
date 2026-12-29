@@ -106,7 +106,8 @@ Give the image by digest with `--image`. EHOS refuses an image by tag.
   it last. The assistant document, `ehos.assistant.json`, says what the application opens to an AI
   assistant. The export document, `ei_export.json`, says which data of the application a recipient
   outside the installation can read. If the EHOS of the installation does not take one of them yet,
-  `ehosctl` leaves it out. It writes a warning on stderr, except under `--json`. If EHOS gives no
+  `ehosctl` leaves it out. It writes a warning on stderr. Under `--json`, the warning is in
+  `warnings`, in the answer or in the error. If EHOS gives no
   clear answer to whether it takes them, `ehosctl` deploys nothing and fails. If EHOS refuses the
   assistant document, it refuses the deployment. If it refuses the export document, it still
   deploys, and a recipient outside the installation reads no rows from the deployment. `deploy` does

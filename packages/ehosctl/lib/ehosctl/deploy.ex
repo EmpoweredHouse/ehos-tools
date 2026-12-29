@@ -60,8 +60,8 @@ defmodule Ehosctl.Deploy do
   and digest its `bundle.json` gives (`Ehosctl.Bundle`), sent as they would be from their files.
   Its assistant document goes after them, as the part `assistant`, when the installation's EHOS
   reads `ehos.bundle/v3`, and its export document last, as the part `ei_export`, when it reads `v4`
-  (`Ehosctl.Bundle.for_installation/3`); otherwise each is left out, with a warning on stderr,
-  unless under `--json`. An export document that EHOS refuses does not refuse the deployment: no
+  (`Ehosctl.Bundle.for_installation/3`); otherwise each is left out, with a warning on stderr, or
+  under `--json` in the `warnings` of the answer or of the error. An export document that EHOS refuses does not refuse the deployment: no
   view of it then leaves the installation (eh-os D-260).
   Deploying from files stays, for an application built outside CI (D-146).
 
@@ -303,7 +303,7 @@ defmodule Ehosctl.Deploy do
         deploy(
           body(manifest, documents, trailing),
           {"/api/v1/deployments?" <> URI.encode_query(query), application, env},
-          {not no_wait?, json?, nil},
+          {not no_wait?, json?, beside("warnings", Output.warnings_json(left_out))},
           opts
         )
       end
@@ -479,16 +479,22 @@ defmodule Ehosctl.Deploy do
        "--preview does not accept --image: EHOS checks the image when you deploy. Remove " <>
          "--image from the preview."}
 
-  # `created`, the environment `--create-env` created for the deployment, or `nil`: under `--json`
-  # it is in the answer, and if EHOS refuses the deployment, it is said to stay.
-  defp deploy(body, {path, application, env}, {wait?, json?, created}, opts) do
+  # What `--json` gives beside EHOS's answer, and beside the kind and the message of an error: the
+  # environment that `--create-env` created for the deployment, and a warning for each document of
+  # the bundle that stays out.
+  @beside ~w(created_environment warnings)
+
+  defp beside(_key, none) when none in [nil, []], do: %{}
+  defp beside(key, value) when key in @beside, do: %{key => value}
+
+  defp deploy(body, {path, application, env}, {wait?, json?, beside}, opts) do
     installation = Keyword.fetch!(opts, :installation)
 
     sent = Api.answer(installation, :post, path, body, opts)
 
     case answered(sent, installation, application, env) do
       {:ok, body} when wait? ->
-        body |> with_created(created) |> follow(application, env, json?, opts)
+        body |> Map.merge(beside) |> follow(application, env, json?, opts)
 
       # Not waited for: where to see if it became active comes next.
       {:ok, body} ->
@@ -504,36 +510,28 @@ defmodule Ehosctl.Deploy do
             ])
           ])
 
-        {:ok, %{text: text, json: with_created(body, created)}}
+        {:ok, %{text: text, json: Map.merge(body, beside)}}
 
       error ->
-        created_error(error, created, nothing_deployed?(sent), installation)
+        error
+        |> Refusal.with_fields(beside)
+        |> created_stays(beside, nothing_deployed?(sent), installation)
     end
   end
-
-  defp with_created(body, nil), do: body
-  defp with_created(body, created), do: Map.put(body, "created_environment", created)
 
   # The environment `--create-env` created is named under `--json` whatever the error. It is said to
   # stay, with how to remove it, only when nothing was deployed there: a deployment that went
   # unanswered, or that a gateway answered, may have been, and one decided and then superseded or
   # failed was, and another may run there now.
-  defp created_error(error, nil, _nothing_deployed?, _installation), do: error
+  defp created_stays(error, %{"created_environment" => %{"name" => name}}, true, installation),
+    do:
+      Refusal.added(
+        error,
+        "\nThe ephemeral environment #{Refusal.shown(name)}, which ehosctl created for the " <>
+          "deployment, stays until it expires." <> remove_it(name, installation)
+      )
 
-  defp created_error(error, %{"name" => name} = created, true, installation) do
-    error
-    |> created_error(created, false, installation)
-    |> Refusal.added(
-      "\nThe ephemeral environment #{Refusal.shown(name)}, which ehosctl created for the " <>
-        "deployment, stays until it expires." <> remove_it(name, installation)
-    )
-  end
-
-  defp created_error({:error, kind, message}, created, false, _installation),
-    do: {:error, kind, message, %{"created_environment" => created}}
-
-  defp created_error({:error, kind, message, refusal}, created, false, _installation),
-    do: {:error, kind, message, Map.put(refusal, "created_environment", created)}
+  defp created_stays(error, _beside, _nothing_deployed?, _installation), do: error
 
   # The name is EHOS's: quoted for a shell, and no command at all where the line would be printed
   # in double quotes, which let a shell expand what the single quotes kept. Only mentioned: what
@@ -724,8 +722,8 @@ defmodule Ehosctl.Deploy do
   end
 
   # The deployment as EHOS decided it, then each state it moves to. A read that fails while it
-  # waits leaves the deployment standing, and an environment `--create-env` created for it too,
-  # named under `--json`.
+  # waits leaves the deployment standing, and an environment `--create-env` created for it too:
+  # `--json` gives beside the error what it gives beside the answer.
   defp follow(body, application, env, json?, opts) do
     installation = Keyword.fetch!(opts, :installation)
 
@@ -733,7 +731,7 @@ defmodule Ehosctl.Deploy do
 
     case Deployments.follow(installation, {application, env}, body, json?, opts) do
       code when is_integer(code) -> code
-      error -> created_error(error, body["created_environment"], false, installation)
+      error -> Refusal.with_fields(error, Map.take(body, @beside))
     end
   end
 
@@ -757,7 +755,7 @@ defmodule Ehosctl.Deploy do
       deploy(
         :none,
         {"/api/v1/deployments?" <> URI.encode_query(query), application, env},
-        {not no_wait?, json?, created},
+        {not no_wait?, json?, beside("created_environment", created)},
         opts
       )
     end
