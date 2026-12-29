@@ -65,6 +65,8 @@ defmodule EhosPlatform.Install do
   # the options only it takes, and that it needs.
   @local "local"
   @local_options [:localhost, :local_registry, :license_server_url]
+  # What only `local` may also be given, when its caller asked the person.
+  @local_choices [:unchecked]
   # A server's options that `local` takes no value of, since one of its own takes their place, or
   # since its Lease, held throughout, keeps other commands out.
   @server_options [
@@ -431,8 +433,9 @@ defmodule EhosPlatform.Install do
       10 minutes for each of the chart's hooks before and after the release and its wait, and its
       Lease free after 2;
     * a failed last revision is installed over, unless a revision since the deployed one gave
-      OpenBao another key (`installed/1`'s `:failed_seal`), which is refused. Revisions since it
-      that were not read (`:unchecked`) get a warning;
+      OpenBao another key (`installed/1`'s `:failed_seal`), which is refused. So are revisions
+      since it that were not read, `installed/1`'s `:unchecked`, unless the caller asked the
+      person and gives their numbers, in that order, as `:unchecked`, which only `local` takes;
     * a release older than the last revision's, where that one is pending or failed, is refused
       before anything changes, as is one where the last revision's release cannot be told: its
       EHOS may have migrated the database. A pending revision that is uninstalled has no such
@@ -497,7 +500,7 @@ defmodule EhosPlatform.Install do
   end
 
   defp local_refusal(_name, opts) do
-    case Enum.find(@local_options, &(Keyword.get(opts, &1) != nil)) do
+    case Enum.find(@local_options ++ @local_choices, &(Keyword.get(opts, &1) != nil)) do
       nil ->
         nil
 
@@ -2265,7 +2268,9 @@ defmodule EhosPlatform.Install do
        do: {:ok, :none}
 
   defp ending(%{status: "failed"} = last, _deployed, read, running, opts) do
-    with :ok <- failed_keys(read, running), :ok <- not_older(last, read, opts), do: {:ok, :none}
+    with :ok <- failed_keys(read, running, opts),
+         :ok <- not_older(last, read, opts),
+         do: {:ok, :none}
   end
 
   defp ending(%{status: status, seal: seal} = last, _deployed, _read, _running, _opts)
@@ -2291,24 +2296,26 @@ defmodule EhosPlatform.Install do
          "it, or it stopped there. Nothing was changed"}
 
   # ehos-tools#1811: what `ehosctl install` refuses or asks for a server through `installed/1`'s
-  # `:failed_seal` and `:unchecked`, `local` refuses or says itself. A revision since the one that
-  # runs that gave OpenBao another key may hold the key its data is under; one not read is said,
-  # as `unchecked/1` says why, since refusing it would leave no way on after many failures.
-  defp failed_keys(read, running) do
+  # `:failed_seal` and `:unchecked`, `local` refuses itself. A revision since the deployed one that
+  # gave OpenBao another key may hold the key its data is under. One not read is installed over
+  # once the caller asked the person and gives its number in `:unchecked`: refusing it for good
+  # would leave no way on after many failures, as `unchecked/1` says.
+  defp failed_keys(read, running, opts) do
     with {:ok, changes} <- failed_changes(running, read),
-         do: keys_kept(failed_seal(changes), unchecked(read), read.target)
+         do: keys_kept(failed_seal(changes), unchecked(read), Keyword.get(opts, :unchecked))
   end
 
-  defp keys_kept(nil, unchecked, target) do
-    advice = "If OpenBao then does not open its data, finish that change with Helm."
+  defp keys_kept(nil, [], _agreed), do: :ok
+  defp keys_kept(nil, unchecked, unchecked), do: :ok
 
-    for {head, explanation} <- not_checked(unchecked, advice),
-        do: target.progress.({:warning, head, explanation})
+  defp keys_kept(nil, unchecked, _agreed) do
+    [{head, explanation}] =
+      not_checked(unchecked, "Finish that change with Helm first, or agree to install over them.")
 
-    :ok
+    {:error, head <> " " <> explanation <> " Nothing was changed"}
   end
 
-  defp keys_kept(revision, _unchecked, _target),
+  defp keys_kept(revision, _unchecked, _agreed),
     do:
       {:error,
        "Revision #{revision} of Helm, a change that failed, gives OpenBao another key than " <>

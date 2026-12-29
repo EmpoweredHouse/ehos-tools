@@ -467,7 +467,7 @@ defmodule Ehosctl.InstallTest do
 
       assert_received {:server, server}
 
-      for option <- [:localhost, :local_registry, :license_server_url],
+      for option <- [:localhost, :local_registry, :license_server_url, :unchecked],
           do: refute(Keyword.has_key?(server, option))
     end
 

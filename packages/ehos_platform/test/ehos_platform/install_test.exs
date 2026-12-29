@@ -3411,7 +3411,8 @@ defmodule EhosPlatform.InstallTest do
       for {option, value} <- [
             localhost: true,
             local_registry: @local_registry,
-            license_server_url: ""
+            license_server_url: "",
+            unchecked: [3]
           ] do
         assert Install.server([{option, value} | trial]) ==
                  {:error,
@@ -3778,7 +3779,7 @@ defmodule EhosPlatform.InstallTest do
       refute Enum.any?(calls.(), &changes?/1)
     end
 
-    test "refuses to install over a failed revision that gave OpenBao another key, and says one not read",
+    test "refuses to install over a failed revision that gave OpenBao another key, or one not read unless agreed",
          %{opts: opts} do
       other_key = %{"secrets" => %{"seal" => %{"currentKeyId" => "ehos-2"}}}
 
@@ -3801,7 +3802,7 @@ defmodule EhosPlatform.InstallTest do
 
       refute Enum.any?(calls.(), &changes?/1)
 
-      # Helm cut revisions 3 and 4 from its history: said, since many failures alone do that.
+      # Helm cut revisions 3 and 4 from its history: installed over once the person agreed.
       calls =
         stopped_calls(
           [{2, "deployed"}, {5, "failed"}],
@@ -3809,21 +3810,19 @@ defmodule EhosPlatform.InstallTest do
           [deployment([@digest])]
         )
 
-      test = self()
+      not_read =
+        "ehosctl did not check 2 revisions of Helm, from 3 to 4. Helm no longer has each of " <>
+          "them, or there are too many to read. If a person changed the key of OpenBao in one, " <>
+          "and that change did not succeed, OpenBao can use another key than ehosctl gives it. " <>
+          "Finish that change with Helm first, or agree to install over them. Nothing was changed"
 
-      assert {:ok, _report} =
-               Install.server(Keyword.put(opts, :progress, &send(test, {:progress, &1})))
+      for agreed <- [nil, [3], [4, 3]] do
+        assert Install.server(Keyword.put(opts, :unchecked, agreed)) == {:error, not_read}
+      end
 
-      warnings = for {:progress, {:warning, _head, _why} = line} <- drain(), do: line
+      refute Enum.any?(calls.(), &changes?/1)
 
-      assert warnings == [
-               {:warning, "ehosctl did not check 2 revisions of Helm, from 3 to 4.",
-                "Helm no longer has each of them, or there are too many to read. If a person " <>
-                  "changed the key of OpenBao in one, and that change did not succeed, OpenBao " <>
-                  "can use another key than ehosctl gives it. If OpenBao then does not open its " <>
-                  "data, finish that change with Helm."}
-             ]
-
+      assert {:ok, _report} = Install.server(Keyword.put(opts, :unchecked, [3, 4]))
       assert Enum.any?(calls.(), &upgrade?/1)
     end
 
