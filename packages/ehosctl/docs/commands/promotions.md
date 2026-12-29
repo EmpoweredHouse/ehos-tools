@@ -187,7 +187,8 @@ Read the values that have a mark first:
 | This identifier | The contract does not say what it names. If it leaves as it is, it can identify a person. |
 
 Then read the values that start to leave as they are with no mark. The review counts them for each
-view. EHOS marks only what the contracts say of a value, so a value with no mark can still tell
+view. The count does not include a value that takes the place of another value: the line of that value
+says so. EHOS marks only what the contracts say of a value, so a value with no mark can still tell
 something about a person.
 
 The review also names a value that leaves as before, when the contract now marks it as personal
@@ -201,12 +202,21 @@ says so:
     Label: "Customer".
 ```
 
-EHOS looks for the pseudonym in what production let out before, also in another view or under another
-name. In 2 cases, EHOS does not know the identifier again, and the review shows it as a value that
-starts to leave:
+EHOS looks for the pseudonym in every view of these versions of the application:
 
-- The contract does not say what the identifier names, and the view or the value has another name now.
-- The person or the thing that the identifier names has another name in the contract now.
+- the last version that was active in production and brought an export document;
+- each version that people deployed to production after it, also one that failed.
+
+EHOS does not look in earlier versions. In these cases, EHOS does not know the identifier again, and the
+review shows it as a value that starts to leave:
+
+- None of these versions let out an identifier of the same person or thing. For example, the view did
+  not leave from them, or that person or thing has another name in the contract now.
+- The contract does not say what the identifier names, and the value has another name now.
+- The contract does not say what the identifier names, and both the view and its read model have
+  another name now.
+
+So a recipient can still hold a pseudonym of such an identifier.
 
 If a view stops, the review shows all its values, and how each one left.
 
@@ -246,7 +256,9 @@ is another value when one of these is different:
 - if the 2 values leave the same way: whose pseudonym they are, or the mark for free text or for an
   identifier.
 
-The review then shows the old value and, right after it, the new value:
+There is one exception: if the old value left as a pseudonym and the new one leaves as it is, the
+review shows one value, as above. In all other cases, it shows the old value and, right after it, the
+new value:
 
 ```text
   - seller_id: it used to leave as a pseudonym of seller. Another value takes its place, under the same name.
