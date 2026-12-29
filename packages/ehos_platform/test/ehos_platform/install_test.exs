@@ -3688,17 +3688,15 @@ defmodule EhosPlatform.InstallTest do
       assert {:ok, _report} =
                Install.server(Keyword.put(opts, :progress, &send(test, {:progress, &1})))
 
-      assert {:warning, _head, explanation} =
-               Enum.find(
-                 for({:progress, line} <- drain(), do: line),
-                 &match?({:warning, _, _}, &1)
-               )
-
-      assert explanation =~
-               "Give Docker on this computer 2 CPUs or more and 6 GB of memory or more. Docker " <>
-                 "Desktop sets them in its settings, under Resources."
-
-      refute explanation =~ "Oracle"
+      assert for({:progress, {:warning, _head, _why} = line} <- drain(), do: line) == [
+               {:warning,
+                "The nodes of the cluster have 1000m of CPU and 4096 MiB of memory, and EHOS " <>
+                  "needs at least 2000m and 4952 MiB.",
+                "Kubernetes may then never schedule the grants Job of an application and its " <>
+                  "rollouts. The memory may then run out during an upgrade or a deployment, and " <>
+                  "Kubernetes stops pods. Give Docker on this computer 2 CPUs or more and 6 GB of " <>
+                  "memory or more. Docker Desktop sets them in its settings, under Resources."}
+             ]
     end
 
     test "installs over a failed last revision without ending anything", %{opts: opts} do
@@ -3816,15 +3814,15 @@ defmodule EhosPlatform.InstallTest do
       assert {:ok, _report} =
                Install.server(Keyword.put(opts, :progress, &send(test, {:progress, &1})))
 
-      lines = for {:progress, line} <- drain(), do: line
+      warnings = for {:progress, {:warning, _head, _why} = line} <- drain(), do: line
 
-      assert Enum.any?(
-               lines,
-               &match?(
-                 {:warning, "ehosctl did not check 2 revisions of Helm, from 3 to 4.", _},
-                 &1
-               )
-             )
+      assert warnings == [
+               {:warning, "ehosctl did not check 2 revisions of Helm, from 3 to 4.",
+                "Helm no longer has each of them, or there are too many to read. If a person " <>
+                  "changed the key of OpenBao in one, and that change did not succeed, OpenBao " <>
+                  "can use another key than ehosctl gives it. If OpenBao then does not open its " <>
+                  "data, finish that change with Helm."}
+             ]
 
       assert Enum.any?(calls.(), &upgrade?/1)
     end

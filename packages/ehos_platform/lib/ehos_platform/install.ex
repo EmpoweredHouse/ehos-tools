@@ -426,7 +426,7 @@ defmodule EhosPlatform.Install do
       instead, waiting until what its objects own is deleted, since no EHOS ran on its database;
       the chart keeps that database and OpenBao's volume through an uninstall.
       A pending revision whose `:seal` is not `nil` is refused: a rollback could give OpenBao a
-      key that its data is not under. So is one that Helm started less than 32 minutes before,
+      key that its data is not under. So is one that Helm started up to 32 minutes before,
       or at a time it does not give: a run stopped with Ctrl-C leaves its Helm running for up to
       10 minutes for each of the chart's hooks before and after the release and its wait, and its
       Lease free after 2;
@@ -2195,7 +2195,11 @@ defmodule EhosPlatform.Install do
   # How long Helm waits in `server/1`'s install and in the end of a stopped change, for each of
   # its waits: the chart's pre-upgrade hooks, the release, its post-install and post-upgrade hooks.
   # A run stopped with Ctrl-C leaves Helm running up to three times that, and its Lease runs out
-  # after 2 minutes (T-58). Helm's clock stops while the computer sleeps, which this does not see.
+  # after 2 minutes (T-58). It holds while Helm waits once in each phase: the chart's pre-upgrade
+  # hooks are a NetworkPolicy and one Job, and its post-install and post-upgrade hooks one
+  # EhosResource for each outside database, which Helm does not wait on as it waits on a Job.
+  # A chart with more Jobs among its hooks needs more. Helm's clock stops while the computer
+  # sleeps, which this does not see.
   @helm_wait_minutes 10
   @helm_runs_minutes 3 * @helm_wait_minutes + 1
 
@@ -2245,8 +2249,9 @@ defmodule EhosPlatform.Install do
 
   # `:none` only where no revision was ever deployed: a release uninstalled with its history and
   # installed again ran an EHOS before, whatever runs now.
-  # A history Helm cut past its limit may have lost a revision that ran; the check of OpenBao's
-  # keys refuses it first, since it cannot read each revision since the deployed one.
+  # A history Helm cut past its limit may have lost a revision that ran; a pending last one is
+  # refused first by the check of OpenBao's keys, which cannot read each revision since the
+  # deployed one.
   defp ever_deployed(revisions, %{running: :none}) do
     if Enum.all?(revisions, &(&1.status in ["failed" | @pending])), do: :none, else: :before
   end
@@ -2295,7 +2300,9 @@ defmodule EhosPlatform.Install do
   end
 
   defp keys_kept(nil, unchecked, target) do
-    for {head, explanation} <- not_checked(unchecked),
+    advice = "If OpenBao then does not open its data, finish that change with Helm."
+
+    for {head, explanation} <- not_checked(unchecked, advice),
         do: target.progress.({:warning, head, explanation})
 
     :ok
@@ -3005,14 +3012,17 @@ defmodule EhosPlatform.Install do
 
   defp unchecked(_read), do: []
 
-  defp not_checked([]), do: []
+  # A server's caller asks before it installs; `local` goes on, so its advice comes after.
+  defp not_checked(revisions, advice \\ "Finish that change with Helm first.")
 
-  defp not_checked(revisions) do
+  defp not_checked([], _advice), do: []
+
+  defp not_checked(revisions, advice) do
     [
       {"ehosctl did not check #{numbered(revisions)}.",
        "Helm no longer has each of them, or there are too many to read. If a person changed the " <>
          "key of OpenBao in one, and that change did not succeed, OpenBao can use another key " <>
-         "than ehosctl gives it. Finish that change with Helm first."}
+         "than ehosctl gives it. " <> advice}
     ]
   end
 
