@@ -907,8 +907,14 @@ defmodule Ehosctl.PromotionsTest do
     # one at the request lets no view leave.
     test "says how recipients knew an identifier, also where no view left at the request",
          %{provider: provider, opts: opts} do
+      exported = %{"state" => "exported", "reasons" => []}
       paused = %{"state" => "paused", "reasons" => ["export document: it must be a JSON object"]}
       starts = view("orders", "starts", [revealed("customer_id", %{})])
+
+      description =
+        "The business description of ledger starts to leave the installation from production. It " <>
+          "is about the whole application. Recipients can also read each earlier change of it " <>
+          "that EHOS recorded.\n"
 
       no_view =
         "No view of ledger leaves the installation from production now, because EHOS refused " <>
@@ -919,13 +925,14 @@ defmodule Ehosctl.PromotionsTest do
             {%{"state" => "none", "reasons" => []}, ""},
             {nil, ""}
           ] do
-        export = %{ei_export() | "from" => from, "views" => [starts]}
+        export = %{unchanged(from, exported) | "views" => [starts], "widens" => true}
         api(provider, "GET", @review_path, 200, exporting(export))
 
         {0, stdout, ""} = ehosctl(["promotions", "show", @promotion], opts)
 
         assert recipients(stdout) ==
-                 before <>
+                 description <>
+                   before <>
                    """
                    - orders: starts to leave the installation.
                      Label: "Label of orders".
