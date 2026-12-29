@@ -135,8 +135,9 @@ a contract's part too.
 - [ ] Rule 8, the construct: clauses for an argument's shape, `if` for a boolean and never for
       whether a record exists, `cond` for three or more unrelated conditions.
 - [ ] Rule 9 *(tools)*: tests build data with factories, read as scenarios, and compare with `==`.
-- [ ] Rule 11: public functions have a `@spec`; one that can fail answers `{:ok, _}` /
-      `{:error, reason}`, never `:error`, `false` or a sentence; `rescue` only in a way out.
+- [ ] Rule 11: public functions have a `@spec`, but for an `@impl` and a function component that
+      declares its `attr` and `slot`; one that can fail answers `{:ok, _}` / `{:error, reason}`,
+      never `:error`, `false` or a sentence; `rescue` only in a way out.
 - [ ] Rule 12 *(tools)*: a new context declares its boundary, and the root exports only what is
       called.
 - [ ] Rule 13: a key that must be there is read so that a missing one raises (in settings that hold
