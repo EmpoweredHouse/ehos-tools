@@ -69,7 +69,7 @@ defmodule Mix.Tasks.EhosApp.InstallTest.SignIn do
       assert sections(sign_in, "  def child_spec(opts) do", "  end") == [
                """
                  def child_spec(opts) do
-                   # The library checks the settings, which hold a secret: what it raises quotes none of them.
+                   # The library checks the settings, which hold a secret: what it raises does not quote it.
                    if Application.get_env(:ehos_contract_auth, :sign_in) in [nil, false],
                      do: %{id: EhosContract.Auth.SignIn, start: {__MODULE__, :start_link, [opts]}},
                      else: EhosContract.Auth.SignIn.child_spec(opts)
