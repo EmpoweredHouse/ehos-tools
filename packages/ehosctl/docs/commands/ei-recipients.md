@@ -151,10 +151,10 @@ these cases:
 - No contract of the application marks a view.
 - None of the marked views can leave: they have no table, or the check of the contracts refuses them.
 - The version came to EHOS without its bundle, or before EHOS took export documents. Then
-  [deploy](deploy.md) a new build with its bundle.
+  [deploy](deploy.md) a new build with its bundle, and [promote](promotions.md) it.
 
 If EHOS refused the export document, no view and no business description leaves from that environment.
-The reasons say what to correct. The role `ei` also gives them to each recipient.
+The reasons say what to correct. Recipients see that the export is paused, but not the reasons.
 
 The command needs no license.
 

@@ -124,7 +124,7 @@ defmodule Ehosctl.EiExports do
   defp state("exported"),
     do: "The views below and the business description leave to each recipient"
 
-  # Not "nothing": the role still tells each recipient that the export is paused, and why.
+  # Not "nothing": the role still tells each recipient that the export is paused.
   defp state("paused"),
     do: "EHOS refused the export document, so no view and no business description leaves"
 
