@@ -58,6 +58,7 @@ defmodule Ehosctl.InstallTest do
            ei: nil,
            warnings: [],
            failed_seal: nil,
+           removed: nil,
            unchecked: [],
            revision: nil,
            last: nil
@@ -1028,6 +1029,98 @@ defmodule Ehosctl.InstallTest do
                     "`#{kubectl} get deployments -o wide` shows the images that run, and " <>
                     "`#{helm} get values ehos --revision 34` shows the digest of that image. " <>
                     choice <> " Then run this command again. ehosctl changed nothing."}
+      end
+    end
+
+    # ehos-tools#1811: only OpenBao's data tells which of the two keys it needs.
+    test "gives no command when a stopped change has another key of OpenBao, and says how to choose the revision" do
+      stub_home("/home/someone")
+
+      helm =
+        "helm --kubeconfig /home/someone/.ehos/acme/kubeconfig --kube-context ehos-acme -n ehos-system"
+
+      older = "Run `#{helm} rollback ehos 32`, the last deployed revision, to end it."
+
+      itself =
+        "A Deployment of EHOS names the image of revision 34. Run `#{helm} rollback ehos 34` to " <>
+          "end it. That rollback writes a new revision from revision 34 and marks it deployed."
+
+      kept = fn ended ->
+        "OpenBao opens its data only with the key that the data is under, and the data names " <>
+          "the id of that key. If more than one revision has that id, compare the keys in " <>
+          "their Secrets. First copy the Secret ehos-openbao-seal, if there is one, to a " <>
+          "Secret of another name: a rollback can write an older key into it. " <>
+          ended <>
+          " If the rollback took that key out of ehos-openbao-seal, put it back from the copy. " <>
+          "If no Secret has that key, take it from the recovery kit, or from the manifest that " <>
+          "Helm keeps of the revision that had it. " <>
+          "If revision 34 does not give OpenBao that key under that id, then set the Secret and " <>
+          "the ids of the revision that does with Helm. Keep each key until OpenBao starts, and " <>
+          "do not put one key under the id of another."
+      end
+
+      keys = fn listed, ended ->
+        "These revisions of Helm have different Secrets or ids for the key of OpenBao: " <>
+          "#{listed} " <> kept.(ended)
+      end
+
+      unread = fn ended ->
+        "ehosctl could not check if a change since revision 32 set another key for OpenBao. " <>
+          "If none did, do only the last step below. " <>
+          kept.(ended) <> " The last step, if no change set another key: "
+      end
+
+      either =
+        "If revision 32 is the only one that gives OpenBao that key under that id, roll back " <>
+          "the Helm release ehos to it. Else roll back to revision 34."
+
+      # ehos-tools#1253: a newer EHOS may have migrated the database.
+      forward =
+        "Roll back the Helm release ehos to revision 34, which ends the stopped change. Do not " <>
+          "go back to a revision with an older EHOS than that one: it can fail on a database " <>
+          "that a newer EHOS changed."
+
+      deployed = %{revision: 32, running: @running}
+      none = %{revision: nil, running: :none}
+      own = %{revisions: [34], all_read?: true}
+      earlier = %{revisions: [33], all_read?: true}
+
+      for {installed, status, applied, seal, way_out} <- [
+            {deployed, "pending-upgrade", false, nil, older},
+            {deployed, "pending-upgrade", false, own, keys.("revision 34, revision 32.", either)},
+            # The rollback can be one to the newer EHOS, as the way out of a stopped upgrade is.
+            {deployed, "pending-rollback", true, own,
+             keys.("revision 34, revision 32.", forward)},
+            {deployed, "pending-upgrade", true, own, keys.("revision 34, revision 32.", forward)},
+            {deployed, "pending-upgrade", nil, own, keys.("revision 34, revision 32.", forward)},
+            {deployed, "pending-upgrade", true, earlier,
+             keys.("revision 34, revision 33.", forward)},
+            {deployed, "pending-upgrade", false, %{revisions: [34, 33], all_read?: true},
+             keys.("revision 34, revision 33, revision 32.", either)},
+            {deployed, "pending-upgrade", true, %{own | all_read?: false},
+             keys.(
+               "revision 34, revision 32. ehosctl could not read each revision between them, " <>
+                 "and one of those can have another key.",
+               forward
+             )},
+            {none, "pending-rollback", false, earlier,
+             keys.("revision 34, revision 33.", forward)},
+            {deployed, "pending-upgrade", false, :unread, unread.(either) <> older},
+            {deployed, "pending-upgrade", true, :unread, unread.(forward) <> itself}
+          ] do
+        last = %{
+          revision: 34,
+          status: status,
+          description: "Preparing upgrade",
+          applied: applied,
+          seal: seal
+        }
+
+        head = pending("acme", "revision 34 of Helm, is #{status} (Preparing upgrade)", helm)
+
+        assert Ehosctl.Install.settled(Map.put(installed, :last, last), "acme", []) ==
+                 {:error, :failed,
+                  head <> way_out <> " Then run this command again. ehosctl changed nothing."}
       end
     end
 
@@ -2476,6 +2569,36 @@ defmodule Ehosctl.InstallTest do
     refute_received {:server, _server}
   end
 
+  # ehos-tools#1811: OpenBao's data can outlive the release, and need the key it named.
+  test "install refuses over an uninstalled release that had keys of its own, and changes nothing",
+       %{opts: opts} do
+    last = %{revision: 3, status: "uninstalled", description: "Uninstallation complete"}
+
+    for {names, listed} <- [
+          {["secrets.seal.existingSecret=office-seal", "secrets.seal.currentKeyId=2"],
+           ": secrets.seal.existingSecret=office-seal, secrets.seal.currentKeyId=2"},
+          {[], ""}
+        ] do
+      runs(%{last: last, removed: %{revision: 3, names: names}})
+
+      assert ehosctl(~w(install --yes), opts) ==
+               {2, "",
+                "ehosctl: The Helm release ehos was uninstalled, and its last revision, 3, used " <>
+                  "other Secrets or ids of keys than ehosctl would give EHOS now#{listed}. " <>
+                  "ehosctl changed nothing.\n  The data of EHOS and OpenBao can still be on the " <>
+                  "server, and with other keys they could not read it.\nWhat to do:\n  To keep " <>
+                  "the data, roll back the Helm release ehos to revision 3, which installs it " <>
+                  "again with its keys. If you do not need the data, first write down those " <>
+                  "Secrets and ids, because only the history of the release names them. Then " <>
+                  "delete the volume of OpenBao and the database of EHOS, if they are there. " <>
+                  "This deletes every secret value and every account, and nobody can undo it. " <>
+                  "Then uninstall the Helm release ehos again, without --keep-history, which " <>
+                  "removes the history. After one of the two, run this command again.\n"}
+
+      refute_received {:server, _server}
+    end
+  end
+
   # ehos-tools#1805: a revision that was not read may have changed OpenBao's key.
   test "install asks before it goes on over revisions it did not check", %{opts: opts} do
     warning = {"ehosctl did not check revision 5 of Helm.", "Finish that change first."}
@@ -2739,6 +2862,7 @@ defmodule Ehosctl.InstallTest do
              ei: nil,
              warnings: [],
              failed_seal: nil,
+             removed: nil,
              unchecked: [],
              revision: nil,
              last: nil

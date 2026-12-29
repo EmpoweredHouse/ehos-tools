@@ -1,8 +1,0 @@
-project: ehos_platform
-kind: Security
-body: |-
-    A program that `EhosPlatform.CommandRunnerImpl` starts no longer gets `SMTP_PASSWORD` or `GITHUB_APP_CLIENT_SECRET` from the environment of the caller. If a program that you start needs one, give it with `run_env/3`.
-time: 2026-12-28T00:47:32.632645+01:00
-custom:
-    Breaking: "Yes"
-    Issue: EmpoweredHouse/ehos-tools#1834

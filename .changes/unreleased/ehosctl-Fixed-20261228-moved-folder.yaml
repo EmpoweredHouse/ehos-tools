@@ -1,9 +1,0 @@
-project: ehosctl
-kind: Fixed
-body: |-
-    After `ehosctl server down`, the message about the password manager says to keep the passphrase if
-      an installation in a folder that you moved uses it.
-time: 2026-12-28T23:01:00.000000+01:00
-custom:
-    Breaking: "No"
-    Issue: EmpoweredHouse/ehos-tools#1877

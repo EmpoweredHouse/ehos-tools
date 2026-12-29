@@ -2348,6 +2348,7 @@ defmodule Ehosctl.UpgradeTest do
              ei: nil,
              warnings: [],
              failed_seal: nil,
+             removed: nil,
              unchecked: [],
              revision: 3,
              last: nil

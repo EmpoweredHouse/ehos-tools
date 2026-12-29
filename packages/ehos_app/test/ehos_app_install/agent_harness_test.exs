@@ -440,7 +440,8 @@ defmodule Mix.Tasks.EhosApp.InstallTest.AgentHarness do
             "the operator can be the controller of their personal data",
             "the sign-in mail stays well under EHOS's daily mail limit",
             "If none fits, stop and ask EHOS's maintainers for a decision.",
-            "Its session cookie named with `__Host-`",
+            "Its session cookie and the remember-me cookie that `phx.gen.auth` adds, both `Secure` " <>
+              "and named with `__Host-` in production",
             "the same answer whether an account exists or not",
             "never the leftmost entry and never `remote_ip`",
             "No role with `may_grant`, and a test of the domain that holds it."
