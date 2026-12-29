@@ -136,8 +136,8 @@ defmodule Ehosctl.EiPseudonymKey do
            unless_on_purpose("restore it and restart the role") <>
            " If the role has that key again, do not accept another one. Accept another one only " <>
            "if that key is lost, or a person replaced it on purpose, for example because it " <>
-           "leaked. #{follows()} #{for_good()} To accept the key, answer on a terminal, or give " <>
-           "--yes."}
+           "leaked. #{follows("If you accept one, each recipient")} #{for_good()} To accept the " <>
+           "key, answer on a terminal, or give --yes."}
     end
   end
 
@@ -150,10 +150,10 @@ defmodule Ehosctl.EiPseudonymKey do
         "role. If nobody replaced that key on purpose, #{restore}. Then nothing changes for " <>
         "the recipients."
 
-  defp follows,
+  defp follows(recipient \\ "Each recipient"),
     do:
-      "Each recipient gets a new pseudonym for each person, and must read every view again from " <>
-        "the start."
+      recipient <>
+        " gets a new pseudonym for each person, and must read every view again from the start."
 
   # Said after `follows/0`, before a person accepts a key.
   defp for_good,

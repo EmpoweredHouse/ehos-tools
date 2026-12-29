@@ -222,11 +222,11 @@ defmodule Ehosctl.EiPseudonymKeyTest do
                   "role. If nobody replaced that key on purpose, restore it and restart the role. " <>
                   "Then nothing changes for the recipients. If the role has that key again, do not " <>
                   "accept another one. Accept another one only if that key is lost, or a person " <>
-                  "replaced it on purpose, for example because it leaked. Each recipient gets a new " <>
-                  "pseudonym for each person, and must read every view again from the start. What " <>
-                  "it read before does not join with what it reads next. EHOS does not take a " <>
-                  "replaced key again. You cannot undo this. To accept the key, answer on a " <>
-                  "terminal, or give --yes.\n"}
+                  "replaced it on purpose, for example because it leaked. If you accept one, each " <>
+                  "recipient gets a new pseudonym for each person, and must read every view again " <>
+                  "from the start. What it read before does not join with what it reads next. EHOS " <>
+                  "does not take a replaced key again. You cannot undo this. To accept the key, " <>
+                  "answer on a terminal, or give --yes.\n"}
 
       assert FakeProvider.requests(provider, "POST " <> @path) == []
 
