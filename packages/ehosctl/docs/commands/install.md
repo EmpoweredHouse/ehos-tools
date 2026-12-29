@@ -314,7 +314,8 @@ processing agreement of your company covers the recipient. EHOS does not check t
    an Enterprise license. The role itself needs none.
 
 `ehosctl` prints the address of the role, `https://ei.<host>/`, after each install. A host of
-sslip.io needs no DNS record, and the DNS records of public certificates cover the address.
+sslip.io needs no DNS record, and the DNS records of public certificates cover the address. If this
+EHOS does not have the role, `ehosctl` gives a warning in place of the address.
 
 `install` and `upgrade` keep the role on or off unless you give `--ei` or `--no-ei`. They also keep the
 names of its Secrets, and no other value under `ei` that a person set with Helm.

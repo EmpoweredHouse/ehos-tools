@@ -375,7 +375,9 @@ defmodule EhosPlatform.Install do
     * `:ei` — whether the role `ei` runs, at `https://ei.<host>/`, through which a recipient, a
       system outside the installation, reads what production applications export: `true` or
       `false`, written into the chart's `ei.enabled`. None leaves it to the chart, which does not
-      run it. A `false` removes no recipient, and leaves the pseudonym key in the cluster.
+      run it. A `false` removes no recipient, and leaves the pseudonym key in the cluster. Where
+      the chart then has no such role, this is warned of through `:progress`, and the report gives
+      no address.
     * `:secrets_written` — a function that writes the caller's own Secrets for this install, such
       as a database's managing role, `:ok` or `{:error, message}`. It runs with the SMTP password
       and the GitHub App's secret this run was given, after the last read of `:expected_mark`
@@ -682,6 +684,7 @@ defmodule EhosPlatform.Install do
          {:ok, untold} <- told(dir, unsaid(seal, second_factor, pseudonym)) do
       moved(target, public, ca_file)
       waiting_addresses(target, waiting)
+      opts = role_reported(target, keys_after.pseudonym, opts)
 
       secrets =
         installed_secrets(
@@ -852,6 +855,30 @@ defmodule EhosPlatform.Install do
     do: [%Secret{kind: :ei_pseudonym_key, place: "#{@namespace}/#{name}", new?: new?}]
 
   defp pseudonym_secret(_change, _keys, _new?), do: []
+
+  # `opts` without the role `ei` where this EHOS does not run it, so that the report has no address.
+  # The chart makes the pseudonym key with the role, unless the installation names a Secret of its
+  # own: with no key after Helm, the chart has no such role, and ignored `ei.enabled`. A Secret of
+  # the installation's own says nothing of this: the pods keep the key they read as they started.
+  defp role_reported(target, {@ei_pseudonym_key, nil}, opts) do
+    if own_pseudonym_key?(opts) do
+      opts
+    else
+      target.progress.(
+        {:warning, "This EHOS does not run the role ei, so no recipient can read.",
+         "Its chart made no pseudonym key, and each chart with this role makes one. The " <>
+           "installation keeps the setting: when you upgrade to an EHOS with the role, the " <>
+           "role starts, and production data can leave the installation."}
+      )
+
+      Keyword.delete(opts, :ei)
+    end
+  end
+
+  defp role_reported(_target, _key, opts), do: opts
+
+  defp own_pseudonym_key?(opts),
+    do: is_map_key(Keyword.get(opts, :own_secrets) || %{}, "ei.pseudonymKey.existingSecret")
 
   # The keys this run does not report, whose warnings stay for the next run: OpenBao's key when this
   # run could not read it; a key of second factors it could not read, or that replaced another; and

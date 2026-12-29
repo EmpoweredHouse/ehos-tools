@@ -2586,6 +2586,49 @@ defmodule EhosPlatform.InstallTest do
              ]
     end
 
+    # A chart that knows the role makes the key with it.
+    test "warns that this EHOS does not run the role ei when its chart made no pseudonym key", %{
+      opts: opts,
+      dir: dir
+    } do
+      test = self()
+      opts = Keyword.merge(opts, ei: true, progress: &send(test, {:progress, &1}))
+
+      record_calls(key_answers(nil, nil, "ehos-ei-pseudonym-key"))
+      assert Install.server(opts) == {:ok, running(dir)}
+
+      assert for({:progress, {:warning, "This EHOS" <> _, _} = warning} <- drain(), do: warning) ==
+               [
+                 {:warning, "This EHOS does not run the role ei, so no recipient can read.",
+                  "Its chart made no pseudonym key, and each chart with this role makes one. " <>
+                    "The installation keeps the setting: when you upgrade to an EHOS with the " <>
+                    "role, the role starts, and production data can leave the installation."}
+               ]
+    end
+
+    # The pods of the role can run with the key that they read as they started.
+    test "gives the address of the role ei when a Secret of the installation's own has no key", %{
+      opts: opts,
+      dir: dir
+    } do
+      test = self()
+      opts = Keyword.merge(opts, ei: true, progress: &send(test, {:progress, &1}))
+
+      for name <- ["office-key", "ehos-ei-pseudonym-key"] do
+        record_calls([
+          {{:helm, ["get", "values", "ehos"]}, pseudonym_named(name)}
+          | key_answers(nil, nil, name)
+        ])
+
+        own = %{"ei.pseudonymKey.existingSecret" => name}
+
+        assert opts |> Keyword.put(:own_secrets, own) |> Install.server() ==
+                 {:ok, %{running(dir, ei: []) | secrets: running(dir).secrets}}
+
+        refute Enum.any?(drain(), &match?({:progress, {:warning, "This EHOS" <> _, _}}, &1))
+      end
+    end
+
     test "keeps the credential the cluster holds when no token is given", %{opts: opts, dir: dir} do
       calls = record_calls([{pull_credential_step(), {"secret/ehos-pull-credential\n", 0}}])
 
