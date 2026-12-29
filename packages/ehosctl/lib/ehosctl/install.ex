@@ -575,8 +575,8 @@ defmodule Ehosctl.Install do
          sign_in: sign_in,
          four_eyes: four_eyes,
          ei: ei,
-         # Said when the install fails: the role can still run.
-         ei_stops: ei != true and role_can_run?(installed),
+         # Said when the install fails: the role can run then.
+         ei_stops: ei_stops?(ei, installed),
          mail: mail,
          allowed_domains: allowed_domains,
          allowed_image_prefixes: prefixes,
@@ -1509,6 +1509,12 @@ defmodule Ehosctl.Install do
   @spec role_can_run?(Platform.installed()) :: boolean()
   def role_can_run?(installed), do: installed.ei == true or installed.failed_ei != nil
 
+  # Whether an install with `ei` stops a role that can run: also one that a later revision, which
+  # nobody read, can have started.
+  defp ei_stops?(true, _installed), do: false
+  defp ei_stops?(false, %{unchecked: [_ | _]}), do: true
+  defp ei_stops?(_off, installed), do: role_can_run?(installed)
+
   @doc "What `--ei` or `--no-ei` in `parsed` says; `nil` for neither."
   @spec given_ei(Optimus.ParseResult.t()) :: boolean() | nil
   def given_ei(parsed) do
@@ -2356,17 +2362,23 @@ defmodule Ehosctl.Install do
         {:error, :failed,
          message
          |> Ehosctl.PlatformReport.failure()
-         |> Failure.added(role_left(applied?, Keyword.get(opts, :ei_stops, false)))
+         |> role_left(applied?, Keyword.get(opts, :ei_stops, false))
          |> Failure.added(moved_left(name, wanted["version"], opts))
          |> finished_after_helm(applied?, name, wanted, opts)}
     end
   end
 
-  # Before Helm deployed the revision that stops the role, nobody can tell if it runs.
-  defp role_left(false, true),
-    do: " The role ei can still run. While it runs, production data can leave the installation."
+  # The failure can come before Helm, during it or after it, so it does not tell if the role runs.
+  defp role_left(failure, false, true),
+    do:
+      failure
+      |> Failure.stopped()
+      |> Failure.added(
+        " ehosctl did not confirm that the role ei stopped. While it runs, production data can " <>
+          "leave the installation."
+      )
 
-  defp role_left(_applied?, _stops?), do: ""
+  defp role_left(failure, _applied?, _stops?), do: failure
 
   # ehos-tools#1700: a run that stopped after Helm left steps that the same install, run again,
   # does; `:left_after_helm` adds what the command itself left, such as a Secret to delete.

@@ -2630,23 +2630,30 @@ defmodule Ehosctl.InstallTest do
       end
     end
 
-    test "is said to run still, when the install that stops it fails before Helm deploys it", %{
+    test "is not said to be stopped, when the install that stops it fails", %{
       opts: opts,
       running: running
     } do
-      still =
-        " The role ei can still run. While it runs, production data can leave the installation."
+      unsure =
+        " ehosctl did not confirm that the role ei stopped. While it runs, production data can " <>
+          "leave the installation."
 
-      failed = 5
-      after_helm = %EhosPlatform.Failure{said: "The console did not answer.", applied: true}
+      # The install lost its Lease after Helm deployed the revision.
+      after_helm = %EhosPlatform.Failure{said: "Another command took over.", applied: true}
 
       for {now, argv, answer, said} <- [
-            {%{ei: true}, ~w(install --no-ei), "Helm failed.", "Helm failed." <> still},
-            {%{ei: false, failed_ei: failed}, ~w(install --no-ei), "Helm failed.",
-             "Helm failed." <> still},
+            {%{ei: true}, ~w(install --no-ei), "Helm failed.", "Helm failed." <> unsure},
+            # The messages of the platform can end with no full stop.
+            {%{ei: true}, ~w(install --no-ei), "Set GHCR_TOKEN to a new token",
+             "Set GHCR_TOKEN to a new token." <> unsure},
+            {%{ei: false, failed_ei: 5}, ~w(install --no-ei), "Helm failed.",
+             "Helm failed." <> unsure},
+            {%{ei: false, unchecked: [5]}, ~w(install --no-ei --yes), "Helm failed.",
+             "Helm failed." <> unsure},
             {%{ei: true}, ~w(install), "Helm failed.", "Helm failed."},
             {%{ei: false}, ~w(install --no-ei), "Helm failed.", "Helm failed."},
-            {%{ei: true}, ~w(install --no-ei), after_helm, "The console did not answer."}
+            {%{ei: nil, unchecked: [5]}, ~w(install --yes), "Helm failed.", "Helm failed."},
+            {%{ei: true}, ~w(install --no-ei), after_helm, "Another command took over."}
           ] do
         runs(Map.put(now, :running, running))
         Process.put({Platform, :answer}, {:error, answer})
