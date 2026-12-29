@@ -154,12 +154,15 @@ What it changes for recipients in production
 - orders: already leaves the installation.
   Label: "Orders".
   Recipients will also read it as documents: each row with a title and the labels of its fields.
+  1 value starts to leave as it is, with no mark. EHOS marks only what the contracts say of a value.
   - contact_email: starts to leave as it is. Personal data.
     Label: "Contact's email".
   - seller_id: leaves as a pseudonym, no longer as it is.
     Label: "Seller".
   - note: starts to leave as it is. Free text: names inside it leave as they are.
     Label: "Note".
+  - discount: starts to leave as it is.
+    Label: "Discount".
 ```
 
 The label is the text that the application gives to the view or the value. `ehosctl` cuts a label
@@ -173,6 +176,10 @@ Read the values that have a mark first:
 | Personal data | The contract marks the value as data about a person, and lets it leave. |
 | Free text | A person can type anything in it. EHOS removes no names from it. |
 | This identifier | The contract does not say what it names. If it leaves as it is, it can identify a person. |
+
+Then read the values that start to leave as they are with no mark. The review counts them for each
+view. EHOS marks only what the contracts say of a value, so a value with no mark can still tell
+something about a person.
 
 The review also names a value that leaves as before, when the contract now marks it as personal
 data, or no longer does.
@@ -192,6 +199,7 @@ that you can compare them:
 - orders: starts to leave the installation. It is another read model than before, under the same name.
   Label: "Orders".
   In the code, this view is the read model orders_by_day of the contract sales.
+  1 value starts to leave as it is, with no mark. EHOS marks only what the contracts say of a value.
   - id: as it is.
     Label: "Order".
   - customer_id: leaves as it is, no longer as a pseudonym.

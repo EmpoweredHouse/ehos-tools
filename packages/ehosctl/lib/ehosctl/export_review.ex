@@ -34,6 +34,7 @@ defmodule Ehosctl.ExportReview do
   @blanks ~r/(?:[\p{Z}\x{115F}\x{1160}\x{2800}\x{3164}\x{FFA0}\x{1D159}]\p{M}*)+/u
 
   @untyped_id "The contract does not say what this identifier names."
+  @marked " EHOS marks only what the contracts say of a value."
 
   @doc """
   Whether `state` is what EHOS says of the export document of a build or of a side of a promotion:
@@ -255,9 +256,22 @@ defmodule Ehosctl.ExportReview do
   defp view(%{"change" => change, "fields" => values} = view, place, model) do
     named_first("- ", [view["view"]], [left(change) | place], view["label"]) ++
       model ++
-      Enum.map(documents(change, view["document"]), &("  " <> &1)) ++
+      Enum.map(documents(change, view["document"]) ++ unmarked(placed(values)), &("  " <> &1)) ++
       Enum.flat_map(placed(values), &value(change, &1))
   end
+
+  # The marks are the contracts' alone, so a value that starts to leave as it is with none needs a
+  # look too, and a short line of it does not say so.
+  defp unmarked(values) do
+    case Enum.count(values, &unmarked?/1) do
+      0 -> []
+      1 -> ["1 value starts to leave as it is, with no mark." <> @marked]
+      count -> ["#{count} values start to leave as they are, with no mark." <> @marked]
+    end
+  end
+
+  defp unmarked?({%{"change" => "starts", "to" => "plain"} = value, nil}), do: marks(value) == []
+  defp unmarked?(_value), do: false
 
   # Each value, and whether it is one whose place another takes (`:old`) or the one that takes it
   # (`:new`). EHOS gives the two next to each other, as it gives two such views.

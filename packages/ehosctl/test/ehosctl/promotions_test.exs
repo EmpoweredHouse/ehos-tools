@@ -850,6 +850,7 @@ defmodule Ehosctl.PromotionsTest do
       assert recipients(stdout) == """
              - invoices: starts to leave the installation.
                Label: "Invoices".
+               1 value starts to leave as it is, with no mark. EHOS marks only what the contracts say of a value.
                - id: as it is.
                  Label: "Invoice".
                - customer_id: as a pseudonym.
@@ -950,6 +951,7 @@ defmodule Ehosctl.PromotionsTest do
                Label: "Label of orders".
                In the code, this view is the read model orders_by_day of the contract sales.days.
                Recipients will also read it as documents: each row with a title and the labels of its fields.
+               2 values start to leave as they are, with no mark. EHOS marks only what the contracts say of a value.
                - id: as it is.
                  Label: "Label of id".
                - customer_id: leaves as it is, no longer as a pseudonym.
@@ -960,10 +962,12 @@ defmodule Ehosctl.PromotionsTest do
                  Label: "Label of phone".
              - returns: starts to leave the installation.
                Label: "Label of returns".
+               1 value starts to leave as it is, with no mark. EHOS marks only what the contracts say of a value.
                - id: as it is.
                  Label: "Label of id".
              - suppliers: starts to leave the installation.
                Label: "Label of suppliers".
+               1 value starts to leave as it is, with no mark. EHOS marks only what the contracts say of a value.
                - id: as it is.
                  Label: "Label of id".
              - price_lists: no longer leaves the installation.
@@ -1060,6 +1064,7 @@ defmodule Ehosctl.PromotionsTest do
       assert recipients(stdout) == ~S"""
              - orders: already leaves the installation.
                Recipients will no longer read it as documents.
+               1 value starts to leave as it is, with no mark. EHOS marks only what the contracts say of a value.
                - phone: no longer leaves.
                  Label: "Label of phone".
                - courier_id: leaves as it is, no longer as a pseudonym. Personal data.
@@ -1273,6 +1278,7 @@ defmodule Ehosctl.PromotionsTest do
              No view of ledger leaves the installation from production now, because EHOS refused the export document of the deployment there.
              - orders: starts to leave the installation.
                Label: "Label of orders".
+               1 value starts to leave as it is, with no mark. EHOS marks only what the contracts say of a value.
                - id: as it is.
                  Label: "Label of id".
              """
@@ -1285,6 +1291,7 @@ defmodule Ehosctl.PromotionsTest do
              At the request, no view of ledger left the installation from production, because EHOS refused the export document of the deployment there.
              - orders: starts to leave the installation.
                Label: "Label of orders".
+               1 value starts to leave as it is, with no mark. EHOS marks only what the contracts say of a value.
                - id: as it is.
                  Label: "Label of id".
              """
@@ -1298,8 +1305,17 @@ defmodule Ehosctl.PromotionsTest do
 
       {0, stdout, ""} = ehosctl(["promotions", "show", @promotion], opts)
 
-      ["- orders: starts to leave the installation.", ~s(  Label: "Label of orders".) | values] =
+      [
+        "- orders: starts to leave the installation.",
+        ~s(  Label: "Label of orders".),
+        said | values
+      ] =
         stdout |> recipients() |> String.split("\n", trim: true)
+
+      # Each but the last, which is free text.
+      assert said ==
+               "  149 values start to leave as they are, with no mark. EHOS marks only what the " <>
+                 "contracts say of a value."
 
       # Each with its label under it.
       assert length(values) == 2 * 150
@@ -1339,6 +1355,7 @@ defmodule Ehosctl.PromotionsTest do
       assert recipients(stdout) == """
              - orders: already leaves the installation.
                Label: "Orders, which no longer leave.".
+               8 values start to leave as they are, with no mark. EHOS marks only what the contracts say of a value.
                - note: starts to leave as it is. Free text: names inside it leave as they are.
                  Label: "Status: as a pseudonym.".
                - remarks: starts to leave as it is.
@@ -1421,6 +1438,7 @@ defmodule Ehosctl.PromotionsTest do
                The business description of ledger starts to leave the installation from production. It is about the whole application. Recipients can also read each earlier change of it that EHOS recorded.
                - orders: starts to leave the installation.
                  Label: "Label of orders".
+                 1 value starts to leave as it is, with no mark. EHOS marks only what the contracts say of a value.
                  - id: as it is.
                    Label: "Label of id".
                """
