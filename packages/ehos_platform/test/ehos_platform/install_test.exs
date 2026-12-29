@@ -2602,7 +2602,8 @@ defmodule EhosPlatform.InstallTest do
                  {:warning, "This EHOS does not run the role ei, so no recipient can read.",
                   "Its chart made no pseudonym key, and each chart with this role makes one. " <>
                     "The installation keeps the setting: when you upgrade to an EHOS with the " <>
-                    "role, the role starts, and production data can leave the installation."}
+                    "role, the role starts, and production data can leave the installation. To " <>
+                    "prevent this, give --no-ei."}
                ]
     end
 

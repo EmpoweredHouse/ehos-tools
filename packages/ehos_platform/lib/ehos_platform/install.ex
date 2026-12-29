@@ -376,8 +376,9 @@ defmodule EhosPlatform.Install do
       system outside the installation, reads what production applications export: `true` or
       `false`, written into the chart's `ei.enabled`. None leaves it to the chart, which does not
       run it. A `false` removes no recipient, and leaves the pseudonym key in the cluster. Where
-      the chart then has no such role, this is warned of through `:progress`, and the report gives
-      no address.
+      the chart has no such role, and so made no pseudonym key, this is warned of through
+      `:progress`, and the report gives no address. It cannot be told where `:own_secrets` names
+      the Secret of that key, or an earlier EHOS left the chart's own.
     * `:secrets_written` — a function that writes the caller's own Secrets for this install, such
       as a database's managing role, `:ok` or `{:error, message}`. It runs with the SMTP password
       and the GitHub App's secret this run was given, after the last read of `:expected_mark`
@@ -868,7 +869,8 @@ defmodule EhosPlatform.Install do
         {:warning, "This EHOS does not run the role ei, so no recipient can read.",
          "Its chart made no pseudonym key, and each chart with this role makes one. The " <>
            "installation keeps the setting: when you upgrade to an EHOS with the role, the " <>
-           "role starts, and production data can leave the installation."}
+           "role starts, and production data can leave the installation. To prevent this, give " <>
+           "--no-ei."}
       )
 
       Keyword.delete(opts, :ei)

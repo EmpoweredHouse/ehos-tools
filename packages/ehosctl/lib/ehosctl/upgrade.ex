@@ -548,9 +548,12 @@ defmodule Ehosctl.Upgrade do
        "the person who deployed or asked for a promotion approves it, without a second person"}
     ]
 
-  # The role `ei`, where it runs now or after the move: `then` as the chart of `version` is given
-  # it, nil also for an EHOS that has no such role.
-  defp role(true, true, _version, host), do: [{"Role ei", "runs at #{role_address(host)}"}]
+  # The role `ei`, where it can run now or runs after the move: `then` as the chart of `version` is
+  # given it, nil also for an EHOS that has no such role. One that is on now does not have to run:
+  # the change that turned it on can have failed, or this EHOS can lack the role.
+  defp role(true, true, _version, host),
+    do: [{"Role ei", "runs after the move, at #{role_address(host)}"}]
+
   defp role(false, true, _version, host), do: [{"Role ei", "starts, at #{role_address(host)}"}]
 
   defp role(true, false, _version, _host),

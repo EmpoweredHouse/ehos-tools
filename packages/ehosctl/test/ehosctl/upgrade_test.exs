@@ -1334,7 +1334,8 @@ defmodule Ehosctl.UpgradeTest do
                 moved(
                   "0.51.0",
                   "0.52.0",
-                  "#{@console_alone}\nRole ei   runs at https://ei.ehos.acme.example.org/"
+                  "#{@console_alone}\n" <>
+                    "Role ei   runs after the move, at https://ei.ehos.acme.example.org/"
                 ), ""}
 
       assert said() == [
@@ -1414,7 +1415,7 @@ defmodule Ehosctl.UpgradeTest do
 
         for {flag, ei, row} <- [
               {"--no-ei", false, "stops: no recipient can read. #{@role_leaves}"},
-              {"--ei", true, "runs at https://ei.ehos.acme.example.org/"}
+              {"--ei", true, "runs after the move, at https://ei.ehos.acme.example.org/"}
             ] do
           assert {0, stdout, ^warned} = ehosctl(["upgrade", flag, "--yes"], opts)
           assert stdout == moved("0.51.0", "0.52.0", "#{@console_alone}\nRole ei   #{row}")
@@ -1453,7 +1454,7 @@ defmodule Ehosctl.UpgradeTest do
       runs(recorded("0.51.0"), %{ei: true, host: nil})
 
       assert {0, moved, ""} = ehosctl(~w(upgrade --yes), opts)
-      assert moved =~ "\nRole ei   runs at https://ei.<host of the console>/\n"
+      assert moved =~ "\nRole ei   runs after the move, at https://ei.<host of the console>/\n"
     end
 
     test "given to the version that runs, names it in the command that installs it", %{opts: opts} do
