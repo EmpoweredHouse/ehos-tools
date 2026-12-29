@@ -97,7 +97,7 @@ Enum.each(lines, fn line -> line |> Price.changeset() |> Repo.insert(@upsert) en
 def save_prices(lines) do
   {valid, refused} = lines |> Enum.map(&Price.changeset/1) |> Enum.split_with(& &1.valid?)
   {saved, _} = Repo.insert_all(Price, entries(valid), @upsert)
-  {:ok, %{saved: saved, refused: length(refused)}}
+  %{saved: saved, refused: length(refused)}
 end
 
 # The later of two lines with one SKU wins: one statement cannot write a row twice.

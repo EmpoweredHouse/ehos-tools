@@ -14,7 +14,7 @@ The shape of an answer tells the caller how the call can fail:
 | --- | --- |
 | `get/1`, `find/1`: one row that may not exist | the struct or `nil` |
 | `get!/1`: a name that ends in `!` | the value, or raises |
-| A write, a call to an outside system, anything that can fail | `{:ok, value}` or `{:error, reason}` |
+| A write that can be refused, a call to an outside system, anything that can fail | `{:ok, value}` or `{:error, reason}` |
 | An effect with nothing to answer | `:ok` or `{:error, reason}` |
 | A predicate, `paid?/1` | `true` or `false` |
 | A list, a count | the value |
