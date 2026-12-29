@@ -113,7 +113,7 @@ pods can hold the last copy, and the command says to copy that one first.
 
 - Good, because the file also holds the one key of the role that nobody can make again. The role's other
   key, for its cursors, is not in it: with a new one, a recipient only starts a read again.
-- Good, because an `ehosctl` that reads only format 2 says to upgrade.
+- Good, because an `ehosctl` that reads only format 2, as 0.77.0 does, says to upgrade.
 - Good, because an installation without the role writes a kit that each `ehosctl` with kits opens.
 - Bad, because a kit can now lack a key that the installation needs. The warning is the only guard, and
   a person can pass over it. Refusing would also keep OpenBao's key out of the company's hands.
@@ -128,6 +128,10 @@ pods can hold the last copy, and the command says to copy that one first.
   ran the role, unless the last kit holds the key. The record then says so, and the command warns. It
   warns once: the next record says what the new kit holds, as T-64 has it, so a kit after that one has only
   the words on the earlier kit.
+- Bad, because `ehosctl` 0.77.0 went out with recovery kits and without this record. Each kit that it
+  writes lacks the key in silence, and its `--force` writes such a kit over one that has the key. The
+  changelog and the page of the command say to upgrade `ehosctl` on each computer that writes or opens a
+  kit. A later `ehosctl` warns that such a kit does not hold the key.
 - Bad, because a person who gives `--force` each time gathers files. Each is encrypted, and each can hold
   a key that an older backup needs.
 - Neutral: the key alone does not keep the pseudonyms. EHOS also makes them from the id of the recipient,
@@ -137,7 +141,7 @@ pods can hold the last copy, and the command says to copy that one first.
 ### Confirmation
 
 - `Ehosctl.ServerExportAgeTest`, with the pinned `age`: the opened kit has the exact bytes of the key, and
-  no file or argument has them.
+  no file or argument has them. A kit of format 2 that `ehosctl` 0.77.0 wrote opens too.
 - `Ehosctl.InstallationCopyTest`: the format of a kit with the key and of one without it, and a format for
   each key that a kit can hold.
 - `EhosPlatform.RecoveryKeyTest`: the chart's Secret and one of the installation's own, the role on and
