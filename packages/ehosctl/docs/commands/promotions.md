@@ -184,12 +184,14 @@ that you can compare them:
 ```text
 - orders: no longer leaves the installation. Another read model takes its place, under the same name.
   Label: "Orders".
+  In the code, this view is the read model orders of the contract sales.
   - id: it used to leave as it is.
     Label: "Order".
   - customer_id: it used to leave as a pseudonym.
     Label: "Customer".
 - orders: starts to leave the installation. It is another read model than before, under the same name.
   Label: "Orders".
+  In the code, this view is the read model orders_by_day of the contract sales.
   - id: as it is.
     Label: "Order".
   - customer_id: leaves as it is, no longer as a pseudonym.
@@ -200,7 +202,7 @@ This also occurs when the team of the application only gave the contract or the 
 name. The same data can then leave as before. Personal data in the new view still counts as data that
 starts to leave. If the contract no longer marks a value of the old view as personal data, only the
 old view shows the mark. The old view does not show the other 2 marks. `--json` gives the contract and
-the read model of each view.
+the read model of every view.
 
 Another value can take the place of a value in the same way, in a view that keeps its read model. It
 is another value when one of these is different:

@@ -899,8 +899,8 @@ defmodule Ehosctl.PromotionsTest do
              """
     end
 
-    test "says that another read model takes the place of a view under the same name, how each " <>
-           "value of the old view left, and which one no longer leaves as a pseudonym",
+    test "says which read model takes the place of a view under the same name, how each value of " <>
+           "the old view left, and which one no longer leaves as a pseudonym",
          %{provider: provider, opts: opts} do
       old = [
         stopped("id", "plain", %{}),
@@ -920,6 +920,7 @@ defmodule Ehosctl.PromotionsTest do
       views = [
         %{view("orders", "stops", old) | "document" => %{"from" => true, "to" => false}},
         Map.merge(view("orders", "starts", new), %{
+          "contract" => "sales.days",
           "read_model" => "orders_by_day",
           "document" => %{"from" => false, "to" => true}
         }),
@@ -935,6 +936,7 @@ defmodule Ehosctl.PromotionsTest do
       assert recipients(stdout) == """
              - orders: no longer leaves the installation. Another read model takes its place, under the same name.
                Label: "Label of orders".
+               In the code, this view is the read model orders of the contract sales.
                Recipients used to read it as documents too.
                - id: it used to leave as it is.
                  Label: "Label of id".
@@ -946,6 +948,7 @@ defmodule Ehosctl.PromotionsTest do
                  Label: "Label of phone".
              - orders: starts to leave the installation. It is another read model than before, under the same name.
                Label: "Label of orders".
+               In the code, this view is the read model orders_by_day of the contract sales.days.
                Recipients will also read it as documents: each row with a title and the labels of its fields.
                - id: as it is.
                  Label: "Label of id".
@@ -1134,17 +1137,19 @@ defmodule Ehosctl.PromotionsTest do
         view("orders", "stops", [stopped("area", "region", %{})]),
         %{
           view("orders", "starts", [value("area", %{"to" => "region"})])
-          | "read_model" => "orders_by_day"
+          | "read_model" => "orders\e[2J"
         }
       ]
 
-      places = """
+      places = ~S"""
       - orders: no longer leaves the installation. Another read model takes its place, under the same name.
         Label: "Label of orders".
+        In the code, this view is the read model orders of the contract sales.
         - area: it used to leave as region. This ehosctl does not know what region means.
           Label: "Label of area".
       - orders: starts to leave the installation. It is another read model than before, under the same name.
         Label: "Label of orders".
+        In the code, this view is the read model "orders\e[2J" of the contract sales.
         - area: as region. This ehosctl does not know what region means.
           Label: "Label of area".
       """
@@ -1469,6 +1474,8 @@ defmodule Ehosctl.PromotionsTest do
             Map.put(ei_export(), "widens", "yes"),
             Map.put(ei_export(), "views", %{}),
             put_in(ei_export(), view ++ ["label"], 1),
+            put_in(ei_export(), view ++ ["read_model"], nil),
+            update_in(ei_export(), view, &Map.delete(&1, "contract")),
             put_in(ei_export(), view ++ ["document"], true),
             put_in(ei_export(), view ++ ["document", "to"], nil),
             put_in(ei_export(), view ++ ["fields"], nil),

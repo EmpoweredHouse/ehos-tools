@@ -67,8 +67,9 @@ defmodule Ehosctl.ExportReview do
 
   defp view?(%{"document" => document, "fields" => values} = view),
     do:
-      is_binary(view["view"]) and text_or_nil?(view["label"]) and is_binary(view["change"]) and
-        sides?(document) and is_list(values) and Enum.all?(values, &value?/1)
+      Enum.all?(~w(view contract read_model change), &is_binary(view[&1])) and
+        text_or_nil?(view["label"]) and sides?(document) and is_list(values) and
+        Enum.all?(values, &value?/1)
 
   defp view?(_view), do: false
 
@@ -205,11 +206,17 @@ defmodule Ehosctl.ExportReview do
        ]),
        do:
          old_view(old) ++
-           view(new, ["It is another read model than before, under the same name."]) ++
+           view(new, ["It is another read model than before, under the same name."], [model(new)]) ++
            each_view(views)
 
-  defp each_view([view | views]), do: view(view, []) ++ each_view(views)
+  defp each_view([view | views]), do: view(view, [], []) ++ each_view(views)
   defp each_view([]), do: []
+
+  # Two views of one name, told apart by what each is in the code.
+  defp model(view),
+    do:
+      "  In the code, this view is the read model #{Refusal.shown(view["read_model"])} of the " <>
+        "contract #{Refusal.shown(view["contract"])}."
 
   # The view whose place another read model takes, for the approver to compare with the new one that
   # comes after it. The same value can leave from the new one, so the line of a value says how it
@@ -219,6 +226,7 @@ defmodule Ehosctl.ExportReview do
     said = [left("stops"), "Another read model takes its place, under the same name."]
 
     named_first("- ", [view["view"]], said, view["label"]) ++
+      [model(view)] ++
       if(documents, do: ["  Recipients used to read it as documents too."], else: []) ++
       Enum.flat_map(values, &old_value(&1, []))
   end
@@ -231,8 +239,9 @@ defmodule Ehosctl.ExportReview do
     named_first("  - ", [value["field"] | value["path"]], said, value["label"])
   end
 
-  defp view(%{"change" => change, "fields" => values} = view, place) do
+  defp view(%{"change" => change, "fields" => values} = view, place, model) do
     named_first("- ", [view["view"]], [left(change) | place], view["label"]) ++
+      model ++
       Enum.map(documents(change, view["document"]), &("  " <> &1)) ++
       Enum.flat_map(placed(values), &value(change, &1))
   end
