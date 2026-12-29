@@ -176,7 +176,9 @@ not which one. The review says whose pseudonym it is:
 
 - For a person or a thing of the application, it gives the word of the contract, such as `seller`.
 - For a person who signs in through EHOS, it says so. This pseudonym is the same in every application.
-  So a recipient can join what the applications let out about that person.
+  So a recipient can join what the applications let out about that person. If such an identifier
+  starts to leave as it is, a recipient can see who the person is, also in the rows of other
+  applications.
 - If the contract does not say what the identifier names, the review gives the mark for that.
 
 Read the values that have a mark first:
@@ -201,6 +203,14 @@ says so:
 ```text
   - customer_id: leaves as it is. Until now, recipients knew it as a pseudonym of customer. If you approve, a recipient can see whom or what it names.
     Label: "Customer".
+```
+
+Recipients can also know the identifier from another view, field or version of the application. The
+value then starts to leave from this place:
+
+```text
+  - author_id: starts to leave as it is. From another view, field or deployment, recipients know it as a pseudonym of customer. If you approve, a recipient can see whom or what it names.
+    Label: "Author".
 ```
 
 EHOS looks for the pseudonym in every view of these versions of the application:
@@ -241,7 +251,7 @@ that you can compare them:
   1 value starts to leave as it is, with no mark. EHOS marks only what the contracts say of a value.
   - id: as it is.
     Label: "Order".
-  - customer_id: as it is. Until now, recipients knew it as a pseudonym of customer. If you approve, a recipient can see whom or what it names.
+  - customer_id: as it is. From another view, field or deployment, recipients know it as a pseudonym of customer. If you approve, a recipient can see whom or what it names.
     Label: "Customer".
 ```
 

@@ -6,8 +6,9 @@ defmodule Ehosctl.ExportReview do
 
   A view is a read model that the contract lets a recipient, a system outside the installation,
   read from production. A value of it leaves as it is (`plain`) or as a pseudonym (`pseudonym`), and
-  EHOS says whose pseudonym it is on each side. An identifier that was a pseudonym for recipients,
-  also in another place, and now leaves as it is, is an `exit` from `pseudonym`. EHOS lists only what
+  EHOS says whose pseudonym it is on each side. An identifier that was a pseudonym for recipients
+  and now leaves as it is, is an `exit` from `pseudonym`. Recipients can have the pseudonym from
+  another place (`elsewhere`), so that the value itself starts to leave. EHOS lists only what
   changes, and every value of a view that starts or stops. When another read model takes the place
   of a view under the same name, it lists the old view, which stops, and the new one, which starts.
   When another value takes the place of a value in a view that keeps its read model, it lists the
@@ -84,7 +85,7 @@ defmodule Ehosctl.ExportReview do
     do:
       is_binary(value["field"]) and texts?(value["path"]) and is_binary(value["change"]) and
         Enum.all?([value["label"], from, to, was, is], &text_or_nil?/1) and
-        Enum.all?(~w(personal free_text untyped_id widens), &is_boolean(value[&1]))
+        Enum.all?(~w(elsewhere personal free_text untyped_id widens), &is_boolean(value[&1]))
 
   defp value?(_value), do: false
 
@@ -336,15 +337,24 @@ defmodule Ehosctl.ExportReview do
   defp another(:new), do: ["It is another value than before, under the same name."]
   defp another(nil), do: []
 
-  # The pseudonym can be one of another place, which EHOS does not name. So this does not say that
-  # the value left before: another line can say that no view did, or that a value left as it is here.
-  defp revealed(%{"from" => "pseudonym", "to" => "plain"} = value),
-    do: [
-      "Until now, recipients knew it #{how(value, "from")}. If you approve, a recipient can see " <>
-        "whom or what it names."
+  # EHOS says that recipients have the pseudonym from another place, but not from which one.
+  defp revealed(%{"from" => "pseudonym", "to" => "plain"} = value) do
+    known =
+      if value["elsewhere"],
+        do: "From another view, field or deployment, recipients know it",
+        else: "Until now, recipients knew it"
+
+    [
+      "#{known} #{how(value, "from")}. If you approve, a recipient can see " <>
+        "#{seen(value["pseudonym"]["from"])}."
     ]
+  end
 
   defp revealed(_value), do: []
+
+  # The pseudonym of a person of EHOS is in the rows of each other application too.
+  defp seen(@ehos_person), do: "who the person is, also in what other applications let out"
+  defp seen(_whose), do: "whom or what it names"
 
   # Said once, since it is about what the other applications let out too.
   defp people(views) do
@@ -356,6 +366,7 @@ defmodule Ehosctl.ExportReview do
       else: []
   end
 
+  defp person?(%{"to" => "plain", "pseudonym" => %{"from" => @ehos_person}}), do: true
   defp person?(%{"pseudonym" => %{"to" => whose}}), do: whose == @ehos_person
 
   defp unknown(exits) do
@@ -373,6 +384,9 @@ defmodule Ehosctl.ExportReview do
 
   defp leaves("starts", %{"from" => "pseudonym", "to" => "plain"} = value),
     do: how(value, "to") <> "."
+
+  defp leaves(_view_change, %{"elsewhere" => true} = value),
+    do: "starts to leave #{how(value, "to")}."
 
   defp leaves(_view_change, %{"from" => "pseudonym", "to" => "plain"} = value),
     do: "leaves #{how(value, "to")}."

@@ -903,13 +903,39 @@ defmodule Ehosctl.PromotionsTest do
              """
     end
 
+    # The approver reads that `author_id` starts to leave, and not only that it is revealed.
+    test "says that a value starts to leave where recipients have its pseudonym from another place",
+         %{provider: provider, opts: opts} do
+      fields = [
+        revealed("customer_id", %{}),
+        revealed("author_id", %{"elsewhere" => true})
+      ]
+
+      export = %{ei_export() | "views" => [view("orders", "changes", fields)]}
+      api(provider, "GET", @review_path, 200, exporting(export))
+
+      {0, stdout, ""} = ehosctl(["promotions", "show", @promotion], opts)
+
+      assert recipients(stdout) == """
+             - orders: already leaves the installation.
+               Label: "Label of orders".
+               - customer_id: leaves as it is. Until now, recipients knew it as a pseudonym of member. If you approve, a recipient can see whom or what it names.
+                 Label: "Label of customer_id".
+               - author_id: starts to leave as it is. From another view, field or deployment, recipients know it as a pseudonym of member. If you approve, a recipient can see whom or what it names.
+                 Label: "Label of author_id".
+             The person who approves this promotion must also hold ehos.application.register in production. Each of these values is a reason:
+             - orders.customer_id
+             - orders.author_id
+             """
+    end
+
     # EHOS looks for the pseudonym in the documents that production let out last, so also where the
     # one at the request lets no view leave.
     test "says how recipients knew an identifier, also where no view left at the request",
          %{provider: provider, opts: opts} do
       exported = %{"state" => "exported", "reasons" => []}
       paused = %{"state" => "paused", "reasons" => ["export document: it must be a JSON object"]}
-      starts = view("orders", "starts", [revealed("customer_id", %{})])
+      starts = view("orders", "starts", [revealed("customer_id", %{"elsewhere" => true})])
 
       description =
         "The business description of ledger starts to leave the installation from production. It " <>
@@ -936,7 +962,7 @@ defmodule Ehosctl.PromotionsTest do
                    """
                    - orders: starts to leave the installation.
                      Label: "Label of orders".
-                     - customer_id: as it is. Until now, recipients knew it as a pseudonym of member. If you approve, a recipient can see whom or what it names.
+                     - customer_id: as it is. From another view, field or deployment, recipients know it as a pseudonym of member. If you approve, a recipient can see whom or what it names.
                        Label: "Label of customer_id".
                    The person who approves this promotion must also hold ehos.application.register in production. Each of these values is a reason:
                    - orders.customer_id
@@ -957,7 +983,7 @@ defmodule Ehosctl.PromotionsTest do
       # The contract no longer marks `email` as personal data.
       new = [
         value("id", %{}),
-        revealed("customer_id", %{}),
+        revealed("customer_id", %{"elsewhere" => true}),
         value("email", %{}),
         value("phone", %{"personal" => true, "free_text" => true, "widens" => true})
       ]
@@ -998,7 +1024,7 @@ defmodule Ehosctl.PromotionsTest do
                2 values start to leave as they are, with no mark. EHOS marks only what the contracts say of a value.
                - id: as it is.
                  Label: "Label of id".
-               - customer_id: as it is. Until now, recipients knew it as a pseudonym of member. If you approve, a recipient can see whom or what it names.
+               - customer_id: as it is. From another view, field or deployment, recipients know it as a pseudonym of member. If you approve, a recipient can see whom or what it names.
                  Label: "Label of customer_id".
                - email: as it is.
                  Label: "Label of email".
@@ -1037,7 +1063,7 @@ defmodule Ehosctl.PromotionsTest do
           "pseudonym" => %{"from" => nil, "to" => "company"}
         }),
         stopped("owner_ref", "plain", %{}),
-        revealed("owner_ref", %{}),
+        revealed("owner_ref", %{"elsewhere" => true}),
         # No mark, and still not one of the values that the review counts as such: its line says why
         # to look at it.
         stopped("status", "plain", %{}),
@@ -1066,7 +1092,7 @@ defmodule Ehosctl.PromotionsTest do
                  Label: "Label of seller_id".
                - owner_ref: it used to leave as it is. Another value takes its place, under the same name.
                  Label: "Label of owner_ref".
-               - owner_ref: leaves as it is. It is another value than before, under the same name. Until now, recipients knew it as a pseudonym of member. If you approve, a recipient can see whom or what it names.
+               - owner_ref: starts to leave as it is. It is another value than before, under the same name. From another view, field or deployment, recipients know it as a pseudonym of member. If you approve, a recipient can see whom or what it names.
                  Label: "Label of owner_ref".
                - status: it used to leave as it is. Another value takes its place, under the same name.
                  Label: "Label of status".
@@ -1184,6 +1210,36 @@ defmodule Ehosctl.PromotionsTest do
                - later_id: as a pseudonym of "member\e[2J".
                  Label: "Label of later_id".
              The pseudonym of a person who signs in through EHOS is the same in every application. So a recipient can join what the applications let out about that person.
+             """
+    end
+
+    # Whoever learns whose pseudonym it was knows the person in the rows of each application.
+    test "says that a person who signs in through EHOS can be known in every application, once the " <>
+           "pseudonym of that person leaves as it is",
+         %{provider: provider, opts: opts} do
+      person = %{"pseudonym" => %{"from" => "ehos.person", "to" => nil}}
+
+      fields = [
+        revealed("owner_id", person),
+        revealed("author_id", Map.put(person, "elsewhere", true))
+      ]
+
+      export = %{ei_export() | "views" => [view("orders", "changes", fields)]}
+      api(provider, "GET", @review_path, 200, exporting(export))
+
+      {0, stdout, ""} = ehosctl(["promotions", "show", @promotion], opts)
+
+      assert recipients(stdout) == """
+             - orders: already leaves the installation.
+               Label: "Label of orders".
+               - owner_id: leaves as it is. Until now, recipients knew it as a pseudonym of a person who signs in through EHOS. If you approve, a recipient can see who the person is, also in what other applications let out.
+                 Label: "Label of owner_id".
+               - author_id: starts to leave as it is. From another view, field or deployment, recipients know it as a pseudonym of a person who signs in through EHOS. If you approve, a recipient can see who the person is, also in what other applications let out.
+                 Label: "Label of author_id".
+             The pseudonym of a person who signs in through EHOS is the same in every application. So a recipient can join what the applications let out about that person.
+             The person who approves this promotion must also hold ehos.application.register in production. Each of these values is a reason:
+             - orders.owner_id
+             - orders.author_id
              """
     end
 
@@ -1629,6 +1685,7 @@ defmodule Ehosctl.PromotionsTest do
             update_in(ei_export(), value, &Map.delete(&1, "pseudonym")),
             put_in(ei_export(), value ++ ["pseudonym"], "member"),
             put_in(ei_export(), value ++ ["pseudonym", "to"], 1),
+            put_in(ei_export(), value ++ ["elsewhere"], nil),
             put_in(ei_export(), value ++ ["personal"], nil),
             put_in(ei_export(), value ++ ["widens"], nil)
           ] do
@@ -1816,35 +1873,42 @@ defmodule Ehosctl.PromotionsTest do
          "change": "starts", "document": {"from": false, "to": false},
          "fields": [
            {"field": "id", "path": [], "label": "Invoice", "change": "starts", "from": null,
-            "to": "plain", "pseudonym": {"from": null, "to": null}, "personal": false,
-            "free_text": false, "untyped_id": false, "widens": false},
+            "to": "plain", "pseudonym": {"from": null, "to": null},
+            "elsewhere": false, "personal": false, "free_text": false,
+            "untyped_id": false, "widens": false},
            {"field": "customer_id", "path": [], "label": "Customer", "change": "starts",
             "from": null, "to": "pseudonym", "pseudonym": {"from": null, "to": "customer"},
-            "personal": false, "free_text": false, "untyped_id": false, "widens": false},
+            "elsewhere": false, "personal": false, "free_text": false,
+            "untyped_id": false, "widens": false},
            {"field": "note", "path": [], "label": "Note", "change": "starts", "from": null,
-            "to": "plain", "pseudonym": {"from": null, "to": null}, "personal": false,
-            "free_text": true, "untyped_id": false, "widens": false}
+            "to": "plain", "pseudonym": {"from": null, "to": null},
+            "elsewhere": false, "personal": false, "free_text": true,
+            "untyped_id": false, "widens": false}
          ]},
         {"view": "orders", "label": "Orders", "contract": "sales", "read_model": "orders",
          "change": "changes", "document": {"from": false, "to": true},
          "fields": [
            {"field": "contact_email", "path": [], "label": "Contact's email", "change": "starts",
             "from": null, "to": "plain", "pseudonym": {"from": null, "to": null},
-            "personal": true, "free_text": false, "untyped_id": false, "widens": true},
+            "elsewhere": false, "personal": true, "free_text": false,
+            "untyped_id": false, "widens": true},
            {"field": "seller_id", "path": [], "label": "Seller", "change": "exit",
             "from": "plain", "to": "pseudonym", "pseudonym": {"from": null, "to": "seller"},
-            "personal": false, "free_text": false, "untyped_id": false, "widens": false},
+            "elsewhere": false, "personal": false, "free_text": false,
+            "untyped_id": false, "widens": false},
            {"field": "delivery", "path": ["courier_ref"], "label": "Delivery", "change": "starts",
             "from": null, "to": "plain", "pseudonym": {"from": null, "to": null},
-            "personal": false, "free_text": false, "untyped_id": true, "widens": false}
+            "elsewhere": false, "personal": false, "free_text": false,
+            "untyped_id": true, "widens": false}
          ]},
         {"view": "price_lists", "label": "Price lists", "contract": "catalogue",
          "read_model": "price_lists", "change": "stops",
          "document": {"from": false, "to": false},
          "fields": [
            {"field": "name", "path": [], "label": "Name", "change": "stops", "from": "plain",
-            "to": null, "pseudonym": {"from": null, "to": null}, "personal": false,
-            "free_text": false, "untyped_id": false, "widens": false}
+            "to": null, "pseudonym": {"from": null, "to": null},
+            "elsewhere": false, "personal": false, "free_text": false,
+            "untyped_id": false, "widens": false}
          ]}
       ]
     }
@@ -1887,6 +1951,7 @@ defmodule Ehosctl.PromotionsTest do
           "change" => "starts",
           "from" => nil,
           "to" => "plain",
+          "elsewhere" => false,
           "personal" => false,
           "free_text" => false,
           "untyped_id" => false,
@@ -1907,7 +1972,8 @@ defmodule Ehosctl.PromotionsTest do
   defp stopped(field, from, marks),
     do: value(field, Map.merge(%{"change" => "stops", "from" => from, "to" => nil}, marks))
 
-  # An identifier that was a pseudonym for recipients, and leaves as it is.
+  # An identifier that was a pseudonym for recipients, and leaves as it is. EHOS marks `elsewhere`
+  # where the value itself did not leave: in a view that starts, or next to one whose place it takes.
   defp revealed(field, marks),
     do:
       value(

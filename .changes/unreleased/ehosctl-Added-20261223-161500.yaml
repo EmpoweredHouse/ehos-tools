@@ -12,7 +12,8 @@ body: |-
       business description of the application starts to leave, with the first view, and when it
       stops. They name each value
       for which the approver must also hold `ehos.application.register`. It is personal data that
-      starts to leave, or an identifier that leaves as it is and was a pseudonym until now. When EHOS
+      starts to leave, or an identifier that leaves as it is and that recipients know as a
+      pseudonym, also from another view, field or deployment. When EHOS
       refused the export document of the candidate, they give the reasons. When the EHOS of the
       installation does not compare the views yet, they show nothing of this.
 time: 2026-12-23T16:15:00.000000+01:00

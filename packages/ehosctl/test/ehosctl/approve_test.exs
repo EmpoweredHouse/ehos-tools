@@ -525,6 +525,7 @@ defmodule Ehosctl.ApproveTest do
               "from" => nil,
               "to" => "plain",
               "pseudonym" => %{"from" => nil, "to" => nil},
+              "elsewhere" => false,
               "personal" => true,
               "free_text" => false,
               "untyped_id" => false,
