@@ -2589,6 +2589,32 @@ defmodule Ehosctl.InstallTest do
       end
     end
 
+    test "is said to run still, when the install that stops it fails before Helm deploys it", %{
+      opts: opts,
+      running: running
+    } do
+      still =
+        " The role ei can still run. While it runs, production data can leave the installation."
+
+      failed = %{revision: 5, version: "0.51.0"}
+      after_helm = %EhosPlatform.Failure{said: "The console did not answer.", applied: true}
+
+      for {now, argv, answer, said} <- [
+            {%{ei: true}, ~w(install --no-ei), "Helm failed.", "Helm failed." <> still},
+            {%{ei: false, failed_ei: failed}, ~w(install --no-ei), "Helm failed.",
+             "Helm failed." <> still},
+            {%{ei: true}, ~w(install), "Helm failed.", "Helm failed."},
+            {%{ei: false}, ~w(install --no-ei), "Helm failed.", "Helm failed."},
+            {%{ei: true}, ~w(install --no-ei), after_helm, "The console did not answer."}
+          ] do
+        runs(Map.put(now, :running, running))
+        Process.put({Platform, :answer}, {:error, answer})
+
+        assert {1, "", stderr} = ehosctl(argv, opts)
+        assert {now, argv, hd(String.split(stderr, "\n"))} == {now, argv, "ehosctl: " <> said}
+      end
+    end
+
     test "is refused both ways at once", %{opts: opts} do
       assert ehosctl(~w(install --ei --no-ei), opts) ==
                {2, "", "ehosctl: Give --ei or --no-ei, not both.\n"}

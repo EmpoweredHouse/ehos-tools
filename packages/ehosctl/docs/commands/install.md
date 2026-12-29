@@ -331,7 +331,9 @@ give `--ei` or `--no-ei`.
 
 `--no-ei` stops the role, and no recipient can read. The recipients, their keys and the pseudonym key
 stay, so they read again after you turn the role on. A recipient then starts an interrupted read
-again.
+again. If you give `--no-ei` after an `--ei` that failed, the pods of the role can stay in the
+cluster. No recipient can read through them. Helm does not remove them, because the last revision that
+it deployed does not have them.
 
 If you move EHOS to another host, the address of the role changes too. Each key file names the old
 address, so [give each recipient a new key](ei-recipients.md#give-a-recipient-a-new-key).

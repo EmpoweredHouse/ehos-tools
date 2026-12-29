@@ -261,7 +261,12 @@ defmodule Ehosctl.Upgrade do
                  signs_in(Keyword.get(opts, :sign_in)) ++
                  approves(Keyword.get(opts, :four_eyes), installed, wanted["version"]) ++
                  [mails(Keyword.get(opts, :mail))] ++
-                 role(role_now?(installed), Keyword.get(opts, :ei), wanted["version"], host) ++
+                 role(
+                   Install.role_can_run?(installed),
+                   Keyword.get(opts, :ei),
+                   wanted["version"],
+                   host
+                 ) ++
                  allows(Keyword.get(opts, :allowed_domains), installed.allowed_domains) ++
                  pulls(
                    parsed,
@@ -555,9 +560,6 @@ defmodule Ehosctl.Upgrade do
     do: [{"Role ei", "stops: EHOS #{version} has no such role. " <> role_leaves()}]
 
   defp role(false, _then, _version, _host), do: []
-
-  # After a change of the role that failed, it can run either way.
-  defp role_now?(installed), do: installed.ei == true or installed.failed_ei != nil
 
   defp role_address(nil), do: "https://ei.<host of the console>/"
   defp role_address(host), do: "https://ei.#{host}/"

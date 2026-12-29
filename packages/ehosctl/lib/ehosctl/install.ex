@@ -575,6 +575,8 @@ defmodule Ehosctl.Install do
          sign_in: sign_in,
          four_eyes: four_eyes,
          ei: ei,
+         # Said when the install fails: the role can still run.
+         ei_stops: ei != true and role_can_run?(installed),
          mail: mail,
          allowed_domains: allowed_domains,
          allowed_image_prefixes: prefixes,
@@ -1505,6 +1507,13 @@ defmodule Ehosctl.Install do
 
   defp newer?(_failed, _version), do: false
 
+  @doc """
+  Whether the role `ei` can run now, as `installed` says: the deployed revision runs it, or a later
+  one has another setting, which Helm can have applied.
+  """
+  @spec role_can_run?(Platform.installed()) :: boolean()
+  def role_can_run?(installed), do: installed.ei == true or installed.failed_ei != nil
+
   @doc "What `--ei` or `--no-ei` in `parsed` says; `nil` for neither."
   @spec given_ei(Optimus.ParseResult.t()) :: boolean() | nil
   def given_ei(parsed) do
@@ -2325,13 +2334,22 @@ defmodule Ehosctl.Install do
         {:ok, %{text: with_removal(text, name, wanted["version"], opts), json: nil}}
 
       {:error, message} ->
+        applied? = EhosPlatform.Failure.applied?(message)
+
         {:error, :failed,
          message
          |> Ehosctl.PlatformReport.failure()
+         |> Failure.added(role_left(applied?, Keyword.get(opts, :ei_stops, false)))
          |> Failure.added(moved_left(name, wanted["version"], opts))
-         |> finished_after_helm(EhosPlatform.Failure.applied?(message), name, wanted, opts)}
+         |> finished_after_helm(applied?, name, wanted, opts)}
     end
   end
+
+  # Before Helm deployed the revision that stops the role, nobody can tell if it runs.
+  defp role_left(false, true),
+    do: " The role ei can still run. While it runs, production data can leave the installation."
+
+  defp role_left(_applied?, _stops?), do: ""
 
   # ehos-tools#1700: a run that stopped after Helm left steps that the same install, run again,
   # does; `:left_after_helm` adds what the command itself left, such as a Secret to delete.
