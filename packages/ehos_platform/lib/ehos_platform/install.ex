@@ -1045,8 +1045,8 @@ defmodule EhosPlatform.Install do
 
   defp second_factor_hash(_none), do: nil
 
-  # `:unusable` for a value that EHOS cannot read as a key. It is none to keep, as for the recovery
-  # kit, but no missing one either: the chart keeps a value that its Secret has.
+  # `:unusable` for a value that `RecoveryKey.pseudonym?/1` does not take. It is none to keep, as for
+  # the recovery kit, but no missing one either: the chart keeps a value that its Secret has.
   defp pseudonym_hash({:ok, %{"data" => %{"key" => key}}}) when is_binary(key) and key != "" do
     with {:ok, bytes} <- Base.decode64(key),
          true <- RecoveryKey.pseudonym?(bytes) do

@@ -59,9 +59,9 @@ defmodule EhosPlatform.RecoveryKey do
   def max_bytes, do: @max_bytes
 
   @doc """
-  Whether EHOS can read `bytes` as the pseudonym key: it takes the space around them away, and
-  needs 32 bytes then. A Secret with fewer holds no key, although the role can still run with the one
-  that it read before.
+  Whether `bytes` are a pseudonym key: EHOS takes the space around them away and needs 32 bytes
+  then, and no kit holds a key of more than `max_bytes/0`. A Secret with another value holds no key,
+  although the role can still run with the one that it read before.
 
       iex> key = String.duplicate("k", 32)
       iex> EhosPlatform.RecoveryKey.pseudonym?(key <> "\\n")
@@ -152,8 +152,7 @@ defmodule EhosPlatform.RecoveryKey do
 
   defp expected?(_held, _target, _named, _opts), do: {:ok, true}
 
-  # `held/3`'s data of the Secret of the key. A kit with a value that EHOS cannot read would look
-  # complete, and hold no key.
+  # `held/3`'s data of the Secret of the key. A kit with a value that is no key would look complete.
   defp pseudonym(nil, false, _named), do: {[], nil}
   defp pseudonym(nil, true, named), do: {[], lacks(named, false)}
 

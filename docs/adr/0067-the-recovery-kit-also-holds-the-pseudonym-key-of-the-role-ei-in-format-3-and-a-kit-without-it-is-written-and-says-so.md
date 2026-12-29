@@ -63,19 +63,23 @@ For `--force`, where a file has the name of the new kit:
 Chosen: **write the kit, say so, and warn where the key must be there**, **format 3 for a kit with the
 key alone**, and **keep the file that is there under another name**.
 
-**The key.** The member `ehos-keys.d/ei-pseudonym` has the exact bytes of the field `key` of the
-Secret that `ei.pseudonymKey.existingSecret` names, else of the chart's, `ehos-ei-pseudonym-key`. It is
-in the kit whenever the cluster has it, also while the role is off. The rules of T-64 for the names stay:
-a name that cannot be read exactly, and a later revision that did not succeed and names another
-Secret, refuse the kit. So does this key, when it changed, came or went while `age` asked. The record in
-the cluster has the field `ei-pseudonym-sha256`.
+**The key.** The member `ehos-keys.d/ei-pseudonym` has the exact bytes of the field `key` of the Secret
+that `ei.pseudonymKey.existingSecret` names, else of the chart's, `ehos-ei-pseudonym-key`. It is in the
+kit whenever the cluster has it, also while the role is off. A value counts as the key only if EHOS
+takes it: at least 32 bytes, without the white space around them. Else a kit could name the key and
+have none. `ehosctl` also has a limit of its own, 4096 bytes. Any other value is a missing key. The
+rules of T-64 for the names stay: a name that cannot be read exactly, and a later revision that did not
+succeed and names another Secret, refuse the kit. So does this key, when it changed, came or went while
+`age` asked. The record in the cluster has the field `ei-pseudonym-sha256`.
 
-**Without it.** Where the role is off, the release names no Secret for the key, the chart's Secret is not
-there, and the record in the cluster names no such key in the last kit, the command says that the kit
-holds no pseudonym key. Everywhere else, a missing key is a warning, which `--json` has too. It names the
-Secret, and says to put the key back, unless a person removed it on purpose: before an `install` or an
-`upgrade` where the role runs, and before the role runs again where it is off. Without the key, the chart
-makes another one in its own Secret, and the role does not start where the release names a Secret.
+**Without it.** Where the role does not run, the release names no Secret for the key, the chart's
+Secret is not there, and the record in the cluster names no such key in the last kit, the command says
+that the kit holds no pseudonym key. An EHOS from before the role ignores the setting that turns it on.
+So where the values have nothing for the key, the Deployment of the role tells if it runs. Everywhere
+else, a missing key is a warning, which `--json` has too. It names the Secret, and says to put the key
+back, unless a person removed it on purpose: before an `install` or an `upgrade` where the role runs,
+and before the role runs again where it is off. Without the key, the chart makes another one in its own
+Secret, and the role does not start where the release names a Secret.
 
 **The earlier kit.** The command gives no time after which a person can remove it: it can hold the only
 key that opens an older snapshot of OpenBao or an older copy of the governance database. It can also hold
