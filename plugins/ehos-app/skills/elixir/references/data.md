@@ -40,12 +40,18 @@ Repo.all(from o in Order, as: :order, where: exists(lines), order_by: o.placed_a
 them in batches, inside a transaction. The owner takes the function that each row goes to:
 
 ```elixir
+@export_timeout_ms :timer.minutes(10)
+
 def each_order(fun) when is_function(fun, 1) do
   export = fn -> {:ok, Order |> Repo.stream() |> Enum.each(fun)} end
-  {:ok, :ok} = Repo.transact(export, timeout: :infinity)
+  {:ok, :ok} = Repo.transact(export, timeout: @export_timeout_ms)
   :ok
 end
 ```
+
+The export holds a connection of the pool until its last row. So `fun` writes to a file, and never
+to an outside system or a browser: a few people on a slow network would hold every connection. An
+export that a person starts is an Oban job that writes the file, and the page gives the link.
 
 `test/conventions_test.exs` holds this: it fails when a module that is not a table's owner uses
 `Ecto.Query`. Modules written before the rule are listed there, and the list only shrinks.
