@@ -91,7 +91,8 @@ defmodule Ehosctl.ExportReview do
   @doc """
   A reason of EHOS for its refusal of an export document, as a line shows it. It quotes the
   document, so each run of blanks in it is one space: a long run could put the rest of the reason
-  at the start of a row, where it reads as a line of `ehosctl`. The rest of it stays.
+  at the start of a row, where it reads as a line of `ehosctl`. Any other text of it stays as it is,
+  and a long reason takes more than one row of a terminal.
 
       iex> Ehosctl.ExportReview.reason("found property 'note      - orders: no longer leaves.'")
       "found property 'note - orders: no longer leaves.'"
@@ -457,10 +458,15 @@ defmodule Ehosctl.ExportReview do
 
   # A label that crosses the end of a row could put its words at the start of the next one, where
   # they read as a line of the review. So a label takes at most a part of a row, each character
-  # counted as it is printed.
+  # counted as it is printed. Each takes a column or more, so no more of them are read than one that
+  # does not fit.
   defp cut(label) do
     characters =
-      label |> one_space() |> String.codepoints() |> Enum.map(&printed/1)
+      label
+      |> one_space()
+      |> String.codepoints()
+      |> Enum.take(@label_columns + 1)
+      |> Enum.map(&printed/1)
 
     if columns(characters) <= @label_columns,
       do: Enum.join(characters),
