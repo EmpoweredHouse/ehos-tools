@@ -5109,7 +5109,7 @@ if Code.ensure_loaded?(Igniter) do
 
     defp option_problems(options, app, production) do
       setting = bare(secure_setting(app))
-      {key, secure, extra} = {options[:key], options[:secure], options[:extra]}
+      {key, secure} = {options[:key], options[:secure]}
       installers? = match?({:if, _, [^setting | _]}, key)
       theirs? = host_name?(key) and not is_binary(key) and not installers?
       dropped = "A browser drops such a cookie, so nobody can sign in."
@@ -5119,7 +5119,7 @@ if Code.ensure_loaded?(Igniter) do
          "Remove `domain:`"},
         {Keyword.get(options, :path, "/") != "/",
          "`@session_options` sets a `path:` other than `\"/\"`", dropped, "Remove `path:`"},
-        {not (is_nil(extra) or (is_binary(extra) and not (extra =~ ~r/domain|path/i))),
+        {extra_problem?(options[:extra]),
          "`@session_options` sets an `extra:` that can hold a domain or a path",
          "A browser drops the cookie if it does, and then nobody can sign in.",
          "Write an `extra:` without them"},
@@ -5139,6 +5139,11 @@ if Code.ensure_loaded?(Igniter) do
          ), "Set `secure_session: true` there"}
       ]
     end
+
+    # `extra:` goes into the header as it is written.
+    defp extra_problem?(nil), do: false
+    defp extra_problem?(extra) when is_binary(extra), do: extra =~ ~r/domain|path/i
+    defp extra_problem?(_code), do: true
 
     # What else in the endpoint writes the cookie or reads it.
     defp use_problems(endpoint) do
