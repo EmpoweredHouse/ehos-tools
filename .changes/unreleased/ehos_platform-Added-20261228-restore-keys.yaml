@@ -1,9 +1,0 @@
-project: ehos_platform
-kind: Added
-body: |-
-    `EhosPlatform.Install.chart_key_secrets/0` gives the names of the Secrets that the chart makes
-      for OpenBao's key and for the key of second factors.
-time: 2026-12-28T18:48:40.853872+01:00
-custom:
-    Breaking: "No"
-    Issue: EmpoweredHouse/ehos-tools#1820

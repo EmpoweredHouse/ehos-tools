@@ -92,7 +92,7 @@ defmodule ConventionsTest do
   # A read model's projection and a query read their read model's table, as their contract says;
   # a decider, a policy or an effect that queries a table is a stray like any other module.
   defp contract_part?(module) do
-    Code.ensure_loaded?(module) and function_exported?(module, :__eh_os_implementation__, 0) and
-      module.__eh_os_implementation__().kind in [:read_model, :query]
+    Code.ensure_loaded?(module) and function_exported?(module, :__ehos_implementation__, 0) and
+      module.__ehos_implementation__().kind in [:read_model, :query]
   end
 end
