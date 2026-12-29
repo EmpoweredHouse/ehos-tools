@@ -53,7 +53,8 @@ an example; this file is what holds here.
   on an input that can be hidden: the browser refuses to send the form and shows nothing.
 - **The database sorts, limits, filters and counts**, in the owner's query, not `Enum` after
   `Repo.all/1`. Rows that arrive together are written together, a page or a file in one
-  `Repo.insert_all/3`, not one `Repo.insert/2` for each row. A filter on the rows that belong to a
+  `Repo.insert_all/3`, not one `Repo.insert/2` for each row. Its error quotes the row, so rows from
+  outside pass a changeset that checks what the table checks. A filter on the rows that belong to a
   row asks `exists/1`, not a `join` with `distinct`. An export of a table is a `Repo.stream/2`.
 - **A refused statement ends its transaction**, also as an `{:error, changeset}`. Where the work goes
   on after a refusal, that statement has `on_conflict:` or `mode: :savepoint`.

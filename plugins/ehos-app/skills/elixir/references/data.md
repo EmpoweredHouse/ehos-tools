@@ -115,7 +115,8 @@ end
   row is written.
 - **What it raises quotes the whole row**, a person's data with it, in the log and in `oban_jobs`.
   So the changeset checks what the table checks, `null: false` and each `check` included, and a
-  unique index has its `on_conflict:`.
+  unique index has its `on_conflict:`. Where a foreign key or a second unique index can refuse a
+  value from outside, the row goes through `Repo.insert/2`, with the constraint in the changeset.
 - PostgreSQL takes 65,535 parameters in one statement. More rows than that go through
   `Enum.chunk_every/2`.
 
