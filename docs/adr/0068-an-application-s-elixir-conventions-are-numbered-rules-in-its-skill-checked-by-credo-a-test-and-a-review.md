@@ -124,7 +124,7 @@ These conventions are in the written set, and we did not take them:
 - Bad, because reviews have more findings, also in existing applications, and authors will decline
   some. We accept this, because no tool checks rule 15, the rule behind the faster query. As a P2,
   a break of it would not hold back a pull request.
-- Bad, because the skill with its reference pages grows from 40 to 61 KB. An assistant reads the
+- Bad, because the skill with its reference pages grows from 40 to 64 KB. An assistant reads the
   rules and the page for the code that it writes, not every page.
 
 ### Confirmation
