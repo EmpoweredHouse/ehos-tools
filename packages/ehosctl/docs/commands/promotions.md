@@ -202,6 +202,24 @@ starts to leave. If the contract no longer marks a value of the old view as pers
 old view shows the mark. The old view does not show the other 2 marks. `--json` gives the contract and
 the read model of each view.
 
+Another value can take the place of a value in the same way, in a view that keeps its read model. It
+is another value when one of these is different:
+
+- its type in the contract;
+- what it names;
+- its mark for free text or for an identifier.
+
+The review then shows the old value and, right after it, the new value:
+
+```text
+  - seller_id: it used to leave as a pseudonym. Another value takes its place, under the same name.
+    Label: "Seller".
+  - seller_id: starts to leave as a pseudonym. It is another value than before, under the same name.
+    Label: "Seller".
+```
+
+Read the new value as a value that starts to leave.
+
 For some of these changes, the person who approves the promotion must hold both
 `ehos.release.approve` and `ehos.application.register` in production. The review then names each
 value that is a reason:

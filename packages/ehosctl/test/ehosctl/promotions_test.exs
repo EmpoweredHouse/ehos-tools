@@ -971,6 +971,48 @@ defmodule Ehosctl.PromotionsTest do
              """
     end
 
+    # A value of another type, or one that names another thing, in a view that keeps its read model.
+    # Each of the first two pairs leaves the same way on both sides.
+    test "says that another value takes the place of a value under the same name",
+         %{provider: provider, opts: opts} do
+      fields = [
+        stopped("note", "plain", %{"personal" => true}),
+        value("note", %{"free_text" => true}),
+        stopped("seller_id", "pseudonym", %{}),
+        value("seller_id", %{"to" => "pseudonym"}),
+        stopped("delivery", "plain", %{"path" => ["area"]}),
+        value("delivery", %{"path" => ["area"], "to" => "pseudonym"}),
+        value("delivery", %{"path" => ["driver_ref"], "to" => "pseudonym"}),
+        stopped("delivery", "pseudonym", %{"path" => ["courier_ref"]})
+      ]
+
+      export = %{ei_export() | "views" => [view("orders", "changes", fields)], "widens" => false}
+      api(provider, "GET", @review_path, 200, exporting(export))
+
+      {0, stdout, ""} = ehosctl(["promotions", "show", @promotion], opts)
+
+      assert recipients(stdout) == """
+             - orders: already leaves the installation.
+               Label: "Label of orders".
+               - note: it used to leave as it is. Another value takes its place, under the same name. Personal data.
+                 Label: "Label of note".
+               - note: starts to leave as it is. It is another value than before, under the same name. Free text: names inside it leave as they are.
+                 Label: "Label of note".
+               - seller_id: it used to leave as a pseudonym. Another value takes its place, under the same name.
+                 Label: "Label of seller_id".
+               - seller_id: starts to leave as a pseudonym. It is another value than before, under the same name.
+                 Label: "Label of seller_id".
+               - delivery.area: it used to leave as it is. Another value takes its place, under the same name.
+                 Label: "Label of delivery".
+               - delivery.area: starts to leave as a pseudonym. It is another value than before, under the same name.
+                 Label: "Label of delivery".
+               - delivery.driver_ref: starts to leave as a pseudonym.
+                 Label: "Label of delivery".
+               - delivery.courier_ref: no longer leaves.
+                 Label: "Label of delivery".
+             """
+    end
+
     test "says how each value leaves when its way out, its mark or its view's documents change",
          %{provider: provider, opts: opts} do
       fields = [

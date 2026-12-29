@@ -8,6 +8,8 @@ defmodule Ehosctl.ExportReview do
   read from production. A value of it leaves as it is (`plain`) or as a pseudonym (`pseudonym`).
   EHOS lists only what changes. When another read model takes the place of a view under the same
   name, it lists the old view, which stops, and the new one, which starts, each with every value.
+  When another value takes the place of a value in a view that keeps its read model, it lists the
+  old value and the new one in the same way.
   It marks personal data, free text, and an identifier when the contract does not say whose it is,
   and each value for which the approver needs the right to register the application (`widens`). A
   side whose document EHOS refused (`paused`), or that has none (`none`), lets no view leave. The
@@ -218,13 +220,13 @@ defmodule Ehosctl.ExportReview do
 
     named_first("- ", [view["view"]], said, view["label"]) ++
       if(documents, do: ["  Recipients used to read it as documents too."], else: []) ++
-      Enum.flat_map(values, &old_value/1)
+      Enum.flat_map(values, &old_value(&1, []))
   end
 
-  defp old_value(%{"from" => from} = value) do
+  defp old_value(%{"from" => from} = value, place) do
     said =
-      ["it used to leave #{how(from)}." | unknown([from])] ++
-        personal(value) ++ later_changes(value["change"])
+      ["it used to leave #{how(from)}." | place] ++
+        unknown([from]) ++ personal(value) ++ later_changes(value["change"])
 
     named_first("  - ", [value["field"] | value["path"]], said, value["label"])
   end
@@ -232,8 +234,20 @@ defmodule Ehosctl.ExportReview do
   defp view(%{"change" => change, "fields" => values} = view, place) do
     named_first("- ", [view["view"]], [left(change) | place], view["label"]) ++
       Enum.map(documents(change, view["document"]), &("  " <> &1)) ++
-      Enum.flat_map(values, &value(change, &1))
+      Enum.flat_map(placed(values), &value(change, &1))
   end
+
+  # Each value, and whether it is one whose place another takes (`:old`) or the one that takes it
+  # (`:new`). EHOS gives the two next to each other, as it gives two such views.
+  defp placed([
+         %{"change" => "stops", "field" => field, "path" => path} = old,
+         %{"change" => "starts", "field" => field, "path" => path} = new
+         | values
+       ]),
+       do: [{old, :old}, {new, :new} | placed(values)]
+
+  defp placed([value | values]), do: [{value, nil} | placed(values)]
+  defp placed([]), do: []
 
   defp left("starts"), do: "starts to leave the installation."
   defp left("stops"), do: "no longer leaves the installation."
@@ -258,13 +272,20 @@ defmodule Ehosctl.ExportReview do
 
   defp documents(_change, _neither), do: []
 
-  defp value(view_change, value) do
+  # Both values of one name can leave the same way, so the line of each says that they are two.
+  defp value(_view_change, {value, :old}),
+    do: old_value(value, ["Another value takes its place, under the same name."])
+
+  defp value(view_change, {value, place}) do
     said =
-      [leaves(view_change, value) | later_exits(value)] ++
-        marks(value) ++ later_changes(value["change"])
+      [leaves(view_change, value) | another(place)] ++
+        later_exits(value) ++ marks(value) ++ later_changes(value["change"])
 
     named_first("  - ", [value["field"] | value["path"]], said, value["label"])
   end
+
+  defp another(:new), do: ["It is another value than before, under the same name."]
+  defp another(nil), do: []
 
   # Of the ways out that the line names: it names none of a value that no longer leaves.
   defp later_exits(%{"to" => nil}), do: []
