@@ -86,7 +86,7 @@ The same in a controller with a fallback controller: `mix phx.gen.json` writes a
 in `create`, `update` and `delete`. Write the `case`, and hand the failure on as it is:
 
 ```elixir
-case Shop.Orders.current().place(params) do
+case Shop.Orders.current().place(conn.assigns.actor, params) do
   {:ok, %Order{} = order} -> conn |> put_status(:created) |> render(:show, order: order)
   {:error, reason} -> {:error, reason}
 end
