@@ -17,8 +17,9 @@ defmodule <%= inspect(@module) %> do
   defp bus_spec({EhosContract.Bus.Local, opts}), do: EhosContract.Bus.Local.child_spec(opts)
   defp bus_spec(EhosContract.Bus.Local), do: EhosContract.Bus.Local.child_spec([])
 
-  # No bus, `nil`, or an adapter that needs no process of its own here, alone or with its options.
-  defp bus_spec(bus) when is_atom(bus) or is_tuple(bus),
+  # No bus, or an adapter that needs no process of its own here. A setting of another shape is the
+  # engine's to refuse: it can hold a credential, which the engine does not quote.
+  defp bus_spec(_adapter),
     do: %{id: EhosContract.Bus.Local, start: {__MODULE__, :start_link, []}}
 
   @doc false

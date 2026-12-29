@@ -128,6 +128,44 @@ defmodule Mix.Tasks.EhosApp.InstallTest.SupervisionTree do
              {EhosContract.Auth.Development, [url: "http://localhost:4000"]}
              """
     end
+
+    @tag :tmp_dir
+    test "starts the bus in memory where the setting names it, and quotes no other setting", %{
+      tmp_dir: dir
+    } do
+      # The engine's bus in place of the package, which is not a dependency here.
+      File.write!(Path.join(dir, "engine.exs"), """
+      defmodule EhosContract.Bus.Local do
+        def child_spec(opts), do: {:in_memory, opts}
+      end
+      """)
+
+      File.write!(Path.join(dir, "bus.ex"), content(installed(), "lib/test/in_memory_bus.ex"))
+
+      assert bus_spec_with(dir, "EhosContract.Bus.Local") == {"{:in_memory, []}\n", 0}
+
+      assert bus_spec_with(dir, "{EhosContract.Bus.Local, name: :a}") ==
+               {"{:in_memory, [name: :a]}\n", 0}
+
+      # The last has the shape the engine refuses, without a word on what it holds.
+      for bus <- ["nil", "{EhosBus, url: :a}", ~s([adapter: EhosBus, password: "s3cret"])] do
+        assert {spec, 0} = bus_spec_with(dir, bus)
+        assert spec =~ "{Test.InMemoryBus, :start_link, []}"
+        refute spec =~ "s3cret"
+      end
+    end
+  end
+
+  # What the generated `child_spec/1` answers where `bus:` is `setting`, in a process of its own,
+  # so that this one's configuration stays as it is.
+  defp bus_spec_with(dir, setting) do
+    script = """
+    Application.put_env(:ehos_contract, :bus, #{setting})
+    IO.inspect(Test.InMemoryBus.child_spec([]))
+    """
+
+    args = ["-r", "engine.exs", "-r", "bus.ex", "-e", script]
+    System.cmd("elixir", args, cd: dir, stderr_to_stdout: true)
   end
 
   # The application's children, one a line, as written, without their indentation.
