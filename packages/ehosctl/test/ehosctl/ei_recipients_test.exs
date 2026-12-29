@@ -120,12 +120,25 @@ defmodule Ehosctl.EiRecipientsTest do
       for recipient <- [
             @recipient,
             %{@recipient | "keys" => [], "lastEnd" => nil},
-            Map.delete(%{@recipient | "keys" => []}, "lastEnd")
+            Map.delete(%{@recipient | "keys" => []}, "lastEnd"),
+            # The list, and the removal of a key, need no such time.
+            %{@recipient | "keys" => [], "lastEnd" => "soon"}
           ] do
         listed(provider, [recipient])
         assert {0, list, ""} = ehosctl(~w(ei-recipients), opts)
         refute list =~ "no live key"
       end
+    end
+
+    # A line break in a name would otherwise print a line that EHOS did not give.
+    test "quotes what a terminal acts on in the name of a recipient",
+         %{provider: provider, opts: opts} do
+      listed(provider, [%{@recipient | "name" => "EI\nThe recipients read at", "keys" => []}])
+      assert {0, list, ""} = ehosctl(~w(ei-recipients), opts)
+
+      assert [_columns, row, "", line, _read_at, ""] = String.split(list, "\n")
+      assert row =~ ~S("EI\nThe recipients read at"  <none>)
+      assert line =~ ~S("EI\nThe recipients read at" has no live key. Without an Enterprise)
     end
 
     test "says how a recipient gets there when there is none", %{provider: provider, opts: opts} do
@@ -158,7 +171,6 @@ defmodule Ehosctl.EiRecipientsTest do
             %{"recipients" => [Map.delete(@recipient, "keys")]},
             %{"recipients" => [%{@recipient | "keys" => [%{@key | "notAfter" => "soon"}]}]},
             %{"recipients" => [%{@recipient | "id" => ".."}]},
-            %{"recipients" => [%{@recipient | "lastEnd" => "soon"}]},
             %{"recipients" => nil},
             %{}
           ] do

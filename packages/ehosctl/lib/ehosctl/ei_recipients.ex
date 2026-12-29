@@ -519,7 +519,6 @@ defmodule Ehosctl.EiRecipients do
     do:
       is_binary(id) and not Api.is_nameless(id) and is_binary(name) and
         (is_nil(recipient["address"]) or is_binary(recipient["address"])) and
-        (is_nil(recipient["lastEnd"]) or time?(recipient["lastEnd"])) and
         Enum.all?(keys, &key?/1)
 
   defp recipient?(_recipient), do: false
@@ -602,11 +601,12 @@ defmodule Ehosctl.EiRecipients do
   end
 
   # Without a license, EHOS makes no key that ends later than each one the recipient ever had, also a
-  # removed one, which no row shows. The shortest key lives a day.
-  defp no_live_key(%{"lastEnd" => last} = recipient) when is_binary(last) do
-    if Enum.any?(recipient["keys"], &live?/1),
-      do: [],
-      else: ["#{Refusal.shown(recipient["name"])} has no live key. #{another_until(last)}"]
+  # removed one, which no row shows. The shortest key lives a day. A time that ehosctl cannot read
+  # leaves the line out alone: refused, it would keep a person from the removal of a key.
+  defp no_live_key(%{"keys" => keys, "lastEnd" => last} = recipient) do
+    if time?(last) and not Enum.any?(keys, &live?/1),
+      do: ["#{Refusal.shown(recipient["name"])} has no live key. #{another_until(last)}"],
+      else: []
   end
 
   defp no_live_key(_recipient), do: []

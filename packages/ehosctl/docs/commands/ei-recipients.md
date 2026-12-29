@@ -124,8 +124,8 @@ The recipients read at https://ei.ehos.client.example/.
 ```
 
 A key that ended stays in the list as `ended`, until you remove it. If a recipient has no live key, a
-line under the table says when a new key must end without an Enterprise license. If the installation
-does not run the role, the list says so.
+line under the table says so. It also says when a new key must end without an Enterprise license, or
+that a new key needs one. If the installation does not run the role, the list says so.
 
 ## See what applications export
 
