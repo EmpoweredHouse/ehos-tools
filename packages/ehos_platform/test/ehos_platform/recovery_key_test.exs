@@ -178,14 +178,17 @@ defmodule EhosPlatform.RecoveryKeyTest do
     # defaults of such a chart in one that runs the role (`--reuse-values`).
     test "tells by the Deployment if the role ei runs, where the values have nothing for its key",
          %{opts: opts} do
-      values = Map.put(@values, "ei", %{"enabled" => true})
+      nothing = %{"enabled" => true}
       lacks = %{secret: "ehos-ei-pseudonym-key", empty: false, ei: true, own: false}
 
-      for {deployments, lacking} <- [
-            {["ehos-governance"], nil},
-            {["ehos-governance", "ehos-ei"], lacks},
-            {:unread, lacks}
+      for {ei, deployments, lacking} <- [
+            {nothing, ["ehos-governance"], nil},
+            {nothing, ["ehos-governance", "ehos-ei"], lacks},
+            {nothing, :unread, lacks},
+            # Values for the key are enough: a Deployment that somebody deleted comes back.
+            {ei(true), ["ehos-governance"], lacks}
           ] do
+        values = Map.put(@values, "ei", ei)
         mock_cluster([{1, "deployed", values}], chart_secrets(), deployments)
         assert {:ok, [_current, _second_factor], ^lacking} = RecoveryKey.read(opts)
       end

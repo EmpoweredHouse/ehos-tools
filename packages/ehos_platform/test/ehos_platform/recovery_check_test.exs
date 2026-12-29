@@ -164,14 +164,17 @@ defmodule EhosPlatform.RecoveryCheckTest do
     # defaults of such a chart in one that runs the role (`--reuse-values`).
     test "tell by the Deployment if the role ei runs, where the values have nothing for its key",
          context do
-      revisions = [{1, "deployed", Map.put(@values, "ei", %{"enabled" => true})}]
+      nothing = %{"enabled" => true}
       lacks = %{secret: @pseudonyms, empty: false, ei: true, own: false}
 
-      for {deployments, lacking} <- [
-            {["ehos-governance"], nil},
-            {["ehos-governance", "ehos-ei"], lacks},
-            {:unread, lacks}
+      for {ei, deployments, lacking} <- [
+            {nothing, ["ehos-governance"], nil},
+            {nothing, ["ehos-governance", "ehos-ei"], lacks},
+            {nothing, :unread, lacks},
+            # Values for the key are enough: a Deployment that somebody deleted comes back.
+            {ei(true), ["ehos-governance"], lacks}
           ] do
+        revisions = [{1, "deployed", Map.put(@values, "ei", ei)}]
         check = both(cluster(revisions: revisions, deployments: deployments), context)
 
         assert check.lacking == lacking
