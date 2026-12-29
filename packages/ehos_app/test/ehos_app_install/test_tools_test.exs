@@ -663,6 +663,16 @@ defmodule Mix.Tasks.EhosApp.InstallTest.TestTools do
       assert notices(own, "test/conventions_test.exs is as") == []
     end
 
+    test "leaves a configuration of Credo that does not parse to the project" do
+      # Put on the disk of the test project, since `replace_file/3` would parse it.
+      project = apply_igniter!(installed())
+      files = Map.put(project.assigns.test_files, ".credo.exs", "%{configs: [\n")
+      igniter = project |> Igniter.assign(:test_files, files) |> install_on()
+
+      assert notices(igniter, ".credo.exs is as") == []
+      assert apply_igniter!(igniter).assigns.test_files[".credo.exs"] == "%{configs: [\n"
+    end
+
     test "says what the conventions test now checks where Credo's configuration is the project's" do
       earlier = "defmodule ConventionsTest do\n  @own_tables []\nend\n"
 

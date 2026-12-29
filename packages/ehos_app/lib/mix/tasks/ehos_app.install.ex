@@ -5998,10 +5998,14 @@ if Code.ensure_loaded?(Igniter) do
       |> Enum.all?(&(String.trim(&1) == "" or String.starts_with?(String.trim(&1), "#")))
     end
 
-    # From the project where this run has not read it, and `""` where there is none.
+    # From the project where this run has not read it, and `""` where there is none. Read as text:
+    # as Elixir, a file that does not parse would raise, and end the run with no word on which.
     defp read_file(igniter, path) do
       if Igniter.exists?(igniter, path),
-        do: igniter |> Igniter.include_existing_file(path) |> file_content(path),
+        do:
+          igniter
+          |> Igniter.include_existing_file(path, source_handler: Rewrite.Source)
+          |> file_content(path),
         else: ""
     end
 
