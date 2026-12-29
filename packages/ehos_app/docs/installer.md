@@ -181,6 +181,9 @@ own, `start/2` also sets up OpenTelemetry, before the children start.
   `CLAUDE.md` that loads it. Coding agents read the rules of EHOS first. If an earlier version put
   the section of EHOS above the rules of Phoenix, the rules stay. The installer says how to move
   them.
+- **`docs/phoenix.md`.** The installer corrects one line of the rules of Phoenix, also in a file that
+  an earlier version moved: `stream(…, at: -1)` appends, and `at: 0` prepends. The rest stays as
+  Phoenix wrote it.
 - **`VISION.md`.** It starts with a section on what EHOS is and where the application sits in it.
   Each change starts from the vision.
 - **`DEVELOPMENT.md`.** It holds the cycle of development, contract first, and how to run, build,

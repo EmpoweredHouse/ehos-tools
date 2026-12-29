@@ -2532,9 +2532,15 @@ if Code.ensure_loaded?(Igniter) do
       end
     end
 
+    # The line of Phoenix's rules that calls an append a prepend: `at: -1` is the default of
+    # `stream/4`, which appends, and `at: 0` prepends (ehos-tools#1930).
+    @phoenix_prepend "prepend to stream - `stream(socket, :messages, [new_msg], at: -1)`"
+    @prepend "prepend to stream - `stream(socket, :messages, [new_msg], at: 0)`"
+
     # Phoenix 1.8 writes its rules for agents into `AGENTS.md`, about 450 lines of them. They
-    # move to `docs/phoenix.md` as Phoenix wrote them, so that the root file stays short and
-    # points to them. Returns whether they were moved.
+    # move to `docs/phoenix.md` as Phoenix wrote them but for the line above, so that the root
+    # file stays short and points to them. An earlier version moved that line too, so a file that
+    # is there is corrected while it has it. Returns whether the rules were moved.
     defp move_phoenix_rules(igniter) do
       igniter = Igniter.include_existing_file(igniter, "AGENTS.md")
 
@@ -2542,11 +2548,35 @@ if Code.ensure_loaded?(Igniter) do
            {:ok, source} <- Rewrite.source(igniter.rewrite, "AGENTS.md"),
            content = Rewrite.Source.get(source, :content),
            true <- phoenix?(content) do
-        {Igniter.create_new_file(igniter, "docs/phoenix.md", content), true}
+        {Igniter.create_new_file(igniter, "docs/phoenix.md", with_prepend(content)), true}
       else
-        _ -> {igniter, false}
+        _ -> {correct_prepend(igniter), false}
       end
     end
+
+    defp correct_prepend(igniter) do
+      path = "docs/phoenix.md"
+      igniter = Igniter.include_existing_file(igniter, path)
+
+      case {file_content(igniter, path) =~ @phoenix_prepend, linked?(path)} do
+        {false, _linked?} ->
+          igniter
+
+        {true, false} ->
+          Igniter.update_file(igniter, path, fn source ->
+            Rewrite.Source.update(source, :content, &with_prepend/1)
+          end)
+
+        {true, true} ->
+          Igniter.add_notice(igniter, """
+          #{path} calls `stream(…, at: -1)` a prepend, and it appends. The file is reached through a
+          symbolic link, so the installer did not change it: write `at: 0` on that line of the file
+          the link points to.
+          """)
+      end
+    end
+
+    defp with_prepend(content), do: String.replace(content, @phoenix_prepend, @prepend)
 
     # A project from ehos_app 0.2 has the EHOS section on top of Phoenix's rules, and the rest
     # of that file may be the developer's by now, so the rules are left where they are.
