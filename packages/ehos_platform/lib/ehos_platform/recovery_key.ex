@@ -187,9 +187,9 @@ defmodule EhosPlatform.RecoveryKey do
 
   defp gone(%{empty: true, secret: secret}),
     do:
-      "The Secret #{@namespace}/#{secret} has no key that EHOS can read in its field `key`. EHOS " <>
-        "needs at least #{@min_pseudonym_bytes} bytes there, without the spaces and line breaks " <>
-        "around them."
+      "The Secret #{@namespace}/#{secret} has no key in its field `key`, or one that ehosctl does " <>
+        "not take. EHOS needs at least #{@min_pseudonym_bytes} bytes there, without the spaces and " <>
+        "line breaks around them. ehosctl takes at most #{@max_bytes}."
 
   # With neither, only the record says that there was a key (`expected?/4`). The kit it is of is an
   # earlier one, also for the command that has just written another. The key can have been in a

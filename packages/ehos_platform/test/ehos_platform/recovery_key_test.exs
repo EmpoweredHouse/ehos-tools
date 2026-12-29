@@ -178,8 +178,9 @@ defmodule EhosPlatform.RecoveryKeyTest do
       own = "The cluster has no Secret ehos-system/own-pseudonyms, which holds the key."
 
       unusable =
-        "The Secret ehos-system/own-pseudonyms has no key that EHOS can read in its field `key`. " <>
-          "EHOS needs at least 32 bytes there, without the spaces and line breaks around them."
+        "The Secret ehos-system/own-pseudonyms has no key in its field `key`, or one that " <>
+          "ehosctl does not take. EHOS needs at least 32 bytes there, without the spaces and line " <>
+          "breaks around them. ehosctl takes at most 4096."
 
       chart = "The cluster has no Secret ehos-system/ehos-ei-pseudonym-key, which holds the key."
 
@@ -233,13 +234,23 @@ defmodule EhosPlatform.RecoveryKeyTest do
         {Enum.map(pseudonym, & &1.bytes), lacking && lacking.empty}
       end
 
-      for bytes <- ["\n" <> @pseudonym <> " \r\n", :binary.copy(<<200>>, 32)] do
+      longest = String.duplicate("k", 4096)
+
+      for bytes <- ["\n" <> @pseudonym <> " \r\n", :binary.copy(<<200>>, 32), longest] do
         assert read.(bytes) == {[bytes], nil}
       end
 
       short = String.duplicate("k", 31)
 
-      for bytes <- ["\n", "short", short <> "\n", "\u00A0" <> short, short <> "\u2028"] do
+      # The last one is over ehosctl's own limit.
+      for bytes <- [
+            "\n",
+            "short",
+            short <> "\n",
+            "\u00A0" <> short,
+            short <> "\u2028",
+            longest <> "\n"
+          ] do
         assert read.(bytes) == {[], true}
       end
     end

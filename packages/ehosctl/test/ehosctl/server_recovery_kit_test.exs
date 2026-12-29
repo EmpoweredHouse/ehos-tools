@@ -218,8 +218,8 @@ defmodule Ehosctl.ServerRecoveryKitTest do
 
       assert stderr =~
                "! The recovery kit does not hold the pseudonym key of the role ei.\n  The Secret " <>
-                 "ehos-system/ehos-ei-pseudonym-key has no key that EHOS can read in its field " <>
-                 "`key`. EHOS needs at least 32 bytes there"
+                 "ehos-system/ehos-ei-pseudonym-key has no key in its field `key`, or one that " <>
+                 "ehosctl does not take. EHOS needs at least 32 bytes there"
 
       {:ok, _manifest, _entries, keys} = InstallationCopy.unpack_kit(File.read!(file))
       refute "ei-pseudonym" in Enum.map(keys, & &1.name)
