@@ -141,7 +141,7 @@ same commit, and EHOS cannot check that they do. Do not change the code between 
    `read -rs` waits for the value without showing it, and keeps it out of the history of your shell.
 
    ```sh
-   IFS= read -rs v && printf %s "$v" | ehosctl secrets set <secret> --app <app> --env <app>-try --installation local
+   (unset v; set +ax; IFS= read -rs v && printf %s "$v" | ehosctl secrets set <secret> --app <app> --env <app>-try --installation local)
    ```
 
    If a secret has no value, EHOS refuses the deployment with `secret_unresolved`.
@@ -199,8 +199,10 @@ This way needs more than the first one:
   cluster.
 
 1. In the checkout of eh-os, give the cluster the token. Do this one time for each cluster.
-   Replace `<your GitHub user>` in this command, then run it. It waits for the token and shows no
-   prompt. Paste the token, then press Enter. The terminal does not show the token.
+
+   - Replace `<your GitHub user>` in the command below.
+   - Run the command. It waits for the token and shows no prompt.
+   - Paste the token, then press Enter. The terminal does not show the token.
 
    ```sh
    (unset v; set +ax; IFS= read -rs v && [ -n "$v" ] &&
