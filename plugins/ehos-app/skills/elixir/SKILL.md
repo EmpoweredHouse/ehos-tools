@@ -83,20 +83,21 @@ Each is explained, with an example, in its reference.
     (`<App>.Repo`, another context) in `deps:`. The root exports a context the web calls; the web
     never reaches the repo.
 13. **Code says what it expects**: `struct.field` or `Map.fetch!/2` for a key that must be there
-    (not in settings that hold a secret, which the error prints), `Map.get/3` for one with a default, never `||` as the default of a value that can be `false`.
-    A `case` on a value of the application's own has no `_ ->`: an unexpected one crashes. A
-    catch-all is for input from outside. An id from a URL or an event is cast first: one that is
-    no id is a row that is not there, not a crash.
+    (not in settings that hold a secret, which the error prints), `Map.get/3` for one with a
+    default, never `||` as the default of a value that can be `false`. A `case` on a value of the
+    application's own has no `_ ->`: an unexpected one crashes. A catch-all is for input from
+    outside. An id from a URL or an event is cast first: one that is no id is a row that is not
+    there, not a crash.
 14. **Options and constants are named**: `\\` only on a public function and only for `opts`, read
     with `Keyword.validate!/2`; a number or a text with a meaning is a module attribute with its
     unit (`@link_ttl_seconds`).
 15. **The database sorts, limits, filters and counts**, in the owner's query, not `Enum` after
     `Repo.all/1`. **Rows that arrive together are written together**, a page or a file in one
     `Repo.insert_all/3`, not one `Repo.insert/2` for each row; its error quotes the row, so rows
-    from outside pass a changeset that checks what the table checks. A filter on the rows that belong to
-    a row asks `exists/1`, not a `join` with `distinct`; an export of a table is a stream. In a
-    transaction that goes on after a refusal, the statement that may be refused has `on_conflict:`
-    or `mode: :savepoint`.
+    from outside pass a changeset that checks what the table checks. A filter on the rows that
+    belong to a row asks `exists/1`, not a `join` with `distinct`; an export of a table is a stream.
+    In a transaction that goes on after a refusal, the statement that may be refused has
+    `on_conflict:` or `mode: :savepoint`.
 16. **A migration is made by its generator**: `mix ecto.gen.migration <name>`, or
     `mix ehos_contract.gen.migration` for a read model's table. Its version is the time the
     command ran, never a number written or rounded by hand: two branches can write the same one,

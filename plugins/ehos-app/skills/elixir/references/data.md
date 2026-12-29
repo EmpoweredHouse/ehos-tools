@@ -57,7 +57,7 @@ one holds a connection. The page gives the link, and its route asks whose export
 writes under `/tmp` alone, which is limited and is empty after a deployment: delete the file after a
 time, and let the person ask for it again.
 
-`test/conventions_test.exs` holds this: it fails when a module that is not a table's owner uses
+`test/conventions_test.exs` holds the ownership: it fails when a module that owns no table uses
 `Ecto.Query`. Modules written before the rule are listed there, and the list only shrinks.
 
 A read model the engine projects is a contract's part, and the contract says who reads it. Its
