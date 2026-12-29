@@ -295,7 +295,9 @@ T-04 made `e2e` wait for a release because a macOS runner cost ten times as much
 on a private repository. This repository is public, and GitHub does not bill the standard hosted
 runners `ci.yml` uses, but `e2e` still waits, for the time it takes
 ([T-46](docs/adr/0046-on-a-public-repository-e2e-still-waits-for-a-release-because-of-the-time-it-takes-not-its-cost.md)):
-on macOS x64 it took 15 to 37 minutes in the release runs of 2 and 3 December 2026.
+on macOS x64 it took 56 to 69 minutes in the runs that finished between 13 and 28 December 2026,
+and a limit of 75 stopped three others, because Homebrew compiles PostgreSQL there
+([#1899](https://github.com/EmpoweredHouse/ehos-tools/issues/1899)).
 A pull request that changes what goes into a binary (`packages/ehosctl`'s `lib/`, `config/`,
 `rel/`, `priv/`, `mix.exs`, `mix.lock` or `.tool-versions`, `packages/ehos_platform`'s `lib/`,
 `priv/` or `mix.exs` and `packages/ehos_tunnel`'s `lib/` or `mix.exs`, which it compiles in, the

@@ -1,0 +1,8 @@
+project: ehos_app
+kind: Security
+body: |-
+    In production, the name of the session cookie starts with `__Host-`, so another application of the same installation cannot set the cookie. Before, that application could put a person into a session of its choice. In development and tests, the name stays the same. An upgrade also changes the name in a project made before. After the next deployment, each person signs in again one time. The installer does not change the name if the cookie has a `domain:`, a `path:` other than `"/"`, or a `secure:` or `key:` that the project computes. A warning then says what to do.
+time: 2026-12-29T03:21:21.593376+01:00
+custom:
+    Breaking: "No"
+    Issue: EmpoweredHouse/ehos-tools#856
