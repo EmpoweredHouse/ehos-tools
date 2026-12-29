@@ -182,6 +182,9 @@ if Code.ensure_loaded?(Igniter) do
     # The record of every event's fields the engine keeps beside `mix.lock`.
     @schema_lock "ehos_contract.lock"
 
+    # What a browser asks of a cookie so named: Secure, the path `/`, and no domain.
+    @host_prefix "__Host-"
+
     # The ports the endpoints listen on and `ehos.yaml` declares. EHOS gives no `PORT`: it
     # reads these from `ehos.yaml` (eh-os D-56), so both come from here.
     @web_port 4000
@@ -4940,6 +4943,7 @@ if Code.ensure_loaded?(Igniter) do
 
         igniter
         |> encrypted_session(app, endpoint)
+        |> host_session(app, endpoint)
         |> sign_in_routes(router)
         |> development_routes(router, development?)
         |> sign_in_components(placed?, components, web)
@@ -4993,9 +4997,7 @@ if Code.ensure_loaded?(Igniter) do
     # A `secure:` already there is the project's, and stays, but for a literal `false`, which would
     # send the cookie over plain http in production too: it gets the production setting.
     defp secure_cookie(zipper, app) do
-      secure =
-        quote(do: Application.compile_env(unquote(app), [__MODULE__, :secure_session], false))
-
+      secure = secure_setting(app)
       code = Macro.to_string(secure)
 
       Igniter.Code.Keyword.set_keyword_key(zipper, :secure, secure, fn value ->
@@ -5004,6 +5006,138 @@ if Code.ensure_loaded?(Igniter) do
           false -> {:ok, Igniter.Code.Common.replace_code(value, code)}
           _theirs -> {:ok, value}
         end
+      end)
+    end
+
+    defp secure_setting(app),
+      do: quote(do: Application.compile_env(unquote(app), [__MODULE__, :secure_session], false))
+
+    # Every application of an installation is under the installation's host, so another one can set
+    # a cookie of this one's name with that host as its `Domain`, and a person then works in a
+    # session of its choosing (ehos-tools#856). A browser takes a cookie named `__Host-` only when
+    # it is Secure, has the path `/` and no domain, and drops any other, which would leave nobody
+    # able to sign in. So the name follows the setting that makes the cookie Secure, and a cookie
+    # that may not meet the rest keeps its name, with a warning.
+    defp host_session(igniter, app, endpoint) do
+      Igniter.Project.Module.find_and_update_module!(igniter, endpoint, fn zipper ->
+        with {:ok, list} <- Igniter.Code.Common.move_to(zipper, &session_options?/1),
+             {:ok, list} <- attribute_value(list),
+             options = bare(Sourceror.Zipper.node(list)),
+             true <- Keyword.keyword?(options),
+             problem = host_problem(options, bare(Sourceror.Zipper.node(zipper)), app),
+             :ok <- host_name(host_name?(options[:key]), problem, endpoint) do
+          host_key(list, options, app)
+        else
+          {:warning, warning} -> {:warning, warning}
+          # The name is the project's own, or `encrypted_session/3` has warned that there is no
+          # such list.
+          _ -> {:ok, zipper}
+        end
+      end)
+    end
+
+    # Whether the installer writes the name: `:ok`, a warning, or `:theirs` for a name that has the
+    # prefix and that nothing shows a browser to drop.
+    defp host_name(_prefixed?, nil, _endpoint), do: :ok
+
+    defp host_name(false, {_kind, reason, fix}, endpoint) do
+      {:warning,
+       """
+       The name of the session cookie of #{inspect(endpoint)} does not start with `__Host-`, because
+       #{reason}. Another application of the installation can set the cookie.
+       #{fix}, then run the installer again.
+       """}
+    end
+
+    defp host_name(true, {:dropped, reason, fix}, endpoint) do
+      {:warning,
+       """
+       The name of the session cookie of #{inspect(endpoint)} starts with `__Host-`, but
+       #{reason}. A browser drops such a cookie, so nobody can sign in.
+       #{fix}.
+       """}
+    end
+
+    defp host_name(true, {:unknown, _reason, _fix}, _endpoint), do: :theirs
+
+    # What keeps the cookie from the prefix, and what to do: `:dropped` when a browser refuses the
+    # prefix with it, `:unknown` when the code does not say.
+    defp host_problem(options, endpoint, app) do
+      cond do
+        options[:domain] != nil ->
+          {:dropped, "`@session_options` sets `domain:`", "Remove `domain:`"}
+
+        Keyword.get(options, :path, "/") != "/" ->
+          {:dropped, "`@session_options` sets a `path:` other than `\"/\"`", "Remove `path:`"}
+
+        options[:secure] not in [true, bare(secure_setting(app))] ->
+          {:unknown, "`@session_options` has a `secure:` of the project's own",
+           "Set `secure: #{Macro.to_string(secure_setting(app))}`"}
+
+        not is_binary(options[:key]) ->
+          {:unknown, "the `key:` of `@session_options` is not a string",
+           "Write the name as a string"}
+
+        not session_options_plugged?(endpoint) ->
+          {:unknown, "`Plug.Session` does not take `@session_options` as it is",
+           "Write `plug Plug.Session, @session_options`"}
+
+        true ->
+          nil
+      end
+    end
+
+    # The developer's name for the cookie, after `__Host-` where the setting makes it Secure. A name
+    # with the prefix already, on a cookie that is always Secure, needs nothing.
+    defp host_key(zipper, options, app) do
+      name = String.replace_prefix(options[:key], @host_prefix, "")
+      secure = secure_setting(app)
+
+      if name != options[:key] and options[:secure] == true do
+        {:ok, zipper}
+      else
+        code =
+          quote(do: if(unquote(secure), do: unquote(@host_prefix <> name), else: unquote(name)))
+
+        Igniter.Code.Keyword.set_keyword_key(
+          zipper,
+          :key,
+          code,
+          &{:ok, Igniter.Code.Common.replace_code(&1, Macro.to_string(code))}
+        )
+      end
+    end
+
+    # A name with the prefix, or code that writes one, as `host_key/3` does.
+    defp host_name?(key) do
+      {_key, found?} =
+        Macro.prewalk(key, false, fn node, found? ->
+          {node, found? or (is_binary(node) and String.starts_with?(node, @host_prefix))}
+        end)
+
+      found?
+    end
+
+    defp session_options_plugged?(endpoint) do
+      {_endpoint, options} =
+        Macro.prewalk(endpoint, [], fn
+          {:plug, _, [{:__aliases__, _, [:Plug, :Session]} | options]} = node, found ->
+            {node, [options | found]}
+
+          node, found ->
+            {node, found}
+        end)
+
+      Enum.uniq(options) == [[{:@, [], [{:session_options, [], nil}]}]]
+    end
+
+    # Code with neither its metadata nor the blocks Sourceror wraps its literals in, to compare.
+    defp bare(code) do
+      Macro.postwalk(code, fn
+        {:__block__, _meta, [node]} -> node
+        {name, _meta, context} when is_atom(context) -> {name, [], nil}
+        {name, _meta, args} -> {name, [], args}
+        node -> node
       end)
     end
 

@@ -11,6 +11,7 @@ defmodule Mix.Tasks.EhosApp.InstallTest.SignIn do
   @home "lib/test_web/controllers/page_html/home.html.heex"
   @components "lib/test_web/sign_in_components.ex"
   @call "<TestWeb.SignInComponents.sign_in_or_out conn={@conn} />"
+  @secure_setting "Application.compile_env(:test, [__MODULE__, :secure_session], false)"
   @flash "<Layouts.flash_group flash={@flash} />\n"
 
   # The root layout's body with the way in and out at its top, as a new project has it.
@@ -100,7 +101,12 @@ defmodule Mix.Tasks.EhosApp.InstallTest.SignIn do
       assert options == """
                @session_options [
                  store: :cookie,
-                 key: "_test_key",
+                 key:
+                   if Application.compile_env(:test, [__MODULE__, :secure_session], false) do
+                     "__Host-_test_key"
+                   else
+                     "_test_key"
+                   end,
                  signing_salt: "#{signing_salt}",
                  same_site: "Lax",
                  encryption_salt: "#{encryption_salt}",
@@ -132,6 +138,130 @@ defmodule Mix.Tasks.EhosApp.InstallTest.SignIn do
                :secure_session
              ]) ==
                nil
+    end
+
+    test "names the session cookie with `__Host-` exactly where it is Secure" do
+      igniter = installed()
+
+      assert cookie(igniter, true) == [key: "__Host-_test_key", secure: true]
+      assert cookie(igniter, false) == [key: "_test_key", secure: false]
+
+      # LiveView's socket reads the session with the options that `Plug.Session` writes it with.
+      endpoint = content(igniter, @endpoint)
+
+      assert lines_with(endpoint, "[session: @session_options]") == [
+               "    websocket: [connect_info: [session: @session_options]],",
+               "    longpoll: [connect_info: [session: @session_options]]"
+             ]
+
+      assert lines_with(endpoint, "Plug.Session") == ["  plug(Plug.Session, @session_options)"]
+    end
+
+    # The options an earlier version of the installer left, and the ones a developer changed.
+    for {what, key, secure, names} <- [
+          {"moves an earlier version's session cookie to `__Host-` in production",
+           ~s|"_test_key"|, @secure_setting, {"__Host-_test_key", "_test_key"}},
+          {"keeps the developer's own name after `__Host-`", ~s|"office"|, @secure_setting,
+           {"__Host-office", "office"}},
+          {"names a session cookie that is always Secure with `__Host-` in production",
+           ~s|"_test_key"|, "true", {"__Host-_test_key", "_test_key"}},
+          {"takes `__Host-` off a session cookie that is not Secure in development",
+           ~s|"__Host-office"|, @secure_setting, {"__Host-office", "office"}},
+          {"leaves a session cookie that is always Secure and has `__Host-` as it is",
+           ~s|"__Host-office"|, "true", {"__Host-office", "__Host-office"}}
+        ] do
+      test what do
+        igniter = with_session(key: unquote(key), secure: unquote(secure))
+        first = apply_igniter!(igniter)
+
+        assert {cookie(first, true)[:key], cookie(first, false)[:key]} == unquote(names)
+        assert cookie_warnings(igniter) == []
+
+        second = install_on(first)
+
+        assert cookie_warnings(second) == []
+        assert second |> apply_igniter!() |> content(@endpoint) == content(first, @endpoint)
+      end
+    end
+
+    # A browser drops a `__Host-` cookie that is not Secure, or has a domain or another path.
+    for {what, options, reason, fix} <- [
+          {"a domain", [key: ~s|"_test_key"|, domain: ~s|"office.example"|],
+           "`@session_options` sets `domain:`", "Remove `domain:`"},
+          {"a path of its own", [key: ~s|"_test_key"|, path: ~s|"/app"|],
+           "`@session_options` sets a `path:` other than `\"/\"`", "Remove `path:`"},
+          {"a `secure:` of its own",
+           [key: ~s|"_test_key"|, secure: ~s|System.get_env("X") == "1"|],
+           "`@session_options` has a `secure:` of the project's own",
+           "Set `secure: #{@secure_setting}`"},
+          {"a computed name", [key: ~s|"_" <> "test"|],
+           "the `key:` of `@session_options` is not a string", "Write the name as a string"}
+        ] do
+      test "leaves the name of a session cookie with #{what}, and says what to do" do
+        igniter = with_session(unquote(options))
+
+        assert cookie_warnings(igniter) == [kept_warning(unquote(reason), unquote(fix))]
+
+        endpoint = igniter |> apply_igniter!() |> content(@endpoint)
+        assert lines_with(endpoint, " key: ") == ["    key: #{unquote(options[:key])},"]
+        refute endpoint =~ "__Host-"
+      end
+    end
+
+    test "leaves the name of a session cookie whose plug takes other options, and says what to do" do
+      igniter =
+        phx_test_project()
+        |> edit_file(
+          @endpoint,
+          &String.replace(
+            &1,
+            "plug(Plug.Session, @session_options)",
+            ~s|plug(Plug.Session, [domain: "office.example"] ++ @session_options)|
+          )
+        )
+        |> install_on()
+
+      assert cookie_warnings(igniter) == [
+               kept_warning(
+                 "`Plug.Session` does not take `@session_options` as it is",
+                 "Write `plug Plug.Session, @session_options`"
+               )
+             ]
+
+      refute igniter |> apply_igniter!() |> content(@endpoint) =~ "__Host-"
+    end
+
+    test "says that browsers drop a `__Host-` session cookie the developer gave a domain" do
+      igniter =
+        installed()
+        |> edit_file(
+          @endpoint,
+          &String.replace(
+            &1,
+            ~s|same_site: "Lax"|,
+            ~s|same_site: "Lax",\n    domain: "a.example"|
+          )
+        )
+        |> install_on()
+
+      assert cookie_warnings(igniter) == [
+               """
+               The name of the session cookie of TestWeb.Endpoint starts with `__Host-`, but
+               `@session_options` sets `domain:`. A browser drops such a cookie, so nobody can sign in.
+               Remove `domain:`.
+               """
+             ]
+    end
+
+    test "leaves a name the project computes with `__Host-` itself, without a warning" do
+      key = ~s|if(Mix.env() == :prod, do: "__Host-office", else: "office")|
+      igniter = with_session(key: key)
+
+      assert cookie_warnings(igniter) == []
+
+      assert igniter |> apply_igniter!() |> content(@endpoint) |> lines_with("__Host-") == [
+               "    key: #{key},"
+             ]
     end
 
     # One test per case, so each runs the installer once within ExUnit's timeout for a test.
@@ -554,6 +684,52 @@ defmodule Mix.Tasks.EhosApp.InstallTest.SignIn do
     installed()
     |> at_04(component)
     |> Igniter.compose_task("ehos_app.install", [])
+  end
+
+  # The installer run on a project whose `@session_options` has these options, written as code.
+  defp with_session(options) do
+    {key, others} = Keyword.pop!(options, :key)
+    others = Enum.map_join(others, fn {name, code} -> ",\n    #{name}: #{code}" end)
+
+    phx_test_project()
+    |> edit_file(@endpoint, fn endpoint ->
+      endpoint
+      |> String.replace(~s|key: "_test_key"|, "key: #{key}")
+      |> String.replace(~s|same_site: "Lax"|, ~s|same_site: "Lax"| <> others)
+    end)
+    |> install_on()
+  end
+
+  # The name and `secure:` of the session cookie, evaluated as the endpoint compiled with
+  # `secure_session` set to `secure?` has them.
+  defp cookie(igniter, secure?) do
+    {:ok, ast} = igniter |> content(@endpoint) |> Code.string_to_quoted()
+
+    {_ast, [options]} =
+      Macro.prewalk(ast, [], fn
+        {:@, _, [{:session_options, _, [options]}]} = node, found -> {node, [options | found]}
+        node, found -> {node, found}
+      end)
+
+    {options, _binding} =
+      options
+      |> Macro.prewalk(fn
+        {{:., _, [{:__aliases__, _, [:Application]}, :compile_env]}, _, _} -> secure?
+        node -> node
+      end)
+      |> Code.eval_quoted()
+
+    Keyword.take(options, [:key, :secure])
+  end
+
+  defp cookie_warnings(igniter), do: Enum.filter(igniter.warnings, &(&1 =~ "session cookie of"))
+
+  defp kept_warning(reason, fix) do
+    """
+    The name of the session cookie of TestWeb.Endpoint does not start with `__Host-`, because
+    #{reason}. Another application of the installation can set the cookie.
+    #{fix}, then run the installer again.
+    """
   end
 
   defp body(igniter), do: igniter |> content(@root) |> sections("  <body>", "  </body>")

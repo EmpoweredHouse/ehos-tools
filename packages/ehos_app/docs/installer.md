@@ -83,9 +83,10 @@ name of the OTP application, and `<App>` its module.
   The translator of the logger prints the state and the last message of a crashed process as their
   shape only (`config/config.exs`). The message of an exception, such as a `MatchError`, still shows
   its value.
-- **A secure session cookie.** The installer encrypts the session cookie and makes it `Secure` in
-  production (`config/prod.exs` and the endpoint). It needs a `@session_options` list in the
-  endpoint and the pipeline `:browser` in the router. See
+- **A secure session cookie.** The installer encrypts the session cookie. In production, it makes
+  the cookie `Secure` (`config/prod.exs` and the endpoint). The name of the cookie then starts with
+  `__Host-`, so another application of the installation cannot set it. The installer needs a
+  `@session_options` list in the endpoint and the pipeline `:browser` in the router. See
   [Sign-in through EHOS](#sign-in-through-ehos).
 
 ## The database
@@ -349,6 +350,18 @@ The installer does the rest where the project has an endpoint and a router with 
 - If the endpoint has a `@session_options` list, the installer encrypts the session cookie and
   makes it `Secure` in production. A `secure:` of the developer's stays, unless it is `false`. If
   the endpoint has no such list, the installer gives a warning.
+- In production, the name of the session cookie is `__Host-_<app>_key`. A browser takes a cookie
+  with this prefix only from the host of the application itself. In development and tests, which
+  use plain HTTP, the name stays `_<app>_key`. The LiveView socket reads the same options.
+- In a project made before, the installer adds the prefix to the name that the cookie has. After
+  the next deployment, each person signs in again one time.
+- A browser drops a `__Host-` cookie that has a `domain:`, has a `path:` other than `"/"`, or is
+  not `Secure`. The installer does not change the name, and a warning says what to do, if the
+  project has one of these:
+  - a `domain:`, or a `path:` other than `"/"`;
+  - a `secure:` that is not `true` or the setting in `config/prod.exs`;
+  - a `key:` that is not a string, unless its code writes the prefix;
+  - a `plug Plug.Session` that does not take `@session_options` as it is.
 - The session holds the state, the nonce and the PKCE verifier of the sign-in between the
   redirect and the callback.
 - The router forwards `/auth/ehos` to `EhosContract.Auth.SignIn.Router`, and gets a pipeline
