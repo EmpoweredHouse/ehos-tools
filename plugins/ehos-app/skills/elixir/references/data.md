@@ -197,16 +197,23 @@ composes its ways out and its tables, and normalises input at its boundary, once
 
 An id from a URL or an event is text that anyone can write. Where the column is a UUID or a number,
 the context casts it first. `Repo.get/2` raises on text that is no id, which is a 400 in a
-controller and ends a LiveView's process on an event:
+controller and ends a LiveView's process on an event. The query also asks whose row it is, so that
+a person who changes the id in the URL reads nothing of another's:
 
 ```elixir
-def order(id) do
-  case Ecto.UUID.cast(id) do
-    {:ok, id} -> Repo.get(Order, id)
-    :error -> nil
+def order(%Actor{} = actor, id) do
+  with {:ok, id} <- Ecto.UUID.cast(id),
+       %Order{} = order <- Repo.get_by(Order, id: id, customer_id: actor.subject) do
+    {:ok, order}
+  else
+    :error -> {:error, :not_found}
+    nil -> {:error, :not_found}
   end
 end
 ```
+
+A number needs its range checked too. `Ecto.Type.cast(:id, id)` also takes one that a `bigint` column
+cannot hold, and the query raises on it.
 
 A context a page calls is a behaviour where the page's test should not run it
 ([behaviours.md](behaviours.md)): the page calls `Shop.Orders.current().unpaid(customer_id)`.
