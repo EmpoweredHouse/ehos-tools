@@ -41,7 +41,7 @@ The console shows the same promotions on the page of the application, and on its
   - a promotion that changes the authority of the application;
   - a promotion that opens a capability of the application to AI assistants;
   - a promotion that lets a value start to leave the installation, when the value is personal data;
-  - a promotion that lets a value leave as it is, when the value left as a pseudonym before.
+  - a promotion that lets an identifier leave as it is, when recipients knew it as a pseudonym.
 
 ## List the candidates and promotions of an application
 
@@ -193,11 +193,11 @@ something about a person.
 The review also names a value that leaves as before, when the contract now marks it as personal
 data, or no longer does.
 
-An identifier can leave as it is when recipients had only its pseudonym until now. The review then
+An identifier can leave as it is when recipients knew it as a pseudonym until now. The review then
 says so:
 
 ```text
-  - customer_id: leaves as it is. Until now, it left as a pseudonym of customer. If you approve, a recipient can see whom or what it names.
+  - customer_id: leaves as it is. Until now, recipients knew it as a pseudonym of customer. If you approve, a recipient can see whom or what it names.
     Label: "Customer".
 ```
 
@@ -228,7 +228,7 @@ that you can compare them:
   1 value starts to leave as it is, with no mark. EHOS marks only what the contracts say of a value.
   - id: as it is.
     Label: "Order".
-  - customer_id: as it is. Until now, it left as a pseudonym of customer. If you approve, a recipient can see whom or what it names.
+  - customer_id: as it is. Until now, recipients knew it as a pseudonym of customer. If you approve, a recipient can see whom or what it names.
     Label: "Customer".
 ```
 
@@ -262,7 +262,7 @@ For some of these changes, the person who approves the promotion must hold both
 value that is a reason:
 
 - personal data that starts to leave;
-- an identifier that leaves as it is, when recipients had only its pseudonym until now.
+- an identifier that leaves as it is, when recipients knew it as a pseudonym until now.
 
 The business description of the application leaves only with a view. It starts to leave with the first
 view that leaves, and stops with the last one. The review says when it starts and when it stops:

@@ -333,11 +333,12 @@ defmodule Ehosctl.ExportReview do
   defp another(:new), do: ["It is another value than before, under the same name."]
   defp another(nil), do: []
 
-  # The pseudonym can be one of another place, which EHOS does not name.
+  # The pseudonym can be one of another place, which EHOS does not name. So this does not say that
+  # the value left before: another line can say that no view did, or that a value left as it is here.
   defp revealed(%{"from" => "pseudonym", "to" => "plain"} = value),
     do: [
-      "Until now, it left #{how(value, "from")}. If you approve, a recipient can see whom or what " <>
-        "it names."
+      "Until now, recipients knew it #{how(value, "from")}. If you approve, a recipient can see " <>
+        "whom or what it names."
     ]
 
   defp revealed(_value), do: []
@@ -364,7 +365,7 @@ defmodule Ehosctl.ExportReview do
   defp later_changes(change), do: [later_change(change)]
 
   # Every value of a view that starts to leave does, so its line says only how. `revealed/1` says of
-  # a value that was a pseudonym how it left until now.
+  # a value that was a pseudonym how recipients knew it.
   defp leaves("starts", %{"from" => nil} = value), do: how(value, "to") <> "."
 
   defp leaves("starts", %{"from" => "pseudonym", "to" => "plain"} = value),
@@ -418,7 +419,7 @@ defmodule Ehosctl.ExportReview do
   defp personal(_value), do: []
 
   # EHOS alone holds the rule for which values need the right, and marks them. Not each of them is
-  # personal data: a value that left as a pseudonym and leaves as it is may have no other mark. So
+  # personal data: a value that was a pseudonym and leaves as it is may have no other mark. So
   # this only names them, and the line of each value says what changes in it. Another authority, or a
   # capability opened to an assistant, can be a reason beside them.
   defp widening(views, to) do

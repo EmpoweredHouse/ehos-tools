@@ -881,7 +881,7 @@ defmodule Ehosctl.PromotionsTest do
                  "production. Ask for the role ehos.registrar there."
     end
 
-    test "names a value that left as a pseudonym as the reason for the right to register, though " <>
+    test "names a value that was a pseudonym as the reason for the right to register, though " <>
            "nothing marks it as personal data",
          %{provider: provider, opts: opts} do
       export = %{
@@ -896,11 +896,45 @@ defmodule Ehosctl.PromotionsTest do
       assert recipients(stdout) == """
              - orders: already leaves the installation.
                Label: "Label of orders".
-               - customer_id: leaves as it is. Until now, it left as a pseudonym of member. If you approve, a recipient can see whom or what it names.
+               - customer_id: leaves as it is. Until now, recipients knew it as a pseudonym of member. If you approve, a recipient can see whom or what it names.
                  Label: "Label of customer_id".
              The person who approves this promotion must also hold ehos.application.register in production. Each of these values is a reason:
              - orders.customer_id
              """
+    end
+
+    # EHOS looks for the pseudonym in the documents that production let out last, so also where the
+    # one at the request lets no view leave.
+    test "says how recipients knew an identifier, also where no view left at the request",
+         %{provider: provider, opts: opts} do
+      paused = %{"state" => "paused", "reasons" => ["export document: it must be a JSON object"]}
+      starts = view("orders", "starts", [revealed("customer_id", %{})])
+
+      no_view =
+        "No view of ledger leaves the installation from production now, because EHOS refused " <>
+          "the export document of the deployment there.\n"
+
+      for {from, before} <- [
+            {paused, no_view},
+            {%{"state" => "none", "reasons" => []}, ""},
+            {nil, ""}
+          ] do
+        export = %{ei_export() | "from" => from, "views" => [starts]}
+        api(provider, "GET", @review_path, 200, exporting(export))
+
+        {0, stdout, ""} = ehosctl(["promotions", "show", @promotion], opts)
+
+        assert recipients(stdout) ==
+                 before <>
+                   """
+                   - orders: starts to leave the installation.
+                     Label: "Label of orders".
+                     - customer_id: as it is. Until now, recipients knew it as a pseudonym of member. If you approve, a recipient can see whom or what it names.
+                       Label: "Label of customer_id".
+                   The person who approves this promotion must also hold ehos.application.register in production. Each of these values is a reason:
+                   - orders.customer_id
+                   """
+      end
     end
 
     test "says which read model takes the place of a view under the same name, how each value of " <>
@@ -957,7 +991,7 @@ defmodule Ehosctl.PromotionsTest do
                2 values start to leave as they are, with no mark. EHOS marks only what the contracts say of a value.
                - id: as it is.
                  Label: "Label of id".
-               - customer_id: as it is. Until now, it left as a pseudonym of member. If you approve, a recipient can see whom or what it names.
+               - customer_id: as it is. Until now, recipients knew it as a pseudonym of member. If you approve, a recipient can see whom or what it names.
                  Label: "Label of customer_id".
                - email: as it is.
                  Label: "Label of email".
@@ -1025,7 +1059,7 @@ defmodule Ehosctl.PromotionsTest do
                  Label: "Label of seller_id".
                - owner_ref: it used to leave as it is. Another value takes its place, under the same name.
                  Label: "Label of owner_ref".
-               - owner_ref: leaves as it is. It is another value than before, under the same name. Until now, it left as a pseudonym of member. If you approve, a recipient can see whom or what it names.
+               - owner_ref: leaves as it is. It is another value than before, under the same name. Until now, recipients knew it as a pseudonym of member. If you approve, a recipient can see whom or what it names.
                  Label: "Label of owner_ref".
                - status: it used to leave as it is. Another value takes its place, under the same name.
                  Label: "Label of status".
@@ -1086,7 +1120,7 @@ defmodule Ehosctl.PromotionsTest do
                1 value starts to leave as it is, with no mark. EHOS marks only what the contracts say of a value.
                - phone: no longer leaves. It used to leave as it is.
                  Label: "Label of phone".
-               - courier_id: leaves as it is. Until now, it left as a pseudonym of member. If you approve, a recipient can see whom or what it names. Personal data.
+               - courier_id: leaves as it is. Until now, recipients knew it as a pseudonym of member. If you approve, a recipient can see whom or what it names. Personal data.
                  Label: "Label of courier_id".
                - email: still leaves as it is. The contract now marks it as personal data. Free text: names inside it leave as they are.
                  Label: "Label of email".
