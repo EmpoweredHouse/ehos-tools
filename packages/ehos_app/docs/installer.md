@@ -352,16 +352,23 @@ The installer does the rest where the project has an endpoint and a router with 
   the endpoint has no such list, the installer gives a warning.
 - In production, the name of the session cookie is `__Host-_<app>_key`. A browser takes a cookie
   with this prefix only from the host of the application itself. In development and tests, which
-  use plain HTTP, the name stays `_<app>_key`. The LiveView socket reads the same options.
+  use plain HTTP, the name stays `_<app>_key`. The LiveView socket must read the same
+  options, `session: @session_options`, as Phoenix writes it.
 - In a project made before, the installer adds the prefix to the name that the cookie has. After
   the next deployment, each person signs in again one time.
 - A browser drops a `__Host-` cookie that has a `domain:`, has a `path:` other than `"/"`, or is
   not `Secure`. The installer does not change the name, and a warning says what to do, if the
   project has one of these:
-  - a `domain:`, or a `path:` other than `"/"`;
+  - a `domain:`, an `extra:`, or a `path:` other than `"/"`;
   - a `secure:` that is not `true` or the setting in `config/prod.exs`;
+  - a `secure_session:` in `config/prod.exs` that is not `true`;
   - a `key:` that is not a string, unless its code writes the prefix;
-  - a `plug Plug.Session` that does not take `@session_options` as it is.
+  - a `plug Plug.Session` that does not take `@session_options` as it is;
+  - a `socket` that reads the session with other options than `@session_options`;
+  - a `@session_options` that is not a list, or that the endpoint defines more than once.
+- If the name has the prefix already, the same warnings say what goes wrong. The installer accepts
+  two names without a check of `secure:`: one that the project computes with the prefix, and one
+  on a cookie with `secure: true`.
 - The session holds the state, the nonce and the PKCE verifier of the sign-in between the
   redirect and the callback.
 - The router forwards `/auth/ehos` to `EhosContract.Auth.SignIn.Router`, and gets a pipeline

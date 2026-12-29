@@ -185,6 +185,9 @@ if Code.ensure_loaded?(Igniter) do
     # What a browser asks of a cookie so named: Secure, the path `/`, and no domain.
     @host_prefix "__Host-"
 
+    # `@session_options` where it is read, as `bare/1` gives it.
+    @read_session_options {:@, [], [{:session_options, [], nil}]}
+
     # The ports the endpoints listen on and `ehos.yaml` declares. EHOS gives no `PORT`: it
     # reads these from `ehos.yaml` (eh-os D-56), so both come from here.
     @web_port 4000
@@ -5017,85 +5020,32 @@ if Code.ensure_loaded?(Igniter) do
     # session of its choosing (ehos-tools#856). A browser takes a cookie named `__Host-` only when
     # it is Secure, has the path `/` and no domain, and drops any other, which would leave nobody
     # able to sign in. So the name follows the setting that makes the cookie Secure, and a cookie
-    # that may not meet the rest keeps its name, with a warning.
+    # that may not meet the rest, or that something may read by its old name, keeps its name, with
+    # a warning.
     defp host_session(igniter, app, endpoint) do
+      production = production_setting(igniter, app, endpoint)
+
       Igniter.Project.Module.find_and_update_module!(igniter, endpoint, fn zipper ->
+        code = bare(Sourceror.Zipper.node(zipper))
+
         with {:ok, list} <- Igniter.Code.Common.move_to(zipper, &session_options?/1),
              {:ok, list} <- attribute_value(list),
              options = bare(Sourceror.Zipper.node(list)),
-             true <- Keyword.keyword?(options),
-             problem = host_problem(options, bare(Sourceror.Zipper.node(zipper)), app),
-             :ok <- host_name(host_name?(options[:key]), problem, endpoint) do
-          host_key(list, options, app)
+             true <- Keyword.keyword?(options) do
+          host_key(list, options, host_problem(options, code, app, production), app, endpoint)
         else
-          {:warning, warning} -> {:warning, warning}
-          # The name is the project's own, or `encrypted_session/3` has warned that there is no
-          # such list.
-          _ -> {:ok, zipper}
+          _no_list -> unread_name(zipper, host_name?(code), endpoint)
         end
       end)
     end
 
-    # Whether the installer writes the name: `:ok`, a warning, or `:theirs` for a name that has the
-    # prefix and that nothing shows a browser to drop.
-    defp host_name(_prefixed?, nil, _endpoint), do: :ok
-
-    defp host_name(false, {_kind, reason, fix}, endpoint) do
-      {:warning,
-       """
-       The name of the session cookie of #{inspect(endpoint)} does not start with `__Host-`, because
-       #{reason}. Another application of the installation can set the cookie.
-       #{fix}, then run the installer again.
-       """}
-    end
-
-    defp host_name(true, {:dropped, reason, fix}, endpoint) do
-      {:warning,
-       """
-       The name of the session cookie of #{inspect(endpoint)} starts with `__Host-`, but
-       #{reason}. A browser drops such a cookie, so nobody can sign in.
-       #{fix}.
-       """}
-    end
-
-    defp host_name(true, {:unknown, _reason, _fix}, _endpoint), do: :theirs
-
-    # What keeps the cookie from the prefix, and what to do: `:dropped` when a browser refuses the
-    # prefix with it, `:unknown` when the code does not say.
-    defp host_problem(options, endpoint, app) do
-      cond do
-        options[:domain] != nil ->
-          {:dropped, "`@session_options` sets `domain:`", "Remove `domain:`"}
-
-        Keyword.get(options, :path, "/") != "/" ->
-          {:dropped, "`@session_options` sets a `path:` other than `\"/\"`", "Remove `path:`"}
-
-        options[:secure] not in [true, bare(secure_setting(app))] ->
-          {:unknown, "`@session_options` has a `secure:` of the project's own",
-           "Set `secure: #{Macro.to_string(secure_setting(app))}`"}
-
-        not is_binary(options[:key]) ->
-          {:unknown, "the `key:` of `@session_options` is not a string",
-           "Write the name as a string"}
-
-        not session_options_plugged?(endpoint) ->
-          {:unknown, "`Plug.Session` does not take `@session_options` as it is",
-           "Write `plug Plug.Session, @session_options`"}
-
-        true ->
-          nil
-      end
-    end
-
     # The developer's name for the cookie, after `__Host-` where the setting makes it Secure. A name
-    # with the prefix already, on a cookie that is always Secure, needs nothing.
-    defp host_key(zipper, options, app) do
-      name = String.replace_prefix(options[:key], @host_prefix, "")
-      secure = secure_setting(app)
+    # the project computes, and one with the prefix on a cookie that is always Secure, need nothing.
+    defp host_key(zipper, options, nil, app, _endpoint) do
+      if is_binary(options[:key]) and not (host_name?(options[:key]) and options[:secure] == true) do
+        name = String.replace_prefix(options[:key], @host_prefix, "")
+        secure = secure_setting(app)
 
-      if name != options[:key] and options[:secure] == true do
-        {:ok, zipper}
-      else
         code =
           quote(do: if(unquote(secure), do: unquote(@host_prefix <> name), else: unquote(name)))
 
@@ -5105,7 +5055,128 @@ if Code.ensure_loaded?(Igniter) do
           code,
           &{:ok, Igniter.Code.Common.replace_code(&1, Macro.to_string(code))}
         )
+      else
+        {:ok, zipper}
       end
+    end
+
+    defp host_key(_zipper, options, {reason, consequence, fix}, _app, endpoint) do
+      {name, consequence} =
+        if host_name?(options[:key]),
+          do: {"starts with `__Host-`, but", consequence},
+          else:
+            {"does not start with `__Host-`, because",
+             "Another application of the installation can set the cookie."}
+
+      {:warning,
+       """
+       The name of the session cookie of #{inspect(endpoint)} #{name}
+       #{reason}. #{consequence}
+       #{fix}, then run the installer again.
+       """}
+    end
+
+    # The project names the cookie itself, in code the installer does not read.
+    defp unread_name(zipper, true, _endpoint), do: {:ok, zipper}
+
+    defp unread_name(_zipper, false, endpoint) do
+      {:warning,
+       """
+       The installer cannot read or write the name of the session cookie of #{inspect(endpoint)},
+       because `@session_options` is not a list written there, and nothing there names a cookie with
+       `__Host-`. Without that prefix, another application of the installation can set the cookie.
+       Write `@session_options` as a list with a `key:`, and give it to `Plug.Session` and to the
+       `session:` of each socket, then run the installer again.
+       """}
+    end
+
+    # The first thing that keeps the cookie from the prefix: the reason, what follows where the name
+    # has the prefix already, and what to do. `nil` where nothing does. A `key:` that the project
+    # computes with the prefix is its own answer to where the cookie is Secure.
+    defp host_problem(options, endpoint, app, production) do
+      (option_problems(options, app, production) ++ use_problems(endpoint))
+      |> Enum.find_value(fn {problem?, reason, consequence, fix} ->
+        if problem?, do: {reason, consequence, fix}
+      end)
+    end
+
+    defp option_problems(options, app, production) do
+      setting = bare(secure_setting(app))
+      {key, secure} = {options[:key], options[:secure]}
+      installers? = match?({:if, _, [^setting | _]}, key)
+      theirs? = host_name?(key) and not is_binary(key) and not installers?
+      dropped = "A browser drops such a cookie, so nobody can sign in."
+
+      [
+        {options[:domain] != nil, "`@session_options` sets `domain:`", dropped,
+         "Remove `domain:`"},
+        {Keyword.get(options, :path, "/") != "/",
+         "`@session_options` sets a `path:` other than `\"/\"`", dropped, "Remove `path:`"},
+        {options[:extra] != nil,
+         "`@session_options` sets `extra:`, which can hold a domain or a path",
+         "A browser drops the cookie if it does, and then nobody can sign in.",
+         "Remove `extra:`"},
+        {secure not in [true, setting] and not theirs?,
+         "`@session_options` has a `secure:` of the project's own",
+         "Where that is not `true`, a browser drops the cookie, and nobody can sign in.",
+         "Set `secure: #{Macro.to_string(secure_setting(app))}`"},
+        {not is_binary(key) and not host_name?(key),
+         "the `key:` of `@session_options` is not a string", nil, "Write the name as a string"},
+        {production != true and
+           (secure == setting or installers? or not host_name?(key)),
+         "`secure_session:` in `config/prod.exs` is not `true`",
+         if(installers?,
+           do:
+             "Production then uses the name without it, and another application can set the cookie.",
+           else: "The cookie is then not `Secure` in production, and a browser drops it."
+         ), "Set `secure_session: true` there"}
+      ]
+    end
+
+    # What else in the endpoint writes the cookie or reads it.
+    defp use_problems(endpoint) do
+      [
+        {count(endpoint, &match?({:@, _, [{:session_options, _, [_]}]}, &1)) > 1,
+         "`@session_options` is defined more than once",
+         "`Plug.Session` or a socket may use another name.", "Define it once"},
+        {not session_options_plugged?(endpoint),
+         "`Plug.Session` does not take `@session_options` as it is",
+         "The plug may set another cookie, without the prefix.",
+         "Write `plug Plug.Session, @session_options`"},
+        {count(endpoint, &(socket?(&1) and not session_options_socket?(&1))) > 0,
+         "a `socket` does not show that it reads the session with `@session_options`",
+         "LiveView has no session if the socket reads a cookie of another name.",
+         "Write `connect_info: [session: @session_options]` in each `socket`"}
+      ]
+    end
+
+    # `secure_session:` of the endpoint as config/prod.exs sets it last; `true`, which
+    # `encrypted_session/3` writes, where it is set in no form read here.
+    defp production_setting(igniter, app, endpoint) do
+      endpoint = endpoint |> inspect() |> Code.string_to_quoted!() |> bare()
+
+      {_config, settings} =
+        igniter.rewrite
+        |> Rewrite.source!("config/prod.exs")
+        |> Rewrite.Source.get(:quoted)
+        |> bare()
+        |> Macro.prewalk([], fn
+          {:config, _, [^app, ^endpoint, options]} = node, found ->
+            {node, [{endpoint, options} | found]}
+
+          {:config, _, [^app, options]} = node, found when is_list(options) ->
+            {node, Enum.reverse(options) ++ found}
+
+          node, found ->
+            {node, found}
+        end)
+
+      values =
+        for {^endpoint, options} when is_list(options) <- settings,
+            {:secure_session, value} <- options,
+            do: value
+
+      List.first(values, true)
     end
 
     # A name with the prefix, or code that writes one, as `host_key/3` does.
@@ -5119,16 +5190,41 @@ if Code.ensure_loaded?(Igniter) do
     end
 
     defp session_options_plugged?(endpoint) do
-      {_endpoint, options} =
-        Macro.prewalk(endpoint, [], fn
-          {:plug, _, [{:__aliases__, _, [:Plug, :Session]} | options]} = node, found ->
-            {node, [options | found]}
+      plug = {:plug, [], [{:__aliases__, [], [:Plug, :Session]}, @read_session_options]}
+      plugs = count(endpoint, &match?({:plug, _, [{:__aliases__, _, [:Plug, :Session]} | _]}, &1))
 
-          node, found ->
-            {node, found}
+      plugs > 0 and plugs == count(endpoint, &(&1 == plug))
+    end
+
+    defp socket?(node), do: match?({:socket, _, [_path, _socket | _]}, node)
+
+    # Whether each transport of a `socket` is written out, and reads no session but by
+    # `@session_options`.
+    defp session_options_socket?({:socket, _, [_path, _socket]}), do: true
+
+    defp session_options_socket?({:socket, _, [_path, _socket, options]}) do
+      Keyword.keyword?(options) and
+        Enum.all?([options[:websocket], options[:longpoll]], &session_options_transport?/1)
+    end
+
+    defp session_options_transport?(switch) when is_boolean(switch) or is_nil(switch), do: true
+
+    defp session_options_transport?(options) do
+      Keyword.keyword?(options) and is_list(options[:connect_info] || []) and
+        Enum.all?(options[:connect_info] || [], fn
+          {:session, session} -> session == @read_session_options
+          {name, _value} when is_atom(name) -> true
+          name -> is_atom(name)
+        end)
+    end
+
+    defp count(code, fun) do
+      {_code, count} =
+        Macro.prewalk(code, 0, fn node, count ->
+          {node, if(fun.(node), do: count + 1, else: count)}
         end)
 
-      Enum.uniq(options) == [[{:@, [], [{:session_options, [], nil}]}]]
+      count
     end
 
     # Code with neither its metadata nor the blocks Sourceror wraps its literals in, to compare.

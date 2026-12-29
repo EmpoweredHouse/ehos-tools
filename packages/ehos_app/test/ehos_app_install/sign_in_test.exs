@@ -195,7 +195,10 @@ defmodule Mix.Tasks.EhosApp.InstallTest.SignIn do
            "`@session_options` has a `secure:` of the project's own",
            "Set `secure: #{@secure_setting}`"},
           {"a computed name", [key: ~s|"_" <> "test"|],
-           "the `key:` of `@session_options` is not a string", "Write the name as a string"}
+           "the `key:` of `@session_options` is not a string", "Write the name as a string"},
+          {"an `extra:`", [key: ~s|"_test_key"|, extra: ~s|"Domain=office.example"|],
+           "`@session_options` sets `extra:`, which can hold a domain or a path",
+           "Remove `extra:`"}
         ] do
       test "leaves the name of a session cookie with #{what}, and says what to do" do
         igniter = with_session(unquote(options))
@@ -208,47 +211,116 @@ defmodule Mix.Tasks.EhosApp.InstallTest.SignIn do
       end
     end
 
-    test "leaves the name of a session cookie whose plug takes other options, and says what to do" do
+    # What else may read or write the cookie by its old name, or keep it from being Secure.
+    for {what, from, to, reason, fix} <- [
+          {"whose plug takes other options", "plug(Plug.Session, @session_options)",
+           ~s|plug(Plug.Session, [domain: "office.example"] ++ @session_options)|,
+           "`Plug.Session` does not take `@session_options` as it is",
+           "Write `plug Plug.Session, @session_options`"},
+          {"that a WebSocket reads with options of its own",
+           "websocket: [connect_info: [session: @session_options]]",
+           ~s|websocket: [connect_info: [session: [store: :cookie, key: "_test_key"]]]|,
+           "a `socket` does not show that it reads the session with `@session_options`",
+           "Write `connect_info: [session: @session_options]` in each `socket`"},
+          {"that long polling reads through a function",
+           "longpoll: [connect_info: [session: @session_options]]",
+           "longpoll: [connect_info: [session: {TestWeb.Session, :options, []}]]",
+           "a `socket` does not show that it reads the session with `@session_options`",
+           "Write `connect_info: [session: @session_options]` in each `socket`"},
+          {"defined twice", "  plug(Plug.Session, @session_options)",
+           ~s|  @session_options [store: :cookie, key: "_office", signing_salt: "s"]\n| <>
+             "  plug(Plug.Session, @session_options)",
+           "`@session_options` is defined more than once", "Define it once"}
+        ] do
+      test "leaves the name of a session cookie #{what}, and says what to do" do
+        igniter =
+          phx_test_project()
+          |> edit_file(@endpoint, &replace!(&1, unquote(from), unquote(to)))
+          |> install_on()
+
+        assert cookie_warnings(igniter) == [kept_warning(unquote(reason), unquote(fix))]
+
+        first = apply_igniter!(igniter)
+        refute content(first, @endpoint) =~ "__Host-"
+        assert first |> install_again() |> content(@endpoint) == content(first, @endpoint)
+      end
+    end
+
+    test "leaves the name of a session cookie that config/prod.exs keeps from being Secure, and says so" do
       igniter =
         phx_test_project()
         |> edit_file(
-          @endpoint,
-          &String.replace(
-            &1,
-            "plug(Plug.Session, @session_options)",
-            ~s|plug(Plug.Session, [domain: "office.example"] ++ @session_options)|
-          )
+          "config/prod.exs",
+          &(&1 <> "\nconfig :test, TestWeb.Endpoint, secure_session: false\n")
         )
         |> install_on()
 
       assert cookie_warnings(igniter) == [
                kept_warning(
-                 "`Plug.Session` does not take `@session_options` as it is",
-                 "Write `plug Plug.Session, @session_options`"
+                 "`secure_session:` in `config/prod.exs` is not `true`",
+                 "Set `secure_session: true` there"
                )
              ]
 
       refute igniter |> apply_igniter!() |> content(@endpoint) =~ "__Host-"
     end
 
-    test "says that browsers drop a `__Host-` session cookie the developer gave a domain" do
+    # A project that had the prefix, changed since.
+    for {what, file, from, to, reason, consequence, fix} <- [
+          {"a domain", @endpoint, ~s|same_site: "Lax"|, ~s|same_site: "Lax", domain: "a.example"|,
+           "`@session_options` sets `domain:`",
+           "A browser drops such a cookie, so nobody can sign in.", "Remove `domain:`"},
+          {"a `secure:` of its own", @endpoint, "secure: #{@secure_setting}",
+           ~s|secure: System.get_env("X") == "1"|,
+           "`@session_options` has a `secure:` of the project's own",
+           "Where that is not `true`, a browser drops the cookie, and nobody can sign in.",
+           "Set `secure: #{@secure_setting}`"},
+          {"a plug with other options", @endpoint, "plug(Plug.Session, @session_options)",
+           ~s|plug(Plug.Session, store: :cookie, key: "_test_key", signing_salt: "s")|,
+           "`Plug.Session` does not take `@session_options` as it is",
+           "The plug may set another cookie, without the prefix.",
+           "Write `plug Plug.Session, @session_options`"},
+          {"`secure_session: false` in production", "config/prod.exs", "secure_session: true",
+           "secure_session: false", "`secure_session:` in `config/prod.exs` is not `true`",
+           "Production then uses the name without it, and another application can set the cookie.",
+           "Set `secure_session: true` there"}
+        ] do
+      test "says what follows when a `__Host-` session cookie gets #{what}" do
+        igniter =
+          installed()
+          |> edit_file(unquote(file), &replace!(&1, unquote(from), unquote(to)))
+          |> install_on()
+
+        assert cookie_warnings(igniter) == [
+                 """
+                 The name of the session cookie of TestWeb.Endpoint starts with `__Host-`, but
+                 #{unquote(reason)}. #{unquote(consequence)}
+                 #{unquote(fix)}, then run the installer again.
+                 """
+               ]
+      end
+    end
+
+    test "says that it cannot name the session cookie of an endpoint whose options are not a list" do
       igniter =
-        installed()
+        phx_test_project()
         |> edit_file(
           @endpoint,
           &String.replace(
             &1,
-            ~s|same_site: "Lax"|,
-            ~s|same_site: "Lax",\n    domain: "a.example"|
+            ~r/@session_options \[.*?\n  \]/s,
+            "@session_options Application.compile_env!(:test, :session)"
           )
         )
         |> install_on()
 
-      assert cookie_warnings(igniter) == [
+      assert messages_starting(igniter.warnings, "The installer cannot read or write") == [
                """
-               The name of the session cookie of TestWeb.Endpoint starts with `__Host-`, but
-               `@session_options` sets `domain:`. A browser drops such a cookie, so nobody can sign in.
-               Remove `domain:`.
+               The installer cannot read or write the name of the session cookie of TestWeb.Endpoint,
+               because `@session_options` is not a list written there, and nothing there names a cookie with
+               `__Host-`. Without that prefix, another application of the installation can set the cookie.
+               Write `@session_options` as a list with a `key:`, and give it to `Plug.Session` and to the
+               `session:` of each socket, then run the installer again.
                """
              ]
     end
@@ -698,6 +770,12 @@ defmodule Mix.Tasks.EhosApp.InstallTest.SignIn do
       |> String.replace(~s|same_site: "Lax"|, ~s|same_site: "Lax"| <> others)
     end)
     |> install_on()
+  end
+
+  # As `String.replace/3`, but fails when the code has no `from`, so that a test edits what it means to.
+  defp replace!(code, from, to) do
+    assert code =~ from
+    String.replace(code, from, to)
   end
 
   # The name and `secure:` of the session cookie, evaluated as the endpoint compiled with
