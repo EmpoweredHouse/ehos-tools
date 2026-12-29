@@ -1,8 +1,0 @@
-project: ehos_platform
-kind: Changed
-body: |-
-    `EhosPlatform.Install.server/1` installs with no token and no pull credential in the cluster. Before it changes anything, it pulls the chart once, and asks GHCR through the new `EhosPlatform.Registry` (`:registry`) if each image that is to be pulled without a credential is public. It refuses when one is not. `EhosPlatform.PublicCertificates.pull_credential/2` answers `:ok` when there is no credential, and removes an old copy.
-time: 2026-12-27T19:30:48.962236+01:00
-custom:
-    Breaking: "No"
-    Issue: EmpoweredHouse/eh-os#2725

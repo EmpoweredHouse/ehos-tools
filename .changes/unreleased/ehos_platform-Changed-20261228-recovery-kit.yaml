@@ -1,9 +1,0 @@
-project: ehos_platform
-kind: Changed
-body: |-
-    `EhosPlatform.Server.down/1` says to keep the file that `ehosctl server recovery-kit` wrote while
-      a snapshot of OpenBao or a copy of the governance database is kept, because it holds their keys.
-time: 2026-12-28T12:00:03.000000+01:00
-custom:
-    Breaking: "No"
-    Issue: EmpoweredHouse/ehos-tools#1820

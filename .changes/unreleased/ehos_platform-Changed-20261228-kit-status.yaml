@@ -1,9 +1,0 @@
-project: ehos_platform
-kind: Changed
-body: |-
-    The report of `EhosPlatform.Server.status/1` has the value `Recovery kit`, and warnings when the
-      keys are not those of the last kit, when no kit is recorded, or when the keys were not compared.
-time: 2026-12-28T18:40:03.000000+01:00
-custom:
-    Breaking: "No"
-    Issue: EmpoweredHouse/ehos-tools#1820
