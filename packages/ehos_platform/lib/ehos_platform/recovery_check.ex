@@ -95,6 +95,8 @@ defmodule EhosPlatform.RecoveryCheck do
   # it reads the last deployed revision and each one after it, but it takes no id that is a number
   # with a fraction. `timeout` runs under `sudo`, since the script's user cannot stop root's
   # program, and all the calls together end before `@script`'s limit, so what was read is printed.
+  # `SPACE` is what `String.trim/1` takes away in `RecoveryKey.pseudonym?/1`: with no argument,
+  # Python's `strip` takes other characters too.
   @python ~S"""
   import base64, hashlib, json, re, subprocess, time, zlib
 
@@ -192,6 +194,13 @@ defmodule EhosPlatform.RecoveryCheck do
                 "ehos-governance-second-factor-key"),
           named(found, PSEUDONYM, OBJECT_NAME, "ehos-ei-pseudonym-key"))
 
+  SPACE = "\t\n\v\f\r \x85\xa0\u1680\u2028\u2029\u202f\u205f\u3000" + "".join(
+      map(chr, range(0x2000, 0x200b)))
+
+  def is_pseudonym(value):
+      text = value.decode("utf-8", "surrogateescape").strip(SPACE)
+      return len(value) <= 4096 and len(text.encode("utf-8", "surrogateescape")) >= 32
+
   def hashed(data, name, field, key):
       value = base64.b64decode(data.get(field) or "")
       if not 0 < len(value) <= 4096:
@@ -225,7 +234,7 @@ defmodule EhosPlatform.RecoveryCheck do
       found["second-factor-sha256"] = hashed(held, factors, "second-factor-key", "second-factor")
       held = secret(pseudonym)
       value = base64.b64decode((held or {}).get("key") or "")
-      if 0 < len(value) <= 4096:
+      if is_pseudonym(value):
           found["ei-pseudonym-sha256"] = hashlib.sha256(value).hexdigest()
           return found
       runs = given(running, "ei.enabled") is True

@@ -30,6 +30,8 @@ defmodule EhosPlatform.RecoveryKey do
   @request_timeout "--request-timeout=10s"
   # Each key is 32 bytes, or their Base64.
   @max_bytes 4096
+  # What EHOS needs of the pseudonym key (eh-os, `Ehos.Ei.Keys`).
+  @min_pseudonym_bytes 32
   @names ["openbao-current", "openbao-previous", "second-factor", "ei-pseudonym"]
   @guide "https://github.com/EmpoweredHouse/eh-os/blob/main/docs/INSTALLING.md"
 
@@ -56,6 +58,23 @@ defmodule EhosPlatform.RecoveryKey do
   @spec max_bytes() :: pos_integer()
   def max_bytes, do: @max_bytes
 
+  @doc """
+  Whether EHOS can read `bytes` as the pseudonym key: it takes the space around them away, and
+  needs 32 bytes then. A Secret with fewer holds no key, although the role can still run with the one
+  that it read before.
+
+      iex> key = String.duplicate("k", 32)
+      iex> EhosPlatform.RecoveryKey.pseudonym?(key <> "\\n")
+      true
+      iex> EhosPlatform.RecoveryKey.pseudonym?("\\n")
+      false
+  """
+  @spec pseudonym?(binary()) :: boolean()
+  def pseudonym?(bytes),
+    do:
+      byte_size(bytes) <= @max_bytes and
+        byte_size(String.trim(bytes)) >= @min_pseudonym_bytes
+
   @doc "Where the record of the last kit is: its namespace and name."
   @spec record_place() :: String.t()
   def record_place, do: "#{@namespace}/#{@record}"
@@ -81,8 +100,9 @@ defmodule EhosPlatform.RecoveryKey do
 
   @typedoc """
   A pseudonym key that the installation must have and the cluster does not: the Secret that EHOS
-  reads it from, whether that Secret is there without the key (`:empty`), whether the role runs
-  (`:ei`), and whether the release names that Secret (`:own`), in which the chart makes no key.
+  reads it from, whether that Secret is there with no key that EHOS can read (`:empty`,
+  `pseudonym?/1`), whether the role runs (`:ei`), and whether the release names that Secret (`:own`),
+  in which the chart makes no key.
   """
   @type lacking :: %{secret: String.t(), empty: boolean(), ei: boolean(), own: boolean()}
 
@@ -132,14 +152,17 @@ defmodule EhosPlatform.RecoveryKey do
 
   defp expected?(_held, _target, _named, _opts), do: {:ok, true}
 
-  # `held/3`'s data of the Secret of the key.
+  # `held/3`'s data of the Secret of the key. A kit with a value that EHOS cannot read would look
+  # complete, and hold no key.
   defp pseudonym(nil, false, _named), do: {[], nil}
   defp pseudonym(nil, true, named), do: {[], lacks(named, false)}
 
   defp pseudonym(data, _expected?, named) do
-    case key(data, named.pseudonym, "key", "ei-pseudonym", nil) do
-      {:ok, key} -> {[key], nil}
-      {:error, _no_key} -> {[], lacks(named, true)}
+    with {:ok, key} <- key(data, named.pseudonym, "key", "ei-pseudonym", nil),
+         true <- pseudonym?(key.bytes) do
+      {[key], nil}
+    else
+      _no_key -> {[], lacks(named, true)}
     end
   end
 
@@ -164,7 +187,9 @@ defmodule EhosPlatform.RecoveryKey do
 
   defp gone(%{empty: true, secret: secret}),
     do:
-      "The Secret #{@namespace}/#{secret} has no key in its field `key`, from which EHOS reads it."
+      "The Secret #{@namespace}/#{secret} has no key that EHOS can read in its field `key`. EHOS " <>
+        "needs at least #{@min_pseudonym_bytes} bytes there, without the spaces and line breaks " <>
+        "around them."
 
   # With neither, only the record says that there was a key (`expected?/4`). The kit it is of is an
   # earlier one, also for the command that has just written another. The key can have been in a
@@ -187,9 +212,13 @@ defmodule EhosPlatform.RecoveryKey do
 
   defp before_back(lacking), do: "turn the role on: #{without_key(lacking)}"
 
-  # The chart makes a key in the Secret that is its own, and none in one that the release names,
-  # without which no pod of the role starts.
+  # The chart makes a key in the Secret that is its own when the field is empty, and keeps any other
+  # value. It makes none in one that the release names. No pod of the role starts without a key.
   defp without_key(%{own: true}), do: "the role cannot start without it."
+
+  defp without_key(%{empty: true}),
+    do: "EHOS can then get another key, or the role does not start."
+
   defp without_key(_chart), do: "EHOS can then get another key."
 
   # With no id, the chart gives OpenBao no previous key, and an emptied field holds none.

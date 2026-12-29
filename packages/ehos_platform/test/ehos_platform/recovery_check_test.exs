@@ -182,7 +182,11 @@ defmodule EhosPlatform.RecoveryCheckTest do
             {ei(false), %{@pseudonyms => %{"key" => ""}}, @kit,
              %{secret: @pseudonyms, empty: true, ei: false, own: false}, nil},
             {ei(false), %{@pseudonyms => %{"key" => String.duplicate("k", 4097)}}, @kit,
-             %{secret: @pseudonyms, empty: true, ei: false, own: false}, nil}
+             %{secret: @pseudonyms, empty: true, ei: false, own: false}, nil},
+            {ei(true), %{@pseudonyms => %{"key" => "\n"}}, with_pseudonym,
+             %{secret: @pseudonyms, empty: true, ei: true, own: false}, holds_no_more},
+            {ei(true), %{@pseudonyms => %{"key" => "short"}}, @kit,
+             %{secret: @pseudonyms, empty: true, ei: true, own: false}, nil}
           ] do
         revisions = [{1, "deployed", Map.put(@values, "ei", ei)}]
         secrets = Map.merge(@secrets, secrets)
@@ -212,6 +216,33 @@ defmodule EhosPlatform.RecoveryCheckTest do
             assert explanation =~ @by_hand
             assert compared == "The installation uses other keys now"
         end
+      end
+    end
+
+    # The script has the rule in Python, whose own `strip` takes other bytes away.
+    test "take the same values for a pseudonym key", context do
+      revisions = [{1, "deployed", Map.put(@values, "ei", ei(true))}]
+
+      key? = fn bytes ->
+        secrets = Map.put(@secrets, @pseudonyms, %{"key" => bytes})
+        check = both(cluster(revisions: revisions, secrets: secrets), context)
+        {:ok, hashes} = check.keys
+        assert is_nil(check.lacking) == is_map_key(hashes, "ei-pseudonym")
+        is_nil(check.lacking)
+      end
+
+      short = String.duplicate("k", 31)
+
+      # Each character that `String.trim/1` takes away, and those that Python alone counts as space.
+      spaces = [0x85, 0xA0, 0x1680, 0x2028, 0x2029, 0x202F, 0x205F, 0x3000, ?\s]
+      spaces = spaces ++ Enum.concat(0x09..0x0D, 0x2000..0x200A)
+
+      refute key?.(Enum.map_join(spaces, &<<&1::utf8>>) <> short)
+      refute key?.(short <> Enum.map_join(spaces, &<<&1::utf8>>))
+
+      for byte <- [0x1C, 0x1D, 0x1E, 0x1F, 0x85, 0xA0, 0xFF] do
+        assert key?.(short <> <<byte>>)
+        assert key?.(<<byte>> <> short)
       end
     end
 
@@ -552,7 +583,7 @@ defmodule EhosPlatform.RecoveryCheckTest do
     {printed, 0} = run_script(server(cluster, tmp_dir), tmp_dir)
     assert RecoveryCheck.answered(printed) == read
 
-    for {_name, fields} <- cluster.secrets, {_field, key} <- fields, key != "" do
+    for {_name, fields} <- cluster.secrets, {_field, key} <- fields, String.trim(key) != "" do
       said = printed <> inspect({read, RecoveryCheck.warnings(read, "acme")}, limit: :infinity)
       refute said =~ key
       refute said =~ Base.encode64(key)

@@ -158,9 +158,9 @@ defmodule EhosPlatform.RecoveryKeyTest do
          %{opts: opts} do
       own = "The cluster has no Secret ehos-system/own-pseudonyms, which holds the key."
 
-      empty =
-        "The Secret ehos-system/own-pseudonyms has no key in its field `key`, from which EHOS " <>
-          "reads it."
+      unusable =
+        "The Secret ehos-system/own-pseudonyms has no key that EHOS can read in its field `key`. " <>
+          "EHOS needs at least 32 bytes there, without the spaces and line breaks around them."
 
       chart = "The cluster has no Secret ehos-system/ehos-ei-pseudonym-key, which holds the key."
 
@@ -174,9 +174,14 @@ defmodule EhosPlatform.RecoveryKeyTest do
 
       for {ei, secrets, why, before_back} <- [
             {ei(true, "own-pseudonyms"), %{}, own, runs("the role cannot start without it.")},
-            {ei(true, "own-pseudonyms"), %{"own-pseudonyms" => %{"key" => ""}}, empty,
+            {ei(true, "own-pseudonyms"), %{"own-pseudonyms" => %{"key" => ""}}, unusable,
+             runs("the role cannot start without it.")},
+            {ei(true, "own-pseudonyms"), %{"own-pseudonyms" => %{"key" => "\n"}}, unusable,
              runs("the role cannot start without it.")},
             {ei(true), %{}, chart, runs("EHOS can then get another key.")},
+            {ei(true), %{"ehos-ei-pseudonym-key" => %{"key" => "short"}},
+             String.replace(unusable, "own-pseudonyms", "ehos-ei-pseudonym-key"),
+             runs("EHOS can then get another key, or the role does not start.")},
             {ei(false, "own-pseudonyms"), %{}, own,
              "turn the role on: the role cannot start without it."},
             # The chart makes no key in a Secret that the release names, also one of the chart's name.
@@ -196,6 +201,27 @@ defmodule EhosPlatform.RecoveryKeyTest do
                Before it is back, do not #{before_back} Once it is back, write a new kit. If an earlier kit holds the key, keep that kit.
                If you removed the key on purpose, or no copy of it is left, the role needs a new key, as the same guide says. If a recipient has read, EHOS refuses every read until an administrator of EHOS accepts the new key. Each recipient then gets new pseudonyms, for good.\
                """
+      end
+    end
+
+    # As EHOS reads it (eh-os, `Ehos.Ei.Keys`): 32 bytes or more, once the space around them is gone.
+    test "takes a pseudonym key that EHOS can read, with its exact bytes, and no other value",
+         %{opts: opts} do
+      read = fn bytes ->
+        secrets = Map.put(chart_secrets(), "ehos-ei-pseudonym-key", %{"key" => bytes})
+        mock_cluster([{1, "deployed", Map.put(@values, "ei", ei(true))}], secrets)
+        {:ok, [_current, _second_factor | pseudonym], lacking} = RecoveryKey.read(opts)
+        {Enum.map(pseudonym, & &1.bytes), lacking && lacking.empty}
+      end
+
+      for bytes <- ["\n" <> @pseudonym <> " \r\n", :binary.copy(<<200>>, 32)] do
+        assert read.(bytes) == {[bytes], nil}
+      end
+
+      short = String.duplicate("k", 31)
+
+      for bytes <- ["\n", "short", short <> "\n", "\u00A0" <> short, short <> "\u2028"] do
+        assert read.(bytes) == {[], true}
       end
     end
 

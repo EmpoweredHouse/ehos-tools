@@ -29,6 +29,7 @@ defmodule Ehosctl.ServerRestoreKeys do
   alias Ehosctl.RestoredOpenBao
   alias Ehosctl.RestoredSecondFactor
   alias EhosPlatform.Install
+  alias EhosPlatform.RecoveryKey
 
   @header "age-encryption.org/v1\n"
   @no_data "ehosctl restored no data."
@@ -342,16 +343,19 @@ defmodule Ehosctl.ServerRestoreKeys do
   defp first(false, _secret),
     do: "If EHOS took the key of the kit last, keep the role ei off until that key is back."
 
-  defp first(true, %{data: %{"key" => <<_byte, _more::binary>>}}),
-    do:
-      "If EHOS took the key of the kit last, turn the role ei off until that key is back, as the " <>
-        "page of `ehosctl install` says."
+  defp first(true, secret) do
+    if key?(secret),
+      do:
+        "If EHOS took the key of the kit last, turn the role ei off until that key is back, as " <>
+          "the page of `ehosctl install` says.",
+      else:
+        "The pods of the role ei can be the only place that still has it. Copy it from there " <>
+          "first, as the page of this command says. Before that, do not stop or restart the " <>
+          "role, and do not run `ehosctl install` or `ehosctl upgrade`."
+  end
 
-  defp first(true, _no_key),
-    do:
-      "The pods of the role ei can be the only place that still has it. Copy it from there " <>
-        "first, as the page of this command says. Before that, do not stop or restart the role, " <>
-        "and do not run `ehosctl install` or `ehosctl upgrade`."
+  defp key?(%{data: %{"key" => key}}), do: RecoveryKey.pseudonym?(key)
+  defp key?(_no_key), do: false
 
   defp module(:openbao), do: RestoredOpenBao
   defp module(:second_factor), do: RestoredSecondFactor

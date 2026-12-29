@@ -203,6 +203,31 @@ defmodule Ehosctl.ServerRecoveryKitTest do
            ]
   end
 
+  # A kit that listed such a value as the key would look complete, and nobody could restore from it.
+  test "does not hold a value that EHOS cannot read as the pseudonym key, and says so", %{
+    sealed: file
+  } do
+    for value <- ["\n", "short"] do
+      mock_cluster(%{
+        :values => @with_ei,
+        "ehos-ei-pseudonym-key" => secret(%{"key" => value})
+      })
+
+      {0, stdout, stderr} = kit(["--force"])
+      refute stdout =~ "The pseudonym key of the role ei"
+
+      assert stderr =~
+               "! The recovery kit does not hold the pseudonym key of the role ei.\n  The Secret " <>
+                 "ehos-system/ehos-ei-pseudonym-key has no key that EHOS can read in its field " <>
+                 "`key`. EHOS needs at least 32 bytes there"
+
+      {:ok, _manifest, _entries, keys} = InstallationCopy.unpack_kit(File.read!(file))
+      refute "ei-pseudonym" in Enum.map(keys, & &1.name)
+      assert_received {:recorded, record}
+      refute is_map_key(record, "ei-pseudonym-sha256")
+    end
+  end
+
   # The record is of this kit then, which is the last one and does not hold the key.
   test "says that an earlier kit holds the pseudonym key, when only the record names it" do
     mock_cluster(%{

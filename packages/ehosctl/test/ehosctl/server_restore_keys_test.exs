@@ -678,7 +678,10 @@ defmodule Ehosctl.ServerRestoreKeysTest do
              "If EHOS took the key of the kit last, turn the role ei off until that key is back, " <>
                "as the page of `ehosctl install` says."},
             {%{}, on, last_copy},
-            {%{@pseudonym => %{"key" => ""}}, on, last_copy}
+            {%{@pseudonym => %{"key" => ""}}, on, last_copy},
+            # The pods can still run with the key from before EHOS could read none there.
+            {%{@pseudonym => %{"key" => "\n"}}, on, last_copy},
+            {%{@pseudonym => %{"key" => "short"}}, on, last_copy}
           ] do
         cluster = others_in_place(secret, state)
         answer([])
