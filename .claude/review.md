@@ -80,9 +80,9 @@ A GitHub issue labelled `follow-up`, naming the pull request that found it. The
 `ehos-dev:triage-follow-ups` skill works through the open ones.
 
 A skipped finding that may be a security one is never an issue, and the pull request does not name
-it. Show it to the user and, on their go, send it through the private vulnerability report, as
-`SECURITY.md` says. In doubt whether it is one, ask the user (`CONTRIBUTING.md`, "From an issue to
-`main`").
+it. Show it to the user and, on their go, send it through the private vulnerability report of the
+repository it is about: `SECURITY.md` says how here, and links the one of ehos_contract. In doubt
+whether it is one, ask the user (`CONTRIBUTING.md`, "From an issue to `main`").
 
 ## The pull request
 
