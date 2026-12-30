@@ -14,9 +14,9 @@ records where they belong here.
 
 The method is here; the facts are the repository's, and they win where the two differ.
 
-- **Public or private.** ehos-tools and ehos_contract are public; eh-os and every application are
-  private (`gh repo view --json visibility`). What may leave this repository depends on it (step
-  3).
+- **Public or private.** eh-os, ehos-tools and ehos_contract are public; an application is private
+  unless `gh repo view --json visibility` says otherwise. What may leave this repository depends
+  on it, and on what its own part says of it, as eh-os's does (step 3).
 - **The record of lessons**: where the issues this repository filed, and the drafts it holds back,
   are kept. In an application, `docs/platform-issues.md`, with **Gotchas** in `AGENTS.md` and the
   **Decisions** of the doc of each area, as `AGENTS.md`'s "Where to read" lists them. In eh-os and
@@ -158,22 +158,23 @@ the step of the method that missed (the plan, a review, the pull request, retro)
 what it missed. A repository with no `lesson` label: file it without the label, with `Lesson:` at
 the start of its title, and say in the report that the label is missing.
 
-**What leaves a private repository.** Filed from a private repository (eh-os, an application) into
-a public one (ehos-tools, ehos_contract), an issue or a comment holds the class of defect and the
-step that missed it, and nothing of the private repository: no code, data, name, path or output of
-it. It may cite the public repository's own files and lines, and a case rebuilt in the words of
-the demo application `ehos_app` generates or of the contract's scenarios. A client's code and data
-never leave their repository, whichever repository is the target: an issue from an application
-into eh-os, a private repository, follows the same rule. A private vulnerability report into a
-public repository follows this whole paragraph too, whichever repository it comes from, since
-GitHub publishes its text as the advisory once the fix is released.
+**What leaves an application or eh-os.** Filed from an application into eh-os, ehos-tools or
+ehos_contract, or from eh-os into one of the other two, an issue or a comment holds the class of
+defect and the step that missed it, and nothing of the repository it comes from: no code, data,
+name, path or output of it. It may cite the target repository's own files and lines, and a case
+rebuilt in the words of the demo application `ehos_app` generates or of the contract's scenarios.
+An application is private, and a client's code and data never leave their repository. eh-os is
+public, but ehos-tools and ehos_contract stand alone, and its `CONTRIBUTING.md`, "What leaves
+eh-os", says what may cross. A private vulnerability report into a public repository follows this
+whole paragraph too, whichever repository it comes from, since GitHub publishes its text as the
+advisory once the fix is released.
 
 **A defect that may be a security one** is never an issue in a public repository. It goes through
 the owner's private vulnerability report: ehos-tools' (`SECURITY.md`,
 `https://github.com/EmpoweredHouse/ehos-tools/security/advisories/new`), ehos_contract's
-(`https://github.com/EmpoweredHouse/ehos_contract/security/advisories/new`), and to eh-os as an
-eh-os issue. Whether a defect is a security one is not the assistant's call alone: in doubt, ask
-the user.
+(`https://github.com/EmpoweredHouse/ehos_contract/security/advisories/new`) and eh-os's
+(`https://github.com/EmpoweredHouse/eh-os/security/advisories/new`). Whether a defect is a
+security one is not the assistant's call alone: in doubt, ask the user.
 
 **Asking.** Show the user each issue, comment or report, its title and body, before it leaves, and
 send it on their go. A `lesson` is always shown first, whatever `AGENTS.md` says. The line
@@ -186,12 +187,12 @@ machine (a comment on someone's pull request, a post, an issue elsewhere) is alw
 Each issue follows the repositories' style, in English:
 
 - **Title**: one sentence stating the defect and its consequence, not "Improve X".
-- **First line**: the owner's part and its pinned commit or version. From a private repository
-  into a public one, or from an application, it never names the repository it was found in.
-- **## What is wrong**: the case and what it costs. From eh-os into eh-os, and from a public
-  repository: the file and line and the exact output, cut to the lines that show the defect. From
-  eh-os into a public repository, and from an application into any: the class of defect and the
-  step that missed it, the owner's own files and lines, and a case rebuilt as above.
+- **First line**: the owner's part and its pinned commit or version. From an application, or
+  from eh-os into another repository, it never names the repository it was found in.
+- **## What is wrong**: the case and what it costs. From eh-os into eh-os, and from ehos-tools or
+  ehos_contract: the file and line and the exact output, cut to the lines that show the defect.
+  From eh-os into another repository, and from an application into any: the class of defect and
+  the step that missed it, the owner's own files and lines, and a case rebuilt as above.
 - **## What would fix it**: one or two concrete options, without prescribing the code.
 - **Weight**: low / medium / high, and why.
 
@@ -207,11 +208,10 @@ lines, seed rows or environment. Name things with the examples the contract's sc
   repository) gets its row too, "not filed" and why in place of the issue, so the next retro does
   not draft it again. A private report's row says what is wrong in no more than its class, and
   step 0 asks the user its state, since `gh issue view` cannot read it. A draft that waits stays in
-  the private repository's own record, never in a public file; in ehos-tools, in the report alone.
+  that record, which says no more than the issue would; in ehos-tools, in the report alone.
 - **In a public repository, a possible security defect is written nowhere this step writes**:
-  no row, no gotcha, no decision, no comment beside a workaround, no line in a plan, whether it
-  went to a private report or to eh-os. It stays in the report to the user alone until its fix is
-  released.
+  no row, no gotcha, no decision, no comment beside a workaround, no line in a plan, also when it
+  went to a private report. It stays in the report to the user alone until its fix is released.
 - A gotcha other work here will hit goes where the repository keeps its gotchas (an application's
   `AGENTS.md`, **Gotchas**; eh-os's and ehos-tools' `.claude/review.md`). A decision with its
   rejected alternative goes under **Decisions** in the doc of its area, or into a record past the
