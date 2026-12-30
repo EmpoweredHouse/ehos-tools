@@ -440,10 +440,12 @@ defmodule EhosPlatform.K3d do
   `{:ok, {:moved, addresses}}` when they do not, which the caller repairs by installing EHOS's
   chart again, so that its pods reach the API server.
 
-  k3d starts the node before its load balancer, and Docker gives the first container that starts
-  the first free address, so the node can take the load balancer's: the load balancer then does
-  not start, or the node keeps another address. The load balancer is started first, so each gets
-  its address back. A cluster that runs is checked all the same.
+  Docker gives a container without a fixed address the lowest free one when it starts. A node
+  whose address k3d fixed, as it does in a network with a subnet the configuration names, starts
+  first and takes it; a load balancer or a registry of the cluster that holds it already is
+  stopped first, so that the node can start, and k3d starts it again. A node without a fixed
+  address, in a cluster made before its configuration named a subnet, starts after the load
+  balancer, so that each gets its address back. A cluster that runs is checked all the same.
 
   Before it starts anything, it refuses while another cluster, a container or a program holds a
   port the cluster publishes, and names it (eh-os D-268): the load balancer would not start, and
@@ -459,7 +461,9 @@ defmodule EhosPlatform.K3d do
     with :present <- presence(cluster, opts),
          :ok <- ports_free(cluster, opts),
          progress(opts).({:step, "Starting the cluster #{cluster.name}"}),
-         _balancer = runner.run("docker", ["start", Cluster.load_balancer(cluster)]),
+         fixed = fixed_address(cluster, runner),
+         :ok <- own_containers_off(cluster, runner, fixed, progress(opts)),
+         :ok <- first_started(cluster, runner, fixed),
          started = k3d(cluster, runner, ["cluster", "start", cluster.name]),
          :ok <- api_ready(cluster, runner, clock, started, @api_attempts),
          :ok <- running(cluster, runner, started),
@@ -474,6 +478,75 @@ defmodule EhosPlatform.K3d do
       {:error, _message} = error ->
         error
     end
+  end
+
+  # The address k3d fixed for the node on the cluster's network, which it does for a server when
+  # the network has a subnet the configuration names, or nil: a cluster made before its
+  # configuration named one, whose node Docker gives any free address.
+  defp fixed_address(cluster, runner) do
+    format =
+      ~s|{{with index .NetworkSettings.Networks "k3d-#{cluster.name}"}}{{with .IPAMConfig}}| <>
+        "{{.IPv4Address}}{{end}}{{end}}"
+
+    case runner.run("docker", [
+           "inspect",
+           "--type",
+           "container",
+           "--format",
+           format,
+           Cluster.server(cluster)
+         ]) do
+      {output, 0} -> output |> String.split() |> Enum.find(&address?/1)
+      _no_answer -> nil
+    end
+  end
+
+  # The load balancer and the registry have no fixed address: started while the node is stopped,
+  # Docker gives each the lowest free one, which can be the node's, and the node then does not
+  # start ("Address already in use", eh-os#3040). Such a container of the cluster's own is
+  # stopped, and started again after the node. Another program's container is left as it is.
+  defp own_containers_off(_cluster, _runner, nil, _progress), do: :ok
+
+  defp own_containers_off(cluster, runner, address, progress) do
+    own = Cluster.containers(cluster) -- [Cluster.server(cluster)]
+
+    for name <- address_holders(cluster, runner, address), name in own do
+      progress.({:step, "#{name} holds #{address}, the node's address: stopping it"})
+      runner.run("docker", ["stop", name])
+    end
+
+    :ok
+  end
+
+  # Docker lists the running containers of a network, the ones that hold an address. ~S: Go's
+  # template reads the \n, which a newline of Elixir's would break.
+  defp address_holders(cluster, runner, address) do
+    format = ~S({{range .Containers}}{{.Name}} {{.IPv4Address}}{{"\n"}}{{end}})
+
+    case runner.run("docker", ["network", "inspect", "--format", format, "k3d-#{cluster.name}"]) do
+      {output, 0} ->
+        for line <- String.split(output, "\n", trim: true),
+            [name, held] <- [String.split(line, " ", parts: 2)],
+            held |> String.split("/") |> hd() == address,
+            do: name
+
+      _no_network ->
+        []
+    end
+  end
+
+  # A node with a fixed address starts first and takes it, before a container without one can.
+  # A node without one starts after the load balancer, which would otherwise lose its address to
+  # the node, as k3d starts the node first (eh-os#2551).
+  defp first_started(cluster, runner, nil) do
+    runner.run("docker", ["start", Cluster.load_balancer(cluster)])
+    :ok
+  end
+
+  defp first_started(cluster, runner, _fixed) do
+    runner.run("docker", ["start", Cluster.server(cluster)])
+    runner.run("docker", ["start", Cluster.load_balancer(cluster)])
+    :ok
   end
 
   # The cluster's own containers hold its ports while it runs.

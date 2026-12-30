@@ -1,0 +1,8 @@
+project: ehos_platform
+kind: Fixed
+body: |-
+    `EhosPlatform.K3d.start/2` starts a node whose address k3d fixed before the cluster's load balancer, and first stops the load balancer or the registry of the cluster when it holds that address. Before, a load balancer or registry started while the node was stopped could take the address, and the node did not start ("Address already in use").
+time: 2026-12-30T11:12:44.070424+01:00
+custom:
+    Breaking: "No"
+    Issue: EmpoweredHouse/eh-os#3040

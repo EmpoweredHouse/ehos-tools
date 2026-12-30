@@ -266,8 +266,8 @@ defmodule Ehosctl.Local do
   end
 
   @doc """
-  `:ok` unless another container on the cluster's network holds the address k3d fixed for the
-  node: Docker then does not start the node ("Address already in use"), and k3d's error says
+  `:ok` unless a container that is not the cluster's own holds the address k3d fixed for the
+  node on the cluster's network: Docker then does not start the node ("Address already in use"), and k3d's error says
   neither which container nor what to do. The refusal names the container and the command that
   takes it off the network. A node with no fixed address, or no node, is `:ok`: `start` says
   the rest.
@@ -279,8 +279,16 @@ defmodule Ehosctl.Local do
     network = "k3d-#{cluster.name}"
 
     case fixed_address(runner(opts), node, network) do
-      nil -> :ok
-      address -> address_holder(runner(opts), node, network, address)
+      nil ->
+        :ok
+
+      address ->
+        address_holder(
+          runner(opts),
+          EhosPlatform.K3d.Cluster.containers(cluster),
+          network,
+          address
+        )
     end
   end
 
@@ -299,21 +307,23 @@ defmodule Ehosctl.Local do
   defp nil_when_empty(address), do: address
 
   # Docker lists a network's running containers only, which are the ones that hold an address.
-  defp address_holder(runner, node, network, address) do
+  defp address_holder(runner, own, network, address) do
     # ~S: Go's template reads the \n, which a newline of Elixir's would break.
     format = ~S({{range .Containers}}{{.Name}} {{.IPv4Address}}{{"\n"}}{{end}})
 
     case runner.run("docker", ["network", "inspect", "--format", format, network]) do
-      {output, 0} -> holder(output, node, address, network)
+      {output, 0} -> holder(output, own, address, network)
       _no_network -> :ok
     end
   end
 
-  defp holder(listed, node, address, network) do
+  # The cluster's own load balancer or registry may hold it too: `EhosPlatform.K3d.start/2`
+  # stops that one first.
+  defp holder(listed, own, address, network) do
     holders =
       for line <- String.split(listed, "\n", trim: true),
           [name, held] <- [String.split(line, " ", parts: 2)],
-          name != node,
+          name not in own,
           held |> String.split("/") |> hd() == address,
           do: name
 

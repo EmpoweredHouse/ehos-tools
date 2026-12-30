@@ -604,6 +604,45 @@ defmodule EhosPlatform.K3dTest do
                )
     end
 
+    test "starts a node with a fixed address first, after stopping the cluster's own container that holds it",
+         %{local: local} do
+      calls =
+        mock_docker(
+          clusters: [%{name: "ehos-local", running: false}],
+          fixed_address: "10.249.0.3",
+          holders:
+            "k3d-ehos-local-registry.localhost 10.249.0.2/24\n" <>
+              "k3d-ehos-local-serverlb 10.249.0.3/24\npostgres-stand-in 10.249.0.14/24\n"
+        )
+
+      assert K3d.start(local, runner: CommandRunnerMock, loopback: LoopbackMock) ==
+               {:ok, :current}
+
+      assert [
+               {"docker", ["stop", "k3d-ehos-local-serverlb"], []},
+               {"docker", ["start", "k3d-ehos-local-server-0"], []},
+               {"docker", ["start", "k3d-ehos-local-serverlb"], []},
+               {"k3d", ["cluster", "start", "ehos-local"], _env}
+             ] =
+               Enum.filter(
+                 calls.(),
+                 &(match?({"docker", [verb | _], _} when verb in ["start", "stop"], &1) or
+                     match?({"k3d", ["cluster", "start" | _], _}, &1))
+               )
+    end
+
+    test "leaves a container that is not the cluster's where it is", %{local: local} do
+      calls =
+        mock_docker(
+          clusters: [%{name: "ehos-local", running: false}],
+          fixed_address: "10.249.0.3",
+          holders: "postgres-stand-in 10.249.0.3/24\n"
+        )
+
+      K3d.start(local, runner: CommandRunnerMock, loopback: LoopbackMock)
+      refute Enum.any?(calls.(), &match?({"docker", ["stop" | _], _}, &1))
+    end
+
     test "says the addresses the node moved to, once the Service names them alone", %{
       local: local
     } do
@@ -1059,6 +1098,32 @@ defmodule EhosPlatform.K3dTest do
     running = for container <- containers, do: "#{container not in stopped}\n"
     {{"WARNING: a line Docker prints\n" <> Enum.join(running), 0}, state}
   end
+
+  # The node's fixed address, none unless a test gives one.
+  defp fake(
+         "docker",
+         ["inspect", "--type", "container", "--format", _format, _server],
+         _env,
+         state
+       ),
+       do: {{Keyword.get(state.opts, :fixed_address, "") <> "\n", 0}, state}
+
+  # The format as Go's template reads it: `\n` as two characters, not a newline.
+  defp fake(
+         "docker",
+         [
+           "network",
+           "inspect",
+           "--format",
+           ~S({{range .Containers}}{{.Name}} {{.IPv4Address}}{{"\n"}}{{end}}),
+           _network
+         ],
+         _env,
+         state
+       ),
+       do: {{Keyword.get(state.opts, :holders, ""), 0}, state}
+
+  defp fake("docker", ["stop", _container], _env, state), do: {{"", 0}, state}
 
   defp fake("docker", ["inspect", "--format", _format, _server], _env, state),
     do: {{Keyword.get(state.opts, :node_address, "192.168.107.3") <> " \n", 0}, state}

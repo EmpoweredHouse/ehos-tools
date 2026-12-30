@@ -576,6 +576,22 @@ defmodule Ehosctl.LocalTest do
       refute_received {:start, _name}
     end
 
+    test "leaves the cluster's own load balancer on the node's address to the start", %{
+      opts: opts
+    } do
+      installed_tools()
+      Process.put({K3d, :presence}, :present)
+      Process.put({Install, :running}, @running)
+
+      stub_docker(%{
+        network:
+          "k3d-ehos-local-registry.localhost 10.249.0.2/24\nk3d-ehos-local-serverlb 10.249.0.3/24\n"
+      })
+
+      assert {0, _stdout, _stderr} = ehosctl(~w(local start), opts)
+      assert_received {:start, "ehos-local"}
+    end
+
     test "says EHOS is not ready when its Deployments are not available in time, and waits for EHOS's alone",
          %{opts: opts} do
       installed_tools()
