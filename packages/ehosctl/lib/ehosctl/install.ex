@@ -2073,7 +2073,7 @@ defmodule Ehosctl.Install do
          " If it stopped, the history of the Helm release ehos shows the revisions."
        ) <>
        way_out(last, installed, helm, kubectl) <>
-       role_after(last, installed) <> " Then run this command again. ehosctl changed nothing."}
+       role_after(last, installed) <> again(installed) <> " ehosctl changed nothing."}
   end
 
   def settled(_installed, _name, _opts), do: :ok
@@ -2145,10 +2145,24 @@ defmodule Ehosctl.Install do
 
       said ->
         " #{said} A rollback gives the role the setting of the revision that it goes to. While " <>
-          "the role runs, production data can leave the installation. After the rollback, give " <>
-          "--no-ei to ehosctl install or ehosctl upgrade to stop the role, or --ei to run it."
+          "the role runs, production data can leave the installation. After the rollback, " <>
+          sets_role(installed)
     end
   end
+
+  # `chart_database/1` refuses `--ei` and `--no-ei` over a database that ehosctl cannot keep.
+  defp sets_role(%{own_database: [_ | _]}),
+    do:
+      "stop the role with Helm, or run it. The page of ehosctl install says how: ehosctl cannot " <>
+        "change an installation with a database of its own, or a Secret of its own for its " <>
+        "database."
+
+  defp sets_role(_installed),
+    do: "give --no-ei to ehosctl install or ehosctl upgrade to stop the role, or --ei to run it."
+
+  # It refuses each command that comes here, so none of them can go on after the rollback.
+  defp again(%{own_database: [_ | _]}), do: ""
+  defp again(_installed), do: " Then run this command again."
 
   # Which revisions run the role, where they differ or where nobody can tell; else `nil`. An
   # uninstall, the way out where Helm applied nothing over nothing, leaves no role.

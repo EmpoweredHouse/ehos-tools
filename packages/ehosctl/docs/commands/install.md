@@ -338,6 +338,11 @@ again. If you give `--no-ei` after a change to the role that failed or stopped, 
 can stay in the cluster. No recipient can read through them. Helm does not remove them, because the
 last revision that it deployed does not have them.
 
+If EHOS uses a [database of your own](#a-database-of-your-own-for-ehos), or a Secret of your own for its
+database, `ehosctl` refuses `--ei` and `--no-ei`. Turn the role on or off with Helm then. Set the value
+`ei.enabled` of the chart to `true` or `false`, and give the chart every other value that the release has
+now.
+
 If you move EHOS to another host, the address of the role changes too. Each key file names the old
 address, so [give each recipient a new key](ei-recipients.md#give-a-recipient-a-new-key).
 
