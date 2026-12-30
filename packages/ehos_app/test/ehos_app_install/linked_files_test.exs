@@ -190,6 +190,30 @@ defmodule Mix.Tasks.EhosApp.InstallTest.LinkedFiles do
         assert notices_on(igniter, home) == [linked(home, "Phoenix")]
       end)
     end
+
+    test "leaves Phoenix's header in a linked layout, and says so", %{tmp_dir: dir} do
+      layouts = "lib/test_web/components/layouts.ex"
+      phoenix = phx_test_project() |> content(layouts)
+      File.mkdir_p!(Path.join(dir, "other"))
+      File.write!(Path.join(dir, "other/layouts.ex"), phoenix)
+      File.mkdir_p!(Path.join(dir, "shop/#{Path.dirname(layouts)}"))
+      File.ln_s!(Path.join(dir, "other/layouts.ex"), Path.join(dir, "shop/#{layouts}"))
+
+      File.cd!(Path.join(dir, "shop"), fn ->
+        # A logo of the project's own changes nothing in that: the header is the other checkout's.
+        igniter =
+          phx_test_project()
+          |> replace_file("priv/static/images/logo.svg", "<svg>Shop</svg>\n")
+          |> run_installer()
+
+        assert content(igniter, layouts) == phoenix
+        assert notices_on(igniter, "#{layouts} still") == []
+
+        assert notices_on(igniter, "The header in #{layouts}") == [
+                 linked("The header in #{layouts}", "Phoenix")
+               ]
+      end)
+    end
   end
 
   defp run_installer(igniter), do: Igniter.compose_task(igniter, "ehos_app.install", [])
