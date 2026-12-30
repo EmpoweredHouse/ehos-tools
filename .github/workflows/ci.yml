@@ -703,6 +703,17 @@ jobs:
           if grep --quiet "https://ehos.localhost/" "$RUNNER_TEMP/invite"; then
             echo "::error::invite printed a link."; exit 1
           fi
+      # Before the application's image is built, so the figures are ehos-local's alone.
+      - name: The room EHOS takes
+        run: |
+          {
+            echo "### The room ehos-local takes"
+            echo '```'
+            docker system df
+            docker system df --verbose | sed -n '/^Local Volumes/,/^$/p'
+            docker ps --all --size --filter name=k3d-ehos-local --format 'table {{.Names}}\t{{.Size}}'
+            echo '```'
+          } | tee -a "$GITHUB_STEP_SUMMARY"
       # The sign-in a person makes (eh-os D-89), with curl as their browser: the invitation link,
       # which sets the administrator's password, then `ehosctl login`'s request through EHOS's
       # log-in page, as eh-os's `Ehos.ClusterBrowser` plays it. Nothing printed here holds the
@@ -795,7 +806,9 @@ jobs:
           fi
           cat "$RUNNER_TEMP/whoami"
       - name: ehosctl local setup, twice
+        shell: bash
         run: |
+          set -euo pipefail
           ehosctl local setup
           ehosctl local setup | tee "$RUNNER_TEMP/setup"
           if grep --quiet '^✓' "$RUNNER_TEMP/setup"; then
@@ -838,20 +851,11 @@ jobs:
       - name: ehosctl local upgrade, to the release that runs
         shell: bash
         run: |
+          set -euo pipefail
           echo "::warning::ehosctl local upgrade from the release before is not tested: no second release of EHOS names oldest_kubernetes yet."
           echo "**Not tested:** \`ehosctl local upgrade\` from the release before: no second release of EHOS names \`oldest_kubernetes\` yet." >> "$GITHUB_STEP_SUMMARY"
           ehosctl local upgrade --yes | tee "$RUNNER_TEMP/upgrade"
           grep --quiet "runs on this computer already. ehosctl changed nothing." "$RUNNER_TEMP/upgrade"
-      - name: The room EHOS takes
-        run: |
-          {
-            echo "### The room ehos-local takes"
-            echo '```'
-            docker system df
-            docker system df --verbose | sed -n '/^Local Volumes/,/^$/p'
-            docker ps --all --size --filter name=k3d-ehos-local --format 'table {{.Names}}\t{{.Size}}'
-            echo '```'
-          } | tee -a "$GITHUB_STEP_SUMMARY"
       - name: After a restart of Docker, the cluster waits for start
         run: |
           sudo systemctl restart docker
