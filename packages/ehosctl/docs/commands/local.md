@@ -36,7 +36,10 @@ The EHOS on your computer is for trials. Real data belongs on a server:
 3. Answer `y` to add them. `up` installs the newest release of EHOS. This takes some minutes.
 4. `up` prints a link that signs you in one time, within 15 minutes. Open it in your browser.
    You are now the administrator of this EHOS.
-5. Run `ehosctl login https://ehos.localhost` to sign in with `ehosctl`.
+5. In EHOS, open your account and set a password. The link sets none, and `ehosctl login` asks
+   for one.
+6. Run `ehosctl login https://ehos.localhost` to sign in with `ehosctl`. It opens EHOS's log-in
+   page in your browser, where you type the password.
 
 Copy the link only to your browser. Whoever opens it first becomes the administrator.
 

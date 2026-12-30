@@ -714,11 +714,12 @@ jobs:
             docker ps --all --size --filter name=k3d-ehos-local --format 'table {{.Names}}\t{{.Size}}'
             echo '```'
           } | tee -a "$GITHUB_STEP_SUMMARY"
-      # The sign-in a person makes (eh-os D-89), with curl as their browser: the invitation link,
-      # which sets the administrator's password, then `ehosctl login`'s request through EHOS's
-      # log-in page, as eh-os's `Ehos.ClusterBrowser` plays it. Nothing printed here holds the
-      # link, the password or a code: each failure names its step, the status, the path it was
-      # sent to with no query and no token, and EHOS's own words on that page.
+      # The sign-in a person makes (eh-os D-89), with curl as their browser: the link of
+      # `ehosctl local invite`, which signs the administrator in, the password they then set in
+      # their account, then `ehosctl login`'s request through EHOS's log-in page, as eh-os's
+      # `Ehos.ClusterBrowser` plays it. Nothing printed here holds the link, the password or a
+      # code: each failure names its step, the status, the path it was sent to with no query and
+      # no token, and EHOS's own words on that page.
       - name: ehosctl login to local, as the invited administrator
         shell: bash
         run: |
@@ -772,15 +773,30 @@ jobs:
           printf '%s' "${link##*/}" > "$work/token"
           read -r status _ < <(page "$link" "$work/invited")
           test "$status" = 200 || fail "The invitation's page answered $status."
-          read -r status to < <(post "/people/log-in?_action=joined" "$work/invited" \
-            --data-urlencode "_csrf_token=$(csrf)" --data-urlencode "person[token]@$work/token" \
-            --data-urlencode "person[email]=$EMAIL" --data-urlencode "$password" \
-            --data-urlencode "person[password_confirmation]@$work/password")
-          # EHOS creates the account and signs the person in, and says so on the page it sends to.
-          test "$status" = 302 || fail "The password of the invitation answered $status."
-          echo "The invitation sent the browser to $(went "$to")."
+          # The link signs the person in and confirms the account, through its page's own form.
+          action=$(grep -oE '<form[^>]*id="(confirmation_form|login_form)"[^>]*>' "$work/page" |
+            grep -oE 'action="[^"]+"' | head -n 1 | sed -E 's/action="([^"]+)"/\1/' || true)
+          test -n "$action" || fail "The link's page has no form that signs the person in."
+          read -r status to < <(post "$action" "$work/invited" \
+            --data-urlencode "_csrf_token=$(csrf)" --data-urlencode "person[token]@$work/token")
+          test "$status" = 302 || fail "Signing in with the link answered $status."
+          echo "The link sent the browser to $(went "$to")."
           follow "$to" "$work/invited"
-          grep --quiet 'You created your account' "$work/page" || { said; fail "EHOS did not say that it created the account."; }
+          grep --quiet -E 'You (confirmed your account and signed in|are signed in)' "$work/page" ||
+            { said; fail "EHOS did not say that the link signed the person in."; }
+
+          # `ehosctl login` asks for a password, which the link sets none of: the person sets one
+          # in their account, in the sudo mode the sign-in just gave.
+          read -r status _ < <(page "$URL/account/profile" "$work/invited")
+          test "$status" = 200 || fail "The account's page answered $status."
+          read -r status to < <(post "/people/update-password" "$work/invited" \
+            --data-urlencode "_csrf_token=$(csrf)" --data-urlencode "person[email]=$EMAIL" \
+            --data-urlencode "$password" \
+            --data-urlencode "person[password_confirmation]@$work/password")
+          test "$status" = 302 || fail "Setting the password answered $status."
+          follow "$to" "$work/invited"
+          grep --quiet 'You changed your password.' "$work/page" ||
+            { said; fail "EHOS did not say that it changed the password."; }
 
           # The browser `ehosctl login` opens on Linux (Ehosctl.Browser): an xdg-open that writes
           # the address down and returns at once.

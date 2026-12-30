@@ -110,7 +110,17 @@ defmodule Ehosctl.Local.Invite do
 
     Output.lines(
       [Output.outcome(:done, invited), "", "    " <> link] ++
-        if(said[:administrator], do: ["", said[:administrator]], else: [])
+        if(said[:administrator], do: ["", said[:administrator]], else: []) ++
+        [
+          "",
+          # eh-os D-89: a terminal's sign-in counts only a password typed for it, and the link,
+          # a sign-in of its own, sets none.
+          Output.commands(
+            "The link sets no password, and `ehosctl login` asks for one. After you open the " <>
+              "link, set a password in your account in EHOS. Then sign in with:",
+            ["ehosctl login #{Ehosctl.Config.local_url()}"]
+          )
+        ]
     )
   end
 

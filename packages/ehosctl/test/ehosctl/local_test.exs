@@ -1172,6 +1172,12 @@ defmodule Ehosctl.LocalTest do
       {0, stdout, _stderr} = ehosctl(~w(local invite ada@example.com), opts)
       assert_received {:invite, [email: "ada@example.com", name: "local", server_command: _]}
       assert stdout =~ "    " <> @link
+
+      # eh-os D-89: the terminal's sign-in asks for a password, which the link does not set.
+      assert plain(stdout) =~
+               "The link sets no password, and `ehosctl login` asks for one. After you open " <>
+                 "the link, set a password in your account in EHOS. Then sign in with:\n" <>
+                 "  ehosctl login https://ehos.localhost\n"
     end
 
     test "refuses an address EHOS would refuse", %{opts: opts} do
