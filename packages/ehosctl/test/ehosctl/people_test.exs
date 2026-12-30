@@ -998,8 +998,10 @@ defmodule Ehosctl.PeopleTest do
                     agreements                   List the applications that ask to read the
                                                  people in an environment, and the people
                                                  agreements.
-                    agree                        Agree that an application can read the people
-                                                 in an environment.
+                    agree                        Agree which people an application can read in
+                                                 an environment, or change the people agreement.
+                                                 The application reads no more than its
+                                                 deployment there asks.
                     withdraw                     Withdraw a people agreement. EHOS refuses the
                                                  next reading of the people by the application.
                     github                       List and remove the GitHub accounts that people

@@ -124,6 +124,7 @@ defmodule Ehosctl.Deploy do
   alias Ehosctl.ManifestFile
   alias Ehosctl.Multipart
   alias Ehosctl.Output
+  alias Ehosctl.PeopleParts
   alias Ehosctl.Refusal
   alias Ehosctl.Review
   alias Ehosctl.Source
@@ -1153,14 +1154,26 @@ defmodule Ehosctl.Deploy do
 
   defp signs_in?(_application), do: false
 
-  # One of the two forms eh-os sends, and only it: `--json` keeps the one key read.
+  # One of the two forms eh-os sends, and only it: `--json` keeps the keys read of each.
+  @people_fields ~w(adds added list capabilities)
+
+  defp only_people(%{"removes" => true}), do: %{"removes" => true}
+  defp only_people(people), do: people && Map.take(people, @people_fields)
+
   defp people?(nil), do: true
   defp people?(%{"removes" => true} = people), do: not Map.has_key?(people, "adds")
 
   defp people?(%{"adds" => adds} = people),
-    do: is_boolean(adds) and not Map.has_key?(people, "removes")
+    do: is_boolean(adds) and not Map.has_key?(people, "removes") and asked_parts?(people)
 
   defp people?(_people), do: false
+
+  # eh-os D-259: the two parts it asks for, and those that are new there; none of the three from an
+  # EHOS from before them.
+  defp asked_parts?(%{"added" => added} = people),
+    do: PeopleParts.parts?(people) and all?(added, &(&1 in ["list", "capabilities"]))
+
+  defp asked_parts?(people), do: PeopleParts.none?(people)
 
   # eh-os D-140: whom the workload writes to and where the answers go, or nil when it asks to send
   # none; absent from an EHOS that predates mail, and then none.
@@ -1214,7 +1227,7 @@ defmodule Ehosctl.Deploy do
       "needs" => Enum.map(preview["needs"], &Map.take(&1, ~w(need engine version bound refused))),
       "egress" => Enum.map(Map.get(preview, "egress", []), &only_egress/1),
       "sign_in" => sign_in,
-      "people" => preview["people"],
+      "people" => only_people(preview["people"]),
       "mail" => only_mail(preview["mail"]),
       "mail_in_force" => only_mail(preview["mail_in_force"]),
       "compute" => preview["compute"] && Map.take(preview["compute"], ~w(cpu memory)),
@@ -1450,13 +1463,22 @@ defmodule Ehosctl.Deploy do
 
   defp people(nil, _app, _env), do: nil
 
-  # Also a deployment that asks for the people in parts (`ehos.yaml/v9`, eh-os D-259), which reads
-  # nobody yet: so the words name `people: read`, and do not say that this one asks for nothing.
+  # True also of an EHOS from before eh-os D-259, which reads no request of a deployment that asks
+  # for the people in parts (`ehos.yaml/v9`).
   defp people(%{"removes" => true}, app, env),
     do: [
-      "A deployment of #{app} that runs or starts in #{env} asks to read the company's people " <>
-        "with people: read, and this one does not. Once this deployment is active, #{app} " <>
-        "cannot read them."
+      "A deployment of #{app} that runs or starts in #{env} asks to read people of the company. " <>
+        "EHOS finds no such request in this one. Once this deployment is active, #{app} cannot " <>
+        "read them."
+    ]
+
+  # In the deploy page's words (`EhosWeb.DeployLive`).
+  defp people(%{"added" => added} = asked, app, env),
+    do: [
+      "This deployment asks to #{PeopleParts.said(asked)}. #{people_added(added, app, env)} " <>
+        "If the ehos.yaml of this deployment says which list it asks for, the application must " <>
+        "name the list in each request for one. EHOS gives #{app} a key to identify itself in " <>
+        "#{env}. A person who manages people agrees to each part, or to less."
     ]
 
   defp people(%{"adds" => true}, app, env),
@@ -1472,6 +1494,20 @@ defmodule Ehosctl.Deploy do
         "or starts in #{env} does. #{app} reads the people only while a people agreement for " <>
         "it holds there. A people agreement that holds now also covers this deployment."
     ]
+
+  defp people_added([], app, env),
+    do:
+      "That is not more than #{app} asks in #{env} now. A people agreement that holds there " <>
+        "also covers this deployment, in the parts it gives."
+
+  defp people_added(added, _app, env),
+    do:
+      "New in #{env} with this deployment: #{Enum.map_join(added, " and ", &added_part/1)}. If " <>
+        "a people agreement there already covers this, it applies as soon as this deployment is " <>
+        "active."
+
+  defp added_part("list"), do: "the list"
+  defp added_part("capabilities"), do: "the check"
 
   # eh-os D-140: what the deployment asks of mail, against the deployments in force there, in the
   # deploy page's words (`EhosWeb.DeployLive`). EHOS sends it, but only as far as the mail

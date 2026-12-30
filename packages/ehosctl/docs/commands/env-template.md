@@ -16,7 +16,7 @@ ehosctl env template show sandbox
 ehosctl env template unbind sandbox postgres
 ehosctl env template remove sandbox
 ehosctl env template role-entry set sandbox office.reviewer --app office --to ada@example.com
-ehosctl env template people agree sandbox --app office
+ehosctl env template people agree sandbox --app office --list application
 ```
 
 `list` and `show` need one of the platform capabilities. Each change needs
@@ -88,18 +88,26 @@ ehosctl env template role-entry remove sandbox <role entry id> --app office
 
 ## Give a people agreement in advance
 
-A people agreement lets an application read the people of the company in an environment. Give one
+A people agreement lets an application read people of the company in an environment. Give one
 in advance on an environment template, for the ephemeral environments of the application made from
 it. You need `ehos.people.manage` at the whole platform.
 
 ```sh
-ehosctl env template people agree sandbox --app office
+ehosctl env template people agree sandbox --app office --list application --capabilities check
 ehosctl env template people show sandbox --app office
 ehosctl env template people withdraw sandbox --app office
 ```
 
-`agree` again changes nothing. If the environment template holds no people agreement for the
-application, EHOS refuses `withdraw` with `not_found`, and `ehosctl` exits with 1.
+`--list` and `--capabilities` are the two parts of a people agreement. They mean the same as in
+[`ehosctl people agree`](agreements.md#choose-which-people-the-application-reads).
+
+- `agree` with other parts changes the people agreement. The environments made already do not change.
+- `agree` without these options does not change a people agreement that the environment template
+  holds. If it holds none, `agree` gives one for everyone in the company, without the check.
+- `show` says what the application can do with the people agreement.
+
+If the environment template holds no people agreement for the application, EHOS refuses `withdraw`
+with `not_found`, and `ehosctl` exits with 1.
 
 ## Copy a utility service into the ephemeral environments of an application
 

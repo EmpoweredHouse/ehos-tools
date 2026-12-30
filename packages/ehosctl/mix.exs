@@ -141,6 +141,7 @@ defmodule Ehosctl.MixProject do
           Ehosctl.Call,
           Ehosctl.People,
           Ehosctl.Agreements,
+          Ehosctl.PeopleParts,
           Ehosctl.Mail,
           Ehosctl.Services,
           Ehosctl.Deploy,

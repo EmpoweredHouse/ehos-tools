@@ -14,7 +14,7 @@ ehosctl apps sign-in list tax --env production
 ehosctl apps sign-in agree tax ledger --env production
 ehosctl apps sign-in withdraw tax ledger --env production
 ehosctl people agreements
-ehosctl people agree ledger --env production
+ehosctl people agree ledger --env production --list application --capabilities check
 ehosctl people withdraw ledger --env production
 ehosctl mail agreements
 ehosctl mail agree ledger --env production --level external --reply-domain example.com
@@ -43,13 +43,39 @@ one environment. The environment tab of the application in the console does the 
 
 ## Let an application read the people
 
-A people agreement lets the workload of an application read the people of the company in one
+A people agreement lets the workload of an application read people of the company in one
 environment. The people page of the console does the same. Each command needs
 `ehos.people.manage`.
 
-- `people agreements` lists each application that asks, and the people agreements.
-- `people agree <application> --env <environment>` lets the application read the people there.
+- `people agreements` lists each application that asks, with what it asks and the people agreement.
+- `people agree <application> --env <environment> --list <list>` gives the people agreement, or
+  changes it.
 - `people withdraw <application> --env <environment>` makes EHOS refuse its next reading.
+
+### Choose which people the application reads
+
+A people agreement has two parts. You can agree to less than the application asks.
+
+| Option | What the application can do |
+| --- | --- |
+| `--list application` | It lists only the people with a role in it, in that environment |
+| `--list company` | It lists everyone in the company |
+| `--capabilities check` | It also checks which of its capabilities people hold there. Give this option together with `--list` |
+
+- If you give `--list` without `--capabilities`, the people agreement has no check. This also
+  removes a check that you agreed to before.
+- EHOS gives the shorter list only to a request that names it. If you change an agreement from
+  `company` to `application`, EHOS refuses the next request of the application for everyone. Before
+  you change it, ask the developers of the application if its requests name the list.
+- If you give neither option, a people agreement that exists keeps its two parts. If it came from an
+  environment template, it becomes yours. If there is none, EHOS agrees to everyone in the company,
+  but only for a deployment that asks with `people: read`. EHOS refuses the agreement for a
+  deployment that names its list in `ehos.yaml`: give `--list`. `ehosctl` prints what the
+  application can do now.
+
+An EHOS before 0.50.0 does not know the two parts. It would agree to everyone in the company, also
+for `--list application`. So `ehosctl` first asks EHOS if it knows the parts. If it does not,
+`ehosctl` sends no agreement and exits with 1.
 
 ## Let an application send mail through EHOS
 
@@ -126,12 +152,15 @@ environment. It also says when the service agreement waits for the side of the a
 `APPLICATION'S SIDE` column says `not needed` when the service names no host there, `waits`, or
 `agreed` with the person who agreed.
 
-For mail, the table shows what the application asks, or `no longer asks`, and the mail agreement,
-or `not agreed`.
+For mail and for the people, the table shows what the application asks, or `no longer asks`, and
+the agreement, or `not agreed`. For the people, `with the check` means that the application checks
+which of its capabilities people hold. If EHOS does not know the two parts of a people agreement,
+the table shows the words above.
 
 With `--json`, each request has `asks`, `agreed`, `agreed_at` and `by`. A sign-in request also has
 `client`. A people request and a mail request also have `application` and `environment`. For mail,
-`asks` and `agreed` are each `{"level", "reply_domains"}` or null. A service request also has
+`asks` and `agreed` are each `{"level", "reply_domains"}` or null. A people request also has
+`asked` and `agreement`, each `{"list", "capabilities"}` or null. A service request also has
 `service`, `application`, `deployed`, `holds` and `variable`. If EHOS gives the side of the
 application, a service request also has `hosts`, `application_side` and `application_by`.
 
@@ -142,11 +171,13 @@ EHOS gives its refusal in its own words:
 - If you do not have the capability, `ehosctl` exits with 3.
 - If the deployment of the application there no longer asks (`not_requested`), or there is nothing
   to withdraw, `ehosctl` exits with 1.
-- If a mail agreement is wider than the deployment asks (`wider_than_asked`, `domain_not_asked`),
-  `ehosctl` exits with 1.
+- If a people agreement or a mail agreement is wider than the deployment asks
+  (`wider_than_asked`, `domain_not_asked`), `ehosctl` exits with 1.
 - If the utility service names no host there (`no_hosts`), `services agree-hosts` exits with 1.
 - If the hosts are not the hosts that the service names now (`hosts_changed`), it exits with 1.
 - If a mail agreement names no level, or more than 8 domains (`invalid`), `ehosctl` exits with 2.
+- If a people agreement names a check without a list, or a value that EHOS does not know
+  (`invalid`), `ehosctl` exits with 2.
 - If the application or the environment does not exist, a people agreement exits with 1.
 - For a sign-in agreement, only a person who can deploy across the platform gets exit 1 for a name
   that does not exist. EHOS refuses each other person as for a name that exists, with exit 3. So

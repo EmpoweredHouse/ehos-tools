@@ -71,6 +71,23 @@ defmodule Ehosctl.VerifyServiceTest do
                 }}
     end
 
+    test "checks a file of ehos.yaml/v9 against its own version, and says so",
+         %{service: service, opts: opts} do
+      v9 = String.replace(@ehos_yaml, "ehos.yaml/v8", "ehos.yaml/v9")
+      File.write!(Path.join(service, "ehos.yaml"), v9)
+
+      assert ehosctl(["verify"], opts) ==
+               {0, String.replace(@no_installation, "ehos.yaml/v8", "ehos.yaml/v9"), ""}
+
+      assert File.read!(Path.join(service, "_build/ehos.bundle/ehos.manifest.json")) ==
+               @manifest
+               |> String.replace("ehos.yaml/v8", "ehos.yaml/v9")
+               |> String.replace("ehos.manifest/v9", "ehos.manifest/v11")
+
+      assert {0, json, ""} = ehosctl(["verify", "--json"], opts)
+      assert JSON.decode!(json)["schema"] == "ehos.yaml/v9"
+    end
+
     test "puts the repository's OpenAPI file into the bundle as it is, and the bundle is v2",
          %{service: service, opts: opts} do
       File.write!(Path.join(service, "openapi.yaml"), "openapi: 3.1.0\n")
@@ -235,7 +252,8 @@ defmodule Ehosctl.VerifyServiceTest do
                {2, "",
                 "ehosctl refuses ehos.yaml:\n" <>
                   "  - line 1, schema: is ehos.yaml/v7, and ehosctl reads a utility service's " <>
-                  "file in ehos.yaml/v8, the first version that says kind: service\n" <>
+                  "file in ehos.yaml/v8 or ehos.yaml/v9: ehos.yaml/v8 is the first version " <>
+                  "that says kind: service\n" <>
                   "ehosctl wrote no bundle.\n"}
     end
 
