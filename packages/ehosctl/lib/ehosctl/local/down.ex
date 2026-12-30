@@ -176,7 +176,8 @@ defmodule Ehosctl.Local.Down do
     k3d = EhosPlatform.Tools.k3d().version
 
     [
-      "rancher/k3s:#{EhosPlatform.K3d.Definition.k3s()}",
+      # By its digest, as k3d pulled it: Docker then holds it with no tag.
+      EhosPlatform.K3d.Definition.image(EhosPlatform.K3d.Definition.k3s()),
       "ghcr.io/k3d-io/k3d-proxy:#{k3d}",
       "ghcr.io/k3d-io/k3d-tools:#{k3d}",
       "registry:2"

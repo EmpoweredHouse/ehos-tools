@@ -829,7 +829,8 @@ defmodule Ehosctl.LocalTest do
       assert stdout =~ "✓ EHOS on this computer is deleted, with its data."
       assert stdout =~ "ehosctl logout --installation local"
       assert stdout =~ "Keep Helm and kubectl if you run `ehosctl server`, `install` or `upgrade`"
-      assert stdout =~ "docker image rm rancher/k3s:#{Definition.k3s()}"
+      assert stdout =~ "docker image rm #{Definition.image(Definition.k3s())} "
+      assert stdout =~ "rancher/k3s:v1.37.1-k3s1@sha256:"
       assert stdout =~ "mise uninstall aqua:k3d-io/k3d@5.9.0"
     end
 
