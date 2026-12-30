@@ -204,9 +204,11 @@ defmodule Ehosctl.Local.Up do
 
   defp in_terminal(email, parsed) do
     why =
-      if parsed.flags[:yes] == true,
-        do: "With --yes, ehosctl prints no link.",
-        else: "ehosctl prints the link only in a terminal."
+      cond do
+        parsed.flags[:yes] == true -> "With --yes, ehosctl prints no link."
+        email == nil -> "Without --email, ehosctl prints no link."
+        true -> "ehosctl prints the link only in a terminal."
+      end
 
     who = if email, do: "", else: " Put the administrator's email address in place of EMAIL."
 

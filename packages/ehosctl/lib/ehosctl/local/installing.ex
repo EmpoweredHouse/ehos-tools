@@ -81,8 +81,13 @@ defmodule Ehosctl.Local.Installing do
       )
     end
 
-    {:ok, %{text: PlatformReport.text(report), json: nil}}
+    {:ok, %{text: PlatformReport.text(for_this_computer(report)), json: nil}}
   end
+
+  # What the install says for a server, left out: `up` and `start` say what to run next
+  # themselves, and a recovery kit, which the secrets' warnings send their keys to, is for an
+  # installation with real data, which belongs on a server (eh-os D-268).
+  defp for_this_computer(report), do: %{report | next: [], secrets: []}
 
   defp message_text(%Ehosctl.Failure{said: said}), do: said
   defp message_text(message), do: message

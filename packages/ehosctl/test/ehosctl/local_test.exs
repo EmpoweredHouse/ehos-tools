@@ -100,7 +100,16 @@ defmodule Ehosctl.LocalTest do
         Map.take(opts[:installed], ["version", "image", "chart"])
       )
 
-      {:ok, %EhosPlatform.Report{outcome: "EHOS is running at https://ehos.localhost."}}
+      # As EHOS's install reports to a server: its next command and its secrets, which local
+      # leaves out.
+      {:ok,
+       %EhosPlatform.Report{
+         outcome: "EHOS is running at https://ehos.localhost.",
+         next: ["ehosctl local invite EMAIL"],
+         secrets: [
+           %EhosPlatform.Secret{kind: :openbao_key, place: "ehos-system/ehos-openbao-seal"}
+         ]
+       }}
     end
 
     def invite(opts) do
@@ -207,6 +216,8 @@ defmodule Ehosctl.LocalTest do
       refute_received {:invite, _invite}
       assert stdout =~ "✓ EHOS is running at https://ehos.localhost."
       assert stdout =~ "Next:\n  ehosctl local invite EMAIL"
+      assert length(String.split(stdout, "Next:")) == 2
+      refute stdout =~ "OpenBao"
       assert stdout =~ "With --yes, ehosctl prints no link."
       assert stdout =~ "it waits for `ehosctl local start`"
       assert stdout =~ "An ephemeral environment ends at its time"
@@ -272,6 +283,13 @@ defmodule Ehosctl.LocalTest do
       {0, stdout, _stderr} = ehosctl(~w(local up --email ada@example.com), opts)
       refute stdout =~ @link
       assert stdout =~ "ehosctl prints the link only in a terminal."
+      refute_received {:invite, _invite}
+
+      Process.delete({K3d, :presence})
+      stub(TerminalMock, :output_terminal?, fn -> true end)
+      expect(TerminalMock, :gets, fn _question -> "yes\n" end)
+      {0, stdout, _stderr} = ehosctl(~w(local up), opts)
+      assert plain(stdout) =~ "Without --email, ehosctl prints no link."
       refute_received {:invite, _invite}
     end
 
