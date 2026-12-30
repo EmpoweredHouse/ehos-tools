@@ -572,7 +572,9 @@ jobs:
   # `GHCR_TOKEN` in the environment that reaches nothing in the cluster, a restart of Docker that
   # leaves the cluster stopped until `start`, and the node's address taken: by the cluster's own
   # load balancer, which `start` stops, and by another container, which `start` refuses and
-  # names. `~/.kube/config` is the same before and after. It waits for a release of ehosctl or
+  # names. `~/.kube/config` is the same before and after. After `down`, a project linked to
+  # local reaches no other installation, and a second cluster is made with `up` killed twice on
+  # the way, then signed in to, deployed to and reached with `ehosctl db connect`. It waits for a release of ehosctl or
   # a run started by hand, as `e2e` does, and needs a release of EHOS that names the oldest
   # Kubernetes it runs on.
   e2e-local:
@@ -888,11 +890,17 @@ jobs:
           ehosctl env create shop-try --app shop --installation local
           ehosctl deploy shop --env shop-try --image "$image" --bundle _build/ehos.bundle --installation local
           ehosctl apps show shop --installation local | tee -a "$GITHUB_STEP_SUMMARY"
+          # The link the step between the two clusters reads, which `down` keeps.
+          ehosctl link --installation local
       # D-268's test upgrades from the release before, once a second release names its oldest
       # Kubernetes. Only 0.51.0 does on 30 December 2026, so here `upgrade` runs only to the release
       # that runs, which reads the release, the cluster's Kubernetes and Helm's revisions, and
       # changes nothing. The unit tests hold the rest (eh-os#3045).
       - name: ehosctl local upgrade, to the release that runs
+        env:
+          # `upgrade` reads EHOS's newest release from GitHub, whose limit without a token the
+          # runner's address may have reached.
+          MISE_GITHUB_TOKEN: ${{ github.token }}
         shell: bash
         run: |
           set -euo pipefail
@@ -1012,8 +1020,15 @@ jobs:
               c.close()' "$hits" &
           office=$!
           trap 'kill "$office" || true' EXIT
-          ehosctl link --installation local
-          ehosctl link --show
+          for _ in $(seq 50); do
+            (exec 3<>/dev/tcp/127.0.0.1/18443) 2>/dev/null && break
+            sleep 0.1
+          done
+          test -s "$hits" || { echo "::error::The listener for office did not answer."; exit 1; }
+          : > "$hits"
+          ehosctl link --show | tee "$RUNNER_TEMP/link"
+          grep --quiet 'local, linked' "$RUNNER_TEMP/link" ||
+            { echo "::error::down did not keep the link of shop to local."; exit 1; }
           config=~/.config/ehosctl/config.json
           jq '.installations.office = {"url": "https://127.0.0.1:18443"} | .current = "office"' "$config" > "$RUNNER_TEMP/config.json"
           cp "$RUNNER_TEMP/config.json" "$config"
@@ -1026,14 +1041,18 @@ jobs:
           if grep --quiet -E 'office|18443' "$RUNNER_TEMP/between"; then
             echo "::error::A command in a project linked to local chose the current installation."; exit 1
           fi
+          kill -0 "$office" || { echo "::error::The listener for office stopped: the step proves nothing."; exit 1; }
           if [ -s "$hits" ]; then
             echo "::error::A command in a project linked to local reached the current installation."; exit 1
           fi
-      # eh-os D-268: `up` killed once the cluster is made, during EHOS's Helm, and once Helm
-      # installed EHOS, before `up` ends and before anyone is invited; each next `up` goes on, and
-      # the last finishes. Each point is a line `up` prints as it goes, on stderr. A killed run
-      # leaves the installation's Lease, which ends 120 seconds after its last renewal.
-      - name: A second cluster, with ehosctl local up killed three times
+      # eh-os D-268: `up` killed once the cluster is made, and during EHOS's Helm, as Ctrl-C or a
+      # closed terminal kills it: the BEAM runs Helm in a process group of its own, so Helm goes on
+      # and installs EHOS, and nobody is invited. Each next `up` goes on, and the last finishes,
+      # with local and its CA kept for `login`. Each point is a line `up` prints on stderr as it
+      # goes. Helm's window after a kill is 31 minutes, so the run waits for Helm itself to end,
+      # and for the Lease of the killed run, which ends 120 seconds after its last renewal.
+      - name: A second cluster, with ehosctl local up killed twice
+        timeout-minutes: 45
         env:
           MISE_GITHUB_TOKEN: ${{ github.token }}
         shell: bash
@@ -1047,13 +1066,13 @@ jobs:
           said() { grep --quiet -- "$1" "$out"; }
           made() { said 'Installing CloudNativePG'; }
           helming() { said 'Installing EHOS and waiting until it is ready' && releases | grep --quiet pending-install; }
-          installed() { awk '/Installing EHOS and waiting until it is ready/ { e = 1 } e && /Waiting for the certificate/ { f = 1 } END { exit !f }' "$out"; }
-          for point in made helming installed; do
+          for point in made helming; do
             out="$RUNNER_TEMP/up-$point"
             setsid ehosctl local up --yes --email "$EMAIL" > "$out" 2>&1 &
             up=$!
             reached=false
-            for _ in $(seq 6000); do
+            deadline=$((SECONDS + 1200))
+            while (( SECONDS < deadline )); do
               if "$point"; then reached=true; break; fi
               kill -0 "$up" 2>/dev/null || break
               sleep 0.2
@@ -1063,17 +1082,29 @@ jobs:
             fi
             kill -KILL -- "-$up"
             wait "$up" || true
-            echo "Killed local up at the point $point. Helm's revisions of EHOS: $(releases)" | tee -a "$GITHUB_STEP_SUMMARY"
-            sleep 125
+            killed=$SECONDS
+            deadline=$((SECONDS + 900))
+            while pgrep -x helm > /dev/null; do
+              (( SECONDS < deadline )) || { echo "::error::Helm still ran 15 minutes after local up was killed."; exit 1; }
+              sleep 2
+            done
+            (( SECONDS - killed >= 125 )) || sleep $((125 - (SECONDS - killed)))
+            echo "Killed local up at the point $point. Helm's revisions of EHOS once its Helm ended: $(releases)" | tee -a "$GITHUB_STEP_SUMMARY"
           done
           ehosctl local up --yes --email "$EMAIL" 2>&1 | tee "$RUNNER_TEMP/up-last"
           curl --fail --silent --show-error --cacert ~/.ehos/local/ca.crt "$URL/.well-known/openid-configuration" > /dev/null
-          echo "After the fourth local up, Helm's revisions of EHOS: $(releases)" | tee -a "$GITHUB_STEP_SUMMARY"
+          jq -e '.installations.local.ca | type == "string"' ~/.config/ehosctl/config.json > /dev/null ||
+            { echo "::error::The last local up did not keep the CA of local for login."; exit 1; }
+          echo "After the third local up, Helm's revisions of EHOS: $(releases)" | tee -a "$GITHUB_STEP_SUMMARY"
       - *sign-in
       - *setup-twice
       - *deploy-shop
-      # eh-os D-268: the data tunnel of the second cluster, with the CA its `up` kept for local.
+      # eh-os D-268: the data tunnel of the second cluster, with the CAs its sign-in kept. psql
+      # runs at the terminal `script` gives it, of no size, so its pager is cat.
       - name: ehosctl db connect on the second cluster
+        timeout-minutes: 5
+        env:
+          PSQL_PAGER: cat
         working-directory: ${{ runner.temp }}/shop
         shell: bash
         run: |
