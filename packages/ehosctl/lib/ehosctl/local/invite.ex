@@ -93,12 +93,12 @@ defmodule Ehosctl.Local.Invite do
       |> Keyword.put(:email, email)
 
     case Local.install(opts).invite(invite) do
-      {:ok, said} -> {:ok, text(said)}
+      {:ok, said} -> {:ok, text(said, email)}
       {:error, message} -> {:error, :failed, Ehosctl.PlatformReport.failure(message)}
     end
   end
 
-  defp text(%{invited: invited, link: link} = said) do
+  defp text(%{invited: invited, link: link} = said, email) do
     Output.warn(
       EhosPlatform.Secret.weight(:invitation_link),
       "Whoever opens it first signs in as that person, and as the administrator while there " <>
@@ -118,7 +118,7 @@ defmodule Ehosctl.Local.Invite do
           Output.commands(
             "The link sets no password. `ehosctl login` asks for a password. Set one in your " <>
               "account in EHOS within 10 minutes after you open the link, or run " <>
-              "`ehosctl local invite EMAIL` again for a new link. Then sign in with:",
+              "`#{command(email)}` again for a new link. Then sign in with:",
             ["ehosctl login #{Ehosctl.Config.local_url()}"]
           )
         ]

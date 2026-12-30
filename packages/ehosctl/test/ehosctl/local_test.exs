@@ -977,8 +977,8 @@ defmodule Ehosctl.LocalTest do
       assert {2, "", stderr} = ehosctl(~w(local upgrade --yes --to 0.52.0), opts)
 
       assert stderr =~
-               "Another command moved the EHOS on this computer to 0.53.0 while this one " <>
-                 "asked, and 0.52.0 is an earlier release."
+               "Another command moved the EHOS on this computer to 0.53.0 since this one " <>
+                 "read it, and 0.52.0 is an earlier release."
 
       refute_received {:server, _server}
     end
@@ -1229,7 +1229,7 @@ defmodule Ehosctl.LocalTest do
       assert plain(stdout) =~
                "The link sets no password. `ehosctl login` asks for a password. Set one in " <>
                  "your account in EHOS within 10 minutes after you open the link, or run " <>
-                 "`ehosctl local invite EMAIL` again for a new link. Then sign in with:\n" <>
+                 "`ehosctl local invite ada@example.com` again for a new link. Then sign in with:\n" <>
                  "  ehosctl login https://ehos.localhost\n"
     end
 
