@@ -1087,7 +1087,7 @@ defmodule Ehosctl.LocalTest do
                   Image   #{reference}
 
                 Next:
-                  ehosctl deploy shop --env ENV --image #{reference} --bundle BUNDLE --installation local
+                  ehosctl deploy APPLICATION --env ENV --image #{reference} --bundle BUNDLE --installation local
                 """, ""}
 
       assert_received {:push, "ehos-local", "shop", "shop:local", "local"}

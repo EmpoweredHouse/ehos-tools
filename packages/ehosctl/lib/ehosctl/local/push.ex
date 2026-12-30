@@ -144,7 +144,7 @@ defmodule Ehosctl.Local.Push do
         Output.values([{"Image", pushed.reference}]),
         "",
         Output.next([
-          "ehosctl deploy #{name} --env ENV --image #{pushed.reference} --bundle BUNDLE " <>
+          "ehosctl deploy APPLICATION --env ENV --image #{pushed.reference} --bundle BUNDLE " <>
             "--installation local"
         ])
       ])
