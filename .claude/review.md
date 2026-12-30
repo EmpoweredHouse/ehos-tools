@@ -81,8 +81,9 @@ A GitHub issue labelled `follow-up`, naming the pull request that found it. The
 
 A skipped finding that may be a security one is never an issue, and the pull request does not name
 it. Show it to the user and, on their go, send it through the private vulnerability report of the
-repository it is about: `SECURITY.md` says how here, and links the one of ehos_contract. In doubt
-whether it is one, ask the user (`CONTRIBUTING.md`, "From an issue to `main`").
+repository it is about, ehos-tools, eh-os or ehos_contract:
+`https://github.com/EmpoweredHouse/<repository>/security/advisories/new`. In doubt whether it is
+one, ask the user (`CONTRIBUTING.md`, "From an issue to `main`").
 
 ## The pull request
 
