@@ -51,7 +51,8 @@ defmodule Mix.Tasks.EhosApp.InstallTest.AgentHarness do
     - deleting items - `stream_delete(socket, :messages, msg)`
   """
 
-  # What the installer writes and never rewrites, and what it keeps a section of.
+  # What the installer writes and leaves alone once the developer changed it, and what it keeps a
+  # section of.
   @seeds [
     "CLAUDE.md",
     "lib/test/contracts/CLAUDE.md",

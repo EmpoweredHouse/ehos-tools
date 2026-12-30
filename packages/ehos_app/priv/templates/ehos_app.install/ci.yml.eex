@@ -74,8 +74,13 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      # The Erlang and Elixir in `.tool-versions`.
-      - uses: jdx/mise-action@c2a87611a18de5b3828c5652fe268e992400cb5c # v4.3.0
+      # The Erlang and Elixir in `.tool-versions`, by the mise `version` names, whose signature the
+      # action checks. mise downloads with the job's token, which stays in this step: the steps
+      # after it run the code of dependencies, which could read the repository with it.
+      - uses: jdx/mise-action@a5ec3d509d64a7ab52a24d42140b1d69468bb72d # v5.7.1
+        with:
+          version: 2026.12.19
+          persist_github_token: false
       # `ehosctl`, installed as a developer installs it, before any dependency's code runs here.
       # Its version is pinned in this workflow, not in `.tool-versions`, and the binary is checked
       # by its SHA-256 below as well. The token is the job's own, which may only read.

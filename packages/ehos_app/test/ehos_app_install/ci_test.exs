@@ -8,12 +8,16 @@ defmodule Mix.Tasks.EhosApp.InstallTest.CI do
                         0.35.0 0.36.0 0.37.0 0.38.0 0.39.0 0.40.0 0.41.0
                         0.42.0 0.43.0 0.44.0 0.45.0 0.46.0 0.47.0 0.49.0 0.50.0 0.51.0 0.52.0)
 
+  # The review workflows likewise, as test/fixtures/review_workflows/<version>.yml.
+  @earlier_review_workflows ~w(0.15.0 0.38.0 0.42.0 0.43.0)
+
   @template "priv/templates/ehos_app.install/ci.yml.eex"
+  @review_template "priv/templates/ehos_app.install/review.yml.eex"
 
   # The check job's steps, each by its name, else its id, its action or its command.
   @check_steps [
     "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1",
-    "jdx/mise-action@c2a87611a18de5b3828c5652fe268e992400cb5c",
+    "jdx/mise-action@a5ec3d509d64a7ab52a24d42140b1d69468bb72d",
     "Install ehosctl",
     "actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9",
     "ikalnytskyi/action-setup-postgres@c4dda34aae1c821e3a771b68b73b13af3198a7ee",
@@ -155,7 +159,7 @@ defmodule Mix.Tasks.EhosApp.InstallTest.CI do
       refute workflow =~ ~r/secret-(envs|files):/
       refute workflow =~ "toJSON(secrets"
       refute workflow =~ "secrets["
-      refute workflow =~ "github_token"
+      refute workflow =~ ~r/(?<!persist_)github_token/
       refute workflow =~ "create-github-app-token"
       refute workflow =~ "insteadOf"
       assert step(jobs["check"]["steps"], "name", "mix deps.get") == yaml(@deps_get)
@@ -172,6 +176,35 @@ defmodule Mix.Tasks.EhosApp.InstallTest.CI do
 
       assert checkouts != []
       assert Enum.reject(checkouts, &match?({_job, false}, &1)) == []
+    end
+
+    # mise needs the job's token to download the toolchain, and a private repository's source can
+    # be read with it, so it reaches no step that runs a dependency's code (ehos-tools#118):
+    # mise-action keeps it to itself, and only "Install ehosctl" is given it again. mise is
+    # pinned too, so a new release of it changes no application's CI by itself.
+    test "pins mise, and gives its token to no step after the toolchain's but ehosctl's install" do
+      installed = installed()
+      paths = ~w(.github/workflows/ci.yml .github/workflows/review.yml)
+
+      steps =
+        for path <- paths,
+            {_, job} <-
+              installed |> content(path) |> YamlElixir.read_from_string!() |> Map.get("jobs"),
+            step <- job["steps"],
+            do: step
+
+      assert for(%{"uses" => "jdx/mise-action@" <> _} = step <- steps, do: step["with"]) ==
+               List.duplicate(%{"version" => "2026.12.19", "persist_github_token" => false}, 2)
+
+      # Wherever a workflow could set it: an `env:` of any level, or a line of a script.
+      named =
+        for path <- paths,
+            line <- installed |> content(path) |> String.split("\n"),
+            line =~ ~r/^[^#]*MISE_GITHUB_TOKEN/,
+            do: {path, String.trim(line)}
+
+      assert named == [{hd(paths), "MISE_GITHUB_TOKEN: ${{ github.token }}"}]
+      assert step(steps, "name", "Install ehosctl")["env"] |> Map.keys() == ["MISE_GITHUB_TOKEN"]
     end
 
     # mise installs `ehosctl` from ehos-tools' releases, checking their public attestations first
@@ -961,7 +994,10 @@ defmodule Mix.Tasks.EhosApp.InstallTest.CI do
                      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
                        with:
                          persist-credentials: false
-                     - uses: jdx/mise-action@c2a87611a18de5b3828c5652fe268e992400cb5c # v4.3.0
+                     - uses: jdx/mise-action@a5ec3d509d64a7ab52a24d42140b1d69468bb72d # v5.7.1
+                       with:
+                         version: 2026.12.19
+                         persist_github_token: false
                      - id: cache
                        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
                        with:
@@ -986,51 +1022,81 @@ defmodule Mix.Tasks.EhosApp.InstallTest.CI do
                ''')
     end
 
-    # A review workflow an earlier version wrote is the developer's: it stays, and the run says
-    # what to remove before the App's secrets go. One that names no secret gets no notice.
-    test "leaves a review workflow that reads the App's secrets, and says what to remove" do
-      earlier = File.read!("test/fixtures/review_workflow_0.41.0.yml")
+    # A review workflow the developer changed is theirs: it stays, and the run says how it differs
+    # from this version's, and what to remove before the App's secrets go. One that names no
+    # secret gets no notice of them.
+    test "leaves a changed review workflow that reads the App's secrets, and says what to remove" do
+      changed =
+        "test/fixtures/review_workflows/0.38.0.yml"
+        |> File.read!()
+        |> String.replace("timeout-minutes: 15", "timeout-minutes: 30")
 
       igniter =
         phx_test_project()
-        |> Igniter.create_new_file(".github/workflows/review.yml", earlier)
+        |> Igniter.create_new_file(".github/workflows/review.yml", changed)
         |> apply_igniter!()
         |> Igniter.compose_task("ehos_app.install", [])
 
-      assert Enum.filter(
-               igniter.notices,
-               &String.starts_with?(&1, ".github/workflows/review.yml")
-             ) ==
-               [
-                 """
-                 .github/workflows/review.yml is the project's own, and still reads ehos_contract and
-                 ehos-tools with a token of the GitHub App that the secrets EHOS_CI_APP_ID and
-                 EHOS_CI_APP_PRIVATE_KEY name. Both repositories are public now. Remove its step "Check
-                 the App's secrets are set", its step `private-deps`, and the `env` of its step
-                 `mix deps.get`. When no workflow of the repository names the two secrets, delete them.
-                 """
-               ]
+      assert [differs, secrets] =
+               igniter.notices
+               |> Enum.filter(&String.starts_with?(&1, ".github/workflows/review.yml"))
+               |> Enum.sort()
 
-      assert igniter |> apply_igniter!() |> content(".github/workflows/review.yml") == earlier
+      assert differs =~ "review.yml is not what any version of ehos_app wrote"
+      assert differs =~ ~r/- \|\s+timeout-minutes: 30\n/
+      assert differs =~ ~r/\+ \|\s+persist_github_token: false\n/
+
+      assert secrets == """
+             .github/workflows/review.yml is the project's own, and still reads ehos_contract and
+             ehos-tools with a token of the GitHub App that the secrets EHOS_CI_APP_ID and
+             EHOS_CI_APP_PRIVATE_KEY name. Both repositories are public now. Remove its step "Check
+             the App's secrets are set", its step `private-deps`, and the `env` of its step
+             `mix deps.get`. When no workflow of the repository names the two secrets, delete them.
+             """
+
+      assert igniter |> apply_igniter!() |> content(".github/workflows/review.yml") == changed
 
       assert install().notices
              |> Enum.filter(&String.starts_with?(&1, ".github/workflows/review.yml")) == []
     end
 
-    # Each as that version wrote it, copied from its tag: `ci.yml.eex` takes no assigns.
-    for version <- @earlier_workflows do
-      test "replaces the workflow #{version} wrote, untouched since, with this version's" do
-        earlier = File.read!(fixture(unquote(version)))
+    # Replaced, so nothing is left to remove from it: only the App's secrets are.
+    test "says that the App's secrets can go once it replaces the review workflow that read them" do
+      for version <- ~w(0.15.0 0.38.0) do
+        igniter =
+          phx_test_project()
+          |> Igniter.create_new_file(
+            ".github/workflows/review.yml",
+            File.read!(fixture("review", version))
+          )
+          |> apply_igniter!()
+          |> Igniter.compose_task("ehos_app.install", [])
+
+        assert Enum.filter(igniter.notices, &(&1 =~ ".github/workflows/review.yml")) == [
+                 """
+                 .github/workflows/review.yml no longer reads the secrets EHOS_CI_APP_ID and
+                 EHOS_CI_APP_PRIVATE_KEY of a GitHub App: ehos_contract and ehos-tools are public. When no
+                 workflow of the repository names the two secrets, delete them.
+                 """
+               ]
+      end
+    end
+
+    # Each as that version wrote it, copied from its tag: neither template takes assigns.
+    for {name, versions} <- [{"ci", @earlier_workflows}, {"review", @earlier_review_workflows}],
+        version <- versions do
+      test "replaces the #{name} workflow #{version} wrote, untouched since, with this version's" do
+        path = ".github/workflows/#{unquote(name)}.yml"
+        earlier = File.read!(fixture(unquote(name), unquote(version)))
 
         upgraded =
           phx_test_project()
-          |> Igniter.create_new_file(".github/workflows/ci.yml", earlier)
+          |> Igniter.create_new_file(path, earlier)
           |> apply_igniter!()
           |> Igniter.compose_task("ehos_app.install", [])
           |> apply_igniter!()
 
-        assert content(upgraded, ".github/workflows/ci.yml") ==
-                 installed() |> content(".github/workflows/ci.yml")
+        assert content(upgraded, path) == content(installed(), path)
 
         upgraded
         |> Igniter.compose_task("ehos_app.install", [])
@@ -1038,15 +1104,16 @@ defmodule Mix.Tasks.EhosApp.InstallTest.CI do
       end
     end
 
-    # A change to `ci.yml.eex` leaves the workflow the last release wrote in projects that were
-    # never upgraded, and nothing else lists it: this fails in the pull request that makes the
-    # change until that workflow has its fixture above, and its hash in `@earlier_ci_workflows`,
-    # which the tests above hold. Every release up to this version counts, since a project it
-    # made is upgraded by this version too, and `main` keeps the version last released, whose tag
-    # this branch's change to the workflow must also list; a later version, a pre-release or a
-    # tag that is no version does not. A patch to an older minor, released from a branch of its own, is held
-    # here once its tag is pushed: a change it made to the workflow fails every later branch's
-    # check until its fixture is brought there.
+    # A change to `ci.yml.eex` or `review.yml.eex` leaves the workflow the last release wrote in
+    # projects that were never upgraded, and nothing else lists it: this fails in the pull request
+    # that makes the change until that workflow has its fixture above, and its hash in
+    # `@earlier_ci_workflows` or `@earlier_review_workflows`, which the tests above hold. Every
+    # release up to this version counts, since a project it made is upgraded by this version too,
+    # and `main` keeps the version last released, whose tag this branch's change to the workflow
+    # must also list; a later version, a pre-release or a tag that is no version does not. A patch
+    # to an older minor, released from a branch of its own, is held here once its tag is pushed: a
+    # change it made to the workflow fails every later branch's check until its fixture is brought
+    # there.
     test "every workflow an earlier version wrote is one it replaces, or this version's" do
       current = Version.parse!(Mix.Project.config()[:version])
 
@@ -1062,24 +1129,23 @@ defmodule Mix.Tasks.EhosApp.InstallTest.CI do
 
       assert earlier != [], "no ehos_app-v* tag here (not a full git checkout of ehos-tools?)"
 
-      replaced =
-        MapSet.new(
-          [File.read!(@template)] ++
-            for(version <- @earlier_workflows, do: File.read!(fixture(version)))
-        )
+      # The review workflow came with 0.15.0.
+      reviewed = Enum.reject(earlier, &(Version.compare(&1, "0.15.0") == :lt))
 
-      unlisted =
-        Enum.reject(earlier, fn tag ->
-          {workflow, status} = git(["show", "ehos_app-v#{tag}:packages/ehos_app/#{@template}"])
-          assert status == 0, "no #{@template} at the tag ehos_app-v#{tag}"
-          workflow in replaced
-        end)
+      ci = unlisted("ci", @template, @earlier_workflows, earlier)
+      review = unlisted("review", @review_template, @earlier_review_workflows, reviewed)
 
-      assert unlisted == [],
-             "the workflow ehos_app #{Enum.join(unlisted, ", ")} wrote is not one this version " <>
+      assert ci == [],
+             "the CI workflow ehos_app #{Enum.join(ci, ", ")} wrote is not one this version " <>
                "replaces: add it to test/fixtures/ci_workflows/ as <version>.yml, its version " <>
                "to @earlier_workflows here, and its SHA-256 to the installer's " <>
                "@earlier_ci_workflows"
+
+      assert review == [],
+             "the review workflow ehos_app #{Enum.join(review, ", ")} wrote is not one this " <>
+               "version replaces: add it to test/fixtures/review_workflows/ as <version>.yml, " <>
+               "its version to @earlier_review_workflows here, and its SHA-256 to the " <>
+               "installer's @earlier_review_workflows"
     end
 
     # This version's workflow, with the lock check of the dependencies' fetch dropped and a step
@@ -1132,7 +1198,7 @@ defmodule Mix.Tasks.EhosApp.InstallTest.CI do
       changed =
         @earlier_workflows
         |> List.last()
-        |> fixture()
+        |> then(&fixture("ci", &1))
         |> File.read!()
         |> String.replace(
           "mix deps.get --only test --check-locked",
@@ -1156,7 +1222,18 @@ defmodule Mix.Tasks.EhosApp.InstallTest.CI do
 
   defp yaml(text), do: YamlElixir.read_from_string!(text)
 
-  defp fixture(version), do: "test/fixtures/ci_workflows/#{version}.yml"
+  defp fixture(name, version), do: "test/fixtures/#{name}_workflows/#{version}.yml"
+
+  # The versions among `tags` whose workflow is neither the template's nor a fixture's.
+  defp unlisted(name, template, versions, tags) do
+    replaced = [File.read!(template) | Enum.map(versions, &File.read!(fixture(name, &1)))]
+
+    Enum.reject(tags, fn tag ->
+      {workflow, status} = git(["show", "ehos_app-v#{tag}:packages/ehos_app/#{template}"])
+      assert status == 0, "no #{template} at the tag ehos_app-v#{tag}"
+      workflow in replaced
+    end)
+  end
 
   # What git says on stderr stays out of the content the tests compare.
   defp git(args), do: System.cmd("git", args)
