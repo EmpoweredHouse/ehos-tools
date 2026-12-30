@@ -632,17 +632,33 @@ jobs:
           fi
       - name: EHOS answers at https://ehos.localhost
         run: curl --fail --silent --show-error --cacert ~/.ehos/local/ca.crt "$URL/.well-known/openid-configuration" > /dev/null
-      # Read with the node's own kubectl, which k3s carries.
+      # Read with the node's own kubectl, which k3s carries. A token hides in base64 twice in a
+      # pull credential (`.auths[].auth`), and in base64 twice and gzip in Helm's record of a
+      # release, which holds the values: each is decoded as far as it goes before the search.
       - name: GHCR_TOKEN reached nothing in the cluster
         run: |
           kube="docker exec k3d-ehos-local-server-0 kubectl"
+          $kube get secrets --all-namespaces -o json > "$RUNNER_TEMP/secrets.json"
+          pull=$(jq '[.items[] | select(.type == "kubernetes.io/dockerconfigjson" or .type == "kubernetes.io/dockercfg")] | length' "$RUNNER_TEMP/secrets.json")
+          echo "Pull credentials in the cluster: $pull" | tee -a "$GITHUB_STEP_SUMMARY"
           {
-            $kube get secrets --all-namespaces -o json |
-              jq -r '.items[].data // {} | .[]' | while read -r value; do echo "$value" | base64 -d; echo; done
+            jq -r '.items[].data // {} | .[]' "$RUNNER_TEMP/secrets.json" | while read -r value; do
+              echo "$value" | base64 -d; echo
+            done
+            jq -r '.items[] | select(.type == "kubernetes.io/dockerconfigjson") | .data[".dockerconfigjson"]' "$RUNNER_TEMP/secrets.json" |
+              while read -r value; do
+                echo "$value" | base64 -d | jq -r '.auths[]?.auth // empty' | base64 -d; echo
+              done
+            jq -r '.items[] | select(.type == "helm.sh/release.v1") | .data.release' "$RUNNER_TEMP/secrets.json" |
+              while read -r value; do
+                echo "$value" | base64 -d | base64 -d | gunzip; echo
+              done
             $kube get configmaps,pods --all-namespaces -o json
             docker ps --all --quiet --filter name=k3d-ehos-local | xargs docker inspect
             docker exec k3d-ehos-local-server-0 cat /etc/rancher/k3s/registries.yaml || true
           } > "$RUNNER_TEMP/cluster.txt"
+          # The search must find what it looks for: Helm's record of EHOS is among what was read.
+          grep --quiet --fixed-strings '"name":"ehos"' "$RUNNER_TEMP/cluster.txt"
           if grep --quiet --fixed-strings "$GHCR_TOKEN" "$RUNNER_TEMP/cluster.txt"; then
             echo "::error::GHCR_TOKEN reached the cluster ehos-local."; exit 1
           fi
