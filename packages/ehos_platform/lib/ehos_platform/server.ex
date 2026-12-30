@@ -44,6 +44,7 @@ defmodule EhosPlatform.Server do
   alias EhosPlatform.CommandRunnerImpl
   alias EhosPlatform.Env
   alias EhosPlatform.Failure
+  alias EhosPlatform.Install
   alias EhosPlatform.PrivateFile
   alias EhosPlatform.PublicAddressImpl
   alias EhosPlatform.RecoveryCheck
@@ -1353,8 +1354,11 @@ defmodule EhosPlatform.Server do
 
   # The node's resources first, each on a line of its own, and the connections Traefik refused in
   # the last hour (eh-os D-229), then a line `---`, then what the first boot says, another `---`,
-  # and what Kubernetes says; the script ends 0 whatever Kubernetes did. Traefik has no metric of
+  # and the nodes as JSON, which `ehosctl` prints as a short table (ehos-tools#1970); the script
+  # ends 0 whatever Kubernetes did. Traefik has no metric of
   # refusals: each is a line of its log, naming the address, 127.0.0.1 for the bound of all.
+  @no_answer "Kubernetes did not answer."
+
   @status_script "printf 'cpus %s\\n' \"$(nproc)\"; " <>
                    "awk '/^(MemTotal|MemAvailable):/ {print $1, $2}' /proc/meminfo; " <>
                    "printf 'load %s\\n' \"$(cut -d' ' -f1-3 /proc/loadavg)\"; " <>
@@ -1365,8 +1369,8 @@ defmodule EhosPlatform.Server do
                    "{unread=1} END {if (unread) print \"refused unread\"; " <>
                    "else print \"refused\", n+0, last}'; echo ---; " <>
                    "cloud-init status; echo ---; " <>
-                   "sudo k3s kubectl get --request-timeout=30s nodes -o wide 2>&1 || " <>
-                   "echo 'Kubernetes did not answer.'"
+                   "sudo k3s kubectl get --request-timeout=30s nodes -o json 2>&1 || " <>
+                   "echo '#{@no_answer}'"
 
   # The line before what `EhosPlatform.RecoveryCheck.script/0` prints, after the rest.
   @kit_line "--- recovery kit"
@@ -1393,14 +1397,14 @@ defmodule EhosPlatform.Server do
       case ssh(server, address, [script]) do
         {output, 0} ->
           {output, kit} = kit_check(output)
-          {resources, tool_output} = status_report(output)
+          read = status_report(output, server.clock.utc_now())
 
           {:ok,
            %Report{
-             outcome: "The server ehos-#{server.name} answered.",
-             values: [{"Address", address} | resources] ++ [RecoveryCheck.value(kit)],
-             warnings: RecoveryCheck.warnings(kit, server.name),
-             tool_output: tool_output
+             read
+             | outcome: "The server ehos-#{server.name} answered.",
+               values: [{"Address", address} | read.values] ++ [RecoveryCheck.value(kit)],
+               warnings: RecoveryCheck.warnings(kit, server.name)
            }}
 
         {output, 255} ->
@@ -1420,29 +1424,144 @@ defmodule EhosPlatform.Server do
   end
 
   @doc ~S"""
-  What `status/1`'s script printed, without the recovery kit's part: the node's resources as
-  labelled values, and what cloud-init and Kubernetes printed, each with the command that printed
-  it. Output in another form is returned whole, as the script's.
+  What `status/1`'s script printed, without the recovery kit's part, at the time `now`: the
+  node's resources as labelled values, the nodes as a table, and what cloud-init printed, with
+  the command that printed it. The table gives each node's name, its state, its version of
+  Kubernetes and its age. When Kubernetes did not answer, or printed something else than its
+  nodes, what `kubectl` printed takes the table's place. Output in another form is returned
+  whole, as the script's.
 
       iex> EhosPlatform.Server.status_report(
       ...>   "cpus 2\nMemTotal: 12249180\nMemAvailable: 10276344\nload 0.15 0.10 0.05\n" <>
-      ...>     "refused 0 \n---\nstatus: done\n---\nNAME STATUS\n"
+      ...>     "refused 0 \n---\nstatus: done\n---\n" <>
+      ...>     ~s({"items": [{"metadata": {"name": "ehos", "creationTimestamp": "2026-10-01T09:00:00Z"},) <>
+      ...>     ~s("status": {"conditions": [{"type": "Ready", "status": "True"}],) <>
+      ...>     ~s("nodeInfo": {"kubeletVersion": "v1.37.1+k3s1"}}}]}\n),
+      ...>   ~U[2026-12-30 12:00:00Z]
       ...> )
-      {[{"CPU", "2, load 0.15 0.10 0.05 (1, 5 and 15 minutes)"},
-        {"Memory", "9.8 GiB available of 11.7 GiB"},
-        {"Refused connections", "none in the current log of Traefik, which can start less than 1 hour ago"}],
-       [{"cloud-init status", "status: done\n"}, {"kubectl get nodes", "NAME STATUS\n"}]}
+      %EhosPlatform.Report{
+        outcome: "",
+        values: [
+          {"CPU", "2, load 0.15 0.10 0.05 (1, 5 and 15 minutes)"},
+          {"Memory", "9.8 GiB available of 11.7 GiB"},
+          {"Refused connections", "none in the current log of Traefik, which can start less than 1 hour ago"}
+        ],
+        tables: [{"Nodes", ["NAME", "STATE", "VERSION", "AGE"], [["ehos", "Ready", "v1.37.1+k3s1", "90d"]]}],
+        tool_output: [{"cloud-init status", "status: done\n"}]
+      }
   """
-  @spec status_report(String.t()) :: {[{String.t(), String.t()}], [{String.t(), String.t()}]}
-  def status_report(output) do
+  @spec status_report(String.t(), DateTime.t()) :: Report.t()
+  def status_report(output, now) do
     case String.split(output, ~r/^---\n/m, parts: 3) do
       [head, boot, nodes] ->
-        {resources(head), [{"cloud-init status", boot}, {"kubectl get nodes", nodes}]}
+        {tables, tool_output} = nodes(nodes, now)
+
+        %Report{
+          outcome: "",
+          values: resources(head),
+          tables: tables,
+          tool_output: [{"cloud-init status", boot} | tool_output]
+        }
 
       _other ->
-        {[], [{"the status script", output}]}
+        %Report{outcome: "", tool_output: [{"the status script", output}]}
     end
   end
+
+  defp nodes(printed, now) do
+    if String.ends_with?(String.trim_trailing(printed), @no_answer),
+      do: {[], [{"kubectl get nodes", printed}]},
+      else: node_table(Install.object_in(printed), printed, now)
+  end
+
+  defp node_table({:ok, %{"items" => items}}, _printed, now) when is_list(items) do
+    rows = for %{} = node <- items, do: node_row(node, now)
+    {[{"Nodes", ~w(NAME STATE VERSION AGE), rows}], []}
+  end
+
+  defp node_table(_unread, printed, _now), do: {[], [{"kubectl get nodes", printed}]}
+
+  # A field of an unexpected shape reads as "not read", rather than stopping the command.
+  defp node_row(node, now) do
+    metadata = map_at(node, "metadata")
+    status = map_at(node, "status")
+
+    [
+      text(metadata["name"]),
+      node_state(status, map_at(node, "spec")),
+      text(map_at(status, "nodeInfo")["kubeletVersion"]),
+      age(metadata["creationTimestamp"], now)
+    ]
+  end
+
+  defp map_at(map, key) do
+    case map[key] do
+      %{} = value -> value
+      _other -> %{}
+    end
+  end
+
+  # kubectl's own state of a node: Ready when its condition Ready holds, NotReady when it does
+  # not or is unknown, Unknown when the node has none, and SchedulingDisabled after it when the
+  # node is cordoned. This report adds after it each other condition that holds, as
+  # DiskPressure, which kubectl leaves out.
+  defp node_state(status, spec) do
+    conditions =
+      for %{"type" => type} = condition <- List.wrap(status["conditions"]),
+          is_binary(type),
+          do: {type, condition["status"]}
+
+    ready =
+      case List.keyfind(conditions, "Ready", 0) do
+        {"Ready", "True"} -> "Ready"
+        {"Ready", _other} -> "NotReady"
+        nil -> "Unknown"
+      end
+
+    cordoned = if spec["unschedulable"] == true, do: ["SchedulingDisabled"], else: []
+    held = for {type, "True"} <- conditions, type != "Ready", do: type
+
+    Enum.join([ready | cordoned ++ held], ",")
+  end
+
+  defp age(created, now) when is_binary(created) do
+    case DateTime.from_iso8601(created) do
+      {:ok, created, _offset} -> human_duration(DateTime.diff(now, created))
+      {:error, _reason} -> "not read"
+    end
+  end
+
+  defp age(_created, _now), do: "not read"
+
+  # kubectl's age, as `HumanDuration` in Kubernetes' apimachinery writes it: precise while it is
+  # short, coarser as it grows. A creation ahead of this machine's clock reads as 0s.
+  defp human_duration(seconds) when seconds < 0, do: "0s"
+  defp human_duration(seconds) when seconds < 120, do: "#{seconds}s"
+  defp human_duration(seconds) when seconds < 600, do: units(seconds, 60, "m", 1, "s")
+  defp human_duration(seconds) when seconds < 3 * 3600, do: "#{div(seconds, 60)}m"
+  defp human_duration(seconds) when seconds < 8 * 3600, do: units(seconds, 3600, "h", 60, "m")
+  defp human_duration(seconds) when seconds < 48 * 3600, do: "#{div(seconds, 3600)}h"
+
+  defp human_duration(seconds) when seconds < 8 * 86_400,
+    do: units(seconds, 86_400, "d", 3600, "h")
+
+  defp human_duration(seconds) when seconds < 2 * 365 * 86_400, do: "#{div(seconds, 86_400)}d"
+
+  defp human_duration(seconds) when seconds < 8 * 365 * 86_400,
+    do: units(div(seconds, 86_400), 365, "y", 1, "d")
+
+  defp human_duration(seconds), do: "#{div(seconds, 365 * 86_400)}y"
+
+  # The whole `big` units and the whole `small` units left over, the second left out when 0.
+  defp units(count, big, big_unit, small, small_unit) do
+    case div(rem(count, big), small) do
+      0 -> "#{div(count, big)}#{big_unit}"
+      rest -> "#{div(count, big)}#{big_unit}#{rest}#{small_unit}"
+    end
+  end
+
+  defp text(value) when is_binary(value) and value != "", do: value
+  defp text(_value), do: "not read"
 
   defp resources(head) do
     read =

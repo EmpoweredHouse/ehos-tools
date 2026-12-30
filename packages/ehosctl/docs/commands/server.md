@@ -296,6 +296,18 @@ for 12 hours
 ([The certificate in the kubeconfig](server-admin.md#the-certificate-in-the-kubeconfig)). `status` reads the CPUs, the memory and the load of the node before it asks
 Kubernetes, so it shows them when EHOS is stopped.
 
+`status` then shows a table of the nodes: the name, the state, the version of Kubernetes and the
+age of each node. The state and the age are the ones that `kubectl get nodes` shows:
+
+- `Ready` when the node can run work, `NotReady` when it cannot, and `Unknown` when the node does
+  not say.
+- `SchedulingDisabled` after it when the node is cordoned.
+- After that, each problem that the node reports, such as `DiskPressure`. `kubectl` does not show
+  these problems.
+
+If Kubernetes does not answer, `status` says so and shows what `kubectl` printed in place of the
+table.
+
 `status` also gives the date of the last [recovery kit](server-recovery-kit.md), or says that none
 is recorded. It warns when the installation uses other keys than that kit holds. Of a key, only its
 SHA-256 leaves the server. `status` compares only the keys. No warning does not mean that the kit is

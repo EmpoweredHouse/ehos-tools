@@ -2336,7 +2336,7 @@ defmodule Ehosctl.ServerTest do
   end
 
   describe "what the platform says" do
-    test "is printed in its shapes: the outcome, its values, what a program printed, and next",
+    test "is printed in its shapes: the outcome, its values, a table, what a program printed, and next",
          %{opts: opts, home: home, github: github, tmp_dir: dir} do
       serve_releases(github, [release("0.6.0", modules(dir))])
       made(home, "trial")
@@ -2350,7 +2350,10 @@ defmodule Ehosctl.ServerTest do
              {"Address", "203.0.113.10"},
              {"SSH host key", "ssh-ed25519 SHA256:abc\nTrusted on first contact."}
            ],
-           tool_output: [{"kubectl get nodes", "NAME   STATUS\nehos   Ready\n"}],
+           tables: [
+             {"Nodes", ~w(NAME STATE VERSION AGE), [["ehos", "Ready", "v1.37.1+k3s1", "61d"]]}
+           ],
+           tool_output: [{"cloud-init status", "status: done\n"}],
            next: ["ehosctl server tunnel --installation trial"]
          }}
       )
@@ -2363,9 +2366,12 @@ defmodule Ehosctl.ServerTest do
                   SSH host key   ssh-ed25519 SHA256:abc
                                  Trusted on first contact.
 
-                kubectl get nodes printed:
-                  NAME   STATUS
-                  ehos   Ready
+                Nodes
+                NAME  STATE  VERSION       AGE
+                ehos  Ready  v1.37.1+k3s1  61d
+
+                cloud-init status printed:
+                  status: done
 
                 Next:
                   ehosctl server tunnel --installation trial
