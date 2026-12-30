@@ -1,0 +1,7 @@
+project: ehosctl
+kind: Security
+body: '`ehosctl init` makes an application from `ehos_app` 0.52.0, not from 0.51.0, at the commit that the tag [`ehos_app-v0.52.0`](https://github.com/EmpoweredHouse/ehos-tools/releases/tag/ehos_app-v0.52.0) names. In production, the name of the session cookie of the application starts with `__Host-`, so another application of the same installation cannot set it. The application enables the `ehos-app` plugin 0.19.1 and the `ehos-core` plugin 0.3.2, and its CI runs `ehosctl` 0.77.0.'
+time: 2026-12-30T05:45:20.667312+01:00
+custom:
+    Breaking: "No"
+    Issue: EmpoweredHouse/ehos-tools#856
