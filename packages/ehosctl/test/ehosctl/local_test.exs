@@ -991,6 +991,30 @@ defmodule Ehosctl.LocalTest do
       {0, _stdout, stderr} = ehosctl(~w(local upgrade --yes), opts)
       assert stderr =~ "An earlier move of the EHOS on this computer stopped before it ended."
       assert stderr =~ "This ends it, with EHOS 0.52.0."
+      assert stderr =~ "EHOS cannot go back to 0.52.0 afterwards."
+      assert_received {:server, server}
+      assert server[:installed]["version"] == "0.52.0"
+    end
+
+    # A rollback by hand to an older release that stopped: the database is at the deployed one.
+    test "after a move to an older release that stopped, compares with the deployed one", %{
+      opts: opts
+    } do
+      Process.put({Install, :running}, %{@running | "version" => "0.52.0"})
+      Process.put({Install, :last}, %{revision: 5, status: "pending-rollback", description: ""})
+
+      Process.put(
+        {Install, :stopped},
+        %{revision: 5, status: "pending-rollback", running: @running, digest: @digest}
+      )
+
+      assert {2, "", stderr} = ehosctl(~w(local upgrade --yes --to 0.51.0), opts)
+      assert stderr =~ "EHOS 0.52.0 runs on this computer, and 0.51.0 is an earlier release."
+      refute_received {:server, _server}
+
+      {0, _stdout, stderr} = ehosctl(~w(local upgrade --yes --to 0.52.0), opts)
+      assert stderr =~ "This ends it, with EHOS 0.52.0."
+      assert stderr =~ "EHOS cannot go back to 0.52.0 afterwards."
       assert_received {:server, server}
       assert server[:installed]["version"] == "0.52.0"
     end

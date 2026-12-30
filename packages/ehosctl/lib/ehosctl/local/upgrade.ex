@@ -72,12 +72,12 @@ defmodule Ehosctl.Local.Upgrade do
          {:ok, what} <- Start.what_runs(opts),
          {:ok, running} <- running(what.running),
          {:ok, stopped} <- Start.stopped(what.last, opts),
-         {:ok, from} <- from(running, stopped),
+         {:ok, from, stopped} <- from(running, stopped),
          {:ok, wanted} <- Release.find(parsed.options[:to], opts),
-         {:ok, move} <- move(from, wanted, stopped != nil),
+         {:ok, move} <- move(from, wanted, stopped),
          {:ok, nodes} <- Start.kubernetes(opts),
          :ok <- Release.cluster_fits(nodes, wanted) do
-      upgrade(move, running, wanted, parsed, opts)
+      upgrade(move, from, wanted, parsed, opts)
     end
   end
 
@@ -91,33 +91,49 @@ defmodule Ehosctl.Local.Upgrade do
          to_do: ["ehosctl local up"]
        )}
 
-  # The database may be at the release of a move that stopped, not at the deployed one.
-  defp from(running, nil), do: {:ok, running}
-  defp from(_running, %{running: %{"version" => _version} = stopped}), do: {:ok, stopped}
+  # The database may be at the release of a move that stopped, when that release is the later
+  # one: a rollback by hand to an older release that stopped left it at the deployed one.
+  defp from(running, nil), do: {:ok, running, :none}
+
+  defp from(running, %{running: %{"version" => _version} = stopped}) do
+    if behind?(stopped, running), do: {:ok, running, :behind}, else: {:ok, stopped, :from}
+  end
+
   defp from(_running, stopped), do: {:error, :failed, Start.no_release(stopped)}
 
+  # A version that does not parse is the stopped one's to refuse, in `move/3`.
+  defp behind?(%{"version" => stopped}, %{"version" => running}) do
+    with {:ok, stopped} <- Version.parse(stopped),
+         {:ok, running} <- Version.parse(running),
+         do: Version.compare(stopped, running) == :lt,
+         else: (_unread -> false)
+  end
+
   @doc """
-  What moving from `from` to `wanted` is. `from` is the release that runs, or that of a move that
-  stopped before it ended, when `stopped?`. The answer is `:later`, `:same` when `wanted` runs
-  already, or `:finish` when a move stopped and `wanted` is its release or a later one, which the
-  install ends. An earlier release is refused.
+  What moving from `from` to `wanted` is. `stopped` says whether a move stopped before it ended:
+  `:none`; `:from`, where `from` is that move's release; or `:behind`, where it is older than
+  `from`, the release that runs. The answer is `:later`, `:same` when `wanted` runs already, or
+  `:finish` when a move stopped and `wanted` is `from` or a later release, which the install
+  ends. An earlier release is refused.
   """
-  @spec move(%{String.t() => term()}, %{String.t() => term()}, boolean()) ::
+  @spec move(%{String.t() => term()}, %{String.t() => term()}, :none | :from | :behind) ::
           {:ok, :later | :same | :finish} | {:error, :invalid, Failure.message()}
-  def move(%{"version" => from}, %{"version" => to}, stopped?) do
+  def move(%{"version" => from}, %{"version" => to}, stopped) do
     case {Version.parse(from), Version.parse(to)} do
       {{:ok, running}, {:ok, wanted}} ->
-        compared(Version.compare(wanted, running), stopped?, from, to)
+        compared(Version.compare(wanted, running), stopped, from, to)
 
       _unread ->
         {:error, :invalid, unread(from)}
     end
   end
 
-  defp compared(:lt, stopped?, from, to), do: {:error, :invalid, earlier(stopped?, from, to)}
-  defp compared(_eq_or_gt, true = _stopped?, _from, _to), do: {:ok, :finish}
-  defp compared(:gt, false, _from, _to), do: {:ok, :later}
-  defp compared(:eq, false, _from, _to), do: {:ok, :same}
+  defp compared(:lt, stopped, from, to),
+    do: {:error, :invalid, earlier(stopped == :from, from, to)}
+
+  defp compared(:gt, :none, _from, _to), do: {:ok, :later}
+  defp compared(:eq, :none, _from, _to), do: {:ok, :same}
+  defp compared(_eq_or_gt, _stopped, _from, _to), do: {:ok, :finish}
 
   defp unread(from),
     do:
