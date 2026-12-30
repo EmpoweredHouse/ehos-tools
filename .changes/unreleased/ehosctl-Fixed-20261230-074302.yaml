@@ -1,6 +1,7 @@
 project: ehosctl
 kind: Fixed
-body: When GitHub refuses to show the releases of EHOS, `ehosctl` gives the HTTP status that GitHub answered. Before, it said that the repository is private and asked for a token. The repository is public, so a token does not help.
+body: |-
+    When GitHub refuses to show the releases of EHOS, `ehosctl` gives the HTTP status that GitHub answered. Before, it said that the repository is private and asked for a token. The repository is public, so a token does not help. `ehosctl doctor` and `ehosctl server handover` no longer say that the releases of EHOS can be private.
 time: 2026-12-30T07:43:02.391525+01:00
 custom:
     Breaking: "No"

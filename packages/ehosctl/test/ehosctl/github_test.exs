@@ -175,6 +175,7 @@ defmodule Ehosctl.GitHubTest do
             {401,
              "GitHub refused the token in GITHUB_TOKEN (HTTP 401). The token is possibly " <>
                "expired. Set GITHUB_TOKEN to a valid token."},
+            {403, "GitHub refused to answer about EmpoweredHouse/eh-os (HTTP 403)."},
             {404, "GitHub answered HTTP 404 about EmpoweredHouse/eh-os."}
           ] do
         FakeHTTP.stub(api, "GET", "/repos/EmpoweredHouse/eh-os/releases", fn conn ->
