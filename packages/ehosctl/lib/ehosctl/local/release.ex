@@ -6,7 +6,7 @@ defmodule Ehosctl.Local.Release do
   another k3s, so:
 
     * a release without the field came before `ehosctl local`, and is refused, with the oldest
-      release that has it;
+      release that has it, from 0.51.0 on;
     * a release that needs a newer Kubernetes than the k3s this `ehosctl` pins is refused, with
       advice to update `ehosctl`;
     * a cluster that runs an older Kubernetes than the release needs is refused, with advice to
@@ -112,20 +112,23 @@ defmodule Ehosctl.Local.Release do
     end
   end
 
-  # The field came with a release, and every later one has it: the oldest that has it is the
-  # one before the newest release without it, read newest first.
-  defp oldest_with(releases, opts) do
+  # The field came with EHOS 0.51.0, and every later release has it: the oldest listed from
+  # there on, found with no download, since a walk through each release's `release.json` would
+  # spend the hourly requests GitHub allows without a token.
+  @first_named Version.parse!("0.51.0")
+
+  defp oldest_with(releases, _opts) do
     releases
-    |> Enum.reduce_while(nil, fn release, found ->
-      case GitHub.release_json(release, opts) do
-        {:ok, described} -> next_older(oldest_kubernetes(described), release, found)
-        {:error, _kind, _message} -> {:halt, found}
-      end
-    end)
+    |> Enum.filter(&named?/1)
+    |> Enum.min_by(&Version.parse!(&1.version), Version, fn -> nil end)
   end
 
-  defp next_older({:ok, _oldest}, release, _found), do: {:cont, release}
-  defp next_older(:error, _release, found), do: {:halt, found}
+  defp named?(%{version: version}) do
+    case Version.parse(version) do
+      {:ok, parsed} -> Version.compare(parsed, @first_named) != :lt
+      :error -> false
+    end
+  end
 
   defp before_local(release, nil),
     do:

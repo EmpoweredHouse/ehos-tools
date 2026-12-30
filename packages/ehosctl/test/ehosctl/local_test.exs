@@ -283,6 +283,19 @@ defmodule Ehosctl.LocalTest do
       assert Process.get(:mise_installed, []) == []
     end
 
+    test "names the oldest release from 0.51.0 on, with no release.json of the others read",
+         %{opts: opts, github: github} do
+      FakeGitHub.releases(github, "EmpoweredHouse/eh-os", [
+        release("0.53.0", %{"oldest_kubernetes" => "1.37"}),
+        {"v0.52.0", %{"assets" => %{"release.json" => "not JSON"}}},
+        release("0.51.0", %{"oldest_kubernetes" => "1.37"}),
+        release("0.50.0")
+      ])
+
+      assert {2, "", stderr} = ehosctl(~w(local up --yes --version 0.50.0), opts)
+      assert stderr =~ "ehosctl local up --version 0.51.0"
+    end
+
     test "refuses where no release names the oldest Kubernetes yet", %{opts: opts, github: github} do
       FakeGitHub.releases(github, "EmpoweredHouse/eh-os", [release("0.50.0")])
 
