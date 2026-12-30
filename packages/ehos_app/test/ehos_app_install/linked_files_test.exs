@@ -38,6 +38,30 @@ defmodule Mix.Tasks.EhosApp.InstallTest.LinkedFiles do
       end)
     end
 
+    # ehos-tools#1930: Phoenix's line on streams is not corrected through a link.
+    test "leaves a linked docs/phoenix.md that calls an append a prepend, and says to change it",
+         %{tmp_dir: dir} do
+      earlier = "  - prepend to stream - `stream(socket, :messages, [new_msg], at: -1)`\n"
+      File.mkdir_p!(Path.join(dir, "shared"))
+      File.write!(Path.join(dir, "shared/phoenix.md"), earlier)
+      File.mkdir_p!(Path.join(dir, "shop"))
+      File.ln_s!("../shared", Path.join(dir, "shop/docs"))
+
+      File.cd!(Path.join(dir, "shop"), fn ->
+        igniter = phx_test_project() |> with_file("docs/phoenix.md", earlier) |> run_installer()
+
+        assert content(igniter, "docs/phoenix.md") == earlier
+
+        assert notices_on(igniter, "docs/phoenix.md") == [
+                 """
+                 docs/phoenix.md calls `stream(…, at: -1)` a prepend, and it appends. The file is reached through a
+                 symbolic link, so the installer did not change it: write `at: 0` on that line of the file
+                 the link points to.
+                 """
+               ]
+      end)
+    end
+
     # ehos-tools#1402: the marker's name is not changed through a link.
     test "leaves a linked conventions test that asks for the former marker, and says to change it",
          %{tmp_dir: dir} do

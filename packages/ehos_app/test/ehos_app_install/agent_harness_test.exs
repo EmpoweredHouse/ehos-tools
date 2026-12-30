@@ -39,6 +39,18 @@ defmodule Mix.Tasks.EhosApp.InstallTest.AgentHarness do
   <!-- usage-rules-end -->
   """
 
+  # The operations on a stream, as Phoenix's rules list them, and with the prepend corrected.
+  @phoenix_streams """
+    - basic append of N items - `stream(socket, :messages, [new_msg])`
+    - prepend to stream - `stream(socket, :messages, [new_msg], at: -1)`
+    - deleting items - `stream_delete(socket, :messages, msg)`
+  """
+  @streams """
+    - basic append of N items - `stream(socket, :messages, [new_msg])`
+    - prepend to stream - `stream(socket, :messages, [new_msg], at: 0)`
+    - deleting items - `stream_delete(socket, :messages, msg)`
+  """
+
   # What the installer writes and never rewrites, and what it keeps a section of.
   @seeds [
     "CLAUDE.md",
@@ -161,6 +173,22 @@ defmodule Mix.Tasks.EhosApp.InstallTest.AgentHarness do
                [docs/phoenix.md](../../docs/phoenix.md). Read them before changing a template, a component, a
                LiveView or a route.\
              """
+    end
+
+    # `at: -1` is the default of `stream/4`, an append (ehos-tools#1930).
+    test "corrects the line of Phoenix's rules that calls an append a prepend" do
+      igniter =
+        project_with("AGENTS.md", @phoenix_agents <> @phoenix_streams) |> run_installer()
+
+      assert content(igniter, "docs/phoenix.md") == @phoenix_agents <> @streams
+    end
+
+    test "corrects that line on an upgrade, and leaves what the developer wrote beside it" do
+      own = "  - ours - `stream(socket, :rows, rows, at: -1)`\n"
+      igniter = project_with("docs/phoenix.md", @phoenix_streams <> own) |> run_installer()
+
+      assert content(igniter, "docs/phoenix.md") == @streams <> own
+      igniter |> apply_igniter!() |> run_installer() |> assert_unchanged("docs/phoenix.md")
     end
 
     test "puts the EHOS section on top of an AGENTS.md of the project's own",
