@@ -572,8 +572,9 @@ jobs:
   # `ehosctl local` from `up` to `down` on Linux x64, with the binary `build` made (eh-os D-268):
   # the newest release of EHOS in a k3d cluster of its own, ports bound to this computer alone, a
   # `GHCR_TOKEN` in the environment that reaches nothing in the cluster, a restart of Docker that
-  # leaves the cluster stopped until `start`, and a node at another address that `start`
-  # repairs. `~/.kube/config` is the same before and after. It waits for a release of ehosctl or
+  # leaves the cluster stopped until `start`, and the node's address taken: by the cluster's own
+  # load balancer, which `start` stops, and by another container, which `start` refuses and
+  # names. `~/.kube/config` is the same before and after. It waits for a release of ehosctl or
   # a run started by hand, as `e2e` does, and needs a release of EHOS that names the oldest
   # Kubernetes it runs on.
   e2e-local:
