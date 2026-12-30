@@ -426,8 +426,8 @@ nothing until you type the name of the installation. A `y`, another name or no a
 If the folder of the installation holds no state, `down` refuses, and removes nothing: the state
 says what to remove. If you moved the folder or its state, move it back. If the console of the
 provider shows nothing of the installation, remove the folder. If the folder holds backups of the
-database of EHOS, in `backups/`, first move them to another place. `status` and `tunnel` refuse such
-a folder too.
+database of EHOS, in `backups/`, or recovery kits, in `recovery-kits/`, first move them to another
+place. `status` and `tunnel` refuse such a folder too.
 
 If the state is lost:
 
@@ -460,8 +460,8 @@ folder holds the encrypted state and the variables of the server. `ehosctl serve
 server again from them. `down` gives the place of the state, and a warning with the command that
 removes the folder. If you do not make the server again:
 
-1. If the folder holds backups of the database of EHOS, in `backups/`, move them to another place.
-   `down` warns you of them. Then remove the folder.
+1. If the folder holds backups of the database of EHOS, in `backups/`, or recovery kits, in
+   `recovery-kits/`, move them to another place. `down` warns you of them. Then remove the folder.
 2. Remove the copy of the folder and the state passphrase from the password manager that the
    installation administrators share. Keep the passphrase if another installation uses it, such as
    one in a folder that you moved. Keep it also while a backup of the database of EHOS opens with

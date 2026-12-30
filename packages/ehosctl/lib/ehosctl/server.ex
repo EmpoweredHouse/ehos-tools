@@ -1181,6 +1181,7 @@ defmodule Ehosctl.Server do
 
     platform_opts
     |> server.down()
+    |> kits_warning(dir)
     |> backups_warning(dir)
     |> forget_warning(platform_opts[:name], opts)
     |> keychain_warning(platform_opts[:name], platform_opts[:passphrase])
@@ -1225,9 +1226,31 @@ defmodule Ehosctl.Server do
 
   defp backups_warning(result, _dir), do: result
 
+  # The kits that `ehosctl server recovery-kit` wrote are in the folder too, and can hold the only
+  # copy of a key that a snapshot of OpenBao or a backup of the database needs.
+  defp kits_warning({:ok, %Report{} = report}, dir) do
+    kits = Path.join(dir, Ehosctl.InstallationCopy.kits_dir())
+
+    if age_files?(kits) do
+      warning =
+        {"If you remove the folder of the installation, you remove the recovery kits in " <>
+           "#{kits} with it.",
+         "Move them to another place first. Keep a kit as long as you keep a snapshot of " <>
+           "OpenBao or a backup of the database from before the next kit."}
+
+      {:ok, %{report | warnings: [warning | report.warnings]}}
+    else
+      {:ok, report}
+    end
+  end
+
+  defp kits_warning(result, _dir), do: result
+
+  defp backups?(dir), do: age_files?(Path.join(dir, "backups"))
+
   # sobelow_skip ["Traversal.FileModule"]
-  defp backups?(dir) do
-    case File.ls(Path.join(dir, "backups")) do
+  defp age_files?(dir) do
+    case File.ls(dir) do
       {:ok, names} -> Enum.any?(names, &(Path.extname(&1) == ".age"))
       # As `maybe?/2`: a folder that cannot be looked into may hold one.
       {:error, reason} -> reason != :enoent
