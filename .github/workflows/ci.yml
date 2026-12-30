@@ -637,7 +637,10 @@ jobs:
           fi
       # Which containers of the cluster k3d gives a fixed address, and which ones Docker chooses.
       - name: The addresses of the cluster's containers after up
-        run: docker ps --all --filter name=k3d-ehos-local --format '{{.Names}}' | xargs docker inspect --format '{{.Name}} {{with index .NetworkSettings.Networks "k3d-ehos-local"}}{{.IPAddress}} fixed={{with .IPAMConfig}}{{.IPv4Address}}{{end}}{{end}}' | tee -a "$GITHUB_STEP_SUMMARY"
+        run: |
+          docker exec k3d-ehos-local-server-0 kubectl --namespace kube-system get configmap coredns --output jsonpath='{.data.NodeHosts}' || true
+          docker exec k3d-ehos-local-server-0 grep -n -A4 NodeHosts /var/lib/rancher/k3s/server/manifests/coredns.yaml || true
+          docker ps --all --filter name=k3d-ehos-local --format '{{.Names}}' | xargs docker inspect --format '{{.Name}} {{with index .NetworkSettings.Networks "k3d-ehos-local"}}{{.IPAddress}} fixed={{with .IPAMConfig}}{{.IPv4Address}}{{end}}{{end}}' | tee -a "$GITHUB_STEP_SUMMARY"
       - name: ~/.kube/config is as it was after up
         run: sha256sum --check "$RUNNER_TEMP/kubeconfig.sha256"
       - name: EHOS answers at https://ehos.localhost
@@ -804,6 +807,8 @@ jobs:
           docker exec k3d-ehos-local-server-0 kubectl get deployments --all-namespaces || true
           docker exec k3d-ehos-local-server-0 kubectl --namespace kube-system get configmap coredns --output yaml || true
           docker exec k3d-ehos-local-server-0 ls -la /var/lib/rancher/k3s/server/manifests || true
+          docker exec k3d-ehos-local-server-0 grep -n -A4 NodeHosts /var/lib/rancher/k3s/server/manifests/coredns.yaml || true
+          docker logs k3d-ehos-local-server-0 2>&1 | grep -i -E 'coredns|nodehosts' | tail -40 || true
       # `down` names the images it leaves; each must be one Docker holds, or its command fails.
       - name: The images down names are Docker's
         run: |
