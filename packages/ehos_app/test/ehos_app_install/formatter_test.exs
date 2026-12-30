@@ -42,6 +42,19 @@ defmodule Mix.Tasks.EhosApp.InstallTest.Formatter do
       assert notices_about(upgrade, "mix format") == [@notice]
     end
 
+    test "formats no other file of the developer's on that upgrade" do
+      unformatted = "defmodule Test.Own do\r\n  def own( a,b ), do: {a,b}\r\nend\r\n"
+
+      upgrade =
+        installed()
+        |> replace_file(@path, @own)
+        |> with_file("lib/test/own.ex", unformatted)
+        |> install_on()
+
+      assert :ehos_contract in formatter(upgrade)[:import_deps]
+      assert content(upgrade, "lib/test/own.ex") == unformatted
+    end
+
     test "changes nothing on a second run, and says nothing" do
       again = install_on(installed())
 
@@ -58,10 +71,22 @@ defmodule Mix.Tasks.EhosApp.InstallTest.Formatter do
       assert again.warnings == []
     end
 
-    test "does not say it imported them where Igniter cannot add to the list, and warns" do
-      own = String.replace(@own, "[:ecto, :ash]", "~w(ecto ash)a")
-      upgrade = installed() |> replace_file(@path, own) |> install_on()
+    test "does not bring back a .formatter.exs the developer removed" do
+      upgrade = installed() |> Igniter.rm(@path) |> install_on()
 
+      refute Igniter.exists?(upgrade, @path)
+      assert notices_about(upgrade, "mix format") == []
+      assert upgrade.warnings == []
+    end
+
+    test "leaves the file as it is where Igniter cannot add to the list, and warns" do
+      own =
+        @own |> String.replace("[:ecto, :ash]", "~w(ecto ash)a") |> String.replace("\n", "\r\n")
+
+      # `replace_file/3` would format it.
+      upgrade = installed() |> unread(@path) |> with_file(@path, own) |> install_on()
+
+      assert content(upgrade, @path) == own
       assert_unchanged(upgrade, @path)
       assert notices_about(upgrade, "mix format") == []
 
@@ -76,6 +101,8 @@ defmodule Mix.Tasks.EhosApp.InstallTest.Formatter do
              ]
     end
   end
+
+  defp unread(igniter, path), do: %{igniter | rewrite: Rewrite.drop(igniter.rewrite, [path])}
 
   defp formatter(igniter), do: igniter |> content(@path) |> Code.eval_string() |> elem(0)
 end
