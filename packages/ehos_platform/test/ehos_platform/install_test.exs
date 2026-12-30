@@ -65,7 +65,7 @@ defmodule EhosPlatform.InstallTest do
   # The pseudonym key of the role `ei` as the chart made it.
   @pseudonym %{
     "metadata" => %{"name" => "ehos-ei-pseudonym-key"},
-    "data" => %{"key" => Base.encode64("the first pseudonym key")}
+    "data" => %{"key" => Base.encode64("the first pseudonym key of the role ei")}
   }
   @pseudonym_place "ehos-system/ehos-ei-pseudonym-key"
   # The `.dockerconfigjson` of the pull credential ehos-system holds.
@@ -2455,7 +2455,8 @@ defmodule EhosPlatform.InstallTest do
       for {before, after_, new?} <- [
             {nil, @pseudonym, true},
             {@pseudonym, put_in(@pseudonym, ["metadata", "uid"], "another"), false},
-            {@pseudonym, put_in(@pseudonym, ["data", "key"], Base.encode64("another key")), true},
+            {@pseudonym, pseudonym("another pseudonym key of the role ei"), true},
+            {pseudonym("short"), @pseudonym, true},
             {:failed, @pseudonym, true}
           ] do
         record_calls(key_answers(before, after_, "ehos-ei-pseudonym-key"))
@@ -2463,12 +2464,22 @@ defmodule EhosPlatform.InstallTest do
       end
     end
 
+    # EHOS needs 32 bytes, and the chart keeps a value that its Secret has.
+    test "names no pseudonym key to keep where the Secret has a value that EHOS cannot read",
+         %{opts: opts, dir: dir} do
+      opts = Keyword.put(opts, :ei, true)
+
+      record_calls(key_answers(pseudonym("short"), pseudonym("short"), "ehos-ei-pseudonym-key"))
+      report = running(dir, ei: [])
+      assert Install.server(opts) == {:ok, %{report | secrets: running(dir).secrets}}
+    end
+
     # A change with Helm that failed left the name out, and a recipient may have read since: EHOS
     # then took the chart's key, and this run gives it the company's.
     test "names the pseudonym key as new when the release named another Secret before the run",
          %{opts: opts, dir: dir} do
       own = %{"ei.pseudonymKey.existingSecret" => "office-key"}
-      company = put_in(@pseudonym, ["data", "key"], Base.encode64("the company's key"))
+      company = pseudonym("the pseudonym key of the company's own")
       [_read, charted] = key_answers(nil, nil, "office-key")
 
       record_calls([
@@ -7528,6 +7539,8 @@ defmodule EhosPlatform.InstallTest do
       for answer <- [
             {"", 0},
             {Jason.encode!(put_in(@pseudonym, ["data"], %{})), 0},
+            {Jason.encode!(put_in(@pseudonym, ["data", "key"], "not Base64")), 0},
+            {Jason.encode!(pseudonym("short")), 0},
             {"The connection to the server was refused", 1}
           ] do
         expect(CommandRunnerMock, :run, fn "kubectl", _args -> answer end)
@@ -10991,6 +11004,9 @@ defmodule EhosPlatform.InstallTest do
   # The key of second factors with the value `value`.
   defp second_factor(value),
     do: put_in(@second_factor, ["data", "second-factor-key"], Base.encode64(value))
+
+  # The pseudonym key of the role `ei` with the value `value`.
+  defp pseudonym(value), do: put_in(@pseudonym, ["data", "key"], Base.encode64(value))
 
   # The answers to the Secret `name`: `before` until Helm installs the chart, `after` since; nil
   # for none, and `:failed` for a kubectl that cannot read it.

@@ -1,0 +1,8 @@
+project: ehos_platform
+kind: Changed
+body: |-
+    `EhosPlatform.RecoveryKey.read/1` answers `{:ok, keys, lacking}`, and no longer `{:ok, keys}`. Match the third part, and show the words that `lacking/1` gives for it. It is `nil`, or it says which pseudonym key must be there and is missing. `names/0` has one more name, `ei-pseudonym`.
+time: 2026-12-29T00:15:00.000000+01:00
+custom:
+    Breaking: "Yes"
+    Issue: EmpoweredHouse/ehos_contract#808

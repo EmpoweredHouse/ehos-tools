@@ -54,12 +54,11 @@ defmodule Ehosctl.ServerHandoverTest do
              The company that owns the installation owns the cloud account. Only its people may change the roles in the account. It gives each installation administrator a sign-in of their own, and removes it when the person leaves.
              If the server runs in an account that is not the company's, the installation moves to the company's account only as a new server.
              The company keeps a recovery kit in a password manager of its own, apart from the one that the installation administrators share.
-             `ehosctl server recovery-kit` writes the kit as one encrypted file, while the tunnel is open. The file holds the state passphrase, a copy of the installation, OpenBao's key and the key of second factors. It needs EHOS 0.48.0 or later. age asks for a passphrase of the file:
+             `ehosctl server recovery-kit` writes the kit as one encrypted file, while the tunnel is open. The file holds the state passphrase, a copy of the installation, OpenBao's key, the key of second factors and, if the role ei has one, the pseudonym key. It needs EHOS 0.48.0 or later. age asks for a passphrase of the file:
                ehosctl server tunnel --installation acme
                ehosctl server recovery-kit --installation acme
-             Give the file to the company that owns the installation. When the company has it, remove it from the disk. Tell the passphrase by another channel. Write a new kit after each `ehosctl server up`, `allow` and `admin remove`, and after a key changes.
+             Give the file to the company that owns the installation. When the company has it, remove it from the disk. Tell the passphrase by another channel. Write a new kit after each `ehosctl server up`, `allow` and `admin remove`, after a key changes, and when the role ei first runs.
              The company keeps the passphrase of the file too, and the sign-in and the token of the machine account that the cluster pulls images with. The file does not hold them. It does not hold the snapshots of OpenBao or the backups of the databases.
-             If the role ei runs, or ran, the company also keeps a backup of the pseudonym key. The file does not hold this key.
              Without a current copy of the state, ehosctl cannot change or remove the server. The kit does not own the state: if no installation administrator is left, the company's up and down take the state over with --force.
              With no installation administrator left, the company gets in through the cloud account with the recovery kit, and the server keeps its disk. The installation guide of EHOS says how, in "Get in when no installation administrator is left".
 
@@ -92,11 +91,8 @@ defmodule Ehosctl.ServerHandoverTest do
 
              Do not hand over the pseudonym key
              The installation has this key if the role ei runs, or ran. The person reads it from the cluster, with their kubeconfig.
-             A copy outside the server is a backup for a lost server. The file that `ehosctl server recovery-kit` writes does not hold this key. If the pseudonym key is lost after a recipient has read, EHOS refuses every read of every recipient.
-             ehosctl has no record that it told you about this backup on this machine. If the backup does not exist, make it while the tunnel is open. If the installation names a Secret of its own for this key, put its name in place of ehos-ei-pseudonym-key:
-               ehosctl server tunnel --installation acme
-               (unset key; set +ax; umask 077; set -C; key=$(KUBECONFIG=~/.ehos/acme/kubeconfig kubectl -n ehos-system get secret ehos-ei-pseudonym-key -o jsonpath='{.data.key}') && [ -n "$key" ] && printf '%s' "$key" | base64 -d > ei-pseudonym-key-acme)
-             Give the file to the company that owns the installation for its recovery kit. Then remove it from the disk.
+             A copy outside the server is a backup for a lost server. If the pseudonym key is lost after a recipient has read, EHOS refuses every read of every recipient.
+             ehosctl has no record that it told you about this backup on this machine. The recovery kit that `ehosctl server recovery-kit` writes holds it.
 
              The person makes these for themselves
              A sign-in to Google Cloud with the role roles/compute.admin on the project acme-ehos. Do not give Owner or Editor. A person of the company that owns the installation gives the role:

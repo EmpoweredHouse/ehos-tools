@@ -4,6 +4,7 @@ defmodule EhosPlatform.RecoveryKeyTest do
   import Hammox
 
   alias EhosPlatform.CommandRunnerMock
+  alias EhosPlatform.Install
   alias EhosPlatform.RecoveryKey
 
   doctest RecoveryKey
@@ -17,6 +18,8 @@ defmodule EhosPlatform.RecoveryKeyTest do
   @previous :binary.copy(<<128>>, 32)
   # The chart keeps the key of second factors as Base64 text, and the kit those bytes.
   @second_factor Base.encode64(:binary.copy(<<9>>, 32))
+  # And the pseudonym key of the role `ei`.
+  @pseudonym Base.encode64(:binary.copy(<<11>>, 32))
 
   @values %{
     "secrets" => %{
@@ -41,6 +44,37 @@ defmodule EhosPlatform.RecoveryKeyTest do
     }
   end
 
+  test "a caller that needs some of the names alone is not refused for another one", %{opts: opts} do
+    later = Map.put(@values, "ei", ei(true, "own-pseudonyms"))
+    mock_cluster([{1, "deployed", @values}, {2, "failed", later}], %{})
+    read = &Install.recovery_key_secrets(opts ++ [same: &1])
+
+    assert {:ok, %{seal: "ehos-openbao-seal", pseudonym: "ehos-ei-pseudonym-key"}} =
+             read.([:seal, :current_id, :previous_id, :second_factor])
+
+    assert {:error, message} = read.([:seal, :pseudonym])
+    assert message =~ "revision 2 of Helm, names another Secret or id"
+  end
+
+  test "a caller that needs some of the names alone is not refused for another that cannot be read",
+       %{opts: opts} do
+    odd = Map.put(@values, "ei", ei(true, "Own_Pseudonyms"))
+    read = &Install.recovery_key_secrets(opts ++ [same: &1])
+
+    for {revisions, pseudonym} <- [
+          {[{1, "deployed", odd}], :unreadable},
+          {[{1, "deployed", @values}, {2, "failed", odd}], "ehos-ei-pseudonym-key"}
+        ] do
+      mock_cluster(revisions, %{})
+
+      assert {:ok, %{seal: "ehos-openbao-seal", pseudonym: ^pseudonym}} =
+               read.([:seal, :current_id, :previous_id, :second_factor])
+
+      assert {:error, message} = read.([:seal, :pseudonym])
+      assert message =~ "cannot be read exactly from the Helm release ehos"
+    end
+  end
+
   describe "read/1" do
     test "gives the exact bytes of the chart's keys, with the id of OpenBao's", %{opts: opts} do
       mock_cluster([{1, "deployed", @values}], %{
@@ -53,7 +87,7 @@ defmodule EhosPlatform.RecoveryKeyTest do
                 [
                   %RecoveryKey{name: "openbao-current", id: "ehos-1", bytes: @current},
                   %RecoveryKey{name: "second-factor", id: nil, bytes: @second_factor}
-                ]}
+                ], nil}
     end
 
     test "reads the installation's own Secrets, and the previous key of a rotation",
@@ -69,7 +103,7 @@ defmodule EhosPlatform.RecoveryKeyTest do
                   %RecoveryKey{name: "openbao-current", id: "key-2", bytes: @current},
                   %RecoveryKey{name: "openbao-previous", id: "key-1", bytes: @previous},
                   %RecoveryKey{name: "second-factor", id: nil, bytes: @second_factor}
-                ]}
+                ], nil}
     end
 
     test "gives a previous key that the chart is not given the id of", %{opts: opts} do
@@ -78,7 +112,7 @@ defmodule EhosPlatform.RecoveryKeyTest do
         "ehos-governance-second-factor-key" => %{"second-factor-key" => @second_factor}
       })
 
-      {:ok, keys} = RecoveryKey.read(opts)
+      {:ok, keys, nil} = RecoveryKey.read(opts)
 
       assert Enum.map(keys, &{&1.name, &1.id}) ==
                [{"openbao-current", "ehos-1"}, {"openbao-previous", nil}, {"second-factor", nil}]
@@ -91,14 +125,21 @@ defmodule EhosPlatform.RecoveryKeyTest do
         "ehos-governance-second-factor-key" => %{"second-factor-key" => @second_factor}
       })
 
-      {:ok, keys} = RecoveryKey.read(opts)
+      {:ok, keys, nil} = RecoveryKey.read(opts)
       assert Enum.map(keys, & &1.name) == ["openbao-current", "second-factor"]
     end
 
     test "gives kubectl no name that is no Secret's, and takes no id that the chart refuses",
          %{opts: opts} do
-      for {field, value} <- [{"existingSecret", "--server=x"}, {"currentKeyId", "a b"}] do
-        values = put_in(own_values(), ["secrets", "seal", field], value)
+      for {path, value} <- [
+            {["secrets", "seal", "existingSecret"], "--server=x"},
+            {["secrets", "seal", "currentKeyId"], "a b"},
+            {["secrets", "seal", "previousKeyId"], "a b"},
+            {["governance", "secondFactorKey", "existingSecret"], "--server=x"},
+            {["ei", "pseudonymKey", "existingSecret"], "--server=x"},
+            {["ei", "pseudonymKey", "existingSecret"], 1.0e30}
+          ] do
+        values = own_values() |> Map.put("ei", ei(false)) |> put_in(path, value)
 
         stub(CommandRunnerMock, :run_bounded, fn "helm", args, 60_000 ->
           helm(args, [{1, "deployed", values}])
@@ -106,6 +147,148 @@ defmodule EhosPlatform.RecoveryKeyTest do
 
         assert {:error, message} = RecoveryKey.read(opts)
         assert message =~ "cannot be read exactly from the Helm release ehos"
+      end
+    end
+
+    test "gives the pseudonym key that the cluster has, whether the role ei runs or not",
+         %{opts: opts} do
+      for runs? <- [true, false],
+          {own, name} <- [{"", "ehos-ei-pseudonym-key"}, {"own-pseudonyms", "own-pseudonyms"}] do
+        mock_cluster(
+          [{1, "deployed", Map.put(@values, "ei", ei(runs?, own))}],
+          Map.put(chart_secrets(), name, %{"key" => @pseudonym})
+        )
+
+        assert {:ok, [_current, _second_factor, pseudonym], nil} = RecoveryKey.read(opts)
+        assert pseudonym == %RecoveryKey{name: "ei-pseudonym", id: nil, bytes: @pseudonym}
+      end
+    end
+
+    test "gives the other keys, and lacks none, where nothing says that there was a pseudonym key",
+         %{opts: opts} do
+      last_kit = %{"ehos-recovery-kit" => %{"second-factor-sha256" => hash(@second_factor)}}
+
+      for values <- [@values, Map.put(@values, "ei", ei(false))], record <- [%{}, last_kit] do
+        mock_cluster([{1, "deployed", values}], Map.merge(chart_secrets(), record))
+        assert {:ok, [_current, _second_factor], nil} = RecoveryKey.read(opts)
+      end
+    end
+
+    # A chart from before the role ignores the setting that turns it on. Helm can also keep the
+    # defaults of such a chart in one that runs the role (`--reuse-values`).
+    test "tells by the Deployment if the role ei runs, where the values have nothing for its key",
+         %{opts: opts} do
+      nothing = %{"enabled" => true}
+      lacks = %{secret: "ehos-ei-pseudonym-key", empty: false, ei: true, own: false}
+
+      for {ei, deployments, lacking} <- [
+            {nothing, ["ehos-governance"], nil},
+            {nothing, ["ehos-governance", "ehos-ei"], lacks},
+            {nothing, :unread, lacks},
+            # Values for the key are enough: a Deployment that somebody deleted comes back.
+            {ei(true), ["ehos-governance"], lacks}
+          ] do
+        values = Map.put(@values, "ei", ei)
+        mock_cluster([{1, "deployed", values}], chart_secrets(), deployments)
+        assert {:ok, [_current, _second_factor], ^lacking} = RecoveryKey.read(opts)
+      end
+    end
+
+    test "gives the other keys, and says what to do, where the pseudonym key must be there and is not",
+         %{opts: opts} do
+      own = "The cluster has no Secret ehos-system/own-pseudonyms, which holds the key."
+
+      unusable =
+        "The Secret ehos-system/own-pseudonyms has no key in its field `key`, or one that " <>
+          "ehosctl does not take. EHOS needs at least 32 bytes there, without the spaces and line " <>
+          "breaks around them. ehosctl takes at most 4096."
+
+      chart = "The cluster has no Secret ehos-system/ehos-ei-pseudonym-key, which holds the key."
+
+      # The chart's Secret was removed, or the release no longer names one of the installation's own.
+      earlier_kit =
+        "An earlier recovery kit holds the key. The cluster has no Secret " <>
+          "ehos-system/ehos-ei-pseudonym-key, and the Helm release ehos names no other one. The " <>
+          "key can still be in a Secret that the role used before, or in an earlier revision of Helm."
+
+      record = %{"ehos-recovery-kit" => %{"ei-pseudonym-sha256" => hash(@pseudonym)}}
+
+      for {ei, secrets, why, before_back} <- [
+            {ei(true, "own-pseudonyms"), %{}, own, runs("the role cannot start without it.")},
+            {ei(true, "own-pseudonyms"), %{"own-pseudonyms" => %{"key" => ""}}, unusable,
+             runs("the role cannot start without it.")},
+            {ei(true, "own-pseudonyms"), %{"own-pseudonyms" => %{"key" => "\n"}}, unusable,
+             runs("the role cannot start without it.")},
+            {ei(true), %{}, chart, runs("EHOS can then get another key.")},
+            {ei(true), %{"ehos-ei-pseudonym-key" => %{"key" => "short"}},
+             String.replace(unusable, "own-pseudonyms", "ehos-ei-pseudonym-key"),
+             runs("EHOS can then get another key, or the role does not start.")},
+            {ei(false, "own-pseudonyms"), %{}, own,
+             "turn the role on: the role cannot start without it."},
+            # The chart makes no key in a Secret that the release names, also one of the chart's name.
+            {ei(false, "ehos-ei-pseudonym-key"), %{}, chart,
+             "turn the role on: the role cannot start without it."},
+            {ei(false), record, earlier_kit, "turn the role on: EHOS can then get another key."}
+          ] do
+        mock_cluster(
+          [{1, "deployed", Map.put(@values, "ei", ei)}],
+          Map.merge(chart_secrets(), secrets)
+        )
+
+        assert {:ok, [_current, _second_factor], lacking} = RecoveryKey.read(opts)
+
+        assert RecoveryKey.lacking(lacking) == """
+               #{why} If you did not remove the key on purpose, put it back. The page of `ehosctl server recovery-kit` says how to take it from an earlier kit. If no kit has it, the page of `ehosctl server restore-keys` says where else it can be.
+               Before it is back, do not #{before_back} Once it is back, write a new kit. If an earlier kit holds the key, keep that kit.
+               If you removed the key on purpose, or no copy of it is left, the role needs a new key. The page of `ehosctl ei-recipients` says how to give it one. If a recipient has read, EHOS refuses every read until an administrator of EHOS accepts the new key. Each recipient then gets new pseudonyms, for good.\
+               """
+      end
+    end
+
+    # As EHOS reads it (eh-os, `Ehos.Ei.Keys`): 32 bytes or more, once the space around them is gone.
+    test "takes a pseudonym key that EHOS can read, with its exact bytes, and no other value",
+         %{opts: opts} do
+      read = fn bytes ->
+        secrets = Map.put(chart_secrets(), "ehos-ei-pseudonym-key", %{"key" => bytes})
+        mock_cluster([{1, "deployed", Map.put(@values, "ei", ei(true))}], secrets)
+        {:ok, [_current, _second_factor | pseudonym], lacking} = RecoveryKey.read(opts)
+        {Enum.map(pseudonym, & &1.bytes), lacking && lacking.empty}
+      end
+
+      longest = String.duplicate("k", 4096)
+
+      for bytes <- ["\n" <> @pseudonym <> " \r\n", :binary.copy(<<200>>, 32), longest] do
+        assert read.(bytes) == {[bytes], nil}
+      end
+
+      short = String.duplicate("k", 31)
+
+      # The last one is over ehosctl's own limit.
+      for bytes <- [
+            "\n",
+            "short",
+            short <> "\n",
+            "\u00A0" <> short,
+            short <> "\u2028",
+            longest <> "\n"
+          ] do
+        assert read.(bytes) == {[], true}
+      end
+    end
+
+    # A kit that lacks the key because kubectl failed would lack it in silence.
+    test "gives no key when kubectl cannot read the pseudonym key, or the record of the last kit",
+         %{opts: opts} do
+      for unreadable <- ["ehos-ei-pseudonym-key", "ehos-recovery-kit"] do
+        mock_cluster([{1, "deployed", @values}], chart_secrets())
+
+        stub(CommandRunnerMock, :run, fn "kubectl", args ->
+          if unreadable in args,
+            do: {"Error from server (Forbidden)", 1},
+            else: secret(step(args), chart_secrets())
+        end)
+
+        assert {:error, %EhosPlatform.Failure{}} = RecoveryKey.read(opts)
       end
     end
 
@@ -136,10 +319,12 @@ defmodule EhosPlatform.RecoveryKeyTest do
     end
 
     test "refuses when a later change that did not succeed names another key", %{opts: opts} do
-      mock_cluster([{1, "deployed", @values}, {2, "failed", own_values()}], %{})
+      for later <- [own_values(), Map.put(@values, "ei", ei(true, "own-pseudonyms"))] do
+        mock_cluster([{1, "deployed", @values}, {2, "failed", later}], %{})
 
-      assert {:error, message} = RecoveryKey.read(opts)
-      assert message =~ "revision 2 of Helm, names another Secret or id"
+        assert {:error, message} = RecoveryKey.read(opts)
+        assert message =~ "revision 2 of Helm, names another Secret or id"
+      end
     end
 
     test "reads the keys when a later change that did not succeed names the same", %{opts: opts} do
@@ -148,7 +333,7 @@ defmodule EhosPlatform.RecoveryKeyTest do
         "ehos-governance-second-factor-key" => %{"second-factor-key" => @second_factor}
       })
 
-      assert {:ok, [_current, _second_factor]} = RecoveryKey.read(opts)
+      assert {:ok, [_current, _second_factor], nil} = RecoveryKey.read(opts)
     end
 
     test "refuses when Helm no longer lists a later change, or deployed none", %{opts: opts} do
@@ -259,6 +444,24 @@ defmodule EhosPlatform.RecoveryKeyTest do
     end
   end
 
+  # The values of the role `ei`, with a Secret of the installation's own, "" for the chart's.
+  defp ei(runs?, own \\ ""),
+    do: %{"enabled" => runs?, "pseudonymKey" => %{"existingSecret" => own}}
+
+  # What not to do while the key of a role that runs is missing, for the reason `why`.
+  defp runs(why),
+    do:
+      "run `ehosctl install`, `ehosctl upgrade`, or a `helm upgrade` that names no Secret with the " <>
+        "key: #{why} The same is true for a command that changes the list of databases outside the " <>
+        "installation. Do not stop or restart the role: its pods can hold the last copy of the key. " <>
+        "The page of `ehosctl server restore-keys` says how to copy it."
+
+  defp chart_secrets,
+    do: %{
+      "ehos-openbao-seal" => %{"current" => @current},
+      "ehos-governance-second-factor-key" => %{"second-factor-key" => @second_factor}
+    }
+
   defp own_values do
     %{
       "secrets" => %{
@@ -298,11 +501,21 @@ defmodule EhosPlatform.RecoveryKeyTest do
      }), 0}
   end
 
-  # The cluster with the Helm `revisions` of EHOS and `secrets`, each with its fields' bytes.
-  defp mock_cluster(revisions, secrets) do
+  # The cluster with the Helm `revisions` of EHOS and `secrets`, each with its fields' bytes. A test
+  # that does not name the Deployments does not ask for them.
+  defp mock_cluster(revisions, secrets, deployments \\ nil) do
     stub(CommandRunnerMock, :run_bounded, fn "helm", args, 60_000 -> helm(args, revisions) end)
-    stub(CommandRunnerMock, :run, fn "kubectl", args -> secret(step(args), secrets) end)
+
+    stub(CommandRunnerMock, :run, fn "kubectl", args ->
+      if "deployments" in args, do: listed(deployments), else: secret(step(args), secrets)
+    end)
   end
+
+  defp listed(:unread), do: {"Unable to connect", 1}
+
+  defp listed([_ | _] = names),
+    do:
+      {Jason.encode!(%{"items" => for(name <- names, do: %{"metadata" => %{"name" => name}})}), 0}
 
   defp helm(["history" | _args], revisions) do
     listed =

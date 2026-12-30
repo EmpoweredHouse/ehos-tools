@@ -1,0 +1,13 @@
+project: ehosctl
+kind: Fixed
+body: |-
+    On macOS, `ehosctl server export`, `ehosctl server recovery-kit` and `ehosctl server
+      restore-keys` could wait without end, about 1 time in some thousands. `ehosctl` gives a
+      secret to `age` or `kubectl` through a named pipe, and macOS did not always tell the program
+      that `ehosctl` had closed the pipe. If `age` could not open a file, for example after a wrong
+      passphrase, `ehosctl server import` and `ehosctl server restore-keys` could wait in the same
+      way. `ehosctl` now closes the pipe again until each side ends.
+time: 2026-12-29T22:10:00.000000+01:00
+custom:
+    Breaking: "No"
+    Issue: EmpoweredHouse/ehos-tools#1820

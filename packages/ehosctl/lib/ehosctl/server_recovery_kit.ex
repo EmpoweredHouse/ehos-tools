@@ -3,13 +3,17 @@ defmodule Ehosctl.ServerRecoveryKit do
   `ehosctl server recovery-kit --installation NAME`: writes the recovery kit of an installation,
   one file from which the company that owns it can restore it (T-64). The file holds what
   `ehosctl server export` packs, the state passphrase, and the keys that the cluster uses:
-  OpenBao's, and governance's key of second factors. `age` encrypts it with a passphrase that it
-  asks for at the terminal.
+  OpenBao's, governance's key of second factors and the pseudonym key of the role `ei`, if the
+  cluster has one. `age` encrypts it with a passphrase that it asks for at the terminal.
 
   It runs under `ehosctl server` (`c:Ehosctl.Command.mounted/0`), on the platform plane: it reads the
   keys through the kubeconfig that `ehosctl server tunnel` wrote (`EhosPlatform.RecoveryKey.read/1`),
-  and refuses when one is missing, so that no kit silently lacks a key. A key is in memory alone
-  until `age` has encrypted it (`Ehosctl.SealedCopy`), and no output names more of it than its id.
+  and refuses when one is missing, so that no kit silently lacks a key. An installation can do
+  without the pseudonym key, so a kit without it says so. Where the key must be there, the command
+  warns (T-67).
+
+  A key is in memory alone until `age` has encrypted it (`Ehosctl.SealedCopy`), and no output names
+  more of it than its id.
 
   Once the file is whole, it records in the cluster the hash of each key in it and the date
   (`EhosPlatform.RecoveryKey.record/3`). When that fails, the kit is good all the same, and a
@@ -19,6 +23,7 @@ defmodule Ehosctl.ServerRecoveryKit do
 
   @behaviour Ehosctl.Command
 
+  alias Ehosctl.Failure
   alias Ehosctl.InstallationCopy
   alias Ehosctl.Output
   alias Ehosctl.PlatformReport
@@ -43,8 +48,9 @@ defmodule Ehosctl.ServerRecoveryKit do
     do: [
       about:
         "Write one encrypted file for the company that owns the installation. It holds a copy " <>
-          "of the installation, its state passphrase, OpenBao's key and the key of second " <>
-          "factors. age asks for a passphrase of the file at the terminal. The command reads " <>
+          "of the installation, its state passphrase, OpenBao's key, the key of second " <>
+          "factors and, if the role ei has one, the pseudonym key. age asks for a passphrase of " <>
+          "the file at the terminal. The command reads " <>
           "the keys through the tunnel that ehosctl server tunnel opens.",
       options: [
         installation: [
@@ -62,8 +68,13 @@ defmodule Ehosctl.ServerRecoveryKit do
         ]
       ],
       flags:
-        [force: [long: "--force", help: "Write over the file if it is there."]] ++
-          Output.json_flag()
+        [
+          force: [
+            long: "--force",
+            help:
+              "Write the kit also if the file is there. ehosctl keeps that file under another name."
+          ]
+        ] ++ Output.json_flag()
     ]
 
   @doc """
@@ -84,7 +95,7 @@ defmodule Ehosctl.ServerRecoveryKit do
            SealedCopy.output(
              parsed.options.output,
              "ehos-#{name}-recovery-kit",
-             parsed.flags.force
+             {:keep, parsed.flags.force}
            ) do
       home = Ehosctl.Server.home(opts)
 
@@ -106,25 +117,27 @@ defmodule Ehosctl.ServerRecoveryKit do
              "writes a recovery kit",
              Keyword.put(opts, :passphrase, passphrase)
            ),
-         {:ok, keys} <- keys(cluster),
+         {:ok, keys, lacking} = read <- keys(cluster),
          {:ok, age} <- Ehosctl.Age.executable("encrypt the file"),
          # A kit does not take the state from the folder that owns it.
          manifest = SealedCopy.manifest(dir, name, passphrase, false),
          {:ok, packed} <- packed(dir, name, manifest, keys),
-         :ok <-
+         {:ok, kept} <-
            SealedCopy.write(
              packed,
              age,
              sealed,
              output,
-             parsed.flags.force,
-             fn -> same_keys(keys, cluster) end
+             {:keep, parsed.flags.force},
+             fn -> same_keys(read, cluster) end
            ) do
       {:ok,
        result(%{
          name: name,
          output: output,
+         kept: kept,
          keys: keys,
+         lacking: lacking,
          owns?: SealedCopy.owns_state?(SealedCopy.place(dir)),
          record: recorded(keys, manifest["exported_at"], cluster)
        })}
@@ -148,21 +161,24 @@ defmodule Ehosctl.ServerRecoveryKit do
            {:error, :failed,
             message
             |> PlatformReport.failure()
-            |> Ehosctl.Failure.stopped()
-            |> Ehosctl.Failure.added(" ehosctl wrote no recovery kit.")}
+            |> Failure.stopped()
+            |> Failure.added(" ehosctl wrote no recovery kit.")}
   end
 
   # age waits for a person, and an install or an upgrade can give EHOS another key meanwhile: the
-  # keys are read again last before the file takes its name.
-  defp same_keys(keys, cluster) do
+  # keys are read again last before the file takes its name. `read` is what `keys/1` gave first,
+  # what it said of a key that is missing too: the role ei can start or stop meanwhile, and another
+  # person can write a kit, whose record then says less of that key.
+  defp same_keys(read, cluster) do
     case keys(cluster) do
-      {:ok, ^keys} ->
+      ^read ->
         :ok
 
-      {:ok, _others} ->
+      {:ok, _keys, _lacking} ->
         {:error, :failed,
-         "A key of the installation changed while this command ran. ehosctl wrote no recovery " <>
-           "kit. When no install or upgrade of EHOS runs, run the command again."}
+         "A key of the installation, the role ei or the record of the last kit changed while this " <>
+           "command ran. ehosctl wrote no recovery kit. When no install or upgrade of EHOS runs, " <>
+           "run the command again."}
 
       refused ->
         refused
@@ -181,14 +197,14 @@ defmodule Ehosctl.ServerRecoveryKit do
     with {:error, message} <- RecoveryKey.record(keys, written_at, cluster),
          do:
            {:error,
-            message
-            |> PlatformReport.failure()
-            |> Ehosctl.Failure.stopped()
-            |> Ehosctl.Failure.sentence()}
+            message |> PlatformReport.failure() |> Failure.stopped() |> Failure.sentence()}
   end
 
   defp result(kit) do
-    warnings = old_state(kit.owns?) ++ unfinished(kit.keys) ++ warnings(kit.record)
+    warnings =
+      old_state(kit.owns?) ++
+        unfinished(kit.keys) ++ without_pseudonym(kit.lacking) ++ warnings(kit.record)
+
     %{text: text(kit), json: json(kit, warnings), warnings: warnings}
   end
 
@@ -210,11 +226,18 @@ defmodule Ehosctl.ServerRecoveryKit do
          "OpenBao's Secret holds a previous key, but EHOS has no id for it. Make sure that " <>
            "`secrets.seal.currentKeyId` is the id of the current key. If it is not, set it, and " <>
            "set `secrets.seal.previousKeyId` to the id of the previous key in the same change. " <>
-           "Then write a new kit. The file holds both keys. Keep it while you keep a snapshot of " <>
-           "OpenBao or a copy of the governance database from before the new kit."}
+           "Then write a new kit. Keep this one too: it holds both keys."}
       ],
       else: []
   end
+
+  defp without_pseudonym(nil), do: []
+
+  defp without_pseudonym(lacking),
+    do: [
+      {"The recovery kit does not hold the pseudonym key of the role ei.",
+       RecoveryKey.lacking(lacking)}
+    ]
 
   defp warnings(:ok), do: []
 
@@ -233,15 +256,19 @@ defmodule Ehosctl.ServerRecoveryKit do
   def text(kit) do
     Output.lines([
       Output.outcome(:done, "ehosctl wrote the recovery kit of the installation #{kit.name}."),
-      Output.values([
-        {"File", kit.output},
-        {"Opened by", "The passphrase that you gave age"},
-        {"Keys", Enum.map_join(kit.keys, "\n", &key/1)}
-      ]),
+      Output.values(
+        [{"File", kit.output}] ++
+          earlier_file(kit.kept) ++
+          [
+            {"Opened by", "The passphrase that you gave age"},
+            {"Keys", Enum.join(Enum.map(kit.keys, &key/1) ++ no_pseudonym(kit), "\n")}
+          ]
+      ),
       Output.warning(
         "The file holds the state passphrase and the keys of the installation.",
         "Anyone who opens it can change or remove the server. With a copy of the data, they can " <>
-          "also read the secret values of the applications. Give the file to the company that " <>
+          "also read the secret values of the applications. #{who(kit.keys)}Give the file to the " <>
+          "company that " <>
           "owns the installation. When the company has it, remove it from this computer. Tell " <>
           "the passphrase by another channel than the file. Without the passphrase, nobody can " <>
           "open the file."
@@ -258,27 +285,65 @@ defmodule Ehosctl.ServerRecoveryKit do
         "ehosctl server import #{Shell.word(Path.basename(kit.output))}"
       ]),
       "",
-      Output.commands(changes(), [
+      Output.commands(changes(kit), [
         "ehosctl server recovery-kit --installation #{Shell.word(kit.name)}"
-      ])
+      ]),
+      "",
+      # The command cannot see which pseudonym key EHOS takes, and a first read takes any key.
+      "Keep each earlier kit: it can hold the only copy of a key that EHOS or an older backup " <>
+        "needs. If this server is new and an earlier kit holds the pseudonym key that EHOS took " <>
+        "last, keep the role ei off until that key is back. With another key, EHOS refuses every " <>
+        "read, or it takes that key and each recipient gets new pseudonyms, for good."
     ])
   end
+
+  defp earlier_file(nil), do: []
+  defp earlier_file(kept), do: [{"Earlier file", kept}]
 
   defp key(%{name: "openbao-current", id: id}), do: "OpenBao's key, #{id}"
   defp key(%{name: "openbao-previous", id: nil}), do: "OpenBao's previous key"
   defp key(%{name: "openbao-previous", id: id}), do: "OpenBao's previous key, #{id}"
   defp key(%{name: "second-factor"}), do: "The key of second factors"
+  defp key(%{name: "ei-pseudonym"}), do: "The pseudonym key of the role ei"
 
-  defp changes,
-    do:
-      "The kit is current until the next `ehosctl server up`, `allow` or `admin remove`, and " <>
-        "until one of these keys changes. Then write a new kit:"
+  # The one key that an installation can do without. Where it must have one, a warning says more.
+  defp no_pseudonym(kit) do
+    if never_ran?(kit),
+      do: [
+        "No pseudonym key: the role ei does not run, and the cluster has no Secret " <>
+          "ehos-system/ehos-ei-pseudonym-key"
+      ],
+      else: []
+  end
 
-  # The names, the ids and the file. Neither a key nor its hash.
+  # As far as the cluster can tell.
+  defp never_ran?(%{keys: keys, lacking: lacking}), do: is_nil(lacking) and not pseudonym?(keys)
+
+  defp who(keys) do
+    if pseudonym?(keys),
+      do:
+        "With a list of the identifiers of people, they can tell who is behind each pseudonym. ",
+      else: ""
+  end
+
+  defp pseudonym?(keys), do: Enum.any?(keys, &(&1.name == "ei-pseudonym"))
+
+  defp changes(kit) do
+    until =
+      if never_ran?(kit),
+        do: "until one of these keys changes, and until the role ei first runs",
+        else: "and until one of these keys changes"
+
+    "The kit is current until the next `ehosctl server up`, `allow` or `admin remove`, #{until}. " <>
+      "Then write a new kit:"
+  end
+
+  # The names, the ids and the files. Neither a key nor its hash.
   defp json(kit, warnings),
     do: %{
       "installation" => kit.name,
       "file" => kit.output,
+      "kept" => kit.kept,
       "opened_by" => "passphrase",
       "keys" => Enum.map(kit.keys, &%{"name" => &1.name, "id" => &1.id}),
       "recorded" => kit.record == :ok,

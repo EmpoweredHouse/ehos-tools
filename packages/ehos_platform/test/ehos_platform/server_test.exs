@@ -6081,6 +6081,64 @@ defmodule EhosPlatform.ServerTest do
       assert head == "No recovery kit of the installation trial is recorded."
     end
 
+    test "shows no hash of a key when ssh fails after the server answered", %{opts: opts} do
+      node = "---\nstatus: done\n---\nNAME\ni-0123456789abcdef0\n"
+      answer = kit_answer(@hash, @other_hash)
+      kit = "--- recovery kit\n" <> answer
+      closed = "client_loop: send disconnect: Broken pipe\n"
+
+      for status <- [255, 130],
+          printed <- [
+            kit <> closed,
+            String.trim_trailing(kit) <> closed,
+            "--- recovery kit\n" <> closed <> answer,
+            "mux: " <> kit,
+            String.replace(kit, "\n", "\r\n"),
+            "--- recovery kit\n" <> Jason.encode!(Jason.decode!(answer), pretty: true),
+            # Cut in the middle of a hash.
+            String.replace(kit, ~r/a{24}".*/s, ""),
+            closed
+          ] do
+        mock_tofu()
+        mock_ssh_once(node <> printed, status)
+
+        assert {:error, failure} = Server.status(opts)
+        said = to_string(failure)
+        assert said =~ node
+        assert said =~ "Broken pipe" == (printed =~ "Broken pipe")
+        refute said =~ ~r/[ab]{32}/
+      end
+    end
+
+    test "shows no hash of a key that it could not find in the answer", %{opts: opts} do
+      printed =
+        "---\nstatus: done\n---\nNAME\nmux: --- recovery kit\n" <> kit_answer(@hash, @hash)
+
+      mock_tofu()
+      mock_ssh_once(printed, 0)
+
+      assert {:ok, %Report{values: values, tool_output: shown}} = Server.status(opts)
+      assert List.last(values) == {"Recovery kit", "not read"}
+      assert [_cloud_init, {"kubectl get nodes", "NAME\nmux: --- recovery kit\n" <> rest}] = shown
+      assert rest =~ "openbao-current-sha256"
+      refute rest =~ @hash
+    end
+
+    # `RequestTTY force` in the person's ssh configuration does this.
+    test "compares the keys when a terminal changed the ends of the lines", %{opts: opts} do
+      printed = "---\nstatus: done\n---\nNAME\n--- recovery kit\n" <> kit_answer(@hash, @hash)
+      mock_tofu()
+      mock_ssh_once(String.replace(printed, "\n", "\r\n"), 0)
+
+      assert {:ok, %Report{values: values, warnings: [], tool_output: shown}} =
+               Server.status(opts)
+
+      assert {"Recovery kit", "written 28 December 2026, 10:00 UTC. Its keys" <> _} =
+               List.last(values)
+
+      refute inspect(shown) =~ "recovery kit"
+    end
+
     test "says what it could not read of the node's resources, whatever else was printed" do
       assert Server.status_report("cpus x\n---\nstatus: done\n---\nNAME\n") ==
                {[
@@ -6764,11 +6822,11 @@ defmodule EhosPlatform.ServerTest do
               "Keep the passphrase if another installation uses it, such as one in a folder that " <>
               "you moved. Keep it also while a backup of the database of EHOS opens with it.\n" <>
               "Keep the SSH key if you use it for another server.\n" <>
-              "Keep the file that `ehosctl server recovery-kit` wrote while you keep a snapshot " <>
-              "of OpenBao or a copy of the governance database: it holds their keys. Keep each " <>
-              "separate copy of these keys as long. The file does not hold the pseudonym key of " <>
-              "the role ei. If the role ran, keep this key while you keep a copy of the governance " <>
-              "database. Then the company that owns the installation removes its recovery kit.\n" <>
+              "Keep each file that `ehosctl server recovery-kit` wrote while you keep a snapshot " <>
+              "of OpenBao or a copy of the governance database: it holds their keys. It also " <>
+              "holds the pseudonym key of the role ei, if the command listed that key. " <>
+              "Keep each separate copy of these keys as long. Then the company that owns the " <>
+              "installation removes its recovery kit.\n" <>
               "If no other installation pulls with the machine account, revoke each of its " <>
               "tokens. Remove the account, or its access to the packages. Then remove its " <>
               "sign-in and its token from the shared password manager and from the recovery kit."}

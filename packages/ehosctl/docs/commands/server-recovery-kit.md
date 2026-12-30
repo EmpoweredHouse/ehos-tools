@@ -33,8 +33,10 @@ ehosctl server recovery-kit --installation office
    prints it. Keep the passphrase: without it, nobody can open the file.
 
 The command writes `ehos-office-recovery-kit-<date>.age` in this directory, readable by you alone.
-It prints the keys that the file holds. `--output` gives another path. The command does not write
-over a file unless you give `--force`.
+It prints the keys that the file holds. `--output` gives another path.
+
+If a file has that name already, the command writes nothing. With `--force`, it gives that file another
+name, `<file>.before-<time>`, and prints it. Keep that file: it can hold the only copy of a key.
 
 Then do these steps:
 
@@ -43,7 +45,8 @@ Then do these steps:
 3. When the company has the file, remove it from this computer.
 
 > **The file opens the installation.** Anyone who opens it can change or remove the server. With a
-> copy of the data, they can also read the secret values of the applications.
+> copy of the data, they can also read the secret values of the applications. With the pseudonym
+> key and a list of the identifiers of people, they can tell who is behind each pseudonym.
 
 ## What the file holds
 
@@ -52,9 +55,26 @@ Then do these steps:
 - The state passphrase.
 - OpenBao's key, with its id. During a change of this key, the file also holds the previous key.
 - The key of second factors.
+- The pseudonym key of the role `ei`, if the cluster has one.
 
 The command reads each key from the Secret that EHOS names in the cluster: the Secret of the chart,
 or a Secret of your own. If a key is missing, the command writes no file, and names the Secret.
+
+An installation can run without the pseudonym key, so the command does not refuse without it:
+
+- If the role `ei` ran before and is off now, the file still holds the key. EHOS needs the same key
+  when the role runs again.
+- If nothing in the cluster shows that there was a key, the command says that the file holds none.
+- If the key must be there and is missing, the command writes the file and warns you. Do what the
+  warning says. Then write a new kit. The command warns in each of these cases:
+  - The role runs.
+  - EHOS names a Secret of your own for the key.
+  - The Secret is there, but it holds no key that `ehosctl` takes. EHOS needs at least 32 bytes,
+    without the spaces and line breaks around them. `ehosctl` takes at most 4096 bytes.
+  - The last kit holds the key.
+
+**Do not give the pseudonym key, or this file, to a recipient.** With the key and a list of the
+identifiers of people, a person can tell who is behind each pseudonym.
 
 The command writes no key to the disk before age encrypts it. No message and no JSON shows a key.
 
@@ -65,20 +85,41 @@ The company also needs these to restore the installation:
 - The sign-in and the token of the machine account, if the cluster pulls images with one.
 - The snapshots of OpenBao and the backups of the databases. Keep them in another place than the
   file, because the keys in the file open them.
-- The pseudonym key of the role `ei`, if the role runs or ran. Copy it by hand
-  ([Back up the pseudonym key](install.md#back-up-the-pseudonym-key)).
 
 ## When to write a new kit
 
-Write a new kit after each `ehosctl server up`, `allow` and `admin remove`, and after a key changes.
-The first three change the state of the server. An old kit does not open data that a new key
-encrypted.
+Write a new kit:
 
-Keep an old kit while you keep a copy of the governance database, such as a
-[backup of the database of EHOS](server-backup.md), or a snapshot of OpenBao from before the new kit.
-The old kit can hold the only copy of the state passphrase or of a key that they need. A new kit
+- after each `ehosctl server up`, `allow` and `admin remove`, which change the state of the server;
+- after a key changes, because an old kit does not open data that a new key encrypted;
+- when the role `ei` first runs, because it then has a pseudonym key.
+
+**Keep each earlier kit.** It can hold the only copy of a key that EHOS needs. It can also hold the
+only key or state passphrase that opens an older snapshot of OpenBao or an older copy of the
+governance database. A [backup of the database of EHOS](server-backup.md) is such a copy. A new kit
 holds the present passphrase and keys. During a change of OpenBao's key, it also holds the previous
 one.
+
+**On a new server, keep the role `ei` off until EHOS has the pseudonym key that it took last.** If the
+role is on, [turn it off](install.md#run-the-role-ei). No recipient can read while it is off.
+
+1. Look for the key in the newest kit from the old server that holds a pseudonym key. Do not take a key
+   that you replaced on purpose, for example because it leaked.
+2. Put the key back, and name its Secret
+   ([Take a key from the file](#take-a-key-from-the-file-without-ehosctl)).
+3. Turn the role on.
+
+The chart makes another key on the new server, and the command cannot see which key is the right one.
+What occurs with another key depends on the copy of the governance database that you restore:
+
+- If the copy is from after the first read of a recipient, EHOS refuses every read.
+- If the copy is from before the first read, EHOS takes the other key and refuses nothing. Each
+  recipient then gets a new pseudonym for each person. You cannot undo this.
+
+If you replaced the key after the copy was made, EHOS can refuse the right key too. An administrator of
+EHOS then [accepts that key](ei-recipients.md#show-or-replace-the-pseudonym-key).
+
+If you restore no copy, you add the recipients again. They then get new pseudonyms with any key.
 
 After it writes the file, the command records in the cluster the date and the SHA-256 of each key.
 The record is the Secret `ehos-recovery-kit` in `ehos-system`. It holds no key. If the command cannot
@@ -93,7 +134,8 @@ These commands help you to see that a kit is old:
 | `ehosctl install`, `ehosctl upgrade` | A warning when the installation uses other keys than the last kit holds |
 | `ehosctl server up`, `allow`, `admin remove` | After they succeed, that a kit from before can be old |
 
-`status`, `install` and `upgrade` also warn when no kit is recorded.
+`status`, `install` and `upgrade` also warn when no kit is recorded. They also warn when the
+pseudonym key of the role `ei` must be in the cluster and is missing.
 
 > **No warning does not mean that the kit is current.** `ehosctl` compares only the keys. It does
 > not see that the state of the server changed after the kit.
@@ -117,11 +159,22 @@ The warning gives the reason. The command itself succeeds. The most common reaso
 
 1. Find who changed the key, and why.
 2. If the change is right, write a new kit.
-3. If a key of the kit is the right one, put it back with `ehosctl server restore-keys`
-   ([Putting the keys of a recovery kit back into a cluster](server-restore-keys.md)). The command
-   asks about each key. Answer yes only for a key that is wrong in the cluster.
-4. Keep the old kit while you keep a copy of the governance database or a snapshot of OpenBao from
-   before the new kit ([When to write a new kit](#when-to-write-a-new-kit)).
+3. If OpenBao's key or the key of second factors in the kit is the right one, put it back with
+   [`ehosctl server restore-keys`](server-restore-keys.md). The command asks about each key. Answer
+   yes only for a key that is wrong in the cluster.
+4. Keep the old kit too ([When to write a new kit](#when-to-write-a-new-kit)).
+
+The warning can also name the pseudonym key of the role `ei`:
+
+- **The kit does not hold it.** The most common cause is that the role first ran after the last kit.
+  Then write a new kit.
+- **The cluster no longer holds it.** If nobody removed the key on purpose, look for it
+  [in the kit](#take-a-key-from-the-file-without-ehosctl), and in the
+  [other places](server-restore-keys.md#where-a-copy-of-the-key-can-be). If the role runs, its
+  [pods can still have the key](server-restore-keys.md#if-the-role-runs-and-its-secret-has-no-key).
+  Another warning says what to do, and what not to do before the key is back.
+- **The key is another one.** To see which key EHOS takes, run `ehosctl ei-recipients pseudonym-key`
+  ([Show or replace the pseudonym key](ei-recipients.md#show-or-replace-the-pseudonym-key)).
 
 > **Do not put an old key of OpenBao back.** If OpenBao's key was changed on purpose after the kit,
 > OpenBao does not open its data with the key of the kit after its next restart. If
@@ -141,10 +194,16 @@ age asks for the passphrase. The command puts the copy of the installation in `~
 ([Import the file](server-export.md#import-the-file)). It writes no key to the computer or to the
 cluster. Keep the file after the import, because it still holds the keys.
 
-An `ehosctl` that does not know recovery kits refuses the file, and says to upgrade `ehosctl`.
+An `ehosctl` that does not know recovery kits, or the pseudonym key in one, refuses the file. It says to
+upgrade `ehosctl`.
 
-`ehosctl server restore-keys` puts the keys back into a cluster
-([Putting the keys of a recovery kit back into a cluster](server-restore-keys.md)).
+From 0.77.0 on, an `ehosctl` that does not know the pseudonym key writes each recovery kit without it, and
+does not say so. With `--force`, it writes such a kit over a file that has the key. Upgrade `ehosctl` on
+each computer that writes or opens a kit.
+
+[`ehosctl server restore-keys`](server-restore-keys.md) puts OpenBao's key and the key of second factors
+back into a cluster. It does not write the pseudonym key. You put that key back by hand, as the next
+section says.
 
 ## Take a key from the file without ehosctl
 
@@ -159,9 +218,10 @@ age -d ehos-office-recovery-kit-2026-12-28.age | tar -xzOf - ehos-keys.d/openbao
 
 The guide for OpenBao reads the fields of the Secret as JSON, such as `{"current":"<Base64>"}`.
 
-Do not encode the key of second factors, because `kubectl` encodes it. Open the tunnel to
-the restored installation first. This puts the key in a new Secret there, and writes no file. The
-parentheses keep the key out of your shell and out of the environment of each program:
+Do not encode the two other keys, because `kubectl` encodes them. Open the tunnel to
+the restored installation first. This puts the key of second factors in a new Secret there, and
+writes no file. The parentheses keep the key out of your shell and out of the environment of each
+program:
 
 ```sh
 (
@@ -174,14 +234,39 @@ parentheses keep the key out of your shell and out of the environment of each pr
 )
 ```
 
-If age does not open the file, or the file is damaged, this creates no Secret. Run it again, or use
-another copy of the file.
+This does the same for the pseudonym key.
+
+> **If the role `ei` runs and its Secret has no key, do not turn the role off yet.** Its pods can have a
+> newer key than the kit, and the key goes with them. First
+> [copy the key of its pods](server-restore-keys.md#if-the-role-runs-and-its-secret-has-no-key).
+
+Then keep the role [off](install.md#run-the-role-ei) until you have done this step and the next one:
+
+```sh
+(
+  unset key; set +ax -o pipefail
+  key=$(age -d ehos-office-recovery-kit-2026-12-28.age | tar -xzOf - ehos-keys.d/ei-pseudonym | base64) &&
+    [ -n "$key" ] && printf '%s' "$key" | base64 -d |
+    kubectl --kubeconfig ~/.ehos/office/kubeconfig --context ehos-office -n ehos-system \
+      create secret generic ehos-ei-pseudonym-key-restored \
+      --from-file=key=/dev/stdin
+)
+```
+
+Then name the new Secret in the chart's `ei.pseudonymKey.existingSecret` with Helm. `ehosctl install`
+and `upgrade` have no option for the name, and keep it. If you do not name the Secret, the role uses the
+key that the chart makes.
+
+If age does not open the file, or the file is damaged, neither command creates a Secret. Run it again,
+or use another copy of the file. If the file holds no pseudonym key, the second command also creates no
+Secret.
 
 | In the file | Field of the Secret | How to put it back |
 | --- | --- | --- |
 | `ehos-keys.d/openbao-current` | `current` in the Secret of OpenBao's key | [Restore OpenBao](https://github.com/EmpoweredHouse/eh-os/blob/main/docs/INSTALLING.md#backing-up-and-restoring-openbao) |
 | `ehos-keys.d/openbao-previous` | `previous` in the same Secret | The same guide |
 | `ehos-keys.d/second-factor` | `second-factor-key` in the Secret of the key of second factors | [Restore the key of second factors](https://github.com/EmpoweredHouse/eh-os/blob/main/docs/INSTALLING.md#back-up-the-key-of-second-factors) |
+| `ehos-keys.d/ei-pseudonym` | `key` in the Secret of the pseudonym key | [Restore the pseudonym key](https://github.com/EmpoweredHouse/eh-os/blob/main/docs/INSTALLING.md#back-up-the-pseudonym-key-of-the-role-ei) |
 
 ## Limits
 
@@ -190,7 +275,9 @@ another copy of the file.
 - If OpenBao's Secret holds a previous key that EHOS has no id for, the command writes the kit and
   gives a warning. The id of the current key can then be the id of the previous one.
 - If a key changes, or the tunnel closes, while age asks for the passphrase, the command writes no
-  file. Run it again when the tunnel is open and no install or upgrade of EHOS runs.
+  file. If the pseudonym key is missing, 2 more changes can stop the command: the role `ei` starts or
+  stops, or another person writes a kit. Run the command again when the tunnel is open and no install
+  or upgrade of EHOS runs.
 - If a change to EHOS did not succeed and names another Secret for a key, the command writes no
   file. Finish the change first.
 - The copy in the file does not own the state. If no installation administrator is left, the
@@ -199,10 +286,12 @@ another copy of the file.
 
 ## JSON
 
-With `--json`, the command prints one object: `installation`, `file`, `opened_by`, `keys` with the
-`name` and the `id` of each key, `recorded` and `warnings`. `recorded` is `false` when the cluster has no
-record of this kit. age asks for the passphrase on standard error, which must be a
-terminal. `warnings` also says when the state in the kit can be old.
+With `--json`, the command prints one object: `installation`, `file`, `kept`, `opened_by`, `keys`
+with the `name` and the `id` of each key, `recorded` and `warnings`. `kept` is the new path of the
+file that `--force` kept, or `null`. `recorded` is `false` when the cluster has no record of this
+kit. age asks for the passphrase on standard error, which must be a terminal. `warnings` also says
+when the state in the kit can be old, and when a pseudonym key that must be there is missing. The
+command exits 0 with a warning. The object does not say to keep each earlier kit. Do that each time.
 
 ## Next steps
 

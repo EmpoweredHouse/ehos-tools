@@ -106,7 +106,12 @@ defmodule Ehosctl.EiPseudonymKey do
 
     with :ok <- confirmed(fingerprint, installation, parsed.flags.yes),
          {:ok, accepted} <-
-           Api.write(opts, {:post, @path, %{fingerprint: fingerprint}}, expect, &accepted/1) do
+           Api.write(
+             opts,
+             {:post, @path, %{fingerprint: fingerprint}},
+             expect,
+             &accepted(&1, installation)
+           ) do
       {:ok, %{accepted | json: with_warnings(accepted.json, accepted.warnings)}}
     end
   end
@@ -146,9 +151,9 @@ defmodule Ehosctl.EiPseudonymKey do
   # person who reads this can be another than the one who replaced the key, or who restored it.
   defp unless_on_purpose(restore),
     do:
-      "The key that EHOS takes can still be in the recovery kit, or in an earlier Secret of the " <>
-        "role. If nobody replaced that key on purpose, #{restore}. Then nothing changes for " <>
-        "the recipients."
+      "The key that EHOS takes can still be in the recovery kit, an earlier Secret of the role, " <>
+        "or an earlier revision of Helm. If nobody replaced that key on purpose, #{restore}. Then " <>
+        "nothing changes for the recipients."
 
   defp follows(recipient \\ "Each recipient"),
     do:
@@ -248,27 +253,30 @@ defmodule Ehosctl.EiPseudonymKey do
     ]
   end
 
-  # A person whose `accept` got no answer looks here, and may have a new key to copy. The line is
-  # below the fingerprint, which is not the key.
-  defp ending(%{"offered" => nil}, _installation),
+  # A person whose `accept` got no answer looks here, and may have a new key that no kit holds.
+  defp ending(%{"offered" => nil}, installation),
     do: [
       "",
-      "The recovery kit of the company that owns the installation must hold this key. If it does " <>
-        "not, copy the key itself #{from_its_secret()}"
+      kit_written(
+        "The recovery kit of the company that owns the installation must hold this key. If it " <>
+          "does not, an installation administrator writes a new kit",
+        ".",
+        installation
+      ) <> from_its_secret()
     ]
 
   defp ending(_key, _installation), do: []
 
-  # The fingerprint gives nothing of the key back, so the copy is of the key in its Secret. Somebody
-  # can have changed that Secret after the pods of the role started, and a read tells only which key
-  # a pod started with. So a person checks the copy itself.
+  # The kit takes the key from its Secret. Somebody can have changed that Secret after the pods of
+  # the role started, and a read tells only which key a pod started with. So a person checks the
+  # Secret before the kit.
   defp from_its_secret,
     do:
-      "from the Secret that the role uses now, and not the fingerprint. Then make sure that the " <>
-        "copy has the fingerprint that EHOS takes: the Secret can have another key.\nThe " <>
-        "installation guide says how: #{@guide}"
+      " The kit takes the key from the Secret of the role. First make sure that the key there has " <>
+        "the fingerprint that EHOS takes: the Secret can have another key.\nThe installation " <>
+        "guide says how: #{@guide}"
 
-  defp accepted(key),
+  defp accepted(key, installation),
     do:
       {Output.outcome(
          :done,
@@ -277,10 +285,20 @@ defmodule Ehosctl.EiPseudonymKey do
        [
          {follows(),
           "Tell the owner of each recipient. EHOS does not take a replaced key again."},
-         {"Copy the new pseudonym key to the recovery kit of the company that owns the installation.",
-          "If this key is lost too, each recipient gets new pseudonyms again. Copy the key itself " <>
-            from_its_secret()}
+         {"Write a new recovery kit. The last kit can hold the replaced key.",
+          kit_written(
+            "If the new key is lost too, each recipient gets new pseudonyms again. An " <>
+              "installation administrator writes the kit",
+            ", and gives it to the company that owns the installation.",
+            installation
+          ) <> from_its_secret()}
        ]}
+
+  # The sentence that `words` and `rest` make, with the command that writes the kit between them.
+  defp kit_written(words, rest, installation) do
+    command = Config.command("ehosctl server recovery-kit", installation)
+    Output.mentioned([words <> " with ", {:command, command}, rest], words <> rest)
+  end
 
   defp with_warnings(json, []), do: json
 

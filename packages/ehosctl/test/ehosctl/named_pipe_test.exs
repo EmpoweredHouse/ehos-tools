@@ -33,6 +33,20 @@ defmodule Ehosctl.NamedPipeTest do
       assert NamedPipe.write("a few bytes", fn _pipe -> 1 end) == {:ok, 1, {:error, :epipe}}
     end
 
+    test "gives every byte to a program that opens the pipe and reads it later" do
+      assert NamedPipe.write("a few bytes", fn pipe ->
+               System.cmd("sh", ["-c", ~S(exec 3<"$0"; sleep 0.3; cat <&3), pipe])
+             end) == {:ok, {"a few bytes", 0}, :ok}
+    end
+
+    # As one that missed the end of the pipe, which a test cannot make occur: the second `cat` comes
+    # after the close, and only another close ends it.
+    test "ends a program that still reads after the pipe was closed" do
+      assert NamedPipe.write("a few bytes", fn pipe ->
+               System.cmd("sh", ["-c", ~S(cat "$0"; cat "$0"), pipe])
+             end) == {:ok, {"a few bytes", 0}, :ok}
+    end
+
     test "ends when the program stops part of the way, and says that the bytes were not read" do
       assert NamedPipe.write(@bytes, fn pipe ->
                System.cmd("head", ["-c", "10", pipe])
@@ -90,6 +104,21 @@ defmodule Ehosctl.NamedPipeTest do
 
     test "ends when the program never opens the pipe, with no bytes" do
       assert NamedPipe.read(100, fn _pipe -> 1 end) == {:ok, 1, {:ok, ""}}
+    end
+
+    # As when the reader misses the close of the pipe, which a test cannot make occur: `cat` holds
+    # the first pipe for the reader, and lets it go only when the path is opened again and closed.
+    test "ends when only another close of the pipe ends the reader" do
+      script = ~S"""
+      exec 3>"$0"
+      printf secret >&3
+      mv "$0" "$0.first"
+      mkfifo "$0"
+      cat "$0" >/dev/null 2>&1 </dev/null &
+      """
+
+      assert NamedPipe.read(100, &System.cmd("sh", ["-c", script, &1])) ==
+               {:ok, {"", 0}, {:ok, "secret"}}
     end
 
     # A program that holds both ends would wait forever for a reader that went away.

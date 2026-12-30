@@ -1,0 +1,8 @@
+project: ehos_platform
+kind: Added
+body: |-
+    `EhosPlatform.RecoveryKey.read/1` also gives the pseudonym key of the role `ei`, if the cluster has one that EHOS can read. `pseudonym?/1` says whether a value is one. `EhosPlatform.RecoveryCheck` compares this key too, and warns if it must be there and is missing. `EhosPlatform.Install.recovery_key_secrets/1` names the Secret of this key too. Its option `:same` says which of the names it must read, and a later change of EHOS must not change. Another name that it cannot read is `:unreadable`. `EhosPlatform.Server.down/1` says when the recovery kit holds it.
+time: 2026-12-28T20:25:01.000000+01:00
+custom:
+    Breaking: "No"
+    Issue: EmpoweredHouse/ehos_contract#808

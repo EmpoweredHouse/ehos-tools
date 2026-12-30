@@ -11,8 +11,9 @@ defmodule Ehosctl.ServerRestoreKeys do
   whose default is no, and each key that is replaced stays in the cluster.
 
   It writes neither key while the ids of OpenBao's keys in the kit differ from the cluster's. It
-  leaves a Secret of the company's own alone, and prints the commands that write it. The exit code
-  is 0 only when each key of the kit is in place and nothing says that it is wrong.
+  leaves a Secret of the company's own alone, and prints the commands that write it. It never writes
+  the pseudonym key of the role `ei`, and says when its Secret does not hold the key of the kit (T-67).
+  The exit code is 0 only when each key of the kit is in place and nothing says that it is wrong.
   """
 
   @behaviour Ehosctl.Command
@@ -28,8 +29,10 @@ defmodule Ehosctl.ServerRestoreKeys do
   alias Ehosctl.RestoredOpenBao
   alias Ehosctl.RestoredSecondFactor
   alias EhosPlatform.Install
+  alias EhosPlatform.RecoveryKey
 
   @header "age-encryption.org/v1\n"
+  @no_data "ehosctl restored no data."
 
   @impl Ehosctl.Command
   def name, do: :"restore-keys"
@@ -167,8 +170,12 @@ defmodule Ehosctl.ServerRestoreKeys do
   defp unpacked({:error, message}),
     do: {:error, :failed, message <> " ehosctl changed nothing."}
 
+  # A change of the role `ei` that failed, or a name of its Secret that nobody can read, must not
+  # keep OpenBao's key out: with OpenBao sealed, nobody can finish that change.
   defp names(name, opts, limit \\ []) do
-    with {:error, message} <- Install.recovery_key_secrets(cluster(name, opts) ++ limit),
+    read = cluster(name, opts) ++ [same: RestoredKey.names()] ++ limit
+
+    with {:error, message} <- Install.recovery_key_secrets(read),
          do: {:error, message |> PlatformReport.failure() |> sentence()}
   end
 
@@ -283,7 +290,7 @@ defmodule Ehosctl.ServerRestoreKeys do
 
   # The parts in order, until one fails: what a failure leaves is for a person to read first.
   defp parts(run) do
-    Enum.reduce_while([:openbao, :second_factor], {[], nil}, fn key, {parts, nil} ->
+    Enum.reduce_while(kinds(run), {[], nil}, fn key, {parts, nil} ->
       case part(key, run) do
         {:ok, part} -> {:cont, {parts ++ [part], nil}}
         {:error, message} -> {:halt, {parts, message}}
@@ -291,9 +298,80 @@ defmodule Ehosctl.ServerRestoreKeys do
     end)
   end
 
+  # A kit holds the pseudonym key only where the installation had one.
+  defp kinds(run) do
+    if RestoredKey.fields(run, :ei_pseudonym) == %{},
+      do: [:openbao, :second_factor],
+      else: [:openbao, :second_factor, :ei_pseudonym]
+  end
+
+  defp part(:ei_pseudonym, run), do: pseudonym(run)
+
   defp part(key, run) do
     if own?(key, run.names), do: own(key, run), else: module(key).run(run)
   end
+
+  # T-67: only a person knows whether the kit's key is the one that EHOS took last. One that leaked
+  # must not go back, and EHOS takes it with no refusal on a database from before the first read.
+  defp pseudonym(%{names: %{pseudonym: :unreadable}} = run),
+    do: {:ok, %{pseudonym_part(nil) | said: [pseudonym_not_found(first(run.names.ei, nil))]}}
+
+  defp pseudonym(run) do
+    name = run.names.pseudonym
+    part = pseudonym_part(name)
+
+    with {:ok, secret} <- KeySecret.read(run.target, name) do
+      if RestoredKey.holds?(secret, RestoredKey.fields(run, :ei_pseudonym)),
+        do: {:ok, %{part | result: :unchanged, said: [pseudonym_in_place(name)]}},
+        else: {:ok, %{part | said: [pseudonym_refused(name, first(run.names.ei, secret))]}}
+    end
+  end
+
+  defp pseudonym_part(name),
+    do: %{key: :ei_pseudonym, secret: name, result: :refused, kept: [], said: [], to_do: []}
+
+  defp pseudonym_in_place(name),
+    do:
+      "The Secret #{KeySecret.place(name)} holds the pseudonym key of the kit already. The role " <>
+        "ei reads it only when it starts."
+
+  defp pseudonym_refused(name, first),
+    do:
+      "The Secret #{KeySecret.place(name)} does not hold the pseudonym key of the kit. This " <>
+        "command does not write that key, because it cannot see which key EHOS took last. " <>
+        "#{first} The page of `ehosctl server recovery-kit` says how to put the key of the kit " <>
+        "back by hand. If you replaced that key on purpose, do not put it back."
+
+  # A name such as `Our_Pseudonyms`, which Helm keeps in the values and no Secret can have.
+  defp pseudonym_not_found(first),
+    do:
+      "ehosctl cannot read which Secret the role ei takes the pseudonym key from, so it did not " <>
+        "look for the key of the kit there. This command does not write that key. #{first} The " <>
+        "page of `ehosctl server recovery-kit` says how to put the key of the kit back by hand, " <>
+        "and how to name its Secret with Helm. If you replaced that key on purpose, do not put it " <>
+        "back."
+
+  # What to do about the role before the key: `ei?` says whether it runs, and `secret` is what it
+  # reads the key from. A role with another key takes the reads of its recipients. With no key
+  # there, its pods can hold the last copy of one, which an install removes with them, as
+  # `EhosPlatform.RecoveryKey.lacking/1` says.
+  defp first(false, _secret),
+    do: "If EHOS took the key of the kit last, keep the role ei off until that key is back."
+
+  defp first(true, secret) do
+    if key?(secret),
+      do:
+        "If EHOS took the key of the kit last, turn the role ei off until that key is back, as " <>
+          "the page of `ehosctl install` says.",
+      else:
+        "The pods of the role ei can be the only place that still has it. Copy it from there " <>
+          "first, as the page of this command says. Before that, do not stop or restart the " <>
+          "role, and do not run `ehosctl install`, `ehosctl upgrade` or `helm upgrade`. Do not " <>
+          "change the list of databases outside the installation either."
+  end
+
+  defp key?(%{data: %{"key" => key}}), do: RecoveryKey.pseudonym?(key)
+  defp key?(_no_key), do: false
 
   defp module(:openbao), do: RestoredOpenBao
   defp module(:second_factor), do: RestoredSecondFactor
@@ -351,7 +429,8 @@ defmodule Ehosctl.ServerRestoreKeys do
   defp not_in_place(parts, name, message) do
     said =
       ["ehosctl did not put every key of the recovery kit in place in #{name}."] ++
-        Enum.flat_map(parts, & &1.said) ++ [message] ++ kept_said(kept(parts))
+        Enum.flat_map(parts, & &1.said) ++
+        [message] ++ kept_said(kept(parts)) ++ no_data(parts, message)
 
     {:error, :failed,
      Failure.new(said |> Enum.reject(&is_nil/1) |> Enum.join(" "),
@@ -359,6 +438,15 @@ defmodule Ehosctl.ServerRestoreKeys do
        to_do: Enum.flat_map(parts, & &1.to_do)
      ), json(parts, name)}
   end
+
+  # With a kit that holds the pseudonym key, a new server gets this answer first: the keys that the
+  # command writes are in place, and the data is next, as after exit code 0.
+  defp no_data(parts, nil) do
+    written = Enum.reject(parts, &(&1.key == :ei_pseudonym))
+    if Enum.all?(written, &RestoredKey.in_place?/1), do: [@no_data <> " " <> data()], else: []
+  end
+
+  defp no_data(_parts, _message), do: []
 
   defp advice(parts) do
     if Enum.any?(parts, &(&1.to_do != [])),
@@ -387,9 +475,21 @@ defmodule Ehosctl.ServerRestoreKeys do
     Output.lines(
       [Output.outcome(ending(parts), outcome(parts, name))] ++
         Enum.map(parts, &["  ", said(&1)]) ++
+        no_pseudonym(parts) ++
         kept_values(kept(parts)) ++
-        ["", Output.warning("ehosctl restored no data.", data())]
+        ["", Output.warning(@no_data, data())]
     )
+  end
+
+  # The kit can be from before the role first ran, or from when the key was missing (T-67), and the
+  # chart gives a new server another key.
+  defp no_pseudonym(parts) do
+    if Enum.any?(parts, &(&1.key == :ei_pseudonym)),
+      do: [],
+      else: [
+        "  The kit holds no pseudonym key of the role ei. If that role ran before, another kit " <>
+          "can hold its key, and the page of this command says when you need it."
+      ]
   end
 
   defp said(part), do: part.said |> Enum.reject(&is_nil/1) |> Enum.join(" ")
@@ -427,7 +527,7 @@ defmodule Ehosctl.ServerRestoreKeys do
         Enum.map(parts, fn part ->
           %{
             "name" => word(part.key),
-            "secret" => KeySecret.place(part.secret),
+            "secret" => part.secret && KeySecret.place(part.secret),
             "result" => word(part.result),
             "kept" => Enum.map(part.kept, &KeySecret.place/1)
           }

@@ -168,7 +168,8 @@ If EHOS refused the last read because of another key, the command shows that key
 do then depends on why the key changed:
 
 - **Nobody replaced the key on purpose.** Look for the key that EHOS takes in the recovery kit, and
-  in the Secret that the role used before. If you find it, restore it, and restart the role. The
+  in the [other places](server-restore-keys.md#where-a-copy-of-the-key-can-be). If you find it, restore
+  it, and restart the role. The
   [installation guide](https://github.com/EmpoweredHouse/eh-os/blob/main/docs/INSTALLING.md#back-up-the-pseudonym-key-of-the-role-ei)
   says how. Nothing then changes for the recipients. If the role has that key again, do not accept the
   offered one, also if another person restored the key. The command shows the offered key until a
@@ -181,20 +182,63 @@ view again from the start, so tell its owner. It cannot connect the new pseudony
 You cannot undo this, and EHOS does not take the replaced key again. `ehosctl` asks first. Give `--yes`
 to accept without a question.
 
-After `accept`, copy the new key to the recovery kit, from the Secret that the role uses now. The
-fingerprint is not the key. Then make sure that the copy has the fingerprint that EHOS takes. The
-Secret can have another key, for example because a person restored the replaced one. The
+After `accept`, an installation administrator writes a new recovery kit with
+`ehosctl server recovery-kit` ([Writing the recovery kit of an installation](server-recovery-kit.md)).
+The last kit can hold the replaced key. The new kit takes the key from the Secret of the role. First
+make sure that the key there has the fingerprint that EHOS takes. The Secret can have another key, for
+example because a person restored the replaced one. The
 [installation guide](https://github.com/EmpoweredHouse/eh-os/blob/main/docs/INSTALLING.md#back-up-the-pseudonym-key-of-the-role-ei)
-says how to print the fingerprint of a copy.
+says how to print the fingerprint of a key.
 
 EHOS does not take a key that it replaced before. If the role offers such a key:
 
 1. If the Secret of the role holds it, restore the key that EHOS takes.
 2. Restart the role. A pod can still run with the replaced key.
-3. If the key that EHOS takes is lost, give the role a new key, restart the role, and let a recipient
-   read. Then accept the new key.
+3. If the key that EHOS takes is lost, [give the role a new key](#give-the-role-a-new-key).
 
 The command shows the offered key until a recipient reads again.
+
+### Give the role a new key
+
+Do this only in these cases:
+
+- You must replace the key that EHOS takes, for example because it leaked.
+- No copy of that key is left. First look in
+  [each place that can have one](server-restore-keys.md#where-a-copy-of-the-key-can-be).
+
+If a recipient has read, each recipient gets new pseudonyms at the end. You cannot undo this.
+
+1. Give the role the new key. The way depends on the Secret. If EHOS uses a
+   [database of your own](install.md#a-database-of-your-own-for-ehos), or a Secret of your own for its
+   database, `ehosctl install` refuses. Take the second way then, and do not delete the Secret of the chart.
+   - **The chart made the Secret, `ehos-ei-pseudonym-key`.** Delete it, then install the version that
+     runs again. The chart keeps any value that the Secret has, so an install alone changes nothing.
+     After the Secret is gone, the chart makes a new key, and the role restarts with it. If the role is
+     off, the chart makes the new key when you turn the role [on](install.md#run-the-role-ei).
+
+     ```sh
+     kubectl --kubeconfig ~/.ehos/office/kubeconfig --context ehos-office -n ehos-system delete secret ehos-ei-pseudonym-key
+     ```
+
+     ```sh
+     ehosctl install --installation office --version VERSION
+     ```
+
+   - **The Secret is your own, and `ei.pseudonymKey.existingSecret` names it.** The chart makes no key in
+     it. Make another Secret, with a new key:
+
+     ```sh
+     openssl rand -base64 32 | kubectl --kubeconfig ~/.ehos/office/kubeconfig --context ehos-office -n ehos-system create secret generic ehos-ei-pseudonym-key-new --from-file=key=/dev/stdin
+     ```
+
+     Then name it in `ei.pseudonymKey.existingSecret` with Helm. The role restarts with the new key.
+
+   If the install or the Helm command stops, and you roll the release back, the role gets the old key
+   again. A new install keeps that key. Do this step again from its start.
+2. If no recipient has read before, go to step 4. EHOS takes the new key at the first read.
+3. Let a recipient read. EHOS refuses this read, and `ehosctl ei-recipients pseudonym-key` shows the new
+   key as offered. Accept it with `ehosctl ei-recipients pseudonym-key accept FINGERPRINT`.
+4. Write a new [recovery kit](server-recovery-kit.md). The last one does not have the new key.
 
 ## JSON
 
@@ -210,7 +254,7 @@ The command shows the offered key until a recipient reads again.
 - `pseudonym-key --json` and `accept --json` give `pinned`, `pinnedAt`, `offered`, `offeredAt` and
   `acceptable`. If the role offered another key, `pseudonym-key --json` also gives `warnings`, which say
   what to do. Read them before a script accepts a key. The `warnings` of `accept --json` first say what
-  changes for the recipients, and then what to copy to the recovery kit.
+  changes for the recipients, and then to write a new recovery kit.
 
 ## Next steps
 

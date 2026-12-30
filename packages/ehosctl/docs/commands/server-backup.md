@@ -118,12 +118,9 @@ pg_restore --exit-on-error --dbname=ehos ehos.dump
 ## Limits
 
 - The copy holds the database of EHOS alone. It does not hold the databases of the applications.
-- The copy does not hold the key of second factors or the key of OpenBao.
-  [`ehosctl server recovery-kit`](server-recovery-kit.md) writes both keys to one file. It needs
-  EHOS 0.48.0 or later.
-- The copy and the recovery kit do not hold the pseudonym key of the role `ei`. If the role ran, back
-  up this key too ([Back up the pseudonym key](install.md#back-up-the-pseudonym-key)). If the copy is
-  from after the first read of a recipient, EHOS refuses every read with another key.
+- The copy does not hold the key of second factors, the key of OpenBao or the pseudonym key of the
+  role `ei`. [`ehosctl server recovery-kit`](server-recovery-kit.md) writes these keys to one file.
+  It needs EHOS 0.48.0 or later. The pseudonym key is in the file if the cluster has it.
 - The recovery kit holds the state passphrase. Keep it in another place than the copy, because the
   two together give the whole database.
 - Nothing makes copies on a schedule. Each run of the command makes one copy, and removes no

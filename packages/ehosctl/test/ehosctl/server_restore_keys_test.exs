@@ -23,7 +23,11 @@ defmodule Ehosctl.ServerRestoreKeysTest do
   @other_openbao_key :binary.copy(<<201>>, 32)
   @factor_key Base.encode64(:binary.copy(<<9>>, 32))
   @other_factor_key Base.encode64(:binary.copy(<<8>>, 32))
-  @keys [@openbao_key, @other_openbao_key, @factor_key, @other_factor_key]
+  @pseudonym "ehos-ei-pseudonym-key"
+  @pseudonym_key Base.encode64(:binary.copy(<<11>>, 32))
+  @other_pseudonym_key Base.encode64(:binary.copy(<<10>>, 32))
+  @keys [@openbao_key, @other_openbao_key, @factor_key, @other_factor_key] ++
+          [@pseudonym_key, @other_pseudonym_key]
 
   @kept_seal KeySecret.kept_name(@seal, %{"current" => @other_openbao_key})
   @kept_factor KeySecret.kept_name(@factor, %{"second-factor-key" => @other_factor_key})
@@ -75,6 +79,7 @@ defmodule Ehosctl.ServerRestoreKeysTest do
               ✓ The keys of the recovery kit are in office.
                 The Secret ehos-system/#{@seal} holds OpenBao's key of the kit. OpenBao started with it, and is unsealed.
                 The Secret ehos-system/#{@factor} holds the kit's key of second factors. The key is right: it reads the phone that was added last.
+                The kit holds no pseudonym key of the role ei. If that role ran before, another kit can hold its key, and the page of this command says when you need it.
 
               ! The cluster keeps each key that ehosctl replaced.
                 ehos-system/#{@kept_seal}
@@ -355,6 +360,32 @@ defmodule Ehosctl.ServerRestoreKeysTest do
       assert FakeKeyCluster.changes(cluster) == []
     end
 
+    # With OpenBao sealed, nobody can finish a change of the role that failed.
+    test "is written when only the role ei changed meanwhile, or in a change that failed", %{
+      sealed: file
+    } do
+      seal = ~s("secrets":{"seal":{"currentKeyId":"ehos-1"}})
+      ei = ~s({#{seal},"ei":{"enabled":true,"pseudonymKey":{"existingSecret":"our-pseudonyms"}}})
+
+      # Kubernetes takes no Secret of this name, and Helm keeps it in the values all the same.
+      odd = String.replace(ei, "our-pseudonyms", "Our_Pseudonyms")
+
+      for {state, meanwhile} <- [
+            {%{}, %{values: ei}},
+            {%{later: ei}, %{}},
+            {%{values: odd}, %{}},
+            {%{later: odd}, %{}},
+            {%{}, %{values: odd}}
+          ] do
+        cluster = cluster(right_factor(state))
+        answer([fn -> FakeKeyCluster.change(cluster, &Map.merge(&1, meanwhile)) end])
+
+        {0, stdout, _stderr} = restore(file)
+        assert stdout =~ "The Secret ehos-system/#{@seal} holds OpenBao's key of the kit."
+        assert FakeKeyCluster.secrets(cluster)[@seal] == %{"current" => @openbao_key}
+      end
+    end
+
     test "with no OpenBao answer, changes nothing", %{sealed: file} do
       cluster = cluster(%{fail: %{"exec" => {"error: unable to upgrade connection\n", 1}}})
       {1, "", stderr} = restore(file)
@@ -602,6 +633,145 @@ defmodule Ehosctl.ServerRestoreKeysTest do
       answer(["y"])
       {1, "", stderr} = restore(file)
       assert stderr =~ "governance did not start in 5 minutes. Run the command again"
+    end
+  end
+
+  # A key that leaked and was replaced can be in the kit, and only EHOS knows which key it took last.
+  describe "the pseudonym key of the role ei" do
+    setup do
+      mock_age(
+        kit("ehos-1", [%RecoveryKey{name: "ei-pseudonym", id: nil, bytes: @pseudonym_key}])
+      )
+
+      :ok
+    end
+
+    test "that its Secret holds already is in place", %{sealed: file} do
+      own =
+        ~s({"secrets":{"seal":{"currentKeyId":"ehos-1"}},) <>
+          ~s("ei":{"pseudonymKey":{"existingSecret":"our-pseudonyms"}}})
+
+      for {name, state} <- [{@pseudonym, %{}}, {"our-pseudonyms", %{values: own}}] do
+        cluster = others_in_place(%{name => %{"key" => @pseudonym_key}}, state)
+        answer([])
+
+        {0, stdout, _stderr} = restore(file)
+        assert stdout =~ "office has the keys of the recovery kit already."
+
+        assert stdout =~
+                 "The Secret ehos-system/#{name} holds the pseudonym key of the kit already. The " <>
+                   "role ei reads it only when it starts."
+
+        refute stdout =~ "The kit holds no pseudonym key"
+
+        assert FakeKeyCluster.changes(cluster) == []
+      end
+    end
+
+    test "that its Secret does not hold is not written, and is named", %{sealed: file} do
+      role = ~s("ei":{"enabled":true,"pseudonymKey":{"existingSecret":""}})
+      on = %{values: ~s({"secrets":{"seal":{"currentKeyId":"ehos-1"}},#{role}})}
+      other = %{@pseudonym => %{"key" => @other_pseudonym_key}}
+
+      keep_off =
+        "If EHOS took the key of the kit last, keep the role ei off until that key is back."
+
+      last_copy =
+        "The pods of the role ei can be the only place that still has it. Copy it from there " <>
+          "first, as the page of this command says. Before that, do not stop or restart the " <>
+          "role, and do not run `ehosctl install`, `ehosctl upgrade` or `helm upgrade`. Do not " <>
+          "change the list of databases outside the installation either."
+
+      for {secret, state, first} <- [
+            {%{}, %{}, keep_off},
+            {other, %{}, keep_off},
+            {other, on,
+             "If EHOS took the key of the kit last, turn the role ei off until that key is back, " <>
+               "as the page of `ehosctl install` says."},
+            {%{}, on, last_copy},
+            {%{@pseudonym => %{"key" => ""}}, on, last_copy},
+            # The pods can still run with the key from before EHOS could read none there.
+            {%{@pseudonym => %{"key" => "\n"}}, on, last_copy},
+            {%{@pseudonym => %{"key" => "short"}}, on, last_copy}
+          ] do
+        cluster = others_in_place(secret, state)
+        answer([])
+
+        {1, "", stderr} = restore(file)
+        assert stderr =~ "ehosctl did not put every key of the recovery kit in place in office."
+
+        assert stderr =~
+                 "The Secret ehos-system/#{@pseudonym} does not hold the pseudonym key of the kit. " <>
+                   "This command does not write that key, because it cannot see which key EHOS " <>
+                   "took last. #{first} The page of `ehosctl server recovery-kit` says how to put " <>
+                   "the key of the kit back by hand. If you replaced that key on purpose, do not " <>
+                   "put it back. ehosctl restored no data. Restore OpenBao's snapshot and the " <>
+                   "databases by hand"
+
+        {1, "", stderr} = restore(file, ["--json"])
+        assert %{"error" => %{"keys" => keys}} = JSON.decode!(stderr)
+
+        assert List.last(keys) == %{
+                 "name" => "ei-pseudonym",
+                 "secret" => "ehos-system/#{@pseudonym}",
+                 "result" => "refused",
+                 "kept" => []
+               }
+
+        assert FakeKeyCluster.changes(cluster) == []
+      end
+    end
+
+    test "whose Secret has a name that ehosctl cannot read is not compared, and says so", %{
+      sealed: file
+    } do
+      for {runs?, first} <- [
+            {false,
+             "If EHOS took the key of the kit last, keep the role ei off until that key is back."},
+            {true,
+             "The pods of the role ei can be the only place that still has it. Copy it from there " <>
+               "first, as the page of this command says. Before that, do not stop or restart the " <>
+               "role, and do not run `ehosctl install`, `ehosctl upgrade` or `helm upgrade`. Do not " <>
+               "change the list of databases outside the installation either."}
+          ] do
+        values =
+          ~s({"secrets":{"seal":{"currentKeyId":"ehos-1"}},"ei":{"enabled":#{runs?},) <>
+            ~s("pseudonymKey":{"existingSecret":"Our_Pseudonyms"}}})
+
+        cluster = others_in_place(%{}, %{values: values})
+        answer([])
+
+        {1, "", stderr} = restore(file)
+        assert stderr =~ "The Secret ehos-system/#{@seal} holds OpenBao's key of the kit already"
+
+        assert stderr =~
+                 "ehosctl cannot read which Secret the role ei takes the pseudonym key from, so " <>
+                   "it did not look for the key of the kit there. This command does not write " <>
+                   "that key. #{first} The page of `ehosctl server recovery-kit` says how to put " <>
+                   "the key of the kit back by hand, and how to name its Secret with Helm. If you " <>
+                   "replaced that key on purpose, do not put it back. ehosctl restored no data."
+
+        {1, "", stderr} = restore(file, ["--json"])
+        assert %{"error" => %{"keys" => keys}} = JSON.decode!(stderr)
+
+        assert List.last(keys) == %{
+                 "name" => "ei-pseudonym",
+                 "secret" => nil,
+                 "result" => "refused",
+                 "kept" => []
+               }
+
+        assert FakeKeyCluster.changes(cluster) == []
+      end
+    end
+
+    test "is not the last step while another key is not in place", %{sealed: file} do
+      cluster()
+      answer(["n", "n"])
+
+      {1, "", stderr} = restore(file)
+      assert stderr =~ "does not hold the pseudonym key of the kit."
+      refute stderr =~ "ehosctl restored no data."
     end
   end
 
@@ -876,6 +1046,21 @@ defmodule Ehosctl.ServerRestoreKeysTest do
     for key <- @keys, shape <- [key, Base.encode64(key), sha256(key)] do
       assert :binary.match(text, shape) == :nomatch
     end
+  end
+
+  # OpenBao and governance run with the keys of the kit, and `secret` is all that differs.
+  defp others_in_place(secret, state) do
+    cluster(
+      Map.merge(state, %{
+        secrets:
+          Map.merge(
+            %{@seal => %{"current" => @openbao_key}, @factor => factor(@factor_key)},
+            secret
+          ),
+        openbao: %{key: @openbao_key, running?: true},
+        governance: %{key: @factor_key, running?: true}
+      })
+    )
   end
 
   # Sealed by a wrong key, with governance on another key than its phones': both keys go in.

@@ -1,18 +1,20 @@
 defmodule EhosPlatform.RecoveryKey do
   @moduledoc """
   The keys without which nobody restores an installation, as a recovery kit holds them
-  (ehos-tools T-64): OpenBao's seal key, the key before it while OpenBao's Secret has one, and
-  governance's key of second factors. `read/1` reads them from the Secrets that the running EHOS
+  (ehos-tools T-64): OpenBao's seal key, the key before it while OpenBao's Secret has one,
+  governance's key of second factors, and the pseudonym key of the role `ei`, which only an
+  installation that ran the role has. `read/1` reads them from the Secrets that the running EHOS
   names, the chart's or the company's own, and `record/3` records in the cluster which keys the
   last kit holds.
 
   The record is the Secret `ehos-recovery-kit` in `ehos-system`. It holds no key. Its fields:
 
     * `written-at`: when the kit was written, in UTC, as ISO 8601 (`2026-12-28T10:00:00Z`);
-    * `openbao-current-sha256`, `openbao-previous-sha256` and `second-factor-sha256`: the SHA-256
-      of the bytes of each key, as 64 lowercase hexadecimal digits. The bytes are the Secret's value
-      once Kubernetes' own Base64 is decoded, so `base64 -d | sha256sum` of the Secret's field
-      gives the same. A kit with no previous key has no `openbao-previous-sha256`.
+    * `openbao-current-sha256`, `openbao-previous-sha256`, `second-factor-sha256` and
+      `ei-pseudonym-sha256`: the SHA-256 of the bytes of each key, as 64 lowercase hexadecimal
+      digits. The bytes are the Secret's value once Kubernetes' own Base64 is decoded, so
+      `base64 -d | sha256sum` of the Secret's field gives the same. A kit without a key has no
+      field for it.
 
   A key in memory shows no bytes when it is inspected, and no error here repeats what `kubectl`
   printed when that can hold one. Options as `EhosPlatform.Install.installed/1`'s.
@@ -28,7 +30,9 @@ defmodule EhosPlatform.RecoveryKey do
   @request_timeout "--request-timeout=10s"
   # Each key is 32 bytes, or their Base64.
   @max_bytes 4096
-  @names ["openbao-current", "openbao-previous", "second-factor"]
+  # What EHOS needs of the pseudonym key (eh-os, `Ehos.Ei.Keys`).
+  @min_pseudonym_bytes 32
+  @names ["openbao-current", "openbao-previous", "second-factor", "ei-pseudonym"]
   @guide "https://github.com/EmpoweredHouse/eh-os/blob/main/docs/INSTALLING.md"
 
   @derive {Inspect, except: [:bytes]}
@@ -36,8 +40,8 @@ defmodule EhosPlatform.RecoveryKey do
   defstruct [:name, :id, :bytes]
 
   @typedoc """
-  A key: its name, one of `names/0`; the id by which OpenBao knows it, `nil` for the key of second
-  factors and for a previous key whose id the chart is not given; and its exact bytes.
+  A key: its name, one of `names/0`; the id by which OpenBao knows it, `nil` for a key that is not
+  OpenBao's and for a previous key whose id the chart is not given; and its exact bytes.
   """
   @type t :: %__MODULE__{name: String.t(), id: String.t() | nil, bytes: binary()}
 
@@ -45,7 +49,7 @@ defmodule EhosPlatform.RecoveryKey do
   The names a key can have.
 
       iex> EhosPlatform.RecoveryKey.names()
-      ["openbao-current", "openbao-previous", "second-factor"]
+      ["openbao-current", "openbao-previous", "second-factor", "ei-pseudonym"]
   """
   @spec names() :: [String.t()]
   def names, do: @names
@@ -53,6 +57,23 @@ defmodule EhosPlatform.RecoveryKey do
   @doc "The most bytes that a key may have."
   @spec max_bytes() :: pos_integer()
   def max_bytes, do: @max_bytes
+
+  @doc """
+  Whether `bytes` are a pseudonym key: EHOS takes the space around them away and needs 32 bytes
+  then, and no kit holds a key of more than `max_bytes/0`. A Secret with another value holds no key,
+  although the role can still run with the one that it read before.
+
+      iex> key = String.duplicate("k", 32)
+      iex> EhosPlatform.RecoveryKey.pseudonym?(key <> "\\n")
+      true
+      iex> EhosPlatform.RecoveryKey.pseudonym?("\\n")
+      false
+  """
+  @spec pseudonym?(binary()) :: boolean()
+  def pseudonym?(bytes),
+    do:
+      byte_size(bytes) <= @max_bytes and
+        byte_size(String.trim(bytes)) >= @min_pseudonym_bytes
 
   @doc "Where the record of the last kit is: its namespace and name."
   @spec record_place() :: String.t()
@@ -77,16 +98,33 @@ defmodule EhosPlatform.RecoveryKey do
   def sha256(%__MODULE__{bytes: bytes}),
     do: :sha256 |> :crypto.hash(bytes) |> Base.encode16(case: :lower)
 
+  @typedoc """
+  A pseudonym key that the installation must have and the cluster does not: the Secret that EHOS
+  reads it from, whether that Secret is there with no key that `pseudonym?/1` takes (`:empty`),
+  whether the role runs (`:ei`), and whether the release names that Secret (`:own`), in which the
+  chart makes no key.
+  """
+  @type lacking :: %{secret: String.t(), empty: boolean(), ei: boolean(), own: boolean()}
+
   @doc """
   The keys the installation's cluster holds, in the order of `names/0`, from the Secrets that the
-  deployed revision of EHOS names (`EhosPlatform.Install.recovery_key_secrets/1`). It never gives
-  a part of them: a Secret or a field that is missing, empty or unreadable is an error that names
-  it. The previous key is there when the Secret has one, and must be there when the chart names its
-  id. One with no id can be left from a change of the key that ended, or be of one that has not:
-  then the id of the current key can be the previous one's. `opts` as
-  `EhosPlatform.Install.recovery_key_secrets/1`'s, `:deadline` included.
+  deployed revision of EHOS names (`EhosPlatform.Install.recovery_key_secrets/1`), and the
+  pseudonym key that it must hold and does not, `nil` for none. It never leaves out OpenBao's key or
+  the key of second factors: a Secret or a field of theirs that is missing, empty or unreadable is
+  an error that names it. The previous key is there when the Secret has one, and must be there when
+  the chart names its id. One with no id can be left from a change of the key that ended, or be of
+  one that has not: then the id of the current key can be the previous one's.
+
+  The pseudonym key is there when the cluster has it, also while the role `ei` is off: the role
+  needs the same one when it runs again. There may never have been one where the cluster has no such
+  Secret, the role is off, the release names no Secret for the key and the record names none in the
+  last kit, so nothing is said of it. Else it is `t:lacking/0`, whose words `lacking/1` gives, and
+  not an error: the other keys are worth a kit without it.
+
+  `opts` as `EhosPlatform.Install.recovery_key_secrets/1`'s, `:deadline` included, and without
+  `:same`: a kit needs the place of each key.
   """
-  @spec read(keyword()) :: {:ok, [t()]} | {:error, Failure.message()}
+  @spec read(keyword()) :: {:ok, [t()], lacking() | nil} | {:error, Failure.message()}
   def read(opts) do
     with {:ok, named} <- Install.recovery_key_secrets(opts),
          {:ok, target} <- Install.lease_target(opts),
@@ -96,8 +134,93 @@ defmodule EhosPlatform.RecoveryKey do
          {:ok, factors} <- secret(target, named.second_factor, :second_factor, opts),
          {:ok, second_factor} <-
            key(factors, named.second_factor, "second-factor-key", "second-factor", nil),
-         do: {:ok, [current | previous] ++ [second_factor]}
+         {:ok, held} <- held(target, named.pseudonym, opts),
+         {:ok, expected?} <- expected?(held, target, named, opts) do
+      {pseudonym, lacking} = pseudonym(held, expected?, named)
+      {:ok, [current | previous] ++ [second_factor | pseudonym], lacking}
+    end
   end
+
+  # Whether the installation must have a pseudonym key: the role runs, the release names a Secret
+  # for it, or the last kit holds it. With none of these, one that lost its key looks like one that
+  # never ran the role. The record of the kit without the key no longer names it, so nothing is said
+  # after the first such kit.
+  defp expected?(nil, target, %{ei: false, own_pseudonym: false}, opts) do
+    with {:ok, record} <- held(target, @record, opts),
+         do: {:ok, is_map_key(record || %{}, record_field("ei-pseudonym"))}
+  end
+
+  defp expected?(_held, _target, _named, _opts), do: {:ok, true}
+
+  # `held/3`'s data of the Secret of the key. A kit with a value that is no key would look complete.
+  defp pseudonym(nil, false, _named), do: {[], nil}
+  defp pseudonym(nil, true, named), do: {[], lacks(named, false)}
+
+  defp pseudonym(data, _expected?, named) do
+    with {:ok, key} <- key(data, named.pseudonym, "key", "ei-pseudonym", nil),
+         true <- pseudonym?(key.bytes) do
+      {[key], nil}
+    else
+      _no_key -> {[], lacks(named, true)}
+    end
+  end
+
+  defp lacks(named, empty?),
+    do: %{secret: named.pseudonym, empty: empty?, ei: named.ei, own: named.own_pseudonym}
+
+  @doc """
+  What to do about the pseudonym key that the cluster lacks, for the explanation of a warning whose
+  head says that the key is missing.
+  """
+  @spec lacking(lacking()) :: String.t()
+  def lacking(lacking),
+    do:
+      "#{gone(lacking)} If you did not remove the key on purpose, put it back. The page of " <>
+        "`ehosctl server recovery-kit` says how to take it from an earlier kit. If no kit has it, " <>
+        "the page of `ehosctl server restore-keys` says where else it can be.\n" <>
+        "Before it is back, do not #{before_back(lacking)} Once it is back, write a new kit. If " <>
+        "an earlier kit holds the key, keep that kit.\n" <>
+        "If you removed the key on purpose, or no copy of it is left, the role needs a new key. " <>
+        "The page of `ehosctl ei-recipients` says how to give it one. If a recipient has read, " <>
+        "EHOS refuses every read until an administrator of EHOS accepts the new key. Each " <>
+        "recipient then gets new pseudonyms, for good."
+
+  defp gone(%{empty: true, secret: secret}),
+    do:
+      "The Secret #{@namespace}/#{secret} has no key in its field `key`, or one that ehosctl does " <>
+        "not take. EHOS needs at least #{@min_pseudonym_bytes} bytes there, without the spaces and " <>
+        "line breaks around them. ehosctl takes at most #{@max_bytes}."
+
+  # With neither, only the record says that there was a key (`expected?/4`). The kit it is of is an
+  # earlier one, also for the command that has just written another. The key can have been in a
+  # Secret of the installation's own, whose name a later change of the values dropped.
+  defp gone(%{ei: false, own: false, secret: secret}),
+    do:
+      "An earlier recovery kit holds the key. The cluster has no Secret #{@namespace}/#{secret}, " <>
+        "and the Helm release ehos names no other one. The key can still be in a Secret that the " <>
+        "role used before, or in an earlier revision of Helm."
+
+  defp gone(%{secret: secret}),
+    do: "The cluster has no Secret #{@namespace}/#{secret}, which holds the key."
+
+  # An install restarts the pods of the role, whose file can be the last copy of the key.
+  defp before_back(%{ei: true} = lacking),
+    do:
+      "run `ehosctl install`, `ehosctl upgrade`, or a `helm upgrade` that names no Secret with the " <>
+        "key: #{without_key(lacking)} The same is true for a command that changes the list of " <>
+        "databases outside the installation. Do not stop or restart the role: its pods can hold the " <>
+        "last copy of the key. The page of `ehosctl server restore-keys` says how to copy it."
+
+  defp before_back(lacking), do: "turn the role on: #{without_key(lacking)}"
+
+  # The chart makes a key in the Secret that is its own when the field is empty, and keeps any other
+  # value. It makes none in one that the release names. No pod of the role starts without a key.
+  defp without_key(%{own: true}), do: "the role cannot start without it."
+
+  defp without_key(%{empty: true}),
+    do: "EHOS can then get another key, or the role does not start."
+
+  defp without_key(_chart), do: "EHOS can then get another key."
 
   # With no id, the chart gives OpenBao no previous key, and an emptied field holds none.
   defp previous(seal, %{previous_id: nil} = named) do
@@ -132,21 +255,27 @@ defmodule EhosPlatform.RecoveryKey do
   defp what("openbao-current"), do: "OpenBao's key"
   defp what("openbao-previous"), do: "OpenBao's previous key"
   defp what("second-factor"), do: "the key of second factors"
+  defp what("ei-pseudonym"), do: "the pseudonym key"
 
   defp secret(target, name, kind, opts) do
+    with {:ok, nil} <- held(target, name, opts), do: {:error, missing(name, kind)}
+  end
+
+  # The data of the Secret `name`, `nil` where the cluster has none.
+  defp held(target, name, opts) do
     args = ["get", "secret", name, "-n", @namespace, "--ignore-not-found", "-o", "json"]
 
     case kubectl(target, args, opts) do
-      {output, 0} -> data(output, name, kind)
+      {output, 0} -> data(output, name)
       result -> failure(result)
     end
   end
 
   # What kubectl printed can hold the key, so no answer repeats it.
-  defp data(output, name, kind) do
+  defp data(output, name) do
     case object(output) do
       {:ok, secret} -> {:ok, secret["data"] || %{}}
-      :none -> {:error, missing(name, kind)}
+      :none -> {:ok, nil}
       :unreadable -> {:error, not_the_secret(name)}
     end
   end

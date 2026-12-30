@@ -7,9 +7,9 @@ defmodule Ehosctl.InstallationCopy do
 
   A recovery kit is such a copy that holds the installation's keys too (`pack_kit/4`, T-64). Each
   key is a member of its own, `ehos-keys.d/<name>`, with the key's exact bytes, and the manifest
-  has the names and the ids of the keys alone. It has a format of its own, `kit_format/0`, so that
-  an `ehosctl` that does not know of keys refuses it. `unpack/1` reads both formats and gives no
-  key, `unpack_kit/1` gives a kit's keys.
+  has the names and the ids of the keys alone. It has a format of its own, `kit_format/1`, so that
+  an `ehosctl` that does not know of keys, or of one of them, says to upgrade. `unpack/1` reads each
+  format and gives no key, `unpack_kit/1` gives a kit's keys.
 
   The copy leaves out what the next commands write again on the other workstation: OpenTofu's
   working directory (`tofu/`, with the provider's program for this one), the tunnel's files and the
@@ -25,6 +25,15 @@ defmodule Ehosctl.InstallationCopy do
   @manifest "ehos-export.json"
   @format 1
   @kit_format 2
+  # The first format whose kits can hold each key. A key that comes later needs a later format: an
+  # `ehosctl` without it then says to upgrade, and not that the keys in the file are wrong.
+  @key_formats %{
+    "openbao-current" => @kit_format,
+    "openbao-previous" => @kit_format,
+    "second-factor" => @kit_format,
+    "ei-pseudonym" => 3
+  }
+  @last_format @key_formats |> Map.values() |> Enum.max()
   # No installation has a `.` in its name (`EhosPlatform.Server.valid_name?/1`), so no file of one
   # is under this directory.
   @keys_dir "ehos-keys.d/"
@@ -69,13 +78,27 @@ defmodule Ehosctl.InstallationCopy do
   @spec format() :: pos_integer()
   def format, do: @format
 
-  @doc "The format of a recovery kit."
-  @spec kit_format() :: pos_integer()
-  def kit_format, do: @kit_format
+  @doc """
+  The format of a recovery kit that holds `keys`. A kit with the pseudonym key has a later one, so
+  that an `ehosctl` that does not know the key says to upgrade, and not that the file is wrong.
+
+      iex> Ehosctl.InstallationCopy.kit_format([%EhosPlatform.RecoveryKey{name: "second-factor", bytes: "k"}])
+      2
+      iex> Ehosctl.InstallationCopy.kit_format([%EhosPlatform.RecoveryKey{name: "ei-pseudonym", bytes: "k"}])
+      3
+  """
+  @spec kit_format([RecoveryKey.t()]) :: pos_integer()
+  def kit_format(keys),
+    do: Enum.max([@kit_format | Enum.map(keys, &Map.fetch!(@key_formats, &1.name))])
 
   @doc "Whether the copy with `manifest` is a recovery kit, which holds keys."
   @spec kit?(manifest()) :: boolean()
-  def kit?(manifest), do: manifest["format"] == @kit_format
+  def kit?(manifest), do: manifest["format"] in @kit_format..@last_format
+
+  @doc "Whether the copy with `manifest`, as `unpack/1` gives it, holds the key `name`."
+  @spec holds?(manifest(), String.t()) :: boolean()
+  def holds?(manifest, name),
+    do: kit?(manifest) and Enum.any?(manifest["keys"], &(&1["name"] == name))
 
   @doc """
   Whether the file at `path`, relative to the installation's directory, stays out of the copy.
@@ -162,7 +185,7 @@ defmodule Ehosctl.InstallationCopy do
   def pack_kit(dir, name, manifest, keys) do
     manifest =
       Map.merge(manifest, %{
-        "format" => @kit_format,
+        "format" => kit_format(keys),
         "keys" => Enum.map(keys, &%{"name" => &1.name, "id" => &1.id})
       })
 
@@ -561,12 +584,13 @@ defmodule Ehosctl.InstallationCopy do
   defp manifest(files) do
     with {_path, contents} when byte_size(contents) <= @max_manifest_bytes <-
            List.keyfind(files, @manifest, 0),
-         {:ok, %{"format" => format} = manifest} when format in [@format, @kit_format] <-
+         {:ok, %{"format" => format} = manifest}
+         when format in @format..@last_format <-
            JSON.decode(contents) do
       {:ok, manifest}
     else
       {:ok, %{"format" => format}}
-      when is_integer(format) and format > @kit_format and format < 1_000 ->
+      when is_integer(format) and format > @last_format and format < 1_000 ->
         {:error,
          "The copy is of format #{format}, which a later ehosctl wrote. Upgrade ehosctl, then " <>
            "import it again."}

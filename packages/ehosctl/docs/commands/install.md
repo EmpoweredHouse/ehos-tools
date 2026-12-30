@@ -499,23 +499,26 @@ A recipient of the role `ei` gets a pseudonym in place of each identifier of a p
 pseudonyms with the pseudonym key. The chart makes this key when the role first runs, and keeps it,
 also after `--no-ei`. If you lose the server, you lose the key also.
 
-EHOS takes the key of the first read, and refuses every read with another key. So copy the key to
-the recovery kit of the company that owns the installation, before a recipient reads. The file that
-`ehosctl server recovery-kit` writes does not hold this key. Do not give
-the key to a recipient. A person who has the key and a list of identifiers can tell who is behind
-each pseudonym. The
-[installation guide](https://github.com/EmpoweredHouse/eh-os/blob/main/docs/INSTALLING.md#back-up-the-pseudonym-key-of-the-role-ei)
-gives the command.
+EHOS takes the key of the first read, and refuses every read with another key. So write the recovery
+kit with `ehosctl server recovery-kit` before a recipient reads
+([Writing the recovery kit of an installation](server-recovery-kit.md)). Give the file to the company
+that owns the installation. Do not give the key to a recipient. A person who has the key and a list of
+identifiers can tell who is behind each pseudonym.
 
 `install` and `upgrade` name the Secret that holds the key while the role runs. They warn you to back
 up the key the first time that they see it from your computer. They warn you again each time that
-their run makes or changes the key. `ehosctl` does not compare this key with the last recovery kit,
-because the file does not hold it.
+their run makes or changes the key. After they succeed, `ehosctl` also compares this key with the
+last recovery kit, as [it does with the other keys](#back-up-the-key-of-second-factors).
 
-If you restore a copy of the governance database on a new server, EHOS needs the key that it took when
-the copy was made. Put it in a Secret of your own, and name the Secret in the chart's
-`ei.pseudonymKey.existingSecret` with Helm. The installation guide gives the commands. `install` and
-`upgrade` have no option for the name. They keep it, as the next section says.
+If you restore a copy of the governance database on a new server, EHOS needs the pseudonym key that it
+took last. Put it in a Secret of your own
+([Take a key from the file](server-recovery-kit.md#take-a-key-from-the-file-without-ehosctl)). Then name
+the Secret in the chart's `ei.pseudonymKey.existingSecret` with Helm. `install` and `upgrade` have no
+option for the name. They keep it, as the next section says.
+
+**Keep the role off until you have done this.** If the copy is from before the first read, EHOS takes
+any key, and refuses nothing. With a new key, each recipient then gets a new pseudonym for each person.
+You cannot undo this.
 
 If the key is lost for good, [accept a new one](ei-recipients.md#show-or-replace-the-pseudonym-key).
 

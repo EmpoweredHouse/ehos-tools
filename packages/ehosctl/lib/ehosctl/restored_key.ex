@@ -44,12 +44,13 @@ defmodule Ehosctl.RestoredKey do
           | :declined
 
   @typedoc """
-  What a part did: its key, the Secret, how it ended, the names of the Secrets that keep what it
-  replaced, the sentences that say so (`nil` for none), and the commands that a person runs instead.
+  What a part did: its key, the Secret (`nil` for one of the role `ei` whose name cannot be read), how
+  it ended, the names of the Secrets that keep what it replaced, the sentences that say so (`nil` for
+  none), and the commands that a person runs instead.
   """
   @type part :: %{
-          key: :openbao | :second_factor,
-          secret: String.t(),
+          key: :openbao | :second_factor | :ei_pseudonym,
+          secret: String.t() | nil,
           result: result(),
           kept: [String.t()],
           said: [String.t() | nil],
@@ -59,8 +60,15 @@ defmodule Ehosctl.RestoredKey do
   @typedoc "A part's answer. An error is a sentence, and says what the part did before it."
   @type outcome :: {:ok, part()} | {:error, String.t()}
 
+  # `:pseudonym` and what else the role `ei` has can change meanwhile, since no part writes its key.
+  @names [:seal, :current_id, :previous_id, :second_factor]
+
+  @doc "The names by which EHOS reads the keys that the parts write. Each must stay while they run."
+  @spec names() :: [:seal | :current_id | :previous_id | :second_factor]
+  def names, do: @names
+
   @doc "The fields of the Secret of `key`, as the kit holds them."
-  @spec fields(run(), :openbao | :second_factor) :: KeySecret.fields()
+  @spec fields(run(), :openbao | :second_factor | :ei_pseudonym) :: KeySecret.fields()
   def fields(run, :openbao) do
     for %{name: "openbao-" <> field, bytes: bytes} <- run.kit.keys, into: %{}, do: {field, bytes}
   end
@@ -69,6 +77,10 @@ defmodule Ehosctl.RestoredKey do
     for %{name: "second-factor", bytes: bytes} <- run.kit.keys,
         into: %{},
         do: {"second-factor-key", bytes}
+  end
+
+  def fields(run, :ei_pseudonym) do
+    for %{name: "ei-pseudonym", bytes: bytes} <- run.kit.keys, into: %{}, do: {"key", bytes}
   end
 
   @doc "Whether the Secret, as it was read, holds each of `fields`."
@@ -121,18 +133,20 @@ defmodule Ehosctl.RestoredKey do
   defp this_key(message),
     do: String.replace(message, "ehosctl changed nothing", "ehosctl did not change this key")
 
-  defp same_names(%{names: names} = run, work, lease) do
-    case run.names_again.() do
-      {:ok, ^names} ->
-        work.(lease)
+  defp same_names(run, work, lease) do
+    names = Map.take(run.names, @names)
 
-      {:ok, _others} ->
+    with {:ok, again} <- run.names_again.(),
+         ^names <- Map.take(again, @names) do
+      work.(lease)
+    else
+      {:error, message} ->
+        {:error, message <> " ehosctl did not change this key."}
+
+      _others ->
         {:error,
          "EHOS changed while ehosctl waited for your answer, and reads a key from another place " <>
            "or by another id. ehosctl did not change the key. Run the command again."}
-
-      {:error, message} ->
-        {:error, message <> " ehosctl did not change this key."}
     end
   end
 

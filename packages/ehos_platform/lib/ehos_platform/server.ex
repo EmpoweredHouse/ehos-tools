@@ -528,11 +528,11 @@ defmodule EhosPlatform.Server do
        "Keep the passphrase if another installation uses it, such as one in a folder that you " <>
        "moved. Keep it also while a backup of the database of EHOS opens with it.\n" <>
        "Keep the SSH key if you use it for another server.\n" <>
-       "Keep the file that `ehosctl server recovery-kit` wrote while you keep a snapshot of " <>
-       "OpenBao or a copy of the governance database: it holds their keys. Keep each separate " <>
-       "copy of these keys as long. The file does not hold the pseudonym key of the role ei. If " <>
-       "the role ran, keep this key while you keep a copy of the governance database. Then the " <>
-       "company that owns the installation removes its recovery kit.\n" <>
+       "Keep each file that `ehosctl server recovery-kit` wrote while you keep a snapshot of " <>
+       "OpenBao or a copy of the governance database: it holds their keys. It also holds the " <>
+       "pseudonym key of the role ei, if the command listed that key. Keep each separate copy of " <>
+       "these keys as long. Then the company that owns the installation removes its recovery " <>
+       "kit.\n" <>
        "If no other installation pulls with the machine account, revoke each of its tokens. " <>
        "Remove the account, or its access to the packages. Then remove its sign-in and its " <>
        "token from the shared password manager and from the recovery kit."}
@@ -1394,7 +1394,7 @@ defmodule EhosPlatform.Server do
       case ssh(server, address, [script]) do
         {output, 0} ->
           {output, kit} = kit_check(output)
-          {resources, tool_output} = status_report(output)
+          {resources, tool_output} = output |> without_hashes() |> status_report()
 
           {:ok,
            %Report{
@@ -1405,16 +1405,26 @@ defmodule EhosPlatform.Server do
            }}
 
         {output, 255} ->
-          {:error, "`ssh` could not reach #{address}:\n" <> output <> ssh_hint(server, output)}
+          {:error,
+           "`ssh` could not reach #{address}:\n" <>
+             without_hashes(output) <> ssh_hint(server, output)}
 
-        result ->
-          failure("ssh", result)
+        {output, status} when is_binary(output) ->
+          failure("ssh", {without_hashes(output), status})
+
+        not_run ->
+          failure("ssh", not_run)
       end
     end
   end
 
+  # ssh can fail after the server answered, and what came is shown: whole, cut in a hash, or with
+  # the words of ssh and the line ends of a terminal in it. So a hash is found by its digits alone:
+  # half of one or more, since the name of a server in a cloud can have 17 such digits.
+  defp without_hashes(output), do: String.replace(output, ~r/[0-9a-fA-F]{32,}/, "…")
+
   defp kit_check(output) do
-    case String.split(output, ~r/^#{@kit_line}\n/m, parts: 2) do
+    case String.split(output, ~r/^#{@kit_line}\r?\n/m, parts: 2) do
       [status, kit] -> {status, RecoveryCheck.answered(kit)}
       [status] -> {status, RecoveryCheck.answered("")}
     end
