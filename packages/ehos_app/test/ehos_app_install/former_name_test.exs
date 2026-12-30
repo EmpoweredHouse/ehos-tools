@@ -3,7 +3,7 @@ defmodule Mix.Tasks.EhosApp.InstallTest.FormerName do
 
   # The review workflow from 0.38.0 to 0.41.0, the last that read ehos_contract and ehos-tools with
   # a token of the GitHub App. The renaming reaches only a workflow that gives one.
-  @review_workflow File.read!("test/fixtures/review_workflow_0.41.0.yml")
+  @review_workflow File.read!("test/fixtures/review_workflows/0.38.0.yml")
 
   # ehos_contract's release v0.15.1, under the library's name before 0.16.0, which 0.37.1 pinned.
   @former_ref "b4e5a82e17e19588bb6b312e5b154c24254632ea"
@@ -50,9 +50,9 @@ defmodule Mix.Tasks.EhosApp.InstallTest.FormerName do
         refute Rewrite.Source.get(source, :content) =~ @old_names, path
       end
 
-      review = content(igniter, ".github/workflows/review.yml")
-      refute review =~ @old_names
-      assert review =~ "repositories: ehos_contract,ehos-tools"
+      # Untouched since an earlier version wrote it, so it is this version's, which names neither.
+      assert content(igniter, ".github/workflows/review.yml") ==
+               content(installed(), ".github/workflows/review.yml")
 
       assert precommit(igniter) =~ "ehos_contract.check"
       assert content(igniter, "mix.exs") =~ ":ehos_contract]"
@@ -92,7 +92,7 @@ defmodule Mix.Tasks.EhosApp.InstallTest.FormerName do
 
     test "renames the schema lock and the review workflow of a project moved to the new name by hand" do
       installed = installed()
-      review = @review_workflow
+      review = "# Ours.\n" <> @review_workflow
 
       igniter =
         installed

@@ -611,8 +611,8 @@ if Code.ensure_loaded?(Igniter) do
     """
 
     # The review workflow an earlier version wrote read ehos_contract and ehos-tools with a token
-    # of the GitHub App they needed while they were private. It is the developer's, so it is left
-    # as it is, and the notice says what to remove before the App's secrets can go.
+    # of the GitHub App they needed while they were private. One the developer changed is left as
+    # it is, and the notice says what to remove before the App's secrets can go.
     defp review_workflow_secrets(igniter) do
       path = ".github/workflows/review.yml"
       igniter = Igniter.include_existing_file(igniter, path)
@@ -2208,14 +2208,27 @@ if Code.ensure_loaded?(Igniter) do
       "d871e08980b4a6c9c6aae5b60243a850bbf800147584e4e86e7411f76aef0180"
     ]
 
-    # The workflow is the developer's once they change it. One that is still, byte for byte,
+    # The review workflow likewise: a change to `review.yml.eex` adds the hash of the one the last
+    # release wrote here, and that file to test/fixtures/review_workflows/.
+    @earlier_review_workflows [
+      "17e9c7792eb41807a3c1d727b566a95c007de4eaa5d2659f487fbce0d0820899",
+      "ac9ca777205789565f70419241fa439c3ffa8ed7d3ac99eac84674f75f61c1f3",
+      "bb7533f5f8965eabe5b502c9297699faec1865f4c1bfcb9b65a921abcdc5c8a2",
+      "b6a32e12096e9a8763b9deb711a4ed1657f52d608f4265872eb3368433fe8f08"
+    ]
+
+    defp ci_workflow(igniter), do: workflow(igniter, "ci.yml", @earlier_ci_workflows)
+
+    defp review_workflow(igniter), do: workflow(igniter, "review.yml", @earlier_review_workflows)
+
+    # A workflow is the developer's once they change it. One that is still, byte for byte,
     # what an earlier version wrote was never changed, so it is replaced by this version's
-    # (T-02); 0.2's read ehos_contract alone and checked the lock against half its
+    # (T-02); 0.2's CI read ehos_contract alone and checked the lock against half its
     # dependencies (ehos-tools#38). One the developer changed is left, with the diff to this
     # version's.
-    defp ci_workflow(igniter) do
-      path = ".github/workflows/ci.yml"
-      workflow = render("ci.yml", [])
+    defp workflow(igniter, name, earlier) do
+      path = ".github/workflows/#{name}"
+      workflow = render(name, [])
       igniter = Igniter.include_existing_file(igniter, path)
       content = file_content(igniter, path)
 
@@ -2229,10 +2242,10 @@ if Code.ensure_loaded?(Igniter) do
         content == workflow ->
           igniter
 
-        sha256(content) in @earlier_ci_workflows and linked?(path) ->
+        sha256(content) in earlier and linked?(path) ->
           left_linked(igniter, path, "an earlier version of ehos_app")
 
-        sha256(content) in @earlier_ci_workflows ->
+        sha256(content) in earlier ->
           Igniter.update_file(igniter, path, &Rewrite.Source.update(&1, :content, workflow))
 
         # `TextDiff` comes with Igniter, through Rewrite, and Igniter prints its own diffs with it.
@@ -2550,8 +2563,8 @@ if Code.ensure_loaded?(Igniter) do
       |> managed("docs/elixir.md", "elixir", "elixir.md", assigns)
       |> managed("docs/planning.md", "planning", "planning.md", assigns)
       |> pull_request_template()
+      |> review_workflow()
       |> review_workflow_secrets()
-      |> write_template("review.yml", ".github/workflows/review.yml", [])
       |> copy_file("priv/templates/ehos_app.install/coderabbit.yaml", ".coderabbit.yaml")
       |> copy_file(
         "priv/templates/ehos_app.install/platform_issues.md",

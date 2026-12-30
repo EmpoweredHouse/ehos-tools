@@ -1,0 +1,13 @@
+project: ehos_app
+kind: Security
+body: |-
+    The generated CI and review workflows no longer give the job's GitHub token to the steps that
+      run the code of dependencies. In a private repository, that code could read the source with
+      it. mise still gets the token to install the toolchain and `ehosctl`. The workflows use
+      `jdx/mise-action` v5.7.1 and name the version of mise, so a new release of mise does not
+      change the CI. An upgrade replaces each workflow that is still as an earlier version wrote
+      it, `review.yml` too, and shows the difference for one that the developer changed.
+time: 2026-12-30T10:00:00+01:00
+custom:
+    Breaking: "No"
+    Issue: EmpoweredHouse/ehos-tools#118
