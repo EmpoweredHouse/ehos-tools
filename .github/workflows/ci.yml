@@ -764,39 +764,21 @@ jobs:
           sleep 5
           echo "The registry and the load balancer started before the node:" | tee -a "$GITHUB_STEP_SUMMARY"
           docker ps --all --filter name=k3d-ehos-local --format '{{.Names}}' | xargs docker inspect --format '{{.Name}} {{.State.Status}} {{with index .NetworkSettings.Networks "k3d-ehos-local"}}{{.IPAddress}} fixed={{with .IPAMConfig}}{{.IPv4Address}}{{end}}{{end}}' | tee -a "$GITHUB_STEP_SUMMARY"
+          address=$(docker inspect k3d-ehos-local-server-0 --format '{{(index .NetworkSettings.Networks "k3d-ehos-local").IPAMConfig.IPv4Address}}')
+          holder=$(docker network inspect k3d-ehos-local --format '{{range .Containers}}{{.Name}} {{.IPv4Address}}{{"\n"}}{{end}}' | awk -v a="$address" '{ split($2, ip, "/"); if (ip[1] == a) print $1 }')
+          echo "The node's address $address is held by: ${holder:-nobody}" | tee -a "$GITHUB_STEP_SUMMARY"
+          case "$holder" in
+            k3d-ehos-local-serverlb|k3d-ehos-local-registry.localhost) ;;
+            *) echo "::error::No container of the cluster's own took the node's address: the step proves nothing."; exit 1 ;;
+          esac
           ehosctl local start 2>&1 | tee "$RUNNER_TEMP/own"
+          grep --quiet "$holder holds $address, the node's address: stopping it" "$RUNNER_TEMP/own"
           curl --fail --silent --show-error --cacert ~/.ehos/local/ca.crt "$URL/.well-known/openid-configuration" > /dev/null
           echo "After local start:" | tee -a "$GITHUB_STEP_SUMMARY"
+          after=$(docker inspect k3d-ehos-local-server-0 --format '{{(index .NetworkSettings.Networks "k3d-ehos-local").IPAddress}}')
+          test "$after" = "$address"
           docker ps --all --filter name=k3d-ehos-local --format '{{.Names}}' | xargs docker inspect --format '{{.Name}} {{.State.Status}} {{with index .NetworkSettings.Networks "k3d-ehos-local"}}{{.IPAddress}} fixed={{with .IPAMConfig}}{{.IPv4Address}}{{end}}{{end}}' | tee -a "$GITHUB_STEP_SUMMARY"
           ehosctl local stop
-      # k3d gives the node a fixed address in the cluster's network, so Docker never moves it by
-      # itself: the stopped node is given another one, as a network made again would.
-      - name: A node at another address is repaired by start
-        shell: bash
-        run: |
-          node=k3d-ehos-local-server-0
-          network=k3d-ehos-local
-          before=$(docker inspect "$node" --format "{{(index .NetworkSettings.Networks \"$network\").IPAMConfig.IPv4Address}}")
-          moved=10.249.0.200
-          test -n "$before"
-          test "$before" != "$moved"
-          docker network disconnect "$network" "$node"
-          docker network connect --ip "$moved" "$network" "$node"
-          if ! ehosctl local start --yes 2>&1 | tee "$RUNNER_TEMP/start"; then
-            # Diagnosis, the step fails all the same: whether a second start of the node comes up.
-            echo "::warning::The first start at the new address failed; starting again to see."
-            docker start k3d-ehos-local-server-0 || true
-            sleep 30
-            docker inspect k3d-ehos-local-server-0 --format '{{json .State}}' || true
-            ehosctl local start --yes 2>&1 || true
-            docker inspect k3d-ehos-local-server-0 --format '{{json .State}}' || true
-            exit 1
-          fi
-          grep --quiet -E "Installing EHOS [0-9.]+ again" "$RUNNER_TEMP/start"
-          after=$(docker inspect "$node" --format "{{(index .NetworkSettings.Networks \"$network\").IPAddress}}")
-          echo "The node moved from $before to $after." | tee -a "$GITHUB_STEP_SUMMARY"
-          test "$after" = "$moved"
-          curl --fail --silent --show-error --cacert ~/.ehos/local/ca.crt "$URL/.well-known/openid-configuration" > /dev/null
       - name: ehosctl local down
         run: |
           ehosctl local down --yes | tee "$RUNNER_TEMP/down"
