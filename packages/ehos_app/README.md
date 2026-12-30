@@ -448,8 +448,8 @@ about. A project an earlier version made starts from the files that version wrot
 [`test/fixtures/`](https://github.com/EmpoweredHouse/ehos-tools/tree/main/packages/ehos_app/test/fixtures).
 The generated `ehos.yaml` is checked against EHOS's schema, as ehos_contract's release carries
 it, with [JSV](https://hexdocs.pm/jsv), and its ports against the generated configuration. The
-tests that hold the pinned commits to ehos_contract's tags need the network and read access to
-ehos_contract, so `mix check` leaves them out and CI runs them with a token:
+tests that hold the pinned commits to ehos_contract's tags need the network, so `mix check`
+leaves them out and CI runs them:
 `mix test --only ehos_contract` runs them locally.
 
 Run the tests from a checkout whose path has no directory starting with a dot: Igniter's globs
