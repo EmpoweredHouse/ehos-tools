@@ -323,15 +323,16 @@ defmodule Ehosctl.LocalTest do
     end
 
     test "refuses a Docker on another computer, by DOCKER_HOST or by its context", %{opts: opts} do
-      stub_env(%{"DOCKER_HOST" => "tcp://192.0.2.10:2376"})
+      stub_env(%{"DOCKER_HOST" => "tcp://build:s3cret@192.0.2.10:2376"})
       assert {2, "", stderr} = ehosctl(~w(local up --yes), opts)
       assert stderr =~ "`ehosctl local` runs EHOS only on the Docker of this computer."
-      assert stderr =~ "DOCKER_HOST names the Docker at tcp://192.0.2.10:2376."
+      assert stderr =~ "DOCKER_HOST names the Docker at tcp://192.0.2.10."
+      refute stderr =~ "s3cret"
 
       stub_env(%{})
       stub_docker(%{context: "ssh://build@192.0.2.10"})
       assert {2, "", stderr} = ehosctl(~w(local up --yes), opts)
-      assert stderr =~ "the Docker context names the Docker at ssh://build@192.0.2.10."
+      assert stderr =~ "the Docker context names the Docker at ssh://192.0.2.10."
       refute_received {:create, _cluster, _opts}
     end
 

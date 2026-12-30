@@ -124,11 +124,22 @@ defmodule Ehosctl.Local.Docker do
       {:error, :invalid,
        Failure.new("`ehosctl local` runs EHOS only on the Docker of this computer.",
          reason:
-           "#{from} names the Docker at #{Ehosctl.Refusal.shown(endpoint)}. A port that Docker " <>
+           "#{from} names the Docker at #{Ehosctl.Refusal.shown(host(endpoint))}. A port that Docker " <>
              "publishes on 127.0.0.1 there is not this computer's, and is closed to nobody on " <>
              "that computer's network. ehosctl changed nothing.",
          advice: "Use the Docker of this computer, such as with: docker context use default"
        )}
+
+  # Its scheme and host alone: a user and a password in it stay out of what ehosctl prints.
+  defp host(endpoint) do
+    case URI.parse(endpoint) do
+      %URI{scheme: scheme, host: host} when is_binary(scheme) and is_binary(host) ->
+        "#{scheme}://#{host}"
+
+      _not_a_url ->
+        "another computer"
+    end
+  end
 
   defp info(runner) do
     case runner.run("docker", ["info", "--format", "{{json .}}"]) do
