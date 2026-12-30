@@ -1,0 +1,12 @@
+project: ehos_platform
+kind: Changed
+body: |-
+    `EhosPlatform.Server.status/1` gives the nodes in the new field `tables` of
+    `EhosPlatform.Report`, as rows of name, state, version and age, in place of what
+    `kubectl get nodes -o wide` printed. When Kubernetes does not answer, what `kubectl` printed
+    stays in `tool_output`. `EhosPlatform.Server.status_report/2` takes the time to read the ages
+    at and returns an `EhosPlatform.Report`, in place of `status_report/1`.
+time: 2026-12-30T18:00:00.000000Z
+custom:
+    Breaking: "Yes"
+    Issue: EmpoweredHouse/ehos-tools#1970

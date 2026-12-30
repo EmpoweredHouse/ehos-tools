@@ -14,7 +14,8 @@ defmodule Ehosctl.PlatformReport do
   @doc """
   `report` as a command's text: the outcome, its values under it with the place of each secret,
   a warning for each secret a person must act on now and each of the report's own warnings,
-  what another program printed, and the commands to run next, each part after an empty line.
+  each table under its heading, what another program printed, and the commands to run next,
+  each part after an empty line.
 
       iex> %EhosPlatform.Report{
       ...>   outcome: "The server ehos-office is up, with k3s.",
@@ -41,6 +42,7 @@ defmodule Ehosctl.PlatformReport do
         if(values != [], do: Output.values(values))
       ] ++
         Enum.flat_map(warnings, &["", &1]) ++
+        Enum.flat_map(report.tables, &["", table(&1)]) ++
         Enum.flat_map(report.tool_output, fn {tool, printed} ->
           ["", Output.tool_output(tool, printed)]
         end) ++
@@ -78,6 +80,15 @@ defmodule Ehosctl.PlatformReport do
 
   def failure(%EhosPlatform.Failure{said: said, tool_output: tool_output}),
     do: Ehosctl.Failure.new(said, tool_output: tool_output)
+
+  # A heading as `Ehosctl.Output.fields/1` gives one, bold on a terminal, and the table under it
+  # at the left edge (T-60).
+  defp table({heading, _columns, []}), do: [Owl.Data.tag(heading, :bright), "\n", Output.none()]
+
+  defp table({heading, columns, rows}) do
+    table = rows |> Enum.map(&(columns |> Enum.zip(&1) |> Map.new())) |> Output.table(columns)
+    [Owl.Data.tag(heading, :bright), "\n", table]
+  end
 
   defp minutes(1), do: "1 minute"
   defp minutes(count), do: "#{count} minutes"
