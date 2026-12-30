@@ -226,7 +226,7 @@ On `main`, the workflow builds the image for amd64 and arm64, pushes it to `ghcr
 publishes it beside the bundle `ehosctl verify` wrote (the manifest and the graph documents, with
 `bundle.json`) as the artifact `ehos-deployment`. Once the repository names its EHOS installation,
 it also registers the two there as a build, with the commit it came from (`ehosctl builds
-register`, eh-os D-146). Once both repositories are public, the token step and the secrets go.
+register`, eh-os D-146).
 
 Where the repository names its installation, a pull request of the repository, not a bot's, is
 published and registered the same way. CI deploys no build: a person deploys the one they want to
