@@ -232,6 +232,9 @@ If a recipient has read, each recipient gets new pseudonyms at the end. You cann
      ```
 
      Then name it in `ei.pseudonymKey.existingSecret` with Helm. The role restarts with the new key.
+
+   If the install or the Helm command stops, and you roll the release back, the role gets the old key
+   again. A new install keeps that key. Do this step again from its start.
 2. If no recipient has read before, go to step 4. EHOS takes the new key at the first read.
 3. Let a recipient read. EHOS refuses this read, and `ehosctl ei-recipients pseudonym-key` shows the new
    key as offered. Accept it with `ehosctl ei-recipients pseudonym-key accept FINGERPRINT`.
