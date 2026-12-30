@@ -158,15 +158,15 @@ the step of the method that missed (the plan, a review, the pull request, retro)
 what it missed. A repository with no `lesson` label: file it without the label, with `Lesson:` at
 the start of its title, and say in the report that the label is missing.
 
-**What leaves an application or eh-os.** Filed from an application into eh-os, ehos-tools or
-ehos_contract, or from eh-os into one of the other two, an issue or a comment holds the class of
-defect and the step that missed it, and nothing of the repository it comes from: no code, data,
-name, path or output of it. It may cite the target repository's own files and lines, and a case
+**What leaves an application or eh-os.** Filed from an application, or any other private
+repository, into eh-os, ehos-tools or ehos_contract, or from eh-os into one of the other two, an
+issue or a comment holds the class of defect and the step that missed it, and nothing of the
+repository it comes from: no code, data, name, path or output of it. It may cite the target repository's own files and lines, and a case
 rebuilt in the words of the demo application `ehos_app` generates or of the contract's scenarios.
 An application is private, and a client's code and data never leave their repository. eh-os is
 public, but ehos-tools and ehos_contract stand alone, and its `CONTRIBUTING.md`, "What leaves
-eh-os", says what may cross. A private vulnerability report into a public repository follows this
-whole paragraph too, whichever repository it comes from, since GitHub publishes its text as the
+eh-os", says what may cross. A private vulnerability report from an application, or from eh-os
+into another repository, follows this whole paragraph too, since GitHub publishes its text as the
 advisory once the fix is released.
 
 **A defect that may be a security one** is never an issue in a public repository. It goes through
@@ -196,8 +196,9 @@ Each issue follows the repositories' style, in English:
 - **## What would fix it**: one or two concrete options, without prescribing the code.
 - **Weight**: low / medium / high, and why.
 
-No credentials, personal data or the business's own data in any issue: no configuration, log
-lines, seed rows or environment. Name things with the examples the contract's scenarios use.
+No credentials, personal data or the business's own data in any issue or report: no configuration,
+log lines, seed rows or environment, and no client, its application or its host. Name things
+with the examples the contract's scenarios use.
 
 ## 4. Record here
 
@@ -208,7 +209,8 @@ lines, seed rows or environment. Name things with the examples the contract's sc
   repository) gets its row too, "not filed" and why in place of the issue, so the next retro does
   not draft it again. A private report's row says what is wrong in no more than its class, and
   step 0 asks the user its state, since `gh issue view` cannot read it. A draft that waits stays in
-  that record, which says no more than the issue would; in ehos-tools, in the report alone.
+  that record. A public record says no more of it than the issue would, and gives only the class of
+  a draft the user declined for what it says. In ehos-tools, a draft stays in the report alone.
 - **In a public repository, a possible security defect is written nowhere this step writes**:
   no row, no gotcha, no decision, no comment beside a workaround, no line in a plan, also when it
   went to a private report. It stays in the report to the user alone until its fix is released.
