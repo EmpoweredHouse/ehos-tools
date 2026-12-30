@@ -42,11 +42,13 @@ defmodule Ehosctl.FakeProvider do
   @type t :: %__MODULE__{}
 
   @doc """
-  Starts a provider. `opts` may set `:email` (`nil` for none), `:subject` and `:auth_time`.
+  Starts a provider. `opts` may set `:email` (`nil` for none), `:subject`, `:auth_time`, and
+  `:origin`, its address, such as `https://ehos.localhost` for the EHOS of `ehosctl local`
+  (`Ehosctl.FakeHTTP.open/1`'s).
   """
   @spec start(keyword()) :: t()
   def start(opts \\ []) do
-    http = FakeHTTP.open()
+    http = FakeHTTP.open(Keyword.take(opts, [:origin]))
 
     {:ok, agent} =
       Agent.start_link(fn ->

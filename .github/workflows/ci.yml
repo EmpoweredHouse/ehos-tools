@@ -584,12 +584,17 @@ jobs:
     needs: build
     if: (inputs.release && inputs.component == 'ehosctl') || (!inputs.release && github.event_name == 'workflow_dispatch')
     runs-on: ubuntu-24.04
-    timeout-minutes: 60
+    # With the application that `ehosctl init` makes and Docker builds, which take about 20
+    # minutes of their own.
+    timeout-minutes: 90
     env:
       # A value no registry takes, that `ehosctl local` must not read: it is looked for below in
       # the cluster's Secrets, ConfigMaps, pods and containers.
       GHCR_TOKEN: ghp_ehosctl-local-e2e-must-not-reach-the-cluster
       URL: https://ehos.localhost
+      # The runner has no keychain: the sign-in's refresh token is kept in a file.
+      EHOSCTL_TOKEN_STORE: file
+      EMAIL: ci@ehos-tools.invalid
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -623,7 +628,7 @@ jobs:
           # mise fetches k3d, Helm and kubectl from GitHub; a token keeps it off the anonymous
           # rate limit. On this step only, as `e2e` does for `init`.
           MISE_GITHUB_TOKEN: ${{ github.token }}
-        run: ehosctl local up --yes --email ci@ehos-tools.invalid
+        run: ehosctl local up --yes --email "$EMAIL"
       # Every port a container of ehos-local publishes, the Kubernetes API's among them, and what
       # listens on 443 and 5111.
       - name: The ports are bound to this computer alone
@@ -691,13 +696,150 @@ jobs:
       # Not a terminal here, so `invite` prints no link and says why.
       - name: ehosctl local invite prints no link where its output is not a terminal
         run: |
-          if ehosctl local invite ci@ehos-tools.invalid > "$RUNNER_TEMP/invite" 2>&1; then
+          if ehosctl local invite "$EMAIL" > "$RUNNER_TEMP/invite" 2>&1; then
             cat "$RUNNER_TEMP/invite"; echo "::error::invite ran where its output is not a terminal."; exit 1
           fi
           grep --quiet "not a terminal" "$RUNNER_TEMP/invite"
           if grep --quiet "https://ehos.localhost/" "$RUNNER_TEMP/invite"; then
             echo "::error::invite printed a link."; exit 1
           fi
+      # The sign-in a person makes (eh-os D-89), with curl as their browser: the invitation link,
+      # which sets the administrator's password, then `ehosctl login`'s request through EHOS's
+      # log-in page, as eh-os's `Ehos.ClusterBrowser` plays it. Nothing printed here holds the
+      # link, the password or a code: each failure names its step and the status alone.
+      - name: ehosctl login to local, as the invited administrator
+        shell: bash
+        run: |
+          set -euo pipefail
+          work="$RUNNER_TEMP/browser"
+          mkdir -p "$work/bin"
+          chmod 700 "$work"
+          ca=~/.ehos/local/ca.crt
+          password=$(openssl rand -hex 24)
+          fail() { echo "::error::$1"; exit 1; }
+          # A navigation: its page in $work/page, and "status location" on stdout.
+          page() {
+            curl --silent --show-error --cacert "$ca" --cookie "$2" --cookie-jar "$2" \
+              --header 'accept: text/html' --header 'sec-fetch-mode: navigate' \
+              --output "$work/page" --write-out '%{http_code} %{redirect_url}' "$1"
+          }
+          # A form posted to a path of EHOS's, with the jar $2 and curl's other arguments.
+          post() {
+            local path=$1 jar=$2
+            shift 2
+            curl --silent --show-error --cacert "$ca" --cookie "$jar" --cookie-jar "$jar" \
+              --output "$work/page" --write-out '%{http_code} %{redirect_url}' "$@" "$URL$path"
+          }
+          csrf() { grep -oE '<meta name="csrf-token" content="[^"]+"' "$work/page" | sed -E 's/.*content="([^"]+)"/\1/'; }
+
+          # `invite` prints the link only at a terminal, which `script` gives it.
+          script --quiet --return --command "ehosctl local invite $EMAIL" /dev/null > "$work/invite" 2>&1 ||
+            fail "ehosctl local invite failed at a terminal."
+          link=$(grep -oE "$URL/people/log-in/[A-Za-z0-9_-]+" "$work/invite" | head -n 1 || true)
+          test -n "$link" || fail "ehosctl local invite printed no link at a terminal."
+          read -r status _ < <(page "$link" "$work/invited")
+          test "$status" = 200 || fail "The invitation's page answered $status."
+          read -r status _ < <(post "/people/log-in?_action=joined" "$work/invited" \
+            --data-urlencode "_csrf_token=$(csrf)" --data-urlencode "person[token]=${link##*/}" \
+            --data-urlencode "person[email]=$EMAIL" --data-urlencode "person[password]=$password" \
+            --data-urlencode "person[password_confirmation]=$password")
+          test "$status" = 302 || fail "The password of the invitation answered $status."
+
+          # The browser `ehosctl login` opens on Linux (Ehosctl.Browser): an xdg-open that writes
+          # the address down and returns at once.
+          printf '#!/bin/sh\nprintf "%%s\\n" "$1" > "%s/opened"\n' "$work" > "$work/bin/xdg-open"
+          chmod 700 "$work/bin/xdg-open"
+          PATH="$work/bin:$PATH" ehosctl login "$URL" --installation local > "$work/login" 2>&1 &
+          login=$!
+          for _ in $(seq 120); do
+            test -s "$work/opened" && break
+            sleep 1
+          done
+          authorize=$(cat "$work/opened" 2>/dev/null || true)
+          case "$authorize" in
+            "$URL/oauth/authorize?"*) ;;
+            *) kill "$login" || true; fail "ehosctl login opened no browser at EHOS's authorization endpoint." ;;
+          esac
+          # A browser where nobody is signed in to EHOS: its log-in page asks for the password.
+          jar="$work/signing-in"
+          read -r status to < <(page "$authorize" "$jar")
+          [[ "$status" =~ ^30[23]$ && "$to" == "$URL/people/log-in"* ]] || fail "The terminal's request answered $status, not EHOS's log-in page."
+          read -r status _ < <(page "$to" "$jar")
+          test "$status" = 200 || fail "EHOS's log-in page answered $status."
+          grep --quiet 'id="terminal-sign-in"' "$work/page" || fail "EHOS's log-in page did not say that a terminal asks to sign in."
+          read -r status to < <(post "/people/log-in" "$jar" --data-urlencode "_csrf_token=$(csrf)" \
+            --data-urlencode "person[email]=$EMAIL" --data-urlencode "person[password]=$password")
+          [[ "$status" =~ ^30[23]$ && "$to" == "$URL/oauth/authorize/continue"* ]] || fail "Logging in with the password answered $status."
+          read -r status _ < <(page "$to" "$jar")
+          test "$status" = 200 || fail "EHOS's returning page answered $status."
+          again=$(grep -oiE '<meta http-equiv="refresh" content="[0-9]+; *url=[^"]+"' "$work/page" | sed -E 's/.*url=([^"]+)"/\1/I; s/&amp;/\&/g' || true)
+          test -n "$again" || fail "EHOS's returning page sends the browser nowhere."
+          case "$again" in /*) again="$URL$again" ;; esac
+          read -r status to < <(page "$again" "$jar")
+          [[ "$status" =~ ^30[23]$ && "$to" == http://127.0.0.1:*/callback* ]] || fail "The request made again answered $status, not the terminal's loopback address."
+          curl --silent --show-error --fail --max-time 60 --output /dev/null "$to" || fail "ehosctl's loopback address did not answer."
+          wait "$login" || { sed -E 's#https?://[^ ]+#<address>#g' "$work/login"; fail "ehosctl login failed."; }
+          rm -rf "$work"
+      # eh-os D-268: `local` is never the current installation, also where config.json says so.
+      - name: No command without a name reaches local
+        shell: bash
+        run: |
+          ehosctl whoami --installation local
+          config=~/.config/ehosctl/config.json
+          jq '.current = "local"' "$config" > "$RUNNER_TEMP/config.json"
+          cp "$RUNNER_TEMP/config.json" "$config"
+          if ehosctl whoami > "$RUNNER_TEMP/whoami" 2>&1; then
+            cat "$RUNNER_TEMP/whoami"; echo "::error::whoami with no name reached local."; exit 1
+          fi
+          cat "$RUNNER_TEMP/whoami"
+      - name: ehosctl local setup, twice
+        run: |
+          ehosctl local setup
+          ehosctl local setup | tee "$RUNNER_TEMP/setup"
+          if grep --quiet '^✓' "$RUNNER_TEMP/setup"; then
+            echo "::error::A second local setup changed something."; exit 1
+          fi
+      # The application a person deploys: the project `ehosctl init` makes, its image built in this
+      # computer's Docker, sent with `local push`, and deployed with its bundle to an ephemeral
+      # environment made from the template `setup` made.
+      - run: git config --global user.name "ehos-tools CI" && git config --global user.email "ci@ehos-tools.invalid"
+      - name: ehosctl init shop
+        working-directory: ${{ runner.temp }}
+        env:
+          EHOSCTL_TEMPLATE_SOURCE: path:${{ github.workspace }}/packages/ehos_app
+          MISE_GITHUB_TOKEN: ${{ github.token }}
+        run: ehosctl init shop
+      - name: The image and the bundle of shop
+        working-directory: ${{ runner.temp }}/shop
+        run: |
+          docker build --tag shop:local .
+          mise exec -- mix ehos_contract.bundle --output-dir _build/ehos.bundle
+      - name: ehosctl local push, and a deployment of shop
+        working-directory: ${{ runner.temp }}/shop
+        shell: bash
+        run: |
+          set -euo pipefail
+          ehosctl local push shop:local --json > "$RUNNER_TEMP/pushed.json"
+          image=$(jq -r .reference "$RUNNER_TEMP/pushed.json")
+          case "$image" in
+            k3d-ehos-local-registry.localhost:5111/shop@sha256:*) ;;
+            *) echo "::error::local push printed $image, not a reference in the cluster's registry."; exit 1 ;;
+          esac
+          ehosctl apps register _build/ehos.bundle/ehos.manifest.json --installation local
+          ehosctl env create shop-try --app shop --installation local
+          ehosctl deploy shop --env shop-try --image "$image" --bundle _build/ehos.bundle --installation local
+          ehosctl apps show shop --installation local | tee -a "$GITHUB_STEP_SUMMARY"
+      # D-268's test upgrades from the release before, once a second release names its oldest
+      # Kubernetes. Only 0.51.0 does on 30 December 2026, so here `upgrade` runs only to the release
+      # that runs, which reads the release, the cluster's Kubernetes and Helm's revisions, and
+      # changes nothing. The unit tests hold the rest (eh-os#3045).
+      - name: ehosctl local upgrade, to the release that runs
+        shell: bash
+        run: |
+          echo "::warning::ehosctl local upgrade from the release before is not tested: no second release of EHOS names oldest_kubernetes yet."
+          echo "**Not tested:** \`ehosctl local upgrade\` from the release before: no second release of EHOS names \`oldest_kubernetes\` yet." >> "$GITHUB_STEP_SUMMARY"
+          ehosctl local upgrade --yes | tee "$RUNNER_TEMP/upgrade"
+          grep --quiet "runs on this computer already. ehosctl changed nothing." "$RUNNER_TEMP/upgrade"
       - name: The room EHOS takes
         run: |
           {

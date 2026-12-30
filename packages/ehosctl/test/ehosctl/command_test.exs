@@ -65,6 +65,9 @@ defmodule Ehosctl.CommandTest do
     [:resources, :"prepare-sql"] => :local,
     [:local, :up] => :platform,
     [:local, :invite] => :platform,
+    [:local, :setup] => :governed,
+    [:local, :push] => :platform,
+    [:local, :upgrade] => :platform,
     [:local, :status] => :platform,
     [:local, :stop] => :platform,
     [:local, :start] => :platform,
@@ -208,7 +211,9 @@ defmodule Ehosctl.CommandTest do
 
   test "no command outside the governed plane reaches the token store" do
     reaching =
-      for command <- Ehosctl.CLI.every_command(), command.plane() != :governed do
+      for command <- Ehosctl.CLI.every_command(),
+          command.plane() != :governed,
+          not lists_only?(command) do
         source = Path.relative_to_cwd(to_string(command.module_info(:compile)[:source]))
 
         # Every file the command's file refers to, directly or through others; xref's own
@@ -217,6 +222,31 @@ defmodule Ehosctl.CommandTest do
         assert reached =~ source
 
         {command, Enum.filter(@sign_in_files, &(reached =~ &1))}
+      end
+
+    assert Enum.reject(reaching, &match?({_command, []}, &1)) == []
+  end
+
+  # eh-os D-268: a governed command acts through EHOS's API alone, so none reaches the code that
+  # makes, starts or pushes to the cluster on this computer: `local setup` and `deploy` call neither
+  # `EhosPlatform.K3d` nor a file of ehosctl's that does.
+  test "no governed command reaches the module of the cluster" do
+    cluster_files =
+      for path <- Path.wildcard("lib/**/*.ex"),
+          File.read!(path) =~ ~r/EhosPlatform\.K3d\b/,
+          do: path
+
+    assert cluster_files != []
+
+    reaching =
+      for command <- Ehosctl.CLI.every_command(),
+          command.plane() == :governed,
+          not lists_only?(command) do
+        source = Path.relative_to_cwd(to_string(command.module_info(:compile)[:source]))
+        reached = capture_io(fn -> Mix.Task.rerun("xref", ["graph", "--source", source]) end)
+        assert reached =~ source
+
+        {command, Enum.filter(cluster_files, &(reached =~ &1))}
       end
 
     assert Enum.reject(reaching, &match?({_command, []}, &1)) == []
@@ -270,5 +300,15 @@ defmodule Ehosctl.CommandTest do
       at = path ++ [mounted.name()]
       [{at, mounted.plane()} | mounted_planes(at, mounted)]
     end)
+  end
+
+  # eh-os D-268: a group that holds commands of two planes, as `ehosctl local` does, is a file that
+  # lists them and runs none: its test looks at each command it lists, not at that file.
+  defp lists_only?(command) do
+    Code.ensure_loaded!(command)
+
+    function_exported?(command, :mounted, 0) and command.mounted() != [] and
+      Keyword.get(command.spec(), :subcommands, []) == [] and
+      not (function_exported?(command, :runs_bare?, 0) and command.runs_bare?())
   end
 end

@@ -10,9 +10,10 @@ defmodule Ehosctl.InstallationLine do
   @typedoc """
   Where the installation came from: `--installation`, `EHOSCTL_INSTALLATION`, `EHOSCTL_URL`, the
   link of the repository the command runs in, the current installation, the only server on this
-  computer, or none of them (`trial`).
+  computer, none of them (`trial`), or the command itself, which talks to one installation alone
+  (`c:Ehosctl.Command.only_installation/0`).
   """
-  @type from :: :flag | :env | :url | :project | :current | :only | :default
+  @type from :: :flag | :env | :url | :project | :current | :only | :default | :command
 
   @doc """
   The line for the installation `name`, at `url` when it has one, run `here`.
@@ -83,4 +84,5 @@ defmodule Ehosctl.InstallationLine do
   defp said(:current), do: "the current installation"
   defp said(:only), do: "the only server on this computer"
   defp said(:default), do: "no installation is named or current"
+  defp said(:command), do: "the only one this command talks to"
 end

@@ -1,0 +1,7 @@
+project: ehosctl
+kind: Added
+body: '`ehosctl local upgrade [--to V]` moves the EHOS on your computer to a later release, and keeps its data. It refuses an earlier release, and a release that needs a later Kubernetes than the cluster runs.'
+time: 2026-12-30T17:14:24.417038+01:00
+custom:
+    Breaking: "No"
+    Issue: EmpoweredHouse/eh-os#3045

@@ -1,0 +1,7 @@
+project: ehosctl
+kind: Added
+body: '`ehosctl local setup` prepares the EHOS on your computer for applications, as the person who signed in: the resource `trial` serves non-production environments, and the default environment template `sandbox` gives it for PostgreSQL. A second run changes nothing.'
+time: 2026-12-30T17:14:21.939616+01:00
+custom:
+    Breaking: "No"
+    Issue: EmpoweredHouse/eh-os#3045

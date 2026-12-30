@@ -57,7 +57,7 @@ defmodule Ehosctl.Local.Start do
          :ok <- Local.warn_definition(opts),
          {:ok, started} <- started(opts),
          {:ok, what} <- what_runs(opts) do
-      what.running |> after_start(started, parsed, opts) |> result()
+      what |> after_start(started, parsed, opts) |> result()
     end
   end
 
@@ -72,8 +72,8 @@ defmodule Ehosctl.Local.Start do
          to_do: ["ehosctl local up"]
        )}
 
-  defp after_start(%{} = running, started, parsed, opts),
-    do: repaired_when_moved(running, started, parsed, opts)
+  defp after_start(%{running: %{}} = what, started, parsed, opts),
+    do: finished(what, started, parsed, opts)
 
   defp after_start(_none_or_unknown, _started, _parsed, _opts),
     do:
@@ -131,6 +131,74 @@ defmodule Ehosctl.Local.Start do
       {:error, message} -> {:error, :failed, PlatformReport.failure(message)}
     end
   end
+
+  @stopped ["failed", "pending-install", "pending-upgrade", "pending-rollback"]
+
+  @doc """
+  The statuses of Helm's last revision that say a change stopped, or failed, after its EHOS may
+  have migrated the database.
+  """
+  @spec stopped_statuses() :: [String.t()]
+  def stopped_statuses, do: @stopped
+
+  @doc """
+  The outcome for `what`, as `what_runs/1` reads it, once the cluster `started`. Where Helm's last
+  revision stopped or failed, as after an upgrade that was killed, its release is installed again,
+  which ends that change, and not the one that runs: its EHOS may have migrated the database
+  (eh-os D-268). Else as `repaired_when_moved/4`. `parsed`'s `--yes` answers the questions.
+  `opts` as `call/3`'s.
+  """
+  @spec finished(
+          EhosPlatform.Install.what_runs(),
+          :current | {:moved, [String.t()]},
+          Optimus.ParseResult.t(),
+          keyword()
+        ) ::
+          {:ok, Output.text()}
+          | :not_confirmed
+          | {:error, Output.kind(), Ehosctl.Failure.message()}
+  def finished(what, started, parsed, opts) do
+    with {:ok, stopped} <- stopped(what.last, opts),
+         do: finished_with(stopped, what.running, started, {parsed, opts})
+  end
+
+  defp stopped(%{status: status}, opts) when status in @stopped do
+    case Local.install(opts).stopped_release(Local.platform_options(opts)) do
+      {:ok, stopped} -> {:ok, stopped}
+      {:error, message} -> {:error, :failed, PlatformReport.failure(message)}
+    end
+  end
+
+  defp stopped(_none, _opts), do: {:ok, nil}
+
+  defp finished_with(nil, running, started, {parsed, opts}),
+    do: repaired_when_moved(running, started, parsed, opts)
+
+  defp finished_with(%{running: %{} = stopped} = last, _running, _started, {parsed, opts}) do
+    Output.progress(
+      "The last change to EHOS, revision #{last.revision} of Helm, is #{last.status}. Installing " <>
+        "EHOS #{stopped["version"]}, its release, again"
+    )
+
+    wanted = Map.put(stopped, "digest", last.digest || EhosRelease.image_digest(stopped))
+
+    with {:ok, done} <- Installing.install(wanted, parsed, opts),
+         :ok <- served(opts),
+         do: {:ok, done.text}
+  end
+
+  defp finished_with(%{running: :unknown} = last, _running, _started, _parsed_opts),
+    do:
+      {:error, :failed,
+       Ehosctl.Failure.new(
+         "The last change to EHOS, revision #{last.revision} of Helm, is #{last.status}, and " <>
+           "it records no release.",
+         reason:
+           "ehosctl cannot tell which EHOS ran on the database since, so it installs none. " <>
+             "ehosctl changed nothing on EHOS.",
+         advice: "Make EHOS on this computer again, which deletes its data on this computer:",
+         to_do: ["ehosctl local down", "ehosctl local up"]
+       )}
 
   @doc """
   The outcome for `running`, the release that runs, once the cluster `started`: when its node

@@ -58,7 +58,7 @@ defmodule Ehosctl.Local.Down do
          # Before the files: a second `down` after a failure finds the CA in ca.crt again.
          :ok <- cas_forgotten(ca, opts),
          :ok <- files_deleted(opts) do
-      {:ok, %{text: text(presence), json: nil}}
+      {:ok, %{text: text(presence, pushed(opts)), json: nil}}
     else
       :not_confirmed ->
         {:ok, %{text: Output.outcome(:unchanged, "ehosctl changed nothing."), json: nil}}
@@ -137,7 +137,25 @@ defmodule Ehosctl.Local.Down do
     end
   end
 
-  defp text(presence) do
+  # The tags `ehosctl local push` gave images in this computer's Docker, which stay. One that
+  # Docker cannot list is left out: `down` deleted the cluster all the same.
+  defp pushed(opts) do
+    port = Local.cluster(opts).registry_port
+
+    case Local.runner(opts).run("docker", [
+           "image",
+           "ls",
+           "--filter",
+           "reference=localhost:#{port}/*",
+           "--format",
+           "{{.Repository}}:{{.Tag}}"
+         ]) do
+      {output, 0} -> output |> String.split("\n", trim: true) |> Enum.filter(&Output.pastable?/1)
+      _failed -> []
+    end
+  end
+
+  defp text(presence, pushed) do
     outcome =
       if presence == :present,
         do: Output.outcome(:done, "EHOS on this computer is deleted, with its data."),
@@ -160,6 +178,7 @@ defmodule Ehosctl.Local.Down do
         "docker image rm #{Enum.join(images(), " ")}"
       ]),
       "",
+      pushed_kept(pushed),
       Output.commands(
         "The tools that `ehosctl local up` installed with mise. Keep Helm and kubectl if you " <>
           "run `ehosctl server`, `install` or `upgrade`: they use the same ones.",
@@ -167,6 +186,16 @@ defmodule Ehosctl.Local.Down do
       )
     ])
   end
+
+  defp pushed_kept([]), do: nil
+
+  defp pushed_kept(pushed),
+    do: [
+      Output.commands("The tags that `ehosctl local push` gave images in Docker:", [
+        "docker image rm #{Enum.join(pushed, " ")}"
+      ]),
+      ""
+    ]
 
   @doc """
   The images in Docker that the cluster was made from, which `down` keeps: k3s's, and k3d's load

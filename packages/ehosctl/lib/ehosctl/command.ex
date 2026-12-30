@@ -88,7 +88,20 @@ defmodule Ehosctl.Command do
   """
   @callback takes_project_app?(path :: [atom()]) :: boolean()
 
-  @optional_callbacks chooses_installation?: 0, runs_bare?: 0, mounted: 0, takes_project_app?: 1
+  @doc """
+  The one installation a governed command talks to, whatever `--installation`,
+  `EHOSCTL_INSTALLATION`, the link of the project or the current installation name, as
+  `ehosctl local setup` talks to `local` alone (eh-os D-268). Such a command takes no
+  `--installation`. Optional; a governed command that does not define it is handed the one those
+  name.
+  """
+  @callback only_installation() :: String.t()
+
+  @optional_callbacks chooses_installation?: 0,
+                      runs_bare?: 0,
+                      mounted: 0,
+                      takes_project_app?: 1,
+                      only_installation: 0
 
   @doc "The planes a command can belong to."
   @spec planes() :: [plane()]

@@ -1,9 +1,9 @@
 defmodule Ehosctl.Local do
   @moduledoc """
-  `ehosctl local`: a released EHOS on this computer, in a k3d cluster of its own, `ehos-local`,
-  which a person starts, opens, stops and removes with its subcommands (eh-os D-268). Each
-  subcommand is a command of its own (`c:Ehosctl.Command.mounted/0`), with its own plane, so a
-  governed one can join the group.
+  What the subcommands of `ehosctl local` on the platform plane share (eh-os D-268): a released
+  EHOS on this computer, in a k3d cluster of its own, `ehos-local`. The group itself is
+  `Ehosctl.Local.Group`, which lists them; this module lists none, so a command that uses it
+  reaches no other subcommand, such as the governed `ehosctl local setup`.
 
   What they share is here: the installation `local`, its cluster and the files of both in
   `~/.ehos/local` (the k3d configuration, the kubeconfig, the CA of EHOS, what was installed and the
@@ -14,62 +14,19 @@ defmodule Ehosctl.Local do
   (`EhosPlatform.Install`) and `:runner` (`Ehosctl.PlatformRunner`).
   """
 
-  @behaviour Ehosctl.Command
-
   alias Ehosctl.Config
   alias EhosPlatform.K3d.Cluster
 
   # The files `up` makes in the folder of `local`, which `down` deletes, and no other.
   @files ~w(k3d.yaml kubeconfig ca.crt install.json secrets-untold.json)
 
-  @impl Ehosctl.Command
-  def name, do: :local
-
-  @impl Ehosctl.Command
-  def plane, do: :platform
-
-  @impl Ehosctl.Command
-  def group, do: :installation
-
-  @impl Ehosctl.Command
-  def summary, do: "Run a released EHOS on this computer, in Docker."
-
-  @impl Ehosctl.Command
-  def spec,
-    do: [
-      about:
-        "Run a released EHOS on this computer, in a k3d cluster of its own, ehos-local, in " <>
-          "Docker. It is the installation local, at https://ehos.localhost, which only this " <>
-          "computer reaches. A command reaches it only when --installation local, " <>
-          "EHOSCTL_INSTALLATION or the link of a project names it: it is never the current " <>
-          "installation. Real data belongs on a server.",
-      subcommands: []
-    ]
-
-  @impl Ehosctl.Command
-  def mounted,
-    do: [
-      Ehosctl.Local.Up,
-      Ehosctl.Local.Invite,
-      Ehosctl.Local.Status,
-      Ehosctl.Local.Stop,
-      Ehosctl.Local.Start,
-      Ehosctl.Local.Down
-    ]
-
-  # `ehosctl local` alone prints its help (`Ehosctl.CLI`): it has subcommands and does not run
-  # bare.
-  @impl Ehosctl.Command
-  def call(_path, _parsed, _opts),
-    do: {:error, :invalid, "Name a subcommand of `ehosctl local`, such as up."}
-
   @doc "The name of the installation, `local` (`Ehosctl.Config.local/0`)."
   @spec installation() :: String.t()
   def installation, do: Config.local()
 
-  @doc "The address of EHOS on this computer."
+  @doc "The address of EHOS on this computer (`Ehosctl.Config.local_url/0`)."
   @spec url() :: String.t()
-  def url, do: "https://ehos.localhost"
+  def url, do: Config.local_url()
 
   @doc "The folder of `local`'s files: `~/.ehos/local`, or under `opts[:home]`."
   @spec dir(keyword()) :: Path.t()

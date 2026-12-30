@@ -2030,6 +2030,48 @@ defmodule EhosPlatform.Install do
          do: {:ok, values |> what_ran() |> Map.put(:last, last)}
   end
 
+  # The statuses of a revision that Helm is still on, or that stopped before Helm recorded its end.
+  @pending ["pending-install", "pending-upgrade", "pending-rollback"]
+
+  @typedoc """
+  What `stopped_release/1` reads: Helm's last revision, its status, and what its values record as
+  `t:installed/0`'s `:running` and `:digest` do for the deployed one.
+  """
+  @type stopped :: %{
+          revision: pos_integer(),
+          status: String.t(),
+          running: :unknown | %{String.t() => String.t()},
+          digest: String.t() | nil
+        }
+
+  @doc """
+  The release Helm's last revision installs, where that revision is pending or failed: an install,
+  upgrade or rollback that stopped, or failed, after its EHOS may have migrated the database. A
+  caller that ends that change installs this release, not the deployed one, whose older EHOS could
+  fail on that database (eh-os D-268). `nil` when the last revision is the deployed one, when
+  there is no release, and when it is uninstalled. Options as `installed/1`'s.
+  """
+  @spec stopped_release(keyword()) :: {:ok, stopped() | nil} | {:error, Failure.message()}
+  def stopped_release(opts) do
+    with {:ok, read} <- deployed(opts), do: stopped_of(read.last, read)
+  end
+
+  defp stopped_of(%{status: status, revision: revision}, read)
+       when status in ["failed" | @pending] do
+    with {:ok, values} <-
+           values(read.runner, read.release ++ ["--output", "json"], revision, read.opts),
+         do:
+           {:ok,
+            %{
+              revision: revision,
+              status: status,
+              running: running(values),
+              digest: recorded_digest(at(values, ["image", "digest"]))
+            }}
+  end
+
+  defp stopped_of(_last, _read), do: {:ok, nil}
+
   defp what_ran(nil), do: %{running: :none, digest: nil}
 
   defp what_ran(values),
@@ -2209,8 +2251,6 @@ defmodule EhosPlatform.Install do
        }}
     end
   end
-
-  @pending ["pending-install", "pending-upgrade", "pending-rollback"]
 
   # How long Helm waits in `server/1`'s install and in the end of a stopped change, for each of
   # its waits: the chart's pre-upgrade hooks, the release, its post-install and post-upgrade hooks.

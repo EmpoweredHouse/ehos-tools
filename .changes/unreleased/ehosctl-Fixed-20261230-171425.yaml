@@ -1,0 +1,7 @@
+project: ehosctl
+kind: Fixed
+body: After an upgrade of the EHOS on your computer stopped before it ended, `ehosctl local start` and `up` install the release of that upgrade again. `ehosctl local down` lists the tags that `push` gave your images in Docker.
+time: 2026-12-30T17:14:25.663609+01:00
+custom:
+    Breaking: "No"
+    Issue: EmpoweredHouse/eh-os#3045

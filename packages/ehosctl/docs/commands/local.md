@@ -10,6 +10,7 @@ defines the words of this page.
 ehosctl local up --email ada@example.com
 ehosctl login https://ehos.localhost
 ehosctl whoami --installation local
+ehosctl local setup
 ```
 
 The EHOS on your computer is for trials. Real data belongs on a server:
@@ -62,6 +63,66 @@ when one of these names it:
 `ehosctl login https://ehos.localhost` gives the name `local` to this address. Any other address
 on this computer gets the name `localhost`.
 
+## Prepare it for applications
+
+Before you deploy an application, run `ehosctl local setup` once. It signs in as you, with the
+sign-in of `ehosctl login https://ehos.localhost`. It changes only what is missing:
+
+1. It classifies the resource `trial`, the PostgreSQL server in the cluster, for non-production
+   environments.
+2. It makes the environment template `sandbox` the default. If `sandbox` is not there, it creates
+   it.
+3. It gives `trial` for PostgreSQL in `sandbox`. An ephemeral environment from `sandbox` then gets
+   its database on `trial`.
+
+`setup` prints a line for each item, and a `✓` for each item that it changed. A second run changes
+nothing. `setup` always goes to `local`: it does not accept `--installation`.
+
+If you made another environment template the default, `setup` keeps it. If `sandbox` gives
+another resource for PostgreSQL, `setup` keeps it too, and prints the command that gives `trial`
+instead. If `trial` serves production, `setup` refuses. Production data belongs on a server.
+
+## Deploy an application
+
+The cluster has a registry of its own. Send the image of your application there, then deploy it
+with the reference that `push` prints.
+
+1. Build the image in Docker, such as `docker build -t shop:local .`.
+2. Run `ehosctl local push shop:local`. `push` gives the image the tag `local` in the registry and
+   prints its reference, with its digest.
+3. Run the `ehosctl deploy` command that `push` prints. Replace `ENV` with the environment, and
+   `BUNDLE` with the bundle of the application.
+
+The name in the registry is the last part of the name of the image, such as `shop`. `--name` gives
+another name. A name has lowercase letters, digits, and `.`, `_` or `-` between them. `--json`
+prints the reference and the digest as JSON.
+
+The registry is on this computer only. A server cannot pull an image from it.
+
+## Move it to a later release
+
+`ehosctl local upgrade` moves the EHOS on your computer to the newest release of EHOS. `--to`
+names another release, such as `--to 0.52.0`. The data stays.
+
+Copy out the data that you must keep before you upgrade. `upgrade` runs the migrations of the new
+release, and a migration cannot be undone.
+
+1. Run `ehosctl local upgrade`.
+2. `upgrade` says from which release to which release it moves EHOS. Answer `y`. `--yes`
+   answers for a script.
+3. `upgrade` installs the release and waits until EHOS is ready.
+
+`upgrade` refuses in these cases, and changes nothing:
+
+- The release is earlier than the release that runs. Migrations do not run backwards. To go back,
+  run `ehosctl local down`, then `ehosctl local up --version` with the release.
+- The release needs a later Kubernetes than the cluster runs. k3d cannot move a cluster to another
+  Kubernetes. Make the cluster again with `ehosctl local down` and `ehosctl local up`.
+- The release does not name the oldest Kubernetes that it runs on.
+
+If the release runs already, `upgrade` changes nothing. If an earlier `ehosctl` made the cluster,
+`upgrade` warns you that the cluster lacks something that this `ehosctl` adds, and continues.
+
 ## Stop and start it again
 
 `ehosctl local stop` stops the cluster and gives its memory back. The data stays.
@@ -70,6 +131,9 @@ on this computer gets the name `localhost`.
 stays stopped until you run `ehosctl local start`. The data stays. The node of the cluster keeps
 one address in Docker. If the load balancer or the registry of the cluster holds that address,
 `start` stops it and starts the node first.
+
+If an upgrade stopped before it ended, such as when your computer stopped, `start` and `up`
+install the release of that upgrade again. Run `ehosctl local upgrade` again for the same result.
 
 `ehosctl local status` shows the cluster, if it runs, the release of EHOS, the pods of EHOS and
 the disk that its containers use. It changes nothing.
@@ -86,6 +150,7 @@ These stay on your computer, and `down` gives the command that removes each:
 - the sign-in to `local`: `ehosctl logout --installation local`
 - the installation in `ehosctl`: `ehosctl installations remove local`
 - the images of k3s, k3d and the registry in Docker
+- the tags that `ehosctl local push` gave your images in Docker
 - the tools that mise installed
 
 ## What can go wrong

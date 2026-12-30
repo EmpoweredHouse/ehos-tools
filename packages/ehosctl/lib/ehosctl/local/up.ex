@@ -119,7 +119,7 @@ defmodule Ehosctl.Local.Up do
     with :ok <- Local.warn_definition(opts),
          {:ok, started} <- Local.Start.started(opts),
          {:ok, what} <- Local.Start.what_runs(opts),
-         {:ok, text} <- on_cluster(what.running, started, parsed, opts) do
+         {:ok, text} <- on_cluster(what, started, parsed, opts) do
       {:ok, text, email, parsed}
     else
       # The cluster runs now: what was declined after its start is only the install.
@@ -129,9 +129,9 @@ defmodule Ehosctl.Local.Up do
   end
 
   # The release that runs stays; one was never deployed after a run that stopped halfway.
-  defp on_cluster(%{"version" => version} = running, started, parsed, opts) do
+  defp on_cluster(%{running: %{"version" => version}} = what, started, parsed, opts) do
     kept_said(version, parsed.options[:version])
-    Local.Start.repaired_when_moved(running, started, parsed, opts)
+    Local.Start.finished(what, started, parsed, opts)
   end
 
   defp on_cluster(_none_or_unknown, _started, parsed, opts) do
