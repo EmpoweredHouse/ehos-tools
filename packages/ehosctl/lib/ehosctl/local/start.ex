@@ -138,8 +138,10 @@ defmodule Ehosctl.Local.Start do
           {:ok, Output.text()}
           | :not_confirmed
           | {:error, Output.kind(), Ehosctl.Failure.message()}
-  def repaired_when_moved(%{"version" => version}, :current, _parsed, _opts),
-    do: {:ok, Output.outcome(:done, "EHOS #{version} runs at #{Local.url()}.")}
+  def repaired_when_moved(%{"version" => version}, :current, _parsed, opts) do
+    with :ok <- answering(opts),
+         do: {:ok, Output.outcome(:done, "EHOS #{version} runs at #{Local.url()}.")}
+  end
 
   def repaired_when_moved(running, {:moved, addresses}, parsed, opts) do
     Output.progress(
@@ -149,6 +151,39 @@ defmodule Ehosctl.Local.Start do
 
     with {:ok, done} <- Installing.install(release(running), parsed, opts), do: {:ok, done.text}
   end
+
+  # The API server answers before EHOS's pods are ready again, and Traefik before them: EHOS
+  # runs once each Deployment of the cluster is available, as `ehosctl local up` waits for.
+  @ready_timeout "5m"
+
+  defp answering(opts) do
+    Output.progress("Waiting until EHOS is ready")
+
+    args =
+      EhosPlatform.K3d.kubectl_args(Local.cluster(opts), [
+        "wait",
+        "--for=condition=Available",
+        "deployment",
+        "--all",
+        "--all-namespaces",
+        "--timeout=#{@ready_timeout}"
+      ])
+
+    case Local.runner(opts).run("kubectl", args) do
+      {_output, 0} -> :ok
+      {output, _status} when is_binary(output) -> {:error, :failed, not_ready(output)}
+      {:error, :not_found} -> {:error, :failed, not_ready(nil)}
+    end
+  end
+
+  defp not_ready(output),
+    do:
+      Ehosctl.Failure.new(
+        "The cluster ehos-local started, but EHOS was not ready within 5 minutes.",
+        tool_output: if(output, do: [{"kubectl", output}], else: []),
+        advice: "See which of EHOS's pods do not run:",
+        to_do: ["ehosctl local status"]
+      )
 
   defp release(running), do: Map.put(running, "digest", EhosRelease.image_digest(running))
 end

@@ -137,16 +137,47 @@ defmodule Ehosctl.Local do
 
   @doc """
   Whether k3d lists the cluster: `:present`, `:absent`, or why it could not say. Without mise or
-  the pinned k3d, which only `ehosctl local up` installs, there is no cluster of `ehosctl`'s.
+  the pinned k3d, which only `ehosctl local up` installs, Docker says whether a container of the
+  cluster is there: none is `:absent`, and one is refused with the command that installs k3d
+  again, since a tool that removed it, such as `mise prune`, left the cluster.
   """
-  @spec presence(keyword()) :: :present | :absent | {:error, :failed, Ehosctl.Failure.message()}
+  @spec presence(keyword()) ::
+          :present | :absent | {:error, :failed | :invalid, Ehosctl.Failure.message()}
   def presence(opts) do
     with {:ok, mise} <- Ehosctl.Local.Tools.mise(),
          true <- Ehosctl.Local.Tools.k3d?(mise) do
       listed(k3d(opts).presence(cluster(opts), k3d_options(opts)))
     else
-      _no_k3d -> :absent
+      _no_k3d -> without_k3d(opts)
     end
+  end
+
+  defp without_k3d(opts) do
+    case runner(opts).run("docker", [
+           "ps",
+           "--all",
+           "--quiet",
+           "--filter",
+           "name=^k3d-ehos-local-"
+         ]) do
+      {output, 0} -> containers(String.trim(output))
+      {_output, _status} -> :absent
+    end
+  end
+
+  defp containers(""), do: :absent
+
+  defp containers(_listed) do
+    pin = EhosPlatform.Tools.k3d()
+
+    {:error, :invalid,
+     Ehosctl.Failure.new(
+       "ehosctl cannot find k3d #{pin.version}, which runs the cluster ehos-local.",
+       reason:
+         "The cluster is in Docker, but mise no longer has its k3d. ehosctl changed nothing.",
+       advice: "Install it again with mise, then run the command again:",
+       to_do: ["mise install #{Ehosctl.PlatformRunner.backend(pin)}"]
+     )}
   end
 
   defp listed({:error, message}), do: {:error, :failed, Ehosctl.PlatformReport.failure(message)}
