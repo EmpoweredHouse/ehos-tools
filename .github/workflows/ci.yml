@@ -631,7 +631,7 @@ jobs:
           grep --quiet -- '->6443/tcp' "$RUNNER_TEMP/published"
           sudo ss -ltnH '( sport = :443 or sport = :5111 )' | awk '{print $4}' | tee "$RUNNER_TEMP/ports"
           test -s "$RUNNER_TEMP/ports"
-          if grep -vE '^(127\.0\.0\.1|\[::1\]):' "$RUNNER_TEMP/published" "$RUNNER_TEMP/ports"; then
+          if grep -vE '^(127\.[0-9.]+|\[::1\]):' "$RUNNER_TEMP/published" "$RUNNER_TEMP/ports"; then
             echo "::error::A port of ehos-local is bound beyond this computer."; exit 1
           fi
       # Which containers of the cluster k3d gives a fixed address, and which ones Docker chooses.
