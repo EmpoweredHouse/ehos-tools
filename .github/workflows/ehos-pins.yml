@@ -52,7 +52,7 @@ jobs:
 
       # A cache of the toolchain is allowed here, unlike in the release's stages: nothing a release
       # relies on is decided here.
-      - uses: jdx/mise-action@c2a87611a18de5b3828c5652fe268e992400cb5c # v4.3.0
+      - uses: jdx/mise-action@a5ec3d509d64a7ab52a24d42140b1d69468bb72d # v5.7.1
         with:
           working_directory: ehos-tools/packages/ehos_release
 

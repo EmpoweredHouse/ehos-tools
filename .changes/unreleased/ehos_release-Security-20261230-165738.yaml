@@ -1,0 +1,7 @@
+project: ehos_release
+kind: Security
+body: The release workflows and `ehos-pins.yml` no longer give the job's GitHub token to the step that fetches and compiles the dependencies. The steps that read GitHub still get it. They use `jdx/mise-action` v5.7.1, which also checks a mise restored from the cache before it runs it.
+time: 2026-12-30T16:57:38.082975+01:00
+custom:
+    Breaking: "No"
+    Issue: EmpoweredHouse/ehos-tools#1336
