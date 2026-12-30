@@ -454,9 +454,10 @@ jobs:
         with:
           install: false
           cache: false
-          # The action gives its token to every later step as `MISE_GITHUB_TOKEN`. Those compile
-          # and run third-party Hex packages, whose code has no business with it, so only
-          # `ehosctl init shop` sets one. With nothing to install, the action needs none.
+          # Any token here reaches every later step as `MISE_GITHUB_TOKEN`, where third-party Hex
+          # packages compile and run. Only `ehosctl init shop` needs one, for mise's Erlang, and
+          # sets it itself; the packages that step compiles can still read it. The action, with
+          # nothing to install, needs none, and its warning that it has none is expected.
           github_token: ""
       # Only Hex's download cache, and none in a release, whose binaries are tested from nothing.
       # Erlang, Elixir and the generator's archives are left uncached on purpose: installing them
