@@ -71,8 +71,10 @@ defmodule Ehosctl.Local.Upgrade do
          :ok <- Local.warn_definition(opts),
          {:ok, what} <- Start.what_runs(opts),
          {:ok, running} <- running(what.running),
+         {:ok, stopped} <- Start.stopped(what.last, opts),
+         {:ok, from} <- from(running, stopped),
          {:ok, wanted} <- Release.find(parsed.options[:to], opts),
-         {:ok, move} <- move(running, wanted, what.last),
+         {:ok, move} <- move(from, wanted, stopped != nil),
          {:ok, nodes} <- Start.kubernetes(opts),
          :ok <- Release.cluster_fits(nodes, wanted) do
       upgrade(move, running, wanted, parsed, opts)
@@ -89,27 +91,33 @@ defmodule Ehosctl.Local.Upgrade do
          to_do: ["ehosctl local up"]
        )}
 
+  # The database may be at the release of a move that stopped, not at the deployed one.
+  defp from(running, nil), do: {:ok, running}
+  defp from(_running, %{running: %{"version" => _version} = stopped}), do: {:ok, stopped}
+  defp from(_running, stopped), do: {:error, :failed, Start.no_release(stopped)}
+
   @doc """
-  What moving from `running`, the release that runs, to `wanted` is: `:later`, `:same` when it
-  runs already and no change since stopped, `:finish` when it runs and a later change stopped,
-  which the install ends; or the refusal of an earlier release. `last` is Helm's last revision
-  when it is not the one that runs (`EhosPlatform.Install.what_runs/1`).
+  What moving from `from` to `wanted` is. `from` is the release that runs, or that of a move that
+  stopped before it ended, when `stopped?`. The answer is `:later`, `:same` when `wanted` runs
+  already, or `:finish` when a move stopped and `wanted` is its release or a later one, which the
+  install ends. An earlier release is refused.
   """
-  @spec move(%{String.t() => term()}, %{String.t() => term()}, map() | nil) ::
+  @spec move(%{String.t() => term()}, %{String.t() => term()}, boolean()) ::
           {:ok, :later | :same | :finish} | {:error, :invalid, Failure.message()}
-  def move(%{"version" => from}, %{"version" => to}, last) do
+  def move(%{"version" => from}, %{"version" => to}, stopped?) do
     case {Version.parse(from), Version.parse(to)} do
       {{:ok, running}, {:ok, wanted}} ->
-        compared(Version.compare(wanted, running), last, from, to)
+        compared(Version.compare(wanted, running), stopped?, from, to)
 
       _unread ->
         {:error, :invalid, unread(from)}
     end
   end
 
-  defp compared(:gt, _last, _from, _to), do: {:ok, :later}
-  defp compared(:eq, last, _from, _to), do: {:ok, if(stopped?(last), do: :finish, else: :same)}
-  defp compared(:lt, _last, from, to), do: {:error, :invalid, earlier(from, to)}
+  defp compared(:lt, stopped?, from, to), do: {:error, :invalid, earlier(stopped?, from, to)}
+  defp compared(_eq_or_gt, true = _stopped?, _from, _to), do: {:ok, :finish}
+  defp compared(:gt, false, _from, _to), do: {:ok, :later}
+  defp compared(:eq, false, _from, _to), do: {:ok, :same}
 
   defp unread(from),
     do:
@@ -118,11 +126,9 @@ defmodule Ehosctl.Local.Upgrade do
           "is no version. ehosctl changed nothing."
       )
 
-  defp stopped?(last), do: EhosPlatform.Install.stopped?(last)
-
-  defp earlier(from, to),
+  defp earlier(stopped?, from, to),
     do:
-      Failure.new("EHOS #{from} runs on this computer, and #{to} is an earlier release.",
+      Failure.new(earlier_head(stopped?, from, to),
         reason:
           "Migrations do not run backwards: the older code would meet the database that the " <>
             "newer one left. ehosctl changed nothing.",
@@ -131,6 +137,14 @@ defmodule Ehosctl.Local.Upgrade do
             "EHOS on this computer again:",
         to_do: ["ehosctl local down", "ehosctl local up --version #{to}"]
       )
+
+  defp earlier_head(false, from, to),
+    do: "EHOS #{from} runs on this computer, and #{to} is an earlier release."
+
+  defp earlier_head(true, from, to),
+    do:
+      "A move of the EHOS on this computer to #{from} stopped before it ended, and #{to} is " <>
+        "an earlier release."
 
   defp upgrade(:same, running, _wanted, _parsed, _opts),
     do:

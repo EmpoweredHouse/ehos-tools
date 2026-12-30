@@ -142,7 +142,15 @@ defmodule Ehosctl.Local.Start do
          do: finished_with(stopped, what.running, started, {parsed, opts})
   end
 
-  defp stopped(last, opts) do
+  @doc """
+  The release of `last`, Helm's last revision as `what_runs/1` reads it, where that revision is
+  pending or failed, as `EhosPlatform.Install.stopped_release/1` reads it; else `nil`, with no
+  read. `opts` as `call/3`'s.
+  """
+  @spec stopped(map() | nil, keyword()) ::
+          {:ok, EhosPlatform.Install.stopped() | nil}
+          | {:error, :failed, Ehosctl.Failure.message()}
+  def stopped(last, opts) do
     if EhosPlatform.Install.stopped?(last), do: stopped_release(opts), else: {:ok, nil}
   end
 
@@ -170,17 +178,24 @@ defmodule Ehosctl.Local.Start do
   end
 
   defp finished_with(%{running: :unknown} = last, _running, _started, _parsed_opts),
+    do: {:error, :failed, no_release(last)}
+
+  @doc """
+  The refusal where `stopped`, as `stopped/2` reads it, records no release: which EHOS ran on the
+  database since cannot be told, so none is installed.
+  """
+  @spec no_release(EhosPlatform.Install.stopped()) :: Ehosctl.Failure.t()
+  def no_release(stopped),
     do:
-      {:error, :failed,
-       Ehosctl.Failure.new(
-         "The last change to EHOS, revision #{last.revision} of Helm, is #{last.status}, and " <>
-           "it records no release.",
-         reason:
-           "ehosctl cannot tell which EHOS ran on the database since, so it installs none. " <>
-             "ehosctl changed nothing on EHOS.",
-         advice: "Make EHOS on this computer again, which deletes its data on this computer:",
-         to_do: ["ehosctl local down", "ehosctl local up"]
-       )}
+      Ehosctl.Failure.new(
+        "The last change to EHOS, revision #{stopped.revision} of Helm, is #{stopped.status}, " <>
+          "and it records no release.",
+        reason:
+          "ehosctl cannot tell which EHOS ran on the database since, so it installs none. " <>
+            "ehosctl changed nothing on EHOS.",
+        advice: "Make EHOS on this computer again, which deletes its data on this computer:",
+        to_do: ["ehosctl local down", "ehosctl local up"]
+      )
 
   @doc """
   The outcome for `running`, the release that runs, once the cluster `started`: when its node

@@ -955,10 +955,57 @@ defmodule Ehosctl.LocalTest do
     test "ends a move of the release that runs that stopped", %{opts: opts} do
       Process.put({Install, :last}, %{revision: 5, status: "failed", description: "failed"})
 
+      Process.put(
+        {Install, :stopped},
+        %{revision: 5, status: "failed", running: @running, digest: @digest}
+      )
+
       {0, _stdout, stderr} = ehosctl(~w(local upgrade --yes --to 0.51.0), opts)
       assert stderr =~ "An earlier move of the EHOS on this computer stopped before it ended."
       assert_received {:server, server}
       assert server[:installed]["version"] == "0.51.0"
+    end
+
+    # The database may be at the release of the move that stopped, not at the one deployed.
+    test "after a move that stopped, compares with that move's release", %{opts: opts} do
+      Process.put({Install, :last}, %{revision: 5, status: "pending-upgrade", description: ""})
+
+      Process.put(
+        {Install, :stopped},
+        %{
+          revision: 5,
+          status: "pending-upgrade",
+          running: %{@running | "version" => "0.52.0"},
+          digest: @digest
+        }
+      )
+
+      assert {2, "", stderr} = ehosctl(~w(local upgrade --yes --to 0.51.0), opts)
+
+      assert stderr =~
+               "A move of the EHOS on this computer to 0.52.0 stopped before it ended, and " <>
+                 "0.51.0 is an earlier release."
+
+      refute_received {:server, _server}
+
+      {0, _stdout, stderr} = ehosctl(~w(local upgrade --yes), opts)
+      assert stderr =~ "An earlier move of the EHOS on this computer stopped before it ended."
+      assert stderr =~ "This ends it, with EHOS 0.52.0."
+      assert_received {:server, server}
+      assert server[:installed]["version"] == "0.52.0"
+    end
+
+    test "after a move that stopped and records no release, changes nothing", %{opts: opts} do
+      Process.put({Install, :last}, %{revision: 5, status: "failed", description: "failed"})
+
+      Process.put(
+        {Install, :stopped},
+        %{revision: 5, status: "failed", running: :unknown, digest: nil}
+      )
+
+      assert {1, "", stderr} = ehosctl(~w(local upgrade --yes), opts)
+      assert stderr =~ "revision 5 of Helm, is failed, and it records no release."
+      refute_received {:server, _server}
     end
 
     test "refuses a cluster whose Kubernetes is older than the release names, and changes nothing",
