@@ -474,6 +474,20 @@ defmodule Ehosctl.LocalTest do
       assert server[:installed]["version"] == "0.51.0"
     end
 
+    test "says it started the cluster when the install is declined after the start", %{
+      opts: opts
+    } do
+      installed_tools()
+      Process.put({K3d, :presence}, :present)
+      Process.put({Install, :unchecked}, [3])
+      expect(TerminalMock, :gets, fn "Install EHOS all the same? [y/N] " -> "n\n" end)
+
+      assert {0, stdout, _stderr} = ehosctl(~w(local up), opts)
+      assert_received {:start, "ehos-local"}
+      refute_received {:server, _server}
+      assert stdout == "· ehosctl started the cluster ehos-local, and installed nothing.\n"
+    end
+
     test "on a cluster older than the release needs, changes nothing and says to make it again",
          %{opts: opts} do
       installed_tools()

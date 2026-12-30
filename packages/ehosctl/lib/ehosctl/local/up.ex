@@ -110,15 +110,23 @@ defmodule Ehosctl.Local.Up do
 
   defp up(parsed, :present, {_docker, mise, email}, opts) do
     with :ok <- tools_kept(Tools.missing(mise), mise, parsed),
-         :ok <- Local.warn_definition(opts),
+         do: started_up(parsed, email, opts)
+  end
+
+  defp up(_parsed, {:error, _kind, _message} = error, _checked, _opts), do: error
+
+  defp started_up(parsed, email, opts) do
+    with :ok <- Local.warn_definition(opts),
          {:ok, started} <- Local.Start.started(opts),
          {:ok, what} <- Local.Start.what_runs(opts),
          {:ok, text} <- on_cluster(what.running, started, parsed, opts) do
       {:ok, text, email, parsed}
+    else
+      # The cluster runs now: what was declined after its start is only the install.
+      :not_confirmed -> :started_only
+      error -> error
     end
   end
-
-  defp up(_parsed, {:error, _kind, _message} = error, _checked, _opts), do: error
 
   # The release that runs stays; one was never deployed after a run that stopped halfway.
   defp on_cluster(%{"version" => version} = running, started, parsed, opts) do
@@ -160,6 +168,19 @@ defmodule Ehosctl.Local.Up do
       {:ok, %{text: Output.lines([text, "", notes() | invited(email, parsed, opts)]), json: nil}}
 
   defp finished(:not_confirmed, _opts), do: unchanged()
+
+  defp finished(:started_only, _opts),
+    do:
+      {:ok,
+       %{
+         text:
+           Output.outcome(
+             :unchanged,
+             "ehosctl started the cluster ehos-local, and installed nothing."
+           ),
+         json: nil
+       }}
+
   defp finished(error, _opts), do: error
 
   defp unchanged,
