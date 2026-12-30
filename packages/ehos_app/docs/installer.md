@@ -41,6 +41,11 @@ name of the OTP application, and `<App>` its module.
 - **The contract compiler.** The installer adds `ehos_contract` to the compilers in `mix.exs`,
   after the compiler of Elixir. The rules between a contract, its domain and its siblings record no
   compile dependency, so the engine checks them as a compiler.
+- **The formatter.** The installer adds `ehos_contract` to `import_deps` in `.formatter.exs`, and
+  keeps the other entries. `mix format` then leaves the words of a contract without parentheses,
+  as the documentation of `ehos_contract` shows them. `mix format` keeps the parentheses that a
+  contract already has, so after an upgrade the developer removes them by hand.
+  If `import_deps` is not a literal list, a warning tells the developer to add the entry.
 - **Boundary.** In a new project, the installer adds Boundary and its compiler first. See
   [Boundary](#boundary).
 - **`mix precommit`.** The installer adds these steps to the alias in `mix.exs`:
@@ -142,6 +147,13 @@ own, `start/2` also sets up OpenTelemetry, before the children start.
 - **The access page.** With the new home page, the installer writes `/access`. It writes both
   pages or neither. See [The access page](#the-access-page).
 - **The title.** The installer removes ` · Phoenix Framework` from the title in `root.html.heex`.
+- **The header.** The installer replaces the header of `Layouts.app/1`
+  (`lib/<app>_web/components/layouts.ex`) with one that has the name of the application and the
+  theme toggle. The header of Phoenix shows the logo and the version of Phoenix, and links to its
+  site. The installer does this only while the header is still the header that `phx_new` 1.8.14 to
+  1.8.18 writes, byte for byte, and the logo is still the logo of Phoenix. If a header that the
+  developer changed still links to the site of Phoenix, the installer says so. The file
+  `priv/static/images/logo.svg` stays.
 - **The design system in the stylesheet.** The installer changes `assets/css/app.css`. See
   [The design system](#the-design-system).
 - **The fonts and the icon.** The endpoint serves the fonts and the icons of the design system at
@@ -181,6 +193,9 @@ own, `start/2` also sets up OpenTelemetry, before the children start.
   `CLAUDE.md` that loads it. Coding agents read the rules of EHOS first. If an earlier version put
   the section of EHOS above the rules of Phoenix, the rules stay. The installer says how to move
   them.
+- **`docs/phoenix.md`.** The installer corrects one line of the rules of Phoenix, also in a file that
+  an earlier version moved: `stream(…, at: -1)` appends, and `at: 0` prepends. The rest stays as
+  Phoenix wrote it.
 - **`VISION.md`.** It starts with a section on what EHOS is and where the application sits in it.
   Each change starts from the vision.
 - **`DEVELOPMENT.md`.** It holds the cycle of development, contract first, and how to run, build,
@@ -194,7 +209,8 @@ own, `start/2` also sets up OpenTelemetry, before the children start.
   section of the installer on top.
 - **`AGENTS.md` and `CLAUDE.md` in `lib/`.** The installer writes them in `lib/<app>/contracts/`
   and in `lib/<app>_web/`. The rules for a contract, and for the web layer, load when an agent
-  works there.
+  works there. For the look, the rules for the web layer win over `docs/phoenix.md`, which asks for
+  components and a design of its own.
 - **`docs/elixir.md`.** How the Elixir of the application is written, where it is not part of a
   contract. The reviews hold it.
 - **`docs/planning.md`.** The part of a plan that is the application's own, which

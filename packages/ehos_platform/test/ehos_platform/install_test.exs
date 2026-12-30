@@ -8575,6 +8575,50 @@ defmodule EhosPlatform.InstallTest do
       end
     end
 
+    # ehos-tools#1812: dropped, EHOS would start on the new, empty database its chart makes.
+    test "reads the values that give EHOS a database or a database's Secret of its own", %{
+      opts: opts
+    } do
+      off = "governance.database.cloudnativepg.enabled"
+
+      for {given, expected} <- [
+            {%{
+               "cloudnativepg" => %{"enabled" => false},
+               "secretName" => "office-db",
+               "runtimeSecretName" => "office-db-runtime",
+               "caSecretName" => "office-db-ca"
+             },
+             [
+               off,
+               "governance.database.secretName",
+               "governance.database.runtimeSecretName",
+               "governance.database.caSecretName"
+             ]},
+            {%{"cloudnativepg" => %{"runtimeRoleSecret" => "office-role"}},
+             ["governance.database.cloudnativepg.runtimeRoleSecret"]},
+            {%{"secretName" => 1.0e30}, ["governance.database.secretName"]},
+            {%{"cloudnativepg" => %{"enabled" => 0}}, [off]},
+            {%{"cloudnativepg" => %{"enabled" => ""}}, [off]},
+            {%{"cloudnativepg" => %{"enabled" => nil}}, [off]},
+            # The chart reads this text as on.
+            {%{"cloudnativepg" => %{"enabled" => "false"}}, []},
+            {%{"cloudnativepg" => %{"enabled" => true, "runtimeRoleSecret" => ""}}, []},
+            {%{"cloudnativepg" => %{"instances" => 2}, "secretName" => "", "poolSize" => 20}, []},
+            {%{}, []},
+            {nil, []}
+          ] do
+        mock_helm([
+          history([{1, "deployed"}]),
+          {Jason.encode!(%{"installed" => @installed, "governance" => %{"database" => given}}),
+           0},
+          manifest(nil)
+        ])
+
+        assert Install.installed(opts) ==
+                 {:ok, %{installed(@installed) | own_database: expected}}
+      end
+    end
+
     # ehos-tools#1805: the settings are the deployed revision's, so these are lost.
     test "warns of the names of Secrets that a later revision that failed set", %{
       opts: opts,
@@ -10418,6 +10462,7 @@ defmodule EhosPlatform.InstallTest do
       second_factor_key_secret: nil,
       own_secrets: %{},
       ei: nil,
+      own_database: [],
       allowed_domains: nil,
       allowed_image_prefixes: nil,
       external_databases: nil,

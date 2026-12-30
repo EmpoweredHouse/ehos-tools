@@ -172,6 +172,15 @@ defmodule EhosPlatform.Install do
   # `ei.pseudonymKey.existingSecret` is empty.
   @ei_pseudonym_key "ehos-ei-pseudonym-key"
   @ei_deployment "ehos-ei"
+  # ehos-tools#1812: the chart's values that take EHOS's own database, or the password of its
+  # server's role there, from the installation. `server/1` writes none of them.
+  @database_enabled "governance.database.cloudnativepg.enabled"
+  @database_secrets [
+    "governance.database.secretName",
+    "governance.database.runtimeSecretName",
+    "governance.database.caSecretName",
+    "governance.database.cloudnativepg.runtimeRoleSecret"
+  ]
   # eh-os D-36: the SMTP server's password, in EHOS's namespace, which the chart names.
   @smtp_secret "ehos-smtp"
   # eh-os D-222: the client secret of the installation's GitHub App, in EHOS's namespace, under
@@ -1948,6 +1957,11 @@ defmodule EhosPlatform.Install do
       revision was given (`t:own_secrets/0`);
     * `:ei` — whether that revision runs the role `ei`, its `ei.enabled`; `nil` when it was given
       none, and does not run it;
+    * `:own_database` — the chart's values under `governance.database` by which that revision has
+      a governance database of its own, or a Secret of its own for one: `cloudnativepg.enabled`
+      turned off, and each name of a Secret it was given. They are the values' names, never what
+      they hold; `[]` when it runs on the database and the Secrets the chart makes. `server/1`
+      takes none of them, so an install drops them: a caller refuses first (ehos-tools#1812);
     * `:allowed_domains` — the domains that revision allows a mapping under (eh-os D-155), its
       `environments.domains.allowed`; `nil` when it was given none and runs the chart's;
     * `:allowed_image_prefixes` — the prefixes that revision allows an environment's image from
@@ -2011,6 +2025,7 @@ defmodule EhosPlatform.Install do
           second_factor_key_secret: String.t() | :unreadable | nil,
           own_secrets: own_secrets(),
           ei: boolean() | nil,
+          own_database: [String.t()],
           allowed_domains: [String.t()] | nil,
           allowed_image_prefixes: [String.t()] | nil,
           external_databases: [ExternalDatabases.entry()] | nil,
@@ -2837,6 +2852,7 @@ defmodule EhosPlatform.Install do
       second_factor_key_secret: nil,
       own_secrets: %{},
       ei: nil,
+      own_database: [],
       allowed_domains: nil,
       allowed_image_prefixes: nil,
       external_databases: nil,
@@ -3000,6 +3016,7 @@ defmodule EhosPlatform.Install do
         secret_name(at(values, ["governance", "secondFactorKey", "existingSecret"])),
       own_secrets: own_secrets(values),
       ei: role_runs(at(values, ["ei", "enabled"])),
+      own_database: own_database(values),
       allowed_domains: allowed_domains(values),
       allowed_image_prefixes:
         ImagePrefixes.extra(at(values, ["environments", "allowedImagePrefixes"])),
@@ -3154,6 +3171,20 @@ defmodule EhosPlatform.Install do
   # The chart writes this id as text whatever it is, so 0 and false are ids, not empty.
   defp own_secret("secrets.seal.currentKeyId", id) when id in [0, false], do: to_string(id)
   defp own_secret(_path, value), do: secret_name(value)
+
+  defp own_database(values) do
+    turned_off = if database_made?(values), do: [], else: [@database_enabled]
+    turned_off ++ Enum.filter(@database_secrets, &secret_name(at(values, String.split(&1, "."))))
+  end
+
+  # As the chart's template reads it: on by default, and off for each value Go takes as empty. A
+  # `null` is one too, since Helm then takes the chart's default away.
+  defp database_made?(values) do
+    case at(values, ["governance", "database", "cloudnativepg"]) do
+      %{"enabled" => enabled} -> enabled not in [nil, false, 0, "", [], %{}]
+      _not_given -> true
+    end
+  end
 
   defp with_failed(installed, read) do
     with {:ok, changes} <- failed_changes(installed, read),

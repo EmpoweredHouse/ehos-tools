@@ -30,6 +30,7 @@ defmodule Mix.Tasks.EhosApp.Install.Docs do
         imported in `assets/css/app.css` in place of Phoenix's daisyUI themes, and its fonts
         served by the endpoint. Declined once, by the comment above its import, it is never
         added back
+      * a header with the application's name in `Layouts.app/1`, in place of Phoenix's sample
       * a release and a Dockerfile, through `mix phx.gen.release --docker`, which fetches
         Tailwind with curl, and takes no build secret
       * a GitHub Actions workflow: the gates, then the image by digest and the manifest
@@ -178,6 +179,21 @@ if Code.ensure_loaded?(Igniter) do
                      "docs",
                      "contract.md"
                    ])
+
+    # The words of the contract language that the templates write without parentheses, as
+    # ehos_contract's `.formatter.exs` exports them. In a new project that file is not fetched yet
+    # when the templates are formatted, and `mix format` never takes parentheses away again.
+    @contract_words [
+      actor: 3,
+      actor: 4,
+      command: 3,
+      event: 2,
+      field: 2,
+      identity: 1,
+      publish: 2,
+      subdomain: 3,
+      term: 2
+    ]
 
     # The record of every event's fields the engine keeps beside `mix.lock`.
     @schema_lock "ehos_contract.lock"
@@ -470,6 +486,8 @@ if Code.ensure_loaded?(Igniter) do
       |> contract_deps(pins)
       |> installer_for_development_only()
       |> contract_compiler()
+      # Before any template with a contract in it is written.
+      |> contract_formatter(generated?)
       |> boundary_setup(fresh?)
       |> Igniter.Project.Config.configure_new("config.exs", :ehos_contract, [:applications], [
         app
@@ -530,6 +548,7 @@ if Code.ensure_loaded?(Igniter) do
       |> sign_in(app, web, endpoint, development?)
       |> bus_child(pins, repo)
       |> without_phoenix_title(app)
+      |> layout_header(web)
       |> endpoint_last(endpoint)
       |> Igniter.Project.TaskAliases.add_alias(:precommit, "ehos_contract.check",
         if_exists: :append
@@ -2185,7 +2204,8 @@ if Code.ensure_loaded?(Igniter) do
       "f2c7ff18ff7ae0e51abf37e59f83aea6d218b3adecb217f855b38770bacfd549",
       "5464e8311c960d6bdf0b5f58fea78ebb201f128a0f8ba51a97a70aa9d4fa63b6",
       "93dd9d4f4d1cfc3ad9ad6f30575aab77ebe92095b3845e5b933340b0501f4a61",
-      "b956c46481310774e1b8ab365055f89132ebe0ed76ba0891dc3872451aebba37"
+      "b956c46481310774e1b8ab365055f89132ebe0ed76ba0891dc3872451aebba37",
+      "d871e08980b4a6c9c6aae5b60243a850bbf800147584e4e86e7411f76aef0180"
     ]
 
     # The workflow is the developer's once they change it. One that is still, byte for byte,
@@ -2377,6 +2397,72 @@ if Code.ensure_loaded?(Igniter) do
     # Where `config/test.exs` names the clock of ehos_contract's drain (`drain_clock/3`).
     @drain_clock [EhosContract.Testing, :now]
 
+    # `mix format` leaves a contract without parentheses once `.formatter.exs` imports the words
+    # ehos_contract exports (ehos-tools#1931). The list is read evaluated, so a project that
+    # names the library in any form is left as it is. No other package of EHOS's that a project
+    # gets exports a rule.
+    defp contract_formatter(igniter, generated?) do
+      igniter = Igniter.include_existing_file(igniter, ".formatter.exs")
+
+      cond do
+        # The developer removed it, so it is not brought back.
+        not Igniter.exists?(igniter, ".formatter.exs") -> contract_words(igniter)
+        :ehos_contract in imported_deps(igniter) -> contract_words(igniter)
+        true -> igniter |> import_contract() |> contract_words_imported(generated?)
+      end
+    end
+
+    # Igniter formats every file it has read when it changes `.formatter.exs`, the developer's
+    # included, and that one also when it adds nothing to it. So only its warnings are taken from
+    # what it answers, and the file when the import is in it.
+    defp import_contract(igniter) do
+      imported = Igniter.Project.Formatter.import_dep(igniter, :ehos_contract)
+      igniter = %{igniter | warnings: imported.warnings}
+
+      if :ehos_contract in imported_deps(imported) do
+        formatter = Rewrite.source!(imported.rewrite, ".formatter.exs")
+        %{igniter | rewrite: Rewrite.update!(igniter.rewrite, formatter)}
+      else
+        igniter
+      end
+    end
+
+    # Igniter adds to a literal list alone. On any other form it leaves the file as it is and warns
+    # to add the entry by hand, and the project's `mix format` still adds the parentheses.
+    defp contract_words_imported(igniter, generated?) do
+      if :ehos_contract in imported_deps(igniter),
+        do: igniter |> contract_words() |> contract_formatter_notice(generated?),
+        else: igniter
+    end
+
+    # Evaluated as Mix evaluates it, and as Igniter does for each run. Not through
+    # `Rewrite.DotFormatter.read/2`, which answers an error while a plugin the file names is not
+    # compiled.
+    defp imported_deps(igniter) do
+      {options, _binding} = igniter |> file_content(".formatter.exs") |> Code.eval_string()
+      if Keyword.keyword?(options), do: List.wrap(options[:import_deps]), else: []
+    end
+
+    defp contract_words(igniter) do
+      dot_formatter = Rewrite.dot_formatter(igniter.rewrite)
+      words = Enum.uniq(List.wrap(dot_formatter.locals_without_parens) ++ @contract_words)
+
+      rewrite =
+        Rewrite.dot_formatter(igniter.rewrite, %{dot_formatter | locals_without_parens: words})
+
+      %{igniter | rewrite: rewrite}
+    end
+
+    defp contract_formatter_notice(igniter, false), do: igniter
+
+    defp contract_formatter_notice(igniter, true) do
+      Igniter.add_notice(igniter, """
+      mix format no longer adds parentheses to the words of a contract, such as command and event:
+      .formatter.exs now has :ehos_contract in import_deps. It keeps the parentheses it added
+      before. To write a contract as ehos_contract's docs do, remove them by hand.
+      """)
+    end
+
     # The agent harness. A seed is written once and then the developer's; a managed section,
     # between two markers, is rewritten by every run, so what EHOS requires reaches an
     # application through an upgrade.
@@ -2532,9 +2618,15 @@ if Code.ensure_loaded?(Igniter) do
       end
     end
 
+    # The line of Phoenix's rules that calls an append a prepend: `at: -1` is the default of
+    # `stream/4`, which appends, and `at: 0` prepends (ehos-tools#1930).
+    @phoenix_prepend "prepend to stream - `stream(socket, :messages, [new_msg], at: -1)`"
+    @prepend "prepend to stream - `stream(socket, :messages, [new_msg], at: 0)`"
+
     # Phoenix 1.8 writes its rules for agents into `AGENTS.md`, about 450 lines of them. They
-    # move to `docs/phoenix.md` as Phoenix wrote them, so that the root file stays short and
-    # points to them. Returns whether they were moved.
+    # move to `docs/phoenix.md` as Phoenix wrote them but for the line above, so that the root
+    # file stays short and points to them. An earlier version moved that line too, so a file that
+    # is there is corrected while it has it. Returns whether the rules were moved.
     defp move_phoenix_rules(igniter) do
       igniter = Igniter.include_existing_file(igniter, "AGENTS.md")
 
@@ -2542,11 +2634,35 @@ if Code.ensure_loaded?(Igniter) do
            {:ok, source} <- Rewrite.source(igniter.rewrite, "AGENTS.md"),
            content = Rewrite.Source.get(source, :content),
            true <- phoenix?(content) do
-        {Igniter.create_new_file(igniter, "docs/phoenix.md", content), true}
+        {Igniter.create_new_file(igniter, "docs/phoenix.md", with_prepend(content)), true}
       else
-        _ -> {igniter, false}
+        _ -> {correct_prepend(igniter), false}
       end
     end
+
+    defp correct_prepend(igniter) do
+      path = "docs/phoenix.md"
+      igniter = Igniter.include_existing_file(igniter, path)
+
+      case {file_content(igniter, path) =~ @phoenix_prepend, linked?(path)} do
+        {false, _linked?} ->
+          igniter
+
+        {true, false} ->
+          Igniter.update_file(igniter, path, fn source ->
+            Rewrite.Source.update(source, :content, &with_prepend/1)
+          end)
+
+        {true, true} ->
+          Igniter.add_notice(igniter, """
+          #{path} calls `stream(…, at: -1)` a prepend, and it appends. The file is reached through a
+          symbolic link, so the installer did not change it: write `at: 0` on that line of the file
+          the link points to.
+          """)
+      end
+    end
+
+    defp with_prepend(content), do: String.replace(content, @phoenix_prepend, @prepend)
 
     # A project from ehos_app 0.2 has the EHOS section on top of Phoenix's rules, and the rest
     # of that file may be the developer's by now, so the rules are left where they are.
@@ -5712,6 +5828,127 @@ if Code.ensure_loaded?(Igniter) do
     end
 
     defp phoenix_title_suffix, do: ~r/[ \t]+suffix=" · Phoenix Framework"/
+
+    # The header of `Layouts.app/1` as `phx.new` writes it, by the SHA-256 of its text, from
+    # `<header` to `</header>` with LF line endings: `phx_new` 1.8.14 and 1.8.15 wrote the first,
+    # and 1.8.16 to 1.8.18 the second. It names no application, so every project `ehosctl init`
+    # makes gets the same text; `phx.new` with other options may not. A later `phx_new` pin that
+    # changes it adds its hash here.
+    @phoenix_headers [
+      "d3e69c92e0dc8994d6255d5b84948b6dc2fde72bad170c11051d281cb300a464",
+      "c095f0550c1902deeba49b2285f8f59b3984999d8ccfc01b63b7fd48ec2c8c54"
+    ]
+    @phoenix_site ~s|<a href="https://phoenixframework.org/"|
+
+    # The logo that `phx.new` writes and its header shows, by the SHA-256 of its text with LF line
+    # endings: each of those versions wrote the same. A later pin that changes it adds its hash
+    # here. The file itself stays, since a page of the application may show it.
+    @phoenix_logo "priv/static/images/logo.svg"
+    @phoenix_logos ["a730517dbca12868ac89a0711edfef20cb65e2801d1ac7063338d04a98457f0f"]
+
+    # The header of `Layouts.app/1`, on each page that uses it, is a sample in a new project:
+    # Phoenix's logo and version, and links to its site. The application's names it, and keeps the
+    # theme toggle. Only while the header is still Phoenix's, byte for byte, as with the home page,
+    # so a later run changes nothing. One around a logo of the application's own is the
+    # developer's already.
+    defp layout_header(igniter, web) do
+      case Igniter.Project.Module.find_module(igniter, Module.concat(web, Layouts)) do
+        {:ok, {igniter, source, _zipper}} ->
+          path = Rewrite.Source.get(source, :path)
+          layout_header(igniter, path, phoenix_site_header(Rewrite.Source.get(source, :content)))
+
+        {:error, igniter} ->
+          igniter
+      end
+    end
+
+    defp layout_header(igniter, _path, nil), do: igniter
+
+    defp layout_header(igniter, path, {_clause, header} = found) do
+      {own_logo?, igniter} = own_logo?(igniter)
+
+      cond do
+        sha256(lf(header)) not in @phoenix_headers ->
+          left_header(igniter, path, "it is not one that this version of ehos_app recognises")
+
+        linked?(path) ->
+          left_linked(igniter, "The header in #{path}", "Phoenix")
+
+        own_logo? ->
+          left_header(igniter, path, "#{@phoenix_logo} is the application's own logo")
+
+        true ->
+          own_header(igniter, path, found)
+      end
+    end
+
+    # The header of `app/1` that links to Phoenix's site, with the text of the clause it is in, or
+    # `nil`. It is the first header of its clause, whatever comes before it. A header of another
+    # function is not on the pages that use `app/1`.
+    defp phoenix_site_header(content) do
+      Enum.find_value(app_clauses(content), fn clause ->
+        with [_before, rest] <- String.split(clause, "<header", parts: 2),
+             [inside, _after] <- String.split(rest, "</header>", parts: 2),
+             true <- String.contains?(inside, @phoenix_site) do
+          {clause, "<header" <> inside <> "</header>"}
+        else
+          _no_header_of_phoenix -> nil
+        end
+      end)
+    end
+
+    # The text of each clause of `app/1` with a `do` block, by the lines the parser gives it.
+    # Igniter found the module in this text, so it parses.
+    defp app_clauses(content) do
+      lines = String.split(content, "\n")
+
+      {_ast, clauses} =
+        content
+        |> Code.string_to_quoted!(emit_warnings: false, token_metadata: true)
+        |> Macro.prewalk([], fn
+          {:def, meta, [head | _body]} = definition, clauses ->
+            {definition, if(meta[:end] && app?(head), do: [meta | clauses], else: clauses)}
+
+          node, clauses ->
+            {node, clauses}
+        end)
+
+      for meta <- Enum.reverse(clauses) do
+        lines |> Enum.slice((meta[:line] - 1)..(meta[:end][:line] - 1)//1) |> Enum.join("\n")
+      end
+    end
+
+    defp app?({:when, _meta, [head, _guard]}), do: app?(head)
+    defp app?(head), do: match?({:app, _meta, [_assigns]}, head)
+
+    defp own_logo?(igniter) do
+      igniter = Igniter.include_existing_file(igniter, @phoenix_logo)
+      logo = file_content(igniter, @phoenix_logo)
+      {logo != "" and sha256(lf(logo)) not in @phoenix_logos, igniter}
+    end
+
+    # In the file's own line endings.
+    defp own_header(igniter, path, {clause, phoenix}) do
+      name = inspect(Igniter.Project.Module.module_name_prefix(igniter))
+      header = "layout_header.html.heex" |> render(name: name) |> String.trim()
+      header = if phoenix =~ "\r\n", do: String.replace(header, "\n", "\r\n"), else: header
+      own = String.replace(clause, phoenix, header, global: false)
+
+      Igniter.update_file(igniter, path, fn source ->
+        Rewrite.Source.update(source, :content, &String.replace(&1, clause, own, global: false))
+      end)
+    end
+
+    defp left_header(igniter, path, why) do
+      Igniter.add_notice(igniter, """
+      #{path} still links to Phoenix's site in the header of `Layouts.app/1`.
+      The installer did not replace the header: #{why}.
+      Give it the application's name, and remove what is Phoenix's: each page that uses
+      `Layouts.app/1` shows it.
+      """)
+    end
+
+    defp lf(content), do: String.replace(content, "\r\n", "\n")
 
     # `<body>` as Phoenix writes it, in the layout's own line endings. A function, not a
     # module attribute: a compiled regex cannot be stored in one under OTP 28.

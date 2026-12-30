@@ -1,0 +1,10 @@
+project: ehos_app
+kind: Fixed
+body: |-
+    `docs/phoenix.md`, the rules of Phoenix for a coding agent, says `at: 0` for a prepend to a
+      LiveView stream. Phoenix wrote `at: -1`, which appends. An upgrade corrects the line too,
+      while it is as Phoenix wrote it.
+time: 2026-12-29T22:11:53.168693+01:00
+custom:
+    Breaking: "No"
+    Issue: EmpoweredHouse/ehos-tools#1930

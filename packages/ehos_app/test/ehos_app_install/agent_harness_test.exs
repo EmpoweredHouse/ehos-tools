@@ -39,6 +39,18 @@ defmodule Mix.Tasks.EhosApp.InstallTest.AgentHarness do
   <!-- usage-rules-end -->
   """
 
+  # The operations on a stream, as Phoenix's rules list them, and with the prepend corrected.
+  @phoenix_streams """
+    - basic append of N items - `stream(socket, :messages, [new_msg])`
+    - prepend to stream - `stream(socket, :messages, [new_msg], at: -1)`
+    - deleting items - `stream_delete(socket, :messages, msg)`
+  """
+  @streams """
+    - basic append of N items - `stream(socket, :messages, [new_msg])`
+    - prepend to stream - `stream(socket, :messages, [new_msg], at: 0)`
+    - deleting items - `stream_delete(socket, :messages, msg)`
+  """
+
   # What the installer writes and never rewrites, and what it keeps a section of.
   @seeds [
     "CLAUDE.md",
@@ -159,8 +171,25 @@ defmodule Mix.Tasks.EhosApp.InstallTest.AgentHarness do
       assert item(content(igniter, "lib/test_web/AGENTS.md"), "**Phoenix's rules**") == """
              - **Phoenix's rules** for the version this project was generated with are in
                [docs/phoenix.md](../../docs/phoenix.md). Read them before changing a template, a component, a
-               LiveView or a route.\
+               LiveView or a route. On the look, the next rule wins: do not follow Phoenix's where they ask
+               for components of your own instead of daisyUI's, or for a unique design.\
              """
+    end
+
+    # `at: -1` is the default of `stream/4`, an append (ehos-tools#1930).
+    test "corrects the line of Phoenix's rules that calls an append a prepend" do
+      igniter =
+        project_with("AGENTS.md", @phoenix_agents <> @phoenix_streams) |> run_installer()
+
+      assert content(igniter, "docs/phoenix.md") == @phoenix_agents <> @streams
+    end
+
+    test "corrects that line on an upgrade, and leaves what the developer wrote beside it" do
+      own = "  - ours - `stream(socket, :rows, rows, at: -1)`\n"
+      igniter = project_with("docs/phoenix.md", @phoenix_streams <> own) |> run_installer()
+
+      assert content(igniter, "docs/phoenix.md") == @streams <> own
+      igniter |> apply_igniter!() |> run_installer() |> assert_unchanged("docs/phoenix.md")
     end
 
     test "puts the EHOS section on top of an AGENTS.md of the project's own",
@@ -611,8 +640,17 @@ defmodule Mix.Tasks.EhosApp.InstallTest.AgentHarness do
                ehosctl env create test-try --app test   # once, while it lives
                ehosctl deploy test --env test-try --manifest _build/deploy/ehos.bundle/ehos.manifest.json --preview
                ehosctl deploy test --env test-try --build latest --ref refs/heads/main
+               """,
+               """
+               ehosctl promotions test   # the id of the candidate
+               ehosctl promote test --candidate <deployment id> --env production
+               ehosctl promotions --waiting   # as the process owner: the id of the promotion
+               ehosctl approve <promotion id>
                """
              ]
+
+      # Both commands are out: the page does not wait for the issue that added them (#1923).
+      refute development =~ "ehos-tools/issues/246"
 
       assert lines_with(development, "**Promote to production**") == [
                "**Promote to production**. The process owner, someone the administrator bound `ehos.process_owner`"

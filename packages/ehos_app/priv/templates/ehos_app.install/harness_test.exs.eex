@@ -12,7 +12,7 @@ defmodule <%= inspect(@module) %> do
   # Where a doc may name another by path: the docs, the code and the CodeRabbit configuration.
   @sources @docs ++ ["lib/**/*.{ex,exs}", "test/**/*.{ex,exs}", ".coderabbit.yaml"]
 
-  # Phoenix's rules, moved here from AGENTS.md as Phoenix wrote them, are Phoenix's to size.
+  # Phoenix's rules, moved here from AGENTS.md, are Phoenix's to size.
   @budgets [
     {200, ["AGENTS.md", "README.md", "VISION.md", "lib/**/AGENTS.md", ".claude/skills/*/SKILL.md"]},
     {300, ["TESTING.md"]},
