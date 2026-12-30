@@ -1116,6 +1116,35 @@ defmodule Ehosctl.InstallTest do
       end
     end
 
+    # `kept/4` refuses `--ei` and `--no-ei` then, so neither can be the advice.
+    test "sends an installation with a database of its own to Helm for the role ei" do
+      stub_home("/home/someone")
+
+      installed = %{
+        revision: 32,
+        running: @running,
+        ei: true,
+        own_database: ["governance.database.secretName"],
+        last: %{
+          revision: 34,
+          status: "pending-upgrade",
+          description: "Preparing upgrade",
+          applied: true,
+          seal: nil,
+          ei: 34
+        }
+      }
+
+      assert {:error, :failed, message} = Ehosctl.Install.settled(installed, "acme", [])
+
+      assert [_way_out, after_rollback] = String.split(message, "After the rollback, ")
+
+      assert after_rollback ==
+               "stop the role with Helm, or run it. The page of ehosctl install says how: ehosctl " <>
+                 "cannot change an installation with a database of its own, or a Secret of its own " <>
+                 "for its database. ehosctl changed nothing."
+    end
+
     # The way out is the deployed revision, also after a later one that stopped the role.
     test "says that the deployed revision runs the role ei when an uninstall stopped" do
       stub_home("/home/someone")

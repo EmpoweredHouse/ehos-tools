@@ -622,8 +622,9 @@ defmodule Ehosctl.EiRecipients do
   defp row(name, kid, added, ends),
     do: %{"RECIPIENT" => Refusal.shown(name), "KEY" => kid, "ADDED" => added, "ENDS" => ends}
 
-  # Each recipient has the same address, the role's. The command is the one EHOS names in its own
-  # refusal `not_enabled`: `upgrade` changes nothing while the version stays.
+  # Each recipient has the same address, the role's. The command and the value of the chart are those
+  # EHOS names in its own refusal `not_enabled`: `upgrade` changes nothing while the version stays,
+  # and `install` refuses an installation with a database of its own.
   defp read_at(nil, installation) do
     off = "The installation does not run the role ei, so no recipient can read. "
 
@@ -631,11 +632,11 @@ defmodule Ehosctl.EiRecipients do
       [
         off <> "The operator turns the role on with ",
         {:command, Config.command("ehosctl install --version VERSION --ei", installation)},
-        ". VERSION is the version of EHOS that runs, which ",
+        ", or with the chart value ei.enabled. VERSION is the version of EHOS that runs, which ",
         {:command, Config.command("ehosctl versions", installation)},
         " shows."
       ],
-      off <> "The operator turns the role on with --ei."
+      off <> "The operator turns the role on with --ei, or with the chart value ei.enabled."
     )
   end
 
