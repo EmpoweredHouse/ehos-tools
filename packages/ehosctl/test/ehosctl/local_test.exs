@@ -901,6 +901,31 @@ defmodule Ehosctl.LocalTest do
       assert server[:installed]["version"] == "0.52.0"
     end
 
+    test "after an upgrade that stopped, refuses its release where another moved past it", %{
+      opts: opts,
+      ca: ca
+    } do
+      installed_tools()
+      Process.put({K3d, :presence}, :present)
+      ca_kept(opts, ca)
+      Process.put({Install, :runs}, [@running, %{@running | "version" => "0.53.0"}])
+      Process.put({Install, :last}, %{revision: 5, status: "pending-upgrade", description: ""})
+      newer = %{@running | "version" => "0.52.0"}
+
+      Process.put(
+        {Install, :stopped},
+        %{revision: 5, status: "pending-upgrade", running: newer, digest: @digest}
+      )
+
+      assert {2, _stdout, stderr} = ehosctl(~w(local start --yes), opts)
+
+      assert stderr =~
+               "Another command moved the EHOS on this computer to 0.53.0 since this one " <>
+                 "read it, and 0.52.0 is an earlier release."
+
+      refute_received {:server, _server}
+    end
+
     test "after a change that stopped and records no release, installs nothing", %{
       opts: opts,
       ca: ca

@@ -227,14 +227,47 @@ defmodule Ehosctl.Local.Start do
        ) do
     Output.progress(installing(last, stopped, release))
     wanted = Map.put(release, "digest", ending.digest || EhosRelease.image_digest(release))
+    still = fn -> still_not_behind(wanted, opts) end
 
-    with {:ok, done} <- Installing.install(wanted, parsed, opts),
+    with {:ok, done} <-
+           Installing.install(wanted, parsed, Keyword.put(opts, :before_install, still)),
          :ok <- served(opts),
          do: {:ok, done.text}
   end
 
   defp finished_with(%{running: :unknown} = last, _ending, _running, _started, _parsed_opts),
     do: {:error, :failed, no_release(last)}
+
+  # Read again once the Lease is held: another command may have moved EHOS to a later release
+  # since this one read it.
+  defp still_not_behind(wanted, opts) do
+    with {:ok, what} <- what_runs(opts), do: not_behind(wanted, what.running)
+  end
+
+  @doc """
+  `:ok` unless `wanted` is older than `running`, the release that runs as `what_runs/1` reads it
+  once the installation's Lease is held: then another command moved EHOS to a later release
+  since the caller read it, and an earlier EHOS can fail on the database that one left.
+  """
+  @spec not_behind(%{String.t() => term()}, term()) ::
+          :ok | {:error, :invalid, Ehosctl.Failure.t()}
+  def not_behind(wanted, %{"version" => _version} = running) do
+    if older?(wanted, running), do: {:error, :invalid, moved_past(wanted, running)}, else: :ok
+  end
+
+  def not_behind(_wanted, _none_or_unknown), do: :ok
+
+  defp moved_past(wanted, running),
+    do:
+      Ehosctl.Failure.new(
+        "Another command moved the EHOS on this computer to #{running["version"]} since this " <>
+          "one read it, and #{wanted["version"]} is an earlier release.",
+        reason:
+          "Migrations do not run backwards: the older code would meet the database that the " <>
+            "newer one left. ehosctl changed nothing.",
+        advice: "Move it to #{running["version"]} or a later release:",
+        to_do: ["ehosctl local upgrade"]
+      )
 
   defp installing(last, stopped, stopped),
     do:

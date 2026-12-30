@@ -94,23 +94,8 @@ defmodule Ehosctl.Local.Upgrade do
   defp current(wanted, opts) do
     with {:ok, what} <- Start.what_runs(opts),
          {:ok, running} <- running(what.running),
-         do: later_since(Start.older?(wanted, running), running, wanted)
+         do: Start.not_behind(wanted, running)
   end
-
-  defp later_since(false, _running, _wanted), do: :ok
-
-  defp later_since(true, running, wanted),
-    do:
-      {:error, :invalid,
-       Failure.new(
-         "Another command moved the EHOS on this computer to #{running["version"]} since this " <>
-           "one read it, and #{wanted["version"]} is an earlier release.",
-         reason:
-           "Migrations do not run backwards: the older code would meet the database that the " <>
-             "newer one left. ehosctl changed nothing.",
-         advice: "Move it to #{running["version"]} or a later release:",
-         to_do: ["ehosctl local upgrade"]
-       )}
 
   defp running(%{"version" => _version} = running), do: {:ok, running}
 
