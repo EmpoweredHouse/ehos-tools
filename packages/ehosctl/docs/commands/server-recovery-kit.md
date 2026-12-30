@@ -42,7 +42,8 @@ give `--force`.
 > outside a repository too.
 
 A new kit and `ehosctl server export` leave out `recovery-kits/`. So a kit does not hold an earlier
-kit.
+kit. The folder is beside `backups/`, which holds copies of the database that the keys of the kit
+open. So remove the kit from this computer when the company has it.
 
 Then do these steps:
 

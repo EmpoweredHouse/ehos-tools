@@ -158,15 +158,40 @@ defmodule Ehosctl.ServerRecoveryKitTest do
              ["installation.json", "server.tfvars.json", "terraform.tfstate"]
   end
 
-  test "writes no kit in a folder of kits that other users can open", %{kits: kits} do
+  test "writes no kit in a folder of kits that other users can open, or that is a file", %{
+    kits: kits
+  } do
     mock_cluster()
     File.mkdir_p!(kits)
     File.chmod!(kits, 0o755)
 
-    {code, "", stderr} = kit([])
-    assert code == Ehosctl.Output.code(:failed)
-    assert stderr =~ "Other users of this computer can open #{kits}."
+    assert kit([]) ==
+             {Ehosctl.Output.code(:failed), "",
+              """
+              ehosctl wrote no recovery kit.
+                Other users of this computer can open #{kits}.
+              What to do:
+                Make the folder yours alone, with mode 0700, then run the command again.
+              """}
+
     assert File.ls!(kits) == []
+
+    File.rmdir!(kits)
+    File.write!(kits, "")
+
+    assert kit([]) ==
+             {Ehosctl.Output.code(:failed), "",
+              "ehosctl cannot make #{kits}: not a directory. ehosctl wrote no recovery kit.\n"}
+  end
+
+  test "with --output, writes into a folder that other users can open", %{dir: dir} do
+    mock_cluster()
+    shared = Path.join(dir, "shared")
+    File.mkdir_p!(shared)
+    File.chmod!(shared, 0o755)
+
+    assert {0, _stdout, ""} = kit(["--output", Path.join(shared, "kit.age")])
+    assert File.exists?(Path.join(shared, "kit.age"))
   end
 
   test "with --json, names the keys and shows neither one nor its hash, and keeps age's terminal " <>

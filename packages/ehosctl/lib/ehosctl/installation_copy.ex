@@ -349,8 +349,8 @@ defmodule Ehosctl.InstallationCopy do
   receiver's public key can write the file, so what it inflates to is bounded before it is read.
   Of a recovery kit, it checks the keys and gives none of them.
 
-  The backups of EHOS's database that an export of an earlier `ehosctl` holds are left out. They
-  count towards the limits, as all that the file inflates to does.
+  The backups of EHOS's database and the recovery kits that an export of an earlier `ehosctl` holds
+  are left out. They count towards the limits, as all that the file inflates to does.
   """
   @spec unpack(binary()) :: {:ok, manifest(), [entry()]} | {:error, String.t()}
   def unpack(packed) do
