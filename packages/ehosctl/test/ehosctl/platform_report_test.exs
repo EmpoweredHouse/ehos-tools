@@ -144,7 +144,7 @@ defmodule Ehosctl.PlatformReportTest do
         {"Nodes", ~w(NAME STATE VERSION AGE),
          [
            ["ehos", "Ready", "v1.37.1+k3s1", "61d"],
-           ["second", "NotReady, DiskPressure", "v1.37.1+k3s1", "1h"]
+           ["second", "NotReady,DiskPressure", "v1.37.1+k3s1", "90m"]
          ]}
       ],
       tool_output: [{"cloud-init status", "status: done\n"}]
@@ -156,9 +156,9 @@ defmodule Ehosctl.PlatformReportTest do
                Address   203.0.113.10
 
              Nodes
-             NAME    STATE                   VERSION       AGE
-             ehos    Ready                   v1.37.1+k3s1  61d
-             second  NotReady, DiskPressure  v1.37.1+k3s1  1h
+             NAME    STATE                  VERSION       AGE
+             ehos    Ready                  v1.37.1+k3s1  61d
+             second  NotReady,DiskPressure  v1.37.1+k3s1  90m
 
              cloud-init status printed:
                status: done\
