@@ -861,7 +861,15 @@ defmodule Ehosctl.LocalTest do
       "docker", ["inspect", "--type", "container", "--format", _address, _node] ->
         {Map.get(fields, :address, "10.249.0.3") <> "\n", 0}
 
-      "docker", ["network", "inspect", "--format", _format, "k3d-ehos-local"] ->
+      # The format as Go's template reads it: `\n` as two characters, not a newline.
+      "docker",
+      [
+        "network",
+        "inspect",
+        "--format",
+        ~S({{range .Containers}}{{.Name}} {{.IPv4Address}}{{"\n"}}{{end}}),
+        "k3d-ehos-local"
+      ] ->
         {Map.get(
            fields,
            :network,

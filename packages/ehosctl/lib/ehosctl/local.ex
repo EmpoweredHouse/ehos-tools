@@ -300,7 +300,8 @@ defmodule Ehosctl.Local do
 
   # Docker lists a network's running containers only, which are the ones that hold an address.
   defp address_holder(runner, node, network, address) do
-    format = ~s({{range .Containers}}{{.Name}} {{.IPv4Address}}{{"\n"}}{{end}})
+    # ~S: Go's template reads the \n, which a newline of Elixir's would break.
+    format = ~S({{range .Containers}}{{.Name}} {{.IPv4Address}}{{"\n"}}{{end}})
 
     case runner.run("docker", ["network", "inspect", "--format", format, network]) do
       {output, 0} -> holder(output, node, address, network)
