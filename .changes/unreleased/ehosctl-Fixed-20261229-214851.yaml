@@ -1,8 +1,0 @@
-project: ehosctl
-kind: Fixed
-body: |-
-    `ehosctl install` and `ehosctl upgrade` refuse, before they change anything, an installation whose deployed Helm release gives EHOS a governance database of its own, or names a Secret of its own for that database, such as with `governance.database.cloudnativepg.enabled: false` or `governance.database.secretName`. `ehosctl` cannot keep these values yet, and dropped them without a word: EHOS could then start on a new, empty database. The refusal names the values and says what to do. The commands that change the list of external databases refuse it too.
-time: 2026-12-29T21:48:51.622934+01:00
-custom:
-    Breaking: "No"
-    Issue: EmpoweredHouse/ehos-tools#1812
