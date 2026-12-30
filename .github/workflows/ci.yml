@@ -585,8 +585,8 @@ jobs:
     if: (inputs.release && inputs.component == 'ehosctl') || (!inputs.release && github.event_name == 'workflow_dispatch')
     runs-on: ubuntu-24.04
     # With the application that `ehosctl init` makes and Docker builds, which take about 20
-    # minutes of their own.
-    timeout-minutes: 90
+    # minutes of their own, and the wait for a killed Helm, up to 35.
+    timeout-minutes: 120
     env:
       # A value no registry takes, that `ehosctl local` must not read: it is looked for below in
       # the cluster's Secrets, ConfigMaps, pods and containers.
@@ -1048,16 +1048,17 @@ jobs:
           if [ "$(wc -l < "$hits")" -ne "$before" ]; then
             echo "::error::A command in a project linked to local reached the current installation."; exit 1
           fi
-      # eh-os D-268: `up` killed once the cluster is made, and during EHOS's Helm, as Ctrl-C or a
-      # closed terminal kills it: the BEAM runs Helm in a process group of its own, so Helm goes on
-      # and installs EHOS, and nobody is invited. Each next `up` goes on, and the last finishes,
-      # with local and its CA kept for `login`. Each point is a line of ehos_platform's progress
-      # that `up` prints on stderr as it goes. ehosctl gives Helm 31 minutes after a kill, so the
-      # run waits for Helm itself to end, at most 15 minutes, which this chart needs, and for the
-      # Lease of the killed run, which ends 120 seconds after its last renewal. Killed during its
-      # Helm, `up` must leave EHOS deployed, so the third `up` finds it running.
+      # eh-os D-268: `up` killed once the cluster is made, and during EHOS's Helm, with nobody
+      # invited. Each next `up` goes on, and the last finishes, with local and its CA kept for
+      # `login`. Each point is a line of ehos_platform's progress that `up` prints on stderr as it
+      # goes. The run waits for any Helm left to end, at most 15 minutes, which this chart needs,
+      # and for the Lease of the killed run, which ends 120 seconds after its last renewal.
+      # Helm may outlive the kill and deploy EHOS: the next `up` then finds EHOS running. Or it dies
+      # with `up` (run 52831025210), and its revision stays pending: no Helm can then be told to
+      # have stopped, so the next `up` refuses until Helm's longest run has passed, and names the
+      # time. The run waits until then, and the last `up` ends the change.
       - name: A second cluster, with ehosctl local up killed twice
-        timeout-minutes: 45
+        timeout-minutes: 60
         env:
           MISE_GITHUB_TOKEN: ${{ github.token }}
         shell: bash
@@ -1094,14 +1095,26 @@ jobs:
               sleep 2
             done
             (( SECONDS - killed >= 125 )) || sleep $((125 - (SECONDS - killed)))
-            if [ "$point" = helming ]; then
-              case " $(releases) " in
-                *" deployed "*) ;;
-                *) echo "::error::Helm ended without deploying EHOS: $(releases)"; exit 1 ;;
-              esac
-            fi
             echo "Killed local up at the point $point. Helm's revisions of EHOS once its Helm ended: $(releases)" | tee -a "$GITHUB_STEP_SUMMARY"
           done
+          case " $(releases) " in
+            *" deployed "*) echo "Helm outlived the kill and deployed EHOS." | tee -a "$GITHUB_STEP_SUMMARY" ;;
+            *" pending-install "*)
+              if ehosctl local up --yes --email "$EMAIL" > "$RUNNER_TEMP/up-early" 2>&1; then
+                cat "$RUNNER_TEMP/up-early"; echo "::error::local up went on while the killed Helm's revision was pending."; exit 1
+              fi
+              cat "$RUNNER_TEMP/up-early"
+              until=$(grep -oE 'may still run until [0-9]{2}:[0-9]{2} UTC on [0-9]+ [A-Za-z]+ [0-9]{4}' "$RUNNER_TEMP/up-early" |
+                sed -E 's/may still run until ([0-9:]+) UTC on (.*)/\2 \1 UTC/' || true)
+              test -n "$until" || { echo "::error::local up did not say until when the killed Helm may run."; exit 1; }
+              case " $(releases) " in *" pending-install "*) ;; *) echo "::error::The refused local up changed Helm's revisions: $(releases)"; exit 1 ;; esac
+              wait=$(( $(date -d "$until" +%s) - $(date +%s) + 5 ))
+              (( wait <= 2100 )) || { echo "::error::local up names $until, more than 35 minutes away."; exit 1; }
+              echo "Helm died with local up; its revision is pending until $until." | tee -a "$GITHUB_STEP_SUMMARY"
+              (( wait <= 0 )) || sleep "$wait"
+              ;;
+            *) echo "::error::After the kill during Helm, Helm's revisions of EHOS are: $(releases)"; exit 1 ;;
+          esac
           ehosctl local up --yes --email "$EMAIL" 2>&1 | tee "$RUNNER_TEMP/up-last"
           curl --fail --silent --show-error --cacert ~/.ehos/local/ca.crt "$URL/.well-known/openid-configuration" > /dev/null
           jq -e '.installations.local.ca | type == "string"' ~/.config/ehosctl/config.json > /dev/null ||
