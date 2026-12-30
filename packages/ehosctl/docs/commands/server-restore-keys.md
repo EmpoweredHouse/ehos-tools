@@ -175,9 +175,12 @@ key, look for that key in another kit.
 
 The pods of the role can then be the only place that still has the key that EHOS took last. The key goes
 with them if you stop or restart the role, or if you run `ehosctl install`, `ehosctl upgrade` or
-`helm upgrade`. A value that EHOS cannot read counts as no key: EHOS needs at least 32 bytes, without the
-spaces and line breaks around them. First copy the key. Log in to the server, and run these commands
-there. They take no key off the server.
+`helm upgrade`. A command that changes the
+[list of databases outside the installation](add-database.md#what-the-command-does) installs EHOS again, so
+the key goes then too. A value that EHOS cannot read counts as no key: EHOS needs at least 32 bytes,
+without the spaces and line breaks around them.
+
+First copy the key. Log in to the server, and run these commands there. They take no key off the server.
 
 ```sh
 uid=$(sudo k3s kubectl -n ehos-system get pods -l app.kubernetes.io/name=ehos,app.kubernetes.io/component=ei --field-selector=status.phase=Running -o jsonpath='{.items[0].metadata.uid}')

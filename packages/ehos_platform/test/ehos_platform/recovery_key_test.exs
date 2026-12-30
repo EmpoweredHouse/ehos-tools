@@ -452,7 +452,8 @@ defmodule EhosPlatform.RecoveryKeyTest do
   defp runs(why),
     do:
       "run `ehosctl install`, `ehosctl upgrade`, or a `helm upgrade` that names no Secret with the " <>
-        "key: #{why} Do not stop or restart the role: its pods can hold the last copy of the key. " <>
+        "key: #{why} The same is true for a command that changes the list of databases outside the " <>
+        "installation. Do not stop or restart the role: its pods can hold the last copy of the key. " <>
         "The page of `ehosctl server restore-keys` says how to copy it."
 
   defp chart_secrets,

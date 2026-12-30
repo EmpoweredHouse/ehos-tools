@@ -366,7 +366,8 @@ defmodule Ehosctl.ServerRestoreKeys do
       else:
         "The pods of the role ei can be the only place that still has it. Copy it from there " <>
           "first, as the page of this command says. Before that, do not stop or restart the " <>
-          "role, and do not run `ehosctl install`, `ehosctl upgrade` or `helm upgrade`."
+          "role, and do not run `ehosctl install`, `ehosctl upgrade` or `helm upgrade`. Do not " <>
+          "change the list of databases outside the installation either."
   end
 
   defp key?(%{data: %{"key" => key}}), do: RecoveryKey.pseudonym?(key)
