@@ -123,6 +123,10 @@ release, and a migration cannot be undone.
   Kubernetes. Make the cluster again with `ehosctl local down` and `ehosctl local up`.
 - The release does not name the oldest Kubernetes that it runs on.
 
+If an earlier move to a later release stopped before it ended, such as when your computer
+stopped, the database can be at that release. Then `upgrade` refuses a release earlier than that
+one too, and ends the move with that release or a later one.
+
 If the release runs already, `upgrade` changes nothing. If an earlier `ehosctl` made the cluster,
 `upgrade` warns you that the cluster lacks something that this `ehosctl` adds, and continues.
 

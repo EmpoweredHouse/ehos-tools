@@ -938,7 +938,9 @@ jobs:
           docker ps --all --filter name=k3d-ehos-local --format '{{.Names}}' | xargs docker inspect --format '{{.Name}} {{.State.Status}} {{with index .NetworkSettings.Networks "k3d-ehos-local"}}{{.IPAddress}} fixed={{with .IPAMConfig}}{{.IPv4Address}}{{end}}{{end}}' | tee -a "$GITHUB_STEP_SUMMARY"
           ehosctl local stop
       - name: ehosctl local down
+        shell: bash
         run: |
+          set -euo pipefail
           ehosctl local down --yes | tee "$RUNNER_TEMP/down"
           if docker ps --all --quiet --filter name=k3d-ehos-local | grep --quiet .; then
             echo "::error::Containers of ehos-local are left after down."; exit 1
