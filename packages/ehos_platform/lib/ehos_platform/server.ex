@@ -44,6 +44,7 @@ defmodule EhosPlatform.Server do
   alias EhosPlatform.CommandRunnerImpl
   alias EhosPlatform.Env
   alias EhosPlatform.Failure
+  alias EhosPlatform.Install
   alias EhosPlatform.PrivateFile
   alias EhosPlatform.PublicAddressImpl
   alias EhosPlatform.RecoveryCheck
@@ -1470,7 +1471,7 @@ defmodule EhosPlatform.Server do
   defp nodes(printed, now) do
     if String.ends_with?(String.trim_trailing(printed), @no_answer),
       do: {[], [{"kubectl get nodes", printed}]},
-      else: node_table(printed |> json() |> Jason.decode(), printed, now)
+      else: node_table(Install.object_in(printed), printed, now)
   end
 
   defp node_table({:ok, %{"items" => items}}, _printed, now) when is_list(items) do
@@ -1480,50 +1481,84 @@ defmodule EhosPlatform.Server do
 
   defp node_table(_unread, printed, _now), do: {[], [{"kubectl get nodes", printed}]}
 
+  # A field of an unexpected shape reads as "not read", rather than stopping the command.
   defp node_row(node, now) do
+    metadata = map_at(node, "metadata")
+    status = map_at(node, "status")
+
     [
-      text(get_in(node, ["metadata", "name"])),
-      node_state(node),
-      text(get_in(node, ["status", "nodeInfo", "kubeletVersion"])),
-      age(get_in(node, ["metadata", "creationTimestamp"]), now)
+      text(metadata["name"]),
+      node_state(status, map_at(node, "spec")),
+      text(map_at(status, "nodeInfo")["kubeletVersion"]),
+      age(metadata["creationTimestamp"], now)
     ]
   end
 
-  # As `kubectl get nodes` reads a node: Ready, NotReady or Unknown by its condition Ready, then
-  # each other condition that holds, as DiskPressure, and SchedulingDisabled when the node is
-  # cordoned.
-  defp node_state(node) do
-    conditions = for %{"type" => type} = condition <- conditions(node), do: {type, condition}
-    {ready, others} = Enum.split_with(conditions, &match?({"Ready", _condition}, &1))
-    held = for {type, %{"status" => "True"}} <- others, is_binary(type), do: type
-    cordoned = if get_in(node, ["spec", "unschedulable"]) == true, do: ["SchedulingDisabled"]
-
-    Enum.join([ready(ready) | held ++ List.wrap(cordoned)], ", ")
+  defp map_at(map, key) do
+    case map[key] do
+      %{} = value -> value
+      _other -> %{}
+    end
   end
 
-  defp conditions(%{"status" => %{"conditions" => conditions}}) when is_list(conditions),
-    do: conditions
+  # kubectl's own state of a node: Ready when its condition Ready holds, NotReady when it does
+  # not or is unknown, Unknown when the node has none, and SchedulingDisabled after it when the
+  # node is cordoned. ehosctl adds after it each other condition that holds, as DiskPressure,
+  # which kubectl leaves out.
+  defp node_state(status, spec) do
+    conditions =
+      for %{"type" => type} = condition <- List.wrap(status["conditions"]),
+          is_binary(type),
+          do: {type, condition["status"]}
 
-  defp conditions(_node), do: []
+    ready =
+      case List.keyfind(conditions, "Ready", 0) do
+        {"Ready", "True"} -> "Ready"
+        {"Ready", _other} -> "NotReady"
+        nil -> "Unknown"
+      end
 
-  defp ready([{"Ready", %{"status" => "True"}} | _rest]), do: "Ready"
-  defp ready([{"Ready", %{"status" => "False"}} | _rest]), do: "NotReady"
-  defp ready(_unknown), do: "Unknown"
+    cordoned = if spec["unschedulable"] == true, do: ["SchedulingDisabled"], else: []
+    held = for {type, "True"} <- conditions, type != "Ready", do: type
 
-  # As kubectl's age, in the largest whole unit, by this machine's clock.
+    Enum.join([ready | cordoned ++ held], ",")
+  end
+
   defp age(created, now) when is_binary(created) do
     case DateTime.from_iso8601(created) do
-      {:ok, created, _offset} -> duration(DateTime.diff(now, created))
+      {:ok, created, _offset} -> human_duration(DateTime.diff(now, created))
       {:error, _reason} -> "not read"
     end
   end
 
   defp age(_created, _now), do: "not read"
 
-  defp duration(seconds) when seconds >= 2 * 86_400, do: "#{div(seconds, 86_400)}d"
-  defp duration(seconds) when seconds >= 3600, do: "#{div(seconds, 3600)}h"
-  defp duration(seconds) when seconds >= 60, do: "#{div(seconds, 60)}m"
-  defp duration(seconds), do: "#{max(seconds, 0)}s"
+  # kubectl's age, as `HumanDuration` in Kubernetes' apimachinery writes it: precise while it is
+  # short, coarser as it grows. A creation ahead of this machine's clock reads as 0s.
+  defp human_duration(seconds) when seconds < 0, do: "0s"
+  defp human_duration(seconds) when seconds < 120, do: "#{seconds}s"
+  defp human_duration(seconds) when seconds < 600, do: units(seconds, 60, "m", 1, "s")
+  defp human_duration(seconds) when seconds < 3 * 3600, do: "#{div(seconds, 60)}m"
+  defp human_duration(seconds) when seconds < 8 * 3600, do: units(seconds, 3600, "h", 60, "m")
+  defp human_duration(seconds) when seconds < 48 * 3600, do: "#{div(seconds, 3600)}h"
+
+  defp human_duration(seconds) when seconds < 8 * 86_400,
+    do: units(seconds, 86_400, "d", 3600, "h")
+
+  defp human_duration(seconds) when seconds < 2 * 365 * 86_400, do: "#{div(seconds, 86_400)}d"
+
+  defp human_duration(seconds) when seconds < 8 * 365 * 86_400,
+    do: units(div(seconds, 86_400), 365, "y", 1, "d")
+
+  defp human_duration(seconds), do: "#{div(seconds, 365 * 86_400)}y"
+
+  # The whole `big` units and the whole `small` units left over, the second left out when 0.
+  defp units(count, big, big_unit, small, small_unit) do
+    case div(rem(count, big), small) do
+      0 -> "#{div(count, big)}#{big_unit}"
+      rest -> "#{div(count, big)}#{big_unit}#{rest}#{small_unit}"
+    end
+  end
 
   defp text(value) when is_binary(value) and value != "", do: value
   defp text(_value), do: "not read"

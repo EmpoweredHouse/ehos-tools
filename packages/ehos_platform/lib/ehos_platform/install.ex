@@ -4413,10 +4413,16 @@ defmodule EhosPlatform.Install do
     end
   end
 
-  # The JSON object kubectl printed, indented over many lines, from the first line that starts
-  # with `{` to the last that ends with `}`: the runner merges stderr, so a warning can come
-  # before or after it.
-  defp object_in(output) do
+  @doc ~S"""
+  Decodes the JSON object kubectl printed, indented over many lines, from the first line that
+  starts with `{` to the last that ends with `}`: the runner merges stderr, so a warning can come
+  before or after it. It decodes once, whatever the size of the output.
+
+      iex> EhosPlatform.Install.object_in("Warning: deprecated\n{\n  \"items\": []\n}\n")
+      {:ok, %{"items" => []}}
+  """
+  @spec object_in(String.t()) :: {:ok, term()} | {:error, Jason.DecodeError.t()}
+  def object_in(output) do
     output
     |> String.split("\n")
     |> Enum.drop_while(&(not String.starts_with?(&1, "{")))

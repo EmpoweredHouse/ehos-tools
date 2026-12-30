@@ -6101,11 +6101,22 @@ defmodule EhosPlatform.ServerTest do
                }
 
       # A shell's startup file can print a line of its own, or a carriage return.
-      assert %Report{values: [{"CPU", "2, load 1 2 3 (1, 5 and 15 minutes)"}, _memory, _refused]} =
-               Server.status_report(
-                 "cpus 2\n  \r\nload 1 2 3\n---\nstatus: done\n---\nNAME\n",
-                 @now
-               )
+      assert Server.status_report(
+               "cpus 2\n  \r\nload 1 2 3\n---\nstatus: done\n---\nNAME\n",
+               @now
+             ) ==
+               %Report{
+                 outcome: "",
+                 values: [
+                   {"CPU", "2, load 1 2 3 (1, 5 and 15 minutes)"},
+                   {"Memory", "not read"},
+                   {"Refused connections", "not read"}
+                 ],
+                 tool_output: [
+                   {"cloud-init status", "status: done\n"},
+                   {"kubectl get nodes", "NAME\n"}
+                 ]
+               }
 
       # eh-os D-229: none, and the bound of all addresses together, which Traefik logs as
       # loopback's.
@@ -6125,9 +6136,9 @@ defmodule EhosPlatform.ServerTest do
                %Report{outcome: "", tool_output: [{"the status script", "Welcome\n"}]}
     end
 
-    test "gives each node's state as kubectl reads it, and its age" do
+    test "gives each node's state as kubectl reads it, with each other condition that holds" do
       printed =
-        "W1230 12:00:00.000000 1 warnings.go:70] a warning kubectl printed beside its nodes\n" <>
+        "Warning: v1 ComponentStatus is deprecated in v1.19+\n" <>
           nodes_json([
             node("ip-10-0-0-1.eu-central-1.compute.internal", "2026-12-30T11:59:30Z",
               ready: "True"
@@ -6135,18 +6146,68 @@ defmodule EhosPlatform.ServerTest do
             node("second", "2026-12-30T10:30:00Z", ready: "False", pressure: "DiskPressure"),
             node("third", "2026-12-28T12:00:00Z", ready: "Unknown")
             |> put_in(["spec"], %{"unschedulable" => true}),
-            node("fourth", "2026-12-26T12:00:00Z", [])
+            node("fourth", "2026-12-26T12:00:00Z", []),
+            node("fifth", "2026-12-25T07:00:00Z", ready: "True", pressure: "MemoryPressure"),
+            # Of a shape Kubernetes never gives, as from a server that is not what it seems.
+            %{"metadata" => "x", "spec" => [1], "status" => %{"conditions" => "y"}}
           ])
 
-      assert %Report{tables: [{"Nodes", ~w(NAME STATE VERSION AGE), rows}], tool_output: [_boot]} =
-               Server.status_report("---\nstatus: done\n---\n" <> printed, @now)
+      assert Server.status_report("---\nstatus: done\n---\n" <> printed, @now) ==
+               %Report{
+                 outcome: "",
+                 values: [
+                   {"CPU", "not read"},
+                   {"Memory", "not read"},
+                   {"Refused connections", "not read"}
+                 ],
+                 tables: [
+                   {"Nodes", ~w(NAME STATE VERSION AGE),
+                    [
+                      [
+                        "ip-10-0-0-1.eu-central-1.compute.internal",
+                        "Ready",
+                        "v1.37.1+k3s1",
+                        "30s"
+                      ],
+                      ["second", "NotReady,DiskPressure", "v1.37.1+k3s1", "90m"],
+                      ["third", "NotReady,SchedulingDisabled", "v1.37.1+k3s1", "2d"],
+                      ["fourth", "Unknown", "v1.37.1+k3s1", "4d"],
+                      ["fifth", "Ready,MemoryPressure", "v1.37.1+k3s1", "5d5h"],
+                      ["not read", "Unknown", "not read", "not read"]
+                    ]}
+                 ],
+                 tool_output: [{"cloud-init status", "status: done\n"}]
+               }
+    end
 
-      assert rows == [
-               ["ip-10-0-0-1.eu-central-1.compute.internal", "Ready", "v1.37.1+k3s1", "30s"],
-               ["second", "NotReady, DiskPressure", "v1.37.1+k3s1", "1h"],
-               ["third", "Unknown, SchedulingDisabled", "v1.37.1+k3s1", "2d"],
-               ["fourth", "Unknown", "v1.37.1+k3s1", "4d"]
-             ]
+    test "gives each node's age as kubectl writes it" do
+      for {seconds, age} <- [
+            {-30, "0s"},
+            {0, "0s"},
+            {119, "119s"},
+            {120, "2m"},
+            {150, "2m30s"},
+            {599, "9m59s"},
+            {600, "10m"},
+            {3 * 3600 - 1, "179m"},
+            {3 * 3600, "3h"},
+            {3 * 3600 + 60, "3h1m"},
+            {8 * 3600, "8h"},
+            {48 * 3600 - 1, "47h"},
+            {48 * 3600, "2d"},
+            {4 * 86_400 + 5 * 3600, "4d5h"},
+            {8 * 86_400, "8d"},
+            {729 * 86_400, "729d"},
+            {730 * 86_400, "2y"},
+            {800 * 86_400, "2y70d"},
+            {8 * 365 * 86_400, "8y"}
+          ] do
+        created = @now |> DateTime.add(-seconds) |> DateTime.to_iso8601()
+        printed = nodes_json([node("ehos", created, ready: "True")])
+
+        assert %Report{tables: [{"Nodes", _columns, [["ehos", "Ready", _version, ^age]]}]} =
+                 Server.status_report("---\nstatus: done\n---\n" <> printed, @now)
+      end
     end
 
     test "gives what kubectl printed in place of the nodes when Kubernetes does not answer" do
