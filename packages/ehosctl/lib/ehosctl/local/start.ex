@@ -210,7 +210,7 @@ defmodule Ehosctl.Local.Start do
     url = Local.url() <> "/.well-known/openid-configuration"
 
     case Ehosctl.HTTP.current().request(:get, url, nil, :none,
-           ca: ca,
+           ca: {Local.installation(), ca},
            public: true,
            timeout: 5_000
          ) do

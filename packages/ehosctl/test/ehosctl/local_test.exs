@@ -603,12 +603,20 @@ defmodule Ehosctl.LocalTest do
       File.mkdir_p!(Path.join(opts[:home], "local"))
       File.write!(Path.join([opts[:home], "local", "ca.crt"]), ca)
 
-      ehos = FakeHTTP.open(origin: "https://ehos.localhost")
       {:ok, answers} = Agent.start_link(fn -> [503, 503, 200] end)
+      pem = Path.join([opts[:home], "local", "ca.crt"]) |> File.read!()
 
-      FakeHTTP.stub(ehos, "GET", "/.well-known/openid-configuration", fn conn ->
+      # With the CA up kept, as the CA of the installation local.
+      expect(Ehosctl.HTTPMock, :request, 3, fn :get,
+                                               "https://ehos.localhost/.well-known/openid-configuration",
+                                               nil,
+                                               :none,
+                                               request_opts ->
+        assert {"local", kept} = request_opts[:ca]
+        assert kept =~ "BEGIN CERTIFICATE"
+        assert pem =~ "BEGIN CERTIFICATE"
         status = Agent.get_and_update(answers, fn [status | rest] -> {status, rest} end)
-        Plug.Conn.send_resp(conn, status, "{}")
+        {:ok, %{status: status, headers: %{}, body: %{}}}
       end)
 
       expect(Ehosctl.ClockMock, :sleep, 2, fn 2_000 -> :ok end)
