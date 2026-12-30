@@ -28,8 +28,7 @@ It has a dash for each underscore in the name of the project: the project `field
 
 ## Prerequisites
 
-- A checkout of [eh-os](https://github.com/EmpoweredHouse/eh-os), which is a private repository:
-  your GitHub account must be able to read it.
+- A checkout of [eh-os](https://github.com/EmpoweredHouse/eh-os), which is a public repository.
 - The tools that the
   [DEVELOPMENT.md of eh-os](https://github.com/EmpoweredHouse/eh-os/blob/main/docs/DEVELOPMENT.md),
   "Once per machine", names: Docker, and the tools that asdf installs, k3d among them. Run

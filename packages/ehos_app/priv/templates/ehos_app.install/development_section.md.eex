@@ -276,9 +276,16 @@ Without it **Approvals** does not list the promotion for them, though the applic
 promotions page still shows it and its review says what is missing. Keep the environment alive until
 the promotion is approved: a candidate whose environment expires is no longer one, and its promotion
 is withdrawn. Production's deployment is decided from the same image and manifest, against
-production's own data and secrets. `ehosctl promote` and `approve` come with
-[EmpoweredHouse/ehos-tools#246](https://github.com/EmpoweredHouse/ehos-tools/issues/246);
-`ehosctl deploy --env production` is refused, `promotion_required`.
+production's own data and secrets. `ehosctl deploy --env production` is refused, `promotion_required`.
+From a terminal, `promote` sends the request at once. `approve` prints the review, asks to confirm, and waits until
+production's deployment is active. With `ehos.process_owner` alone, a person cannot read it, and `approve` does not wait:
+
+```sh
+ehosctl promotions <%= @ehos_name %>   # the id of the candidate
+ehosctl promote <%= @ehos_name %> --candidate <deployment id> --env production
+ehosctl promotions --waiting   # as the process owner: the id of the promotion
+ehosctl approve <promotion id>
+```
 
 - **`--preview`** deploys nothing, and takes the manifest alone: EHOS checks the image when it
   is deployed. It shows what the deployment would change, the capabilities and roles it adds or

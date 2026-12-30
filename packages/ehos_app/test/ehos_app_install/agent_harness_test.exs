@@ -639,8 +639,17 @@ defmodule Mix.Tasks.EhosApp.InstallTest.AgentHarness do
                ehosctl env create test-try --app test   # once, while it lives
                ehosctl deploy test --env test-try --manifest _build/deploy/ehos.bundle/ehos.manifest.json --preview
                ehosctl deploy test --env test-try --build latest --ref refs/heads/main
+               """,
+               """
+               ehosctl promotions test   # the id of the candidate
+               ehosctl promote test --candidate <deployment id> --env production
+               ehosctl promotions --waiting   # as the process owner: the id of the promotion
+               ehosctl approve <promotion id>
                """
              ]
+
+      # Both commands are out: the page does not wait for the issue that added them (#1923).
+      refute development =~ "ehos-tools/issues/246"
 
       assert lines_with(development, "**Promote to production**") == [
                "**Promote to production**. The process owner, someone the administrator bound `ehos.process_owner`"
