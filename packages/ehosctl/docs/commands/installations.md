@@ -9,7 +9,7 @@ defines the words of this page.
 ```sh
 ehosctl installations list
 ehosctl installations use staging
-ehosctl installations remove local
+ehosctl installations remove office
 ehosctl link --installation staging
 ```
 
@@ -24,6 +24,9 @@ A governed command talks to the first installation in this list:
 4. the installation that the project of the current directory is linked to (see
    [Link a project to an installation](#link-a-project-to-an-installation));
 5. the current installation.
+
+The installation `local`, the EHOS that [`ehosctl local`](local.md) runs on this computer, is
+never the current installation. A command reaches it only from the first, second or fourth item.
 
 A platform command (`ehosctl server`, `install`, `upgrade`) uses the same order, without
 `EHOSCTL_URL`. If no installation is named, linked or current, it uses the only installation that
@@ -41,7 +44,7 @@ installation.
 ```text
 Installation: staging (https://ehos.staging.example.com), from EHOSCTL_INSTALLATION
 Installation: office (https://ehos.office.example.com), from this project, for the application shop
-Installation: local (https://ehos.localhost), the current installation
+Installation: acme (https://ehos.acme.example.com), the current installation
 This project has no link to an installation; `ehosctl link` makes one.
 Installation: office, the only server on this computer
 ```

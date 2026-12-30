@@ -7,6 +7,8 @@ consulted: []
 
 # T-07 · `ehosctl` keeps installations as named contexts, one current, in a JSON file in `~/.config/ehosctl`
 
+Amended by [eh-os D-268](https://github.com/EmpoweredHouse/eh-os/blob/main/docs/adr/0268-ehosctl-local-runs-a-released-ehos-in-a-k3d-cluster-of-its-own-on-a-person-s-computer-with-the-code-that-mix-ehos-cluster-uses.md): the installation `local`, the EHOS that `ehosctl local` runs at `https://ehos.localhost`, is never the current one. A sign-in to it does not make it current, and a command reaches it only through `--installation`, `EHOSCTL_INSTALLATION` or a project's link. `ehosctl login` proposes `local` for that address alone, and `localhost` for any other address on the computer.
+
 ## Context and problem statement
 
 Every governed command of `ehosctl` (eh-os D-87) talks to one installation of EHOS. A developer

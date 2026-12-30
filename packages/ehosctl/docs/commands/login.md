@@ -32,10 +32,11 @@ console also shows. `ehosctl` makes a name from the host instead in these cases:
   letters, digits and dashes, and starts with a letter.
 - Another installation on this machine has that name.
 
-From the host, `ehos.staging.example.com` is `staging`, and this machine is `local`. If another
-installation on this machine has that name too, `ehosctl` refuses: give `--installation`. An
-installation that `ehosctl` knows already keeps its name. The installation becomes the current
-installation.
+From the host, `ehos.staging.example.com` is `staging`. `https://ehos.localhost`, the EHOS that
+[`ehosctl local`](local.md) runs on this computer, is `local`. Any other address on this computer
+is `localhost`. If another installation on this machine has that name too, `ehosctl` refuses: give
+`--installation`. An installation that `ehosctl` knows already keeps its name. The installation
+becomes the current installation, but `local` never does.
 
 If you keep an installation under another name than its own, each sign-in tells you its own
 name, on the line `Its own name` under the outcome.
