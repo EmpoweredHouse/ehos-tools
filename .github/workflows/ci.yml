@@ -642,11 +642,16 @@ jobs:
       # pull credential (`.auths[].auth`), and in base64 twice and gzip in Helm's record of a
       # release, which holds the values: each is decoded as far as it goes before the search.
       - name: GHCR_TOKEN reached nothing in the cluster
+        shell: bash
         run: |
           kube="docker exec k3d-ehos-local-server-0 kubectl"
           $kube get secrets --all-namespaces -o json > "$RUNNER_TEMP/secrets.json"
           pull=$(jq '[.items[] | select(.type == "kubernetes.io/dockerconfigjson" or .type == "kubernetes.io/dockercfg")] | length' "$RUNNER_TEMP/secrets.json")
           echo "Pull credentials in the cluster: $pull" | tee -a "$GITHUB_STEP_SUMMARY"
+          # The images of EHOS are public, and `local up` installs without a pull credential.
+          if [ "$pull" -ne 0 ]; then
+            echo "::error::ehos-local holds $pull pull credentials."; exit 1
+          fi
           {
             jq -r '.items[].data // {} | .[]' "$RUNNER_TEMP/secrets.json" | while read -r value; do
               echo "$value" | base64 -d; echo
@@ -663,6 +668,13 @@ jobs:
             docker ps --all --quiet --filter name=k3d-ehos-local | xargs docker inspect
             docker exec k3d-ehos-local-server-0 cat /etc/rancher/k3s/registries.yaml || true
           } > "$RUNNER_TEMP/cluster.txt"
+          # An `auth` of a Docker configuration in any other shape, such as an Opaque Secret's.
+          { grep -oE '"auth" *: *"[A-Za-z0-9+/=]+"' "$RUNNER_TEMP/cluster.txt" || true; } |
+            sed -E 's/.*"([^"]+)"$/\1/' |
+            while read -r value; do
+              echo "$value" | base64 -d; echo
+            done > "$RUNNER_TEMP/auths.txt"
+          cat "$RUNNER_TEMP/auths.txt" >> "$RUNNER_TEMP/cluster.txt"
           # The search must find what it looks for: Helm's record of EHOS is among what was read.
           grep --quiet --fixed-strings '"name":"ehos"' "$RUNNER_TEMP/cluster.txt"
           if grep --quiet --fixed-strings "$GHCR_TOKEN" "$RUNNER_TEMP/cluster.txt"; then

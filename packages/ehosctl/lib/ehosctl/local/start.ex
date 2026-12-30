@@ -157,34 +157,40 @@ defmodule Ehosctl.Local.Start do
     with {:ok, done} <- Installing.install(release(running), parsed, opts), do: {:ok, done.text}
   end
 
-  # The API server answers before EHOS's pods are ready again, and Traefik before them: EHOS
-  # runs once each Deployment of the cluster is available, as `ehosctl local up` waits for.
+  # The API server answers before EHOS's pods are ready again, and before Traefik's, which
+  # serves EHOS's address: EHOS runs once each of their Deployments is available. Their
+  # namespaces alone, so that an application deployed here that does not start never holds the
+  # start. kubectl's timeout counts for each Deployment.
+  @namespaces ~w(ehos-ingress ehos-system)
   @ready_timeout "5m"
 
   defp answering(opts) do
     Output.progress("Waiting until EHOS is ready")
+    Enum.reduce_while(@namespaces, :ok, fn namespace, :ok -> ready(namespace, opts) end)
+  end
 
+  defp ready(namespace, opts) do
     args =
       EhosPlatform.K3d.kubectl_args(Local.cluster(opts), [
         "wait",
         "--for=condition=Available",
         "deployment",
         "--all",
-        "--all-namespaces",
+        "--namespace",
+        namespace,
         "--timeout=#{@ready_timeout}"
       ])
 
     case Local.runner(opts).run("kubectl", args) do
-      {_output, 0} -> :ok
-      {output, _status} when is_binary(output) -> {:error, :failed, not_ready(output)}
-      {:error, :not_found} -> {:error, :failed, not_ready(nil)}
+      {_output, 0} -> {:cont, :ok}
+      {output, _status} when is_binary(output) -> {:halt, {:error, :failed, not_ready(output)}}
+      {:error, :not_found} -> {:halt, {:error, :failed, not_ready(nil)}}
     end
   end
 
   defp not_ready(output),
     do:
-      Ehosctl.Failure.new(
-        "The cluster ehos-local started, but EHOS was not ready within 5 minutes.",
+      Ehosctl.Failure.new("The cluster ehos-local started, but EHOS did not become ready.",
         tool_output: if(output, do: [{"kubectl", output}], else: []),
         advice: "See which of EHOS's pods do not run:",
         to_do: ["ehosctl local status"]

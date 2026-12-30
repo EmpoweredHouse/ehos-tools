@@ -162,9 +162,21 @@ defmodule Ehosctl.Local do
            "name=^k3d-ehos-local-"
          ]) do
       {output, 0} -> containers(String.trim(output))
-      {_output, _status} -> :absent
+      # Not :absent, after which `down` would delete the files of a cluster that may run.
+      failed -> {:error, :failed, docker_failed(failed)}
     end
   end
+
+  defp docker_failed({output, status}) when is_binary(output),
+    do:
+      Ehosctl.Failure.new(
+        "docker ps failed with exit status #{status}, so ehosctl cannot tell whether the " <>
+          "cluster ehos-local is there. ehosctl changed nothing.",
+        tool_output: [{"docker", output}]
+      )
+
+  defp docker_failed({:error, :not_found}),
+    do: Ehosctl.Failure.new("ehosctl cannot find docker. ehosctl changed nothing.")
 
   defp containers(""), do: :absent
 

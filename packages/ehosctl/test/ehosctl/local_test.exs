@@ -485,7 +485,7 @@ defmodule Ehosctl.LocalTest do
       assert {0, stdout, _stderr} = ehosctl(~w(local up), opts)
       assert_received {:start, "ehos-local"}
       refute_received {:server, _server}
-      assert stdout == "· ehosctl started the cluster ehos-local, and installed nothing.\n"
+      assert stdout == "· The cluster ehos-local runs, and ehosctl installed nothing on it.\n"
     end
 
     test "on a cluster older than the release needs, changes nothing and says to make it again",
@@ -556,7 +556,8 @@ defmodule Ehosctl.LocalTest do
       refute_received {:start, _name}
     end
 
-    test "says EHOS is not ready when its Deployments are not available in time", %{opts: opts} do
+    test "says EHOS is not ready when its Deployments are not available in time, and waits for EHOS's alone",
+         %{opts: opts} do
       installed_tools()
       Process.put({K3d, :presence}, :present)
       Process.put({Install, :running}, @running)
@@ -566,8 +567,21 @@ defmodule Ehosctl.LocalTest do
       })
 
       assert {1, "", stderr} = ehosctl(~w(local start), opts)
-      assert stderr =~ "The cluster ehos-local started, but EHOS was not ready within 5 minutes."
+      assert stderr =~ "The cluster ehos-local started, but EHOS did not become ready."
       assert stderr =~ "timed out waiting for the condition on deployments/ehos-gateway"
+
+      assert_received {:wait,
+                       [
+                         "wait",
+                         "--for=condition=Available",
+                         "deployment",
+                         "--all",
+                         "--namespace",
+                         "ehos-ingress",
+                         "--timeout=5m"
+                       ]}
+
+      refute_received {:wait, _args}
       assert stderr =~ "ehosctl local status"
     end
 
@@ -667,6 +681,19 @@ defmodule Ehosctl.LocalTest do
       {:ok, config} = Config.link(config, "github.com/acme/shop", "local")
       :ok = Config.write(config, opts[:config_dir])
       %{local_dir: dir}
+    end
+
+    test "deletes nothing where Docker cannot list the cluster's containers", %{opts: opts} do
+      Process.delete(:mise_had)
+      stub_docker(%{containers: {"Cannot connect to the Docker daemon\n", 1}})
+      kubeconfig = Path.join([opts[:home], "local", "kubeconfig"])
+      File.mkdir_p!(Path.dirname(kubeconfig))
+      File.write!(kubeconfig, "kept")
+
+      assert {1, "", stderr} = ehosctl(~w(local down --yes), opts)
+      assert stderr =~ "docker ps failed with exit status 1"
+      assert stderr =~ "Cannot connect to the Docker daemon"
+      assert File.read!(kubeconfig) == "kept"
     end
 
     test "refuses, and deletes nothing, where the cluster is in Docker but its k3d is gone",
@@ -815,15 +842,21 @@ defmodule Ehosctl.LocalTest do
         {Map.get(fields, :running, "true\ntrue\ntrue\n"), 0}
 
       "docker", ["ps", "--all", "--quiet" | _filter] ->
-        {Map.get(fields, :containers, ""), 0}
+        case Map.get(fields, :containers, "") do
+          {_output, _status} = failed -> failed
+          listed -> {listed, 0}
+        end
 
       "docker", ["ps" | _args] ->
         {"k3d-ehos-local-server-0: 1.2GB (virtual 1.5GB)\n", 0}
 
       "kubectl", args ->
-        if "wait" in args,
-          do: Map.get(fields, :ready, {"deployment.apps/ehos-governance condition met\n", 0}),
-          else: {"NAME READY STATUS\nehos-governance-0 1/1 Running\n", 0}
+        if "wait" in args do
+          send(self(), {:wait, Enum.drop_while(args, &(&1 != "wait"))})
+          Map.get(fields, :ready, {"deployment.apps/ehos-governance condition met\n", 0})
+        else
+          {"NAME READY STATUS\nehos-governance-0 1/1 Running\n", 0}
+        end
     end)
   end
 

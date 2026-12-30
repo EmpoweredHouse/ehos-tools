@@ -176,7 +176,7 @@ defmodule Ehosctl.Local.Up do
          text:
            Output.outcome(
              :unchanged,
-             "ehosctl started the cluster ehos-local, and installed nothing."
+             "The cluster ehos-local runs, and ehosctl installed nothing on it."
            ),
          json: nil
        }}
