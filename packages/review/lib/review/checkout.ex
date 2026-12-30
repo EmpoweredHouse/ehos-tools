@@ -95,16 +95,17 @@ defmodule Review.CheckoutImpl do
   # all of that checkout again with another version than its own, and time out
   # (ehos-tools#1964). `MIX_HOME` and `MIX_ARCHIVES`, which asdf sets inside the Elixir it
   # starts, go too, or the other version would load this one's archives. With no shim left to
-  # choose the version, nothing changes: the only `mix` there is may be this run's.
+  # choose the version, or no `erl` left to run it, nothing changes: the only ones there are may
+  # be this run's.
   @spec toolchain(%{String.t() => String.t()}, [Path.t()]) :: [String.t()]
   def toolchain(variables, installs) do
     path =
       variables
       |> Map.get("PATH", "")
       |> String.split(":")
-      |> Enum.reject(&inside?(&1, installs))
+      |> Enum.reject(&(inside?(&1, installs) and toolchain?(&1)))
 
-    if shim?(path) do
+    if shim?(path) and find(path, "erl") do
       homes = for name <- ~w(MIX_HOME MIX_ARCHIVES), inside?(variables[name], installs), do: name
       Enum.flat_map(homes, &["-u", &1]) ++ ["PATH=" <> Enum.join(path, ":")]
     else
@@ -114,11 +115,16 @@ defmodule Review.CheckoutImpl do
 
   # Both asdf and mise keep their shims in a directory named `shims`.
   defp shim?(path) do
-    case Enum.find(path, &executable?(Path.join(&1, "mix"))) do
+    case find(path, "mix") do
       nil -> false
       dir -> Path.basename(dir) == "shims"
     end
   end
+
+  # An Elixir installed in `/usr/local` shares it with programs that are not its own.
+  defp toolchain?(dir), do: Enum.any?(~w(mix elixir erl), &executable?(Path.join(dir, &1)))
+
+  defp find(path, program), do: Enum.find(path, &executable?(Path.join(&1, program)))
 
   defp executable?(file) do
     case File.stat(file) do

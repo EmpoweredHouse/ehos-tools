@@ -87,6 +87,8 @@ checkout of ehos-tools, and every check of this gate still runs.
   seconds. The refusal then says to build them in that checkout. The time adds up to Mix's start
   here, 60 seconds for eh-os, and this gate's own plugin check (up to 20 seconds for each call to
   `claude`), under the hook's 120.
+- Bad, because with no shim in `PATH`, as `mise activate` leaves it, eh-os's gate still runs with
+  this repository's Elixir. The refusal names that version, to build eh-os with.
 - Bad, because the assistant must run one more command to learn why eh-os refused.
 - Neutral: a checkout of ehos_contract or of any other repository is still refused. T-17 expects
   eh-os to move onto `EhosApp.Review`; if it does, it can pass `marks: "ehos-review"`, and this

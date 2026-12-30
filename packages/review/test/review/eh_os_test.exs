@@ -59,8 +59,9 @@ defmodule Review.EhOsTest do
     for {answer, refusal} <- [
           {{:error, :timeout},
            "eh-os's review gate, `mix ehos.review gate` in #{main}, did not answer within 60 " <>
-             "seconds. Build it there first (`mix deps.get && mix compile`), then open the pull " <>
-             "request again."},
+             "seconds. Build it there first (`mix deps.get && mix compile`), with Elixir " <>
+             "#{System.version()} if neither asdf nor mise has its shims in `PATH`, then open " <>
+             "the pull request again."},
           {{:error, {:exit, 1}},
            "eh-os's review gate, `mix ehos.review gate` in #{main}, failed to run (exit status " <>
              "1). Run it there to see the error, then open the pull request again."},
@@ -193,7 +194,8 @@ defmodule Review.EhOsTest do
     # What asdf leaves in a run it started: the versions it chose, then its shims.
     test "runs the gate through the shims, not with the Elixir of this run", %{tmp_dir: tmp_dir} do
       main = fake_eh_os!(tmp_dir)
-      shims = shims!(tmp_dir, "#!/bin/sh\nexit 7\n")
+      shims = programs!(tmp_dir, "shims", ["mix", "erl"])
+      File.write!(Path.join(shims, "mix"), "#!/bin/sh\nexit 7\n")
       elixir = Path.expand("../../bin", :code.lib_dir(:elixir))
       erlang = Path.join(:code.root_dir(), "bin")
       path = Enum.join([erlang, elixir, shims, System.get_env("PATH")], ":")
@@ -203,36 +205,40 @@ defmodule Review.EhOsTest do
     end
 
     test "takes the versions of this run out, and the homes asdf set in them", %{tmp_dir: tmp_dir} do
-      shims = shims!(tmp_dir, "")
+      erlang = programs!(tmp_dir, "erlang/1/bin", ["erl"])
+      elixir = programs!(tmp_dir, "elixir/1/bin", ["mix", "elixir"])
+      # Another version's directory, and one in the same place with none of its programs.
+      other = programs!(tmp_dir, "elixir/10/bin", ["mix"])
+      shared = programs!(tmp_dir, "elixir/1/shared", ["git"])
+      shims = programs!(tmp_dir, "shims", ["mix", "erl"])
       # asdf's own plugin for Elixir has such a directory, whose `mix` cannot be run.
-      plugin = Path.join(tmp_dir, "plugin/shims")
-      File.mkdir_p!(plugin)
-      File.write!(Path.join(plugin, "mix"), "")
+      plugin = programs!(tmp_dir, "plugin/shims", ["mix"])
+      File.chmod!(Path.join(plugin, "mix"), 0o644)
 
       variables = %{
-        "PATH" => "/i/erlang/1/bin:/i/elixir/1/bin:#{plugin}:#{shims}:/i/elixir/10/bin:/usr/bin",
-        "MIX_HOME" => "/i/elixir/1/.mix",
+        "PATH" => Enum.join([erlang, elixir, plugin, shared, shims, other], ":"),
+        "MIX_HOME" => Path.join(tmp_dir, "elixir/1/.mix"),
         "MIX_ARCHIVES" => "/home/me/archives"
       }
 
-      assert Review.CheckoutImpl.toolchain(variables, ["/i/erlang/1", "/i/elixir/1"]) == [
+      installs = [Path.join(tmp_dir, "erlang/1"), Path.join(tmp_dir, "elixir/1")]
+
+      assert Review.CheckoutImpl.toolchain(variables, installs) == [
                "-u",
                "MIX_HOME",
-               "PATH=#{plugin}:#{shims}:/i/elixir/10/bin:/usr/bin"
+               "PATH=" <> Enum.join([plugin, shared, shims, other], ":")
              ]
     end
 
-    test "leaves the environment as it is when no shim would choose the version", %{
-      tmp_dir: tmp_dir
-    } do
-      other = Path.join(tmp_dir, "bin")
-      File.mkdir_p!(other)
-      File.write!(Path.join(other, "mix"), "")
-      File.chmod!(Path.join(other, "mix"), 0o755)
+    test "leaves the environment as it is when no shim chooses the version, or no erl is left",
+         %{tmp_dir: tmp_dir} do
+      run = programs!(tmp_dir, "run/bin", ["mix", "elixir", "erl"])
+      system = programs!(tmp_dir, "bin", ["mix", "erl"])
+      without_erlang = programs!(tmp_dir, "shims", ["mix"])
 
-      for rest <- ["/nowhere", other] do
-        variables = %{"PATH" => "/i/elixir/1/bin:#{rest}", "MIX_HOME" => "/i/elixir/1/.mix"}
-        assert Review.CheckoutImpl.toolchain(variables, ["/i/elixir/1"]) == []
+      for rest <- ["/nowhere", system, without_erlang] do
+        variables = %{"PATH" => "#{run}:#{rest}", "MIX_HOME" => Path.join(tmp_dir, "run/.mix")}
+        assert Review.CheckoutImpl.toolchain(variables, [Path.join(tmp_dir, "run")]) == [], rest
       end
     end
 
@@ -276,13 +282,17 @@ defmodule Review.EhOsTest do
     main
   end
 
-  # A directory of shims, as asdf and mise have, whose `mix` is `script`.
-  defp shims!(tmp_dir, script) do
-    shims = Path.join(tmp_dir, "shims")
-    File.mkdir_p!(shims)
-    File.write!(Path.join(shims, "mix"), script)
-    File.chmod!(Path.join(shims, "mix"), 0o755)
-    shims
+  # A directory `name` that holds `programs`, each executable and empty.
+  defp programs!(tmp_dir, name, programs) do
+    dir = Path.join(tmp_dir, name)
+    File.mkdir_p!(dir)
+
+    for program <- programs do
+      File.write!(Path.join(dir, program), "")
+      File.chmod!(Path.join(dir, program), 0o755)
+    end
+
+    dir
   end
 
   # Whether the process `pid` has exited, within a second: a killed child is an orphan until
