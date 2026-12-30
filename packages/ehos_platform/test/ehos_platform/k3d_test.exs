@@ -631,16 +631,49 @@ defmodule EhosPlatform.K3dTest do
                )
     end
 
-    test "leaves a container that is not the cluster's where it is", %{local: local} do
+    test "refuses, and names it, when a container that is not the cluster's holds the node's address, starting and stopping nothing",
+         %{local: local} do
       calls =
         mock_docker(
           clusters: [%{name: "ehos-local", running: false}],
           fixed_address: "10.249.0.3",
-          holders: "postgres-stand-in 10.249.0.3/24\n"
+          holders: "k3d-ehos-local-serverlb 10.249.0.3/24\npostgres-stand-in 10.249.0.3/24\n"
         )
 
-      K3d.start(local, runner: CommandRunnerMock, loopback: LoopbackMock)
-      refute Enum.any?(calls.(), &match?({"docker", ["stop" | _], _}, &1))
+      assert K3d.start(local, runner: CommandRunnerMock, loopback: LoopbackMock) ==
+               {:error,
+                "The container postgres-stand-in holds 10.249.0.3, the address of the node of " <>
+                  "the cluster ehos-local, so it cannot start. Take it off the network with " <>
+                  "`docker network disconnect k3d-ehos-local postgres-stand-in`, then start again"}
+
+      refute Enum.any?(
+               calls.(),
+               &(match?({"docker", [verb | _], _} when verb in ["start", "stop"], &1) or
+                   match?({"k3d", ["cluster", "start" | _], _}, &1))
+             )
+    end
+
+    test "says which containers hold the node's address, the cluster's own apart", %{
+      local: local
+    } do
+      mock_docker(
+        clusters: [%{name: "ehos-local", running: false}],
+        fixed_address: "WARNING: a note of Docker's\n10.249.0.3",
+        holders:
+          "k3d-ehos-local-server-0 10.249.0.3/24\nk3d-ehos-local-serverlb 10.249.0.3/24\n" <>
+            "postgres-stand-in 10.249.0.3/24\nk3d-ehos-local-registry.localhost 10.249.0.2/24\n"
+      )
+
+      assert K3d.address_holders(local, runner: CommandRunnerMock) == %{
+               address: "10.249.0.3",
+               own: ["k3d-ehos-local-serverlb"],
+               other: ["postgres-stand-in"]
+             }
+    end
+
+    test "says no node's address is held for a node with no fixed address", %{local: local} do
+      mock_docker(clusters: [%{name: "ehos-local", running: false}])
+      assert K3d.address_holders(local, runner: CommandRunnerMock) == nil
     end
 
     test "says the addresses the node moved to, once the Service names them alone", %{

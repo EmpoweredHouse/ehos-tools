@@ -67,8 +67,9 @@ on this computer gets the name `localhost`.
 `ehosctl local stop` stops the cluster and gives its memory back. The data stays.
 
 `ehosctl local start` starts it again. After a restart of your computer or of Docker, the cluster
-stays stopped until you run `ehosctl local start`. If its node gets another address, `start`
-installs the release that ran again, so that EHOS answers. The data stays.
+stays stopped until you run `ehosctl local start`. The data stays. The node of the cluster keeps
+one address in Docker. If the load balancer or the registry of the cluster holds that address,
+`start` stops it and starts the node first.
 
 `ehosctl local status` shows the cluster, if it runs, the release of EHOS, the pods of EHOS and
 the disk that its containers use. It changes nothing.

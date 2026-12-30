@@ -275,61 +275,15 @@ defmodule Ehosctl.Local do
   @spec address_free(keyword()) :: :ok | {:error, :failed, Ehosctl.Failure.message()}
   def address_free(opts) do
     cluster = cluster(opts)
-    node = EhosPlatform.K3d.Cluster.server(cluster)
-    network = "k3d-#{cluster.name}"
 
-    case fixed_address(runner(opts), node, network) do
-      nil ->
+    # The cluster's own load balancer or registry may hold it too: `EhosPlatform.K3d.start/2`
+    # stops that one first.
+    case EhosPlatform.K3d.address_holders(cluster, runner: runner(opts)) do
+      %{address: address, other: [name | _others]} ->
+        {:error, :failed, address_taken(name, address, "k3d-#{cluster.name}")}
+
+      _free ->
         :ok
-
-      address ->
-        address_holder(
-          runner(opts),
-          EhosPlatform.K3d.Cluster.containers(cluster),
-          network,
-          address
-        )
-    end
-  end
-
-  defp fixed_address(runner, node, network) do
-    format =
-      ~s({{with index .NetworkSettings.Networks "#{network}"}}{{with .IPAMConfig}}) <>
-        "{{.IPv4Address}}{{end}}{{end}}"
-
-    case runner.run("docker", ["inspect", "--type", "container", "--format", format, node]) do
-      {output, 0} -> output |> String.trim() |> nil_when_empty()
-      _no_node -> nil
-    end
-  end
-
-  defp nil_when_empty(""), do: nil
-  defp nil_when_empty(address), do: address
-
-  # Docker lists a network's running containers only, which are the ones that hold an address.
-  defp address_holder(runner, own, network, address) do
-    # ~S: Go's template reads the \n, which a newline of Elixir's would break.
-    format = ~S({{range .Containers}}{{.Name}} {{.IPv4Address}}{{"\n"}}{{end}})
-
-    case runner.run("docker", ["network", "inspect", "--format", format, network]) do
-      {output, 0} -> holder(output, own, address, network)
-      _no_network -> :ok
-    end
-  end
-
-  # The cluster's own load balancer or registry may hold it too: `EhosPlatform.K3d.start/2`
-  # stops that one first.
-  defp holder(listed, own, address, network) do
-    holders =
-      for line <- String.split(listed, "\n", trim: true),
-          [name, held] <- [String.split(line, " ", parts: 2)],
-          name not in own,
-          held |> String.split("/") |> hd() == address,
-          do: name
-
-    case holders do
-      [] -> :ok
-      [name | _others] -> {:error, :failed, address_taken(name, address, network)}
     end
   end
 

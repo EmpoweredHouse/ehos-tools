@@ -604,7 +604,11 @@ defmodule Ehosctl.LocalTest do
       File.write!(Path.join([opts[:home], "local", "ca.crt"]), ca)
 
       {:ok, answers} = Agent.start_link(fn -> [503, 503, 200] end)
-      pem = Path.join([opts[:home], "local", "ca.crt"]) |> File.read!()
+      # As ehosctl keeps it: the install writes it as Go encodes a PEM.
+      {:ok, pem} =
+        Ehosctl.TLS.ca_file_pem(%{
+          "EHOSCTL_CA_FILE" => Path.join([opts[:home], "local", "ca.crt"])
+        })
 
       # With the CA up kept, as the CA of the installation local.
       expect(Ehosctl.HTTPMock, :request, 3, fn :get,
@@ -612,9 +616,7 @@ defmodule Ehosctl.LocalTest do
                                                nil,
                                                :none,
                                                request_opts ->
-        assert {"local", kept} = request_opts[:ca]
-        assert kept =~ "BEGIN CERTIFICATE"
-        assert pem =~ "BEGIN CERTIFICATE"
+        assert request_opts[:ca] == {"local", pem}
         status = Agent.get_and_update(answers, fn [status | rest] -> {status, rest} end)
         {:ok, %{status: status, headers: %{}, body: %{}}}
       end)
@@ -635,6 +637,10 @@ defmodule Ehosctl.LocalTest do
       File.write!(Path.join([opts[:home], "local", "ca.crt"]), ca)
       ehos = FakeHTTP.open(origin: "https://ehos.localhost")
       FakeHTTP.down(ehos)
+
+      # Each request takes up to 5 seconds besides the wait: the bound is on the time, not the tries.
+      {:ok, now} = Agent.start_link(fn -> 0 end)
+      stub(Ehosctl.ClockMock, :monotonic, fn -> Agent.get_and_update(now, &{&1, &1 + 7_000}) end)
       stub(Ehosctl.ClockMock, :sleep, fn 2_000 -> :ok end)
 
       assert {1, "", stderr} = ehosctl(~w(local start), opts)
@@ -642,6 +648,28 @@ defmodule Ehosctl.LocalTest do
       assert stderr =~
                "The cluster ehos-local started, but EHOS did not answer at " <>
                  "https://ehos.localhost within 2 minutes."
+
+      assert Agent.get(now, & &1) <= 140_000
+    end
+
+    test "says at once what the TLS handshake with EHOS's address said, with no second try", %{
+      opts: opts,
+      ca: ca
+    } do
+      installed_tools()
+      Process.put({K3d, :presence}, :present)
+      Process.put({Install, :running}, @running)
+      File.mkdir_p!(Path.join(opts[:home], "local"))
+      File.write!(Path.join([opts[:home], "local", "ca.crt"]), ca)
+
+      expect(Ehosctl.HTTPMock, :request, fn :get, _url, nil, :none, _opts ->
+        {:error, :failed, "The certificate of https://ehos.localhost is not trusted."}
+      end)
+
+      expect(Ehosctl.ClockMock, :sleep, 0, fn _wait -> :ok end)
+
+      assert {1, "", stderr} = ehosctl(~w(local start), opts)
+      assert stderr =~ "The certificate of https://ehos.localhost is not trusted."
     end
 
     test "says EHOS is not ready when its Deployments are not available in time, and waits for EHOS's alone",

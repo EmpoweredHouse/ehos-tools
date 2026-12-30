@@ -443,7 +443,8 @@ defmodule EhosPlatform.K3d do
   Docker gives a container without a fixed address the lowest free one when it starts. A node
   whose address k3d fixed, as it does in a network with a subnet the configuration names, starts
   first and takes it; a load balancer or a registry of the cluster that holds it already is
-  stopped first, so that the node can start, and k3d starts it again. A node without a fixed
+  stopped first, so that the node can start, and k3d starts it again; another container that
+  holds it is refused, and named, before anything is stopped (`address_holders/2`). A node without a fixed
   address, in a cluster made before its configuration named a subnet, starts after the load
   balancer, so that each gets its address back. A cluster that runs is checked all the same.
 
@@ -461,9 +462,10 @@ defmodule EhosPlatform.K3d do
     with :present <- presence(cluster, opts),
          :ok <- ports_free(cluster, opts),
          progress(opts).({:step, "Starting the cluster #{cluster.name}"}),
-         fixed = fixed_address(cluster, runner),
-         :ok <- own_containers_off(cluster, runner, fixed, progress(opts)),
-         :ok <- first_started(cluster, runner, fixed),
+         holders = address_holders(cluster, opts),
+         :ok <- no_other_holder(cluster, holders),
+         :ok <- own_containers_off(runner, holders, progress(opts)),
+         :ok <- first_started(cluster, runner, holders),
          started = k3d(cluster, runner, ["cluster", "start", cluster.name]),
          :ok <- api_ready(cluster, runner, clock, started, @api_attempts),
          :ok <- running(cluster, runner, started),
@@ -480,9 +482,28 @@ defmodule EhosPlatform.K3d do
     end
   end
 
-  # The address k3d fixed for the node on the cluster's network, which it does for a server when
-  # the network has a subnet the configuration names, or nil: a cluster made before its
-  # configuration named one, whose node Docker gives any free address.
+  @doc """
+  The address k3d fixed for the node of `cluster` on its network, with the running containers
+  that hold it besides the node: `own`, the cluster's load balancer or registry, which `start/2`
+  stops so that the node can start, and `other`, any other container, for which `start/2`
+  refuses. `nil` for a node with no fixed address, as in a cluster made before its
+  configuration named a subnet, and for a node or a network Docker does not know.
+
+  k3d fixes a server's address in a network whose subnet the configuration names. Docker gives
+  a container without a fixed address the lowest free one when it starts, which can be the
+  node's while the node is stopped, and the node then does not start ("Address already in use").
+  """
+  @spec address_holders(Cluster.t(), keyword()) ::
+          %{address: String.t(), own: [String.t()], other: [String.t()]} | nil
+  def address_holders(%Cluster{} = cluster, opts \\ []) do
+    runner = runner(opts)
+
+    case fixed_address(cluster, runner) do
+      nil -> nil
+      address -> held(cluster, runner, address)
+    end
+  end
+
   defp fixed_address(cluster, runner) do
     format =
       ~s|{{with index .NetworkSettings.Networks "k3d-#{cluster.name}"}}{{with .IPAMConfig}}| <>
@@ -501,16 +522,43 @@ defmodule EhosPlatform.K3d do
     end
   end
 
-  # The load balancer and the registry have no fixed address: started while the node is stopped,
-  # Docker gives each the lowest free one, which can be the node's, and the node then does not
-  # start ("Address already in use", eh-os#3040). Such a container of the cluster's own is
-  # stopped, and started again after the node. Another program's container is left as it is.
-  defp own_containers_off(_cluster, _runner, nil, _progress), do: :ok
+  # Docker lists the running containers of a network, the ones that hold an address. ~S: Go's
+  # template reads the \n, which a newline of Elixir's would break.
+  defp held(cluster, runner, address) do
+    format = ~S({{range .Containers}}{{.Name}} {{.IPv4Address}}{{"\n"}}{{end}})
+    server = Cluster.server(cluster)
+    own = Cluster.containers(cluster) -- [server]
 
-  defp own_containers_off(cluster, runner, address, progress) do
-    own = Cluster.containers(cluster) -- [Cluster.server(cluster)]
+    case runner.run("docker", ["network", "inspect", "--format", format, "k3d-#{cluster.name}"]) do
+      {output, 0} ->
+        holders =
+          for line <- String.split(output, "\n", trim: true),
+              [name, held] <- [String.split(line, " ", parts: 2)],
+              name != server,
+              held |> String.split("/") |> hd() == address,
+              do: name
 
-    for name <- address_holders(cluster, runner, address), name in own do
+        {own_holders, other} = Enum.split_with(holders, &(&1 in own))
+        %{address: address, own: own_holders, other: other}
+
+      _no_network ->
+        nil
+    end
+  end
+
+  defp no_other_holder(cluster, %{address: address, other: [name | _others]}) do
+    {:error,
+     "The container #{name} holds #{address}, the address of the node of the cluster " <>
+       "#{cluster.name}, so it cannot start. Take it off the network with " <>
+       "`docker network disconnect k3d-#{cluster.name} #{name}`, then start again"}
+  end
+
+  defp no_other_holder(_cluster, _holders), do: :ok
+
+  # The cluster's own load balancer or registry that holds the node's address is stopped, and
+  # started again after the node: k3d starts every container of the cluster.
+  defp own_containers_off(runner, %{address: address, own: own}, progress) do
+    for name <- own do
       progress.({:step, "#{name} holds #{address}, the node's address: stopping it"})
       runner.run("docker", ["stop", name])
     end
@@ -518,22 +566,7 @@ defmodule EhosPlatform.K3d do
     :ok
   end
 
-  # Docker lists the running containers of a network, the ones that hold an address. ~S: Go's
-  # template reads the \n, which a newline of Elixir's would break.
-  defp address_holders(cluster, runner, address) do
-    format = ~S({{range .Containers}}{{.Name}} {{.IPv4Address}}{{"\n"}}{{end}})
-
-    case runner.run("docker", ["network", "inspect", "--format", format, "k3d-#{cluster.name}"]) do
-      {output, 0} ->
-        for line <- String.split(output, "\n", trim: true),
-            [name, held] <- [String.split(line, " ", parts: 2)],
-            held |> String.split("/") |> hd() == address,
-            do: name
-
-      _no_network ->
-        []
-    end
-  end
+  defp own_containers_off(_runner, nil, _progress), do: :ok
 
   # A node with a fixed address starts first and takes it, before a container without one can.
   # A node without one starts after the load balancer, which would otherwise lose its address to

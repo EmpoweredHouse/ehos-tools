@@ -777,6 +777,9 @@ jobs:
           echo "After local start:" | tee -a "$GITHUB_STEP_SUMMARY"
           after=$(docker inspect k3d-ehos-local-server-0 --format '{{(index .NetworkSettings.Networks "k3d-ehos-local").IPAddress}}')
           test "$after" = "$address"
+          for own in k3d-ehos-local-serverlb k3d-ehos-local-registry.localhost; do
+            test "$(docker inspect --format '{{.State.Running}}' "$own")" = true
+          done
           docker ps --all --filter name=k3d-ehos-local --format '{{.Names}}' | xargs docker inspect --format '{{.Name}} {{.State.Status}} {{with index .NetworkSettings.Networks "k3d-ehos-local"}}{{.IPAddress}} fixed={{with .IPAMConfig}}{{.IPv4Address}}{{end}}{{end}}' | tee -a "$GITHUB_STEP_SUMMARY"
           ehosctl local stop
       - name: ehosctl local down

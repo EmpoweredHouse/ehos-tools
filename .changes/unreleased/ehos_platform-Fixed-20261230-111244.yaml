@@ -1,7 +1,7 @@
 project: ehos_platform
 kind: Fixed
 body: |-
-    `EhosPlatform.K3d.start/2` starts a node whose address k3d fixed before the cluster's load balancer, and first stops the load balancer or the registry of the cluster when it holds that address. Before, a load balancer or registry started while the node was stopped could take the address, and the node did not start ("Address already in use").
+    `EhosPlatform.K3d.start/2` starts a node whose address k3d fixed before the cluster's load balancer, and first stops the load balancer or the registry of the cluster when it holds that address. Before, a load balancer or registry started while the node was stopped could take the address, and the node did not start ("Address already in use"). When another container holds the address, `start/2` now refuses and names it, with the `docker network disconnect` command that frees the address, and changes nothing. `EhosPlatform.K3d.address_holders/2` says which containers hold the address.
 time: 2026-12-30T11:12:44.070424+01:00
 custom:
     Breaking: "No"

@@ -195,18 +195,25 @@ defmodule Ehosctl.Local.Start do
   # Ready pods are not yet EHOS at its address: k3d's load balancer and k3s's own one for Traefik
   # start after them, and e2e-local found https://ehos.localhost closing the connection after
   # the Deployments were available. EHOS runs once it answers there, with the CA `up` kept.
-  @served_attempts 60
+  # A TLS handshake that fails is not retried: the CA `up` kept is not this cluster's.
+  @served_for 120_000
   @served_wait 2_000
 
   defp served(opts) do
-    case Ehosctl.TLS.ca_file_pem(%{"EHOSCTL_CA_FILE" => Path.join(Local.dir(opts), "ca.crt")}) do
-      {:ok, ca} when is_binary(ca) -> served(ca, @served_attempts)
-      # No CA to trust it with: the Deployments say all that can be said.
-      _no_ca -> :ok
+    path = Path.join(Local.dir(opts), "ca.crt")
+
+    with true <- File.exists?(path),
+         {:ok, ca} when is_binary(ca) <- Ehosctl.TLS.ca_file_pem(%{"EHOSCTL_CA_FILE" => path}) do
+      clock = Ehosctl.Clock.current()
+      served(ca, clock, clock.monotonic() + @served_for)
+    else
+      # No CA kept, as for a cluster `up` did not make: the Deployments say all that can be said.
+      false -> :ok
+      _unread -> {:error, :failed, "ehosctl cannot read the CA of EHOS in #{path}."}
     end
   end
 
-  defp served(ca, attempts) do
+  defp served(ca, clock, deadline) do
     url = Local.url() <> "/.well-known/openid-configuration"
 
     case Ehosctl.HTTP.current().request(:get, url, nil, :none,
@@ -217,18 +224,26 @@ defmodule Ehosctl.Local.Start do
       {:ok, %{status: 200}} ->
         :ok
 
-      _not_yet when attempts > 1 ->
-        :ok = Ehosctl.Clock.current().sleep(@served_wait)
-        served(ca, attempts - 1)
+      {:error, :failed, message} ->
+        {:error, :failed, message}
 
-      _never ->
-        {:error, :failed,
-         Ehosctl.Failure.new(
-           "The cluster ehos-local started, but EHOS did not answer at #{Local.url()} " <>
-             "within 2 minutes.",
-           advice: "See which of EHOS's pods do not run:",
-           to_do: ["ehosctl local status"]
-         )}
+      _not_yet ->
+        again(ca, clock, deadline)
+    end
+  end
+
+  defp again(ca, clock, deadline) do
+    if clock.monotonic() + @served_wait < deadline do
+      :ok = clock.sleep(@served_wait)
+      served(ca, clock, deadline)
+    else
+      {:error, :failed,
+       Ehosctl.Failure.new(
+         "The cluster ehos-local started, but EHOS did not answer at #{Local.url()} " <>
+           "within 2 minutes.",
+         advice: "See which of EHOS's pods do not run:",
+         to_do: ["ehosctl local status"]
+       )}
     end
   end
 
