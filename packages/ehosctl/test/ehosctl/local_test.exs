@@ -926,6 +926,32 @@ defmodule Ehosctl.LocalTest do
       refute_received {:server, _server}
     end
 
+    test "after an upgrade that stopped, refuses where no release runs once it holds the Lease",
+         %{
+           opts: opts,
+           ca: ca
+         } do
+      installed_tools()
+      Process.put({K3d, :presence}, :present)
+      ca_kept(opts, ca)
+      Process.put({Install, :runs}, [@running, :unknown])
+      Process.put({Install, :last}, %{revision: 5, status: "pending-upgrade", description: ""})
+
+      Process.put(
+        {Install, :stopped},
+        %{
+          revision: 5,
+          status: "pending-upgrade",
+          running: %{@running | "version" => "0.52.0"},
+          digest: @digest
+        }
+      )
+
+      assert {1, _stdout, stderr} = ehosctl(~w(local start --yes), opts)
+      assert stderr =~ "no release of it that ehosctl can read runs now."
+      refute_received {:server, _server}
+    end
+
     test "after a change that stopped and records no release, installs nothing", %{
       opts: opts,
       ca: ca

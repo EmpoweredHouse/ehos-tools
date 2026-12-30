@@ -247,7 +247,9 @@ defmodule Ehosctl.Local.Start do
   @doc """
   `:ok` unless `wanted` is older than `running`, the release that runs as `what_runs/1` reads it
   once the installation's Lease is held: then another command moved EHOS to a later release
-  since the caller read it, and an earlier EHOS can fail on the database that one left.
+  since the caller read it, and an earlier EHOS can fail on the database that one left. A
+  `running` that is no release, or none ehosctl can read, is refused too. A later change that
+  stopped is the platform's to refuse (`EhosPlatform.Install.server/1`).
   """
   @spec not_behind(%{String.t() => term()}, term()) ::
           :ok | {:error, :invalid, Ehosctl.Failure.t()}
@@ -255,7 +257,15 @@ defmodule Ehosctl.Local.Start do
     if older?(wanted, running), do: {:error, :invalid, moved_past(wanted, running)}, else: :ok
   end
 
-  def not_behind(_wanted, _none_or_unknown), do: :ok
+  def not_behind(_wanted, _none_or_unknown),
+    do:
+      {:error, :failed,
+       Ehosctl.Failure.new(
+         "Another command changed the EHOS on this computer since this one read it, and no " <>
+           "release of it that ehosctl can read runs now.",
+         reason: "ehosctl changed nothing on EHOS.",
+         advice: "Run the command again, which reads what runs now."
+       )}
 
   defp moved_past(wanted, running),
     do:
@@ -264,8 +274,10 @@ defmodule Ehosctl.Local.Start do
           "one read it, and #{wanted["version"]} is an earlier release.",
         reason:
           "Migrations do not run backwards: the older code would meet the database that the " <>
-            "newer one left. ehosctl changed nothing.",
-        advice: "Move it to #{running["version"]} or a later release:",
+            "newer one left. ehosctl changed nothing on EHOS.",
+        advice:
+          "Run the command again, which reads what runs now, or move EHOS to " <>
+            "#{running["version"]} or a later release:",
         to_do: ["ehosctl local upgrade"]
       )
 

@@ -125,7 +125,9 @@ defmodule Ehosctl.Local.Invite do
                 {:command, command(email)},
                 " again for a new link. Then sign in with:"
               ],
-              @no_password <> " or ask for a new link again. Then sign in with:"
+              @no_password <>
+                " or run `#{command(nil)}` again, with the address, for a new link. Then sign " <>
+                "in with:"
             ),
             ["ehosctl login #{Ehosctl.Config.local_url()}"]
           )
