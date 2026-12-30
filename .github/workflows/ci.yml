@@ -734,14 +734,14 @@ jobs:
           page() {
             curl --silent --show-error --cacert "$ca" --cookie "$2" --cookie-jar "$2" \
               --header 'accept: text/html' --header 'sec-fetch-mode: navigate' \
-              --output "$work/page" --write-out '%{http_code} %{redirect_url}' "$1"
+              --output "$work/page" --write-out '%{http_code} %{redirect_url}\n' "$1"
           }
           # A form posted to a path of EHOS's, with the jar $2 and curl's other arguments.
           post() {
             local path=$1 jar=$2
             shift 2
             curl --silent --show-error --cacert "$ca" --cookie "$jar" --cookie-jar "$jar" \
-              --output "$work/page" --write-out '%{http_code} %{redirect_url}' "$@" "$URL$path"
+              --output "$work/page" --write-out '%{http_code} %{redirect_url}\n' "$@" "$URL$path"
           }
           csrf() { grep -oE '<meta name="csrf-token" content="[^"]+"' "$work/page" | sed -E 's/.*content="([^"]+)"/\1/'; }
 
