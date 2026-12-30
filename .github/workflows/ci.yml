@@ -1021,11 +1021,13 @@ jobs:
           office=$!
           trap 'kill "$office" || true' EXIT
           for _ in $(seq 50); do
-            (exec 3<>/dev/tcp/127.0.0.1/18443) 2>/dev/null && break
+            (exec 3<>/dev/tcp/127.0.0.1/18443) 2>/dev/null || true
             sleep 0.1
+            test -s "$hits" && break
           done
           test -s "$hits" || { echo "::error::The listener for office did not answer."; exit 1; }
-          : > "$hits"
+          sleep 0.5
+          before=$(wc -l < "$hits")
           ehosctl link --show | tee "$RUNNER_TEMP/link"
           grep --quiet 'local, linked' "$RUNNER_TEMP/link" ||
             { echo "::error::down did not keep the link of shop to local."; exit 1; }
@@ -1042,15 +1044,18 @@ jobs:
             echo "::error::A command in a project linked to local chose the current installation."; exit 1
           fi
           kill -0 "$office" || { echo "::error::The listener for office stopped: the step proves nothing."; exit 1; }
-          if [ -s "$hits" ]; then
+          sleep 0.5
+          if [ "$(wc -l < "$hits")" -ne "$before" ]; then
             echo "::error::A command in a project linked to local reached the current installation."; exit 1
           fi
       # eh-os D-268: `up` killed once the cluster is made, and during EHOS's Helm, as Ctrl-C or a
       # closed terminal kills it: the BEAM runs Helm in a process group of its own, so Helm goes on
       # and installs EHOS, and nobody is invited. Each next `up` goes on, and the last finishes,
-      # with local and its CA kept for `login`. Each point is a line `up` prints on stderr as it
-      # goes. Helm's window after a kill is 31 minutes, so the run waits for Helm itself to end,
-      # and for the Lease of the killed run, which ends 120 seconds after its last renewal.
+      # with local and its CA kept for `login`. Each point is a line of ehos_platform's progress
+      # that `up` prints on stderr as it goes. ehosctl gives Helm 31 minutes after a kill, so the
+      # run waits for Helm itself to end, at most 15 minutes, which this chart needs, and for the
+      # Lease of the killed run, which ends 120 seconds after its last renewal. Killed during its
+      # Helm, `up` must leave EHOS deployed, so the third `up` finds it running.
       - name: A second cluster, with ehosctl local up killed twice
         timeout-minutes: 45
         env:
@@ -1089,6 +1094,12 @@ jobs:
               sleep 2
             done
             (( SECONDS - killed >= 125 )) || sleep $((125 - (SECONDS - killed)))
+            if [ "$point" = helming ]; then
+              case " $(releases) " in
+                *" deployed "*) ;;
+                *) echo "::error::Helm ended without deploying EHOS: $(releases)"; exit 1 ;;
+              esac
+            fi
             echo "Killed local up at the point $point. Helm's revisions of EHOS once its Helm ended: $(releases)" | tee -a "$GITHUB_STEP_SUMMARY"
           done
           ehosctl local up --yes --email "$EMAIL" 2>&1 | tee "$RUNNER_TEMP/up-last"
