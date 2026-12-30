@@ -802,6 +802,8 @@ jobs:
           docker logs k3d-ehos-local-server-0 2>&1 | grep -E '^(F|E)[0-9]{4} |level=(fatal|error)' | tail -30 || true
           docker exec k3d-ehos-local-server-0 kubectl get pods --all-namespaces || true
           docker exec k3d-ehos-local-server-0 kubectl get deployments --all-namespaces || true
+          docker exec k3d-ehos-local-server-0 kubectl --namespace kube-system get configmap coredns --output yaml || true
+          docker exec k3d-ehos-local-server-0 ls -la /var/lib/rancher/k3s/server/manifests || true
       # `down` names the images it leaves; each must be one Docker holds, or its command fails.
       - name: The images down names are Docker's
         run: |
