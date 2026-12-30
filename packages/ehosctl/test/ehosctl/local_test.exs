@@ -121,7 +121,8 @@ defmodule Ehosctl.LocalTest do
     github = FakeGitHub.start()
     %{cert: der} = :public_key.pkix_test_root_cert(~c"EHOS CA", [])
     ca = :public_key.pem_encode([{:Certificate, der, :not_encrypted}])
-    Process.put({Install, :ca}, ca)
+    # As EHOS's install writes it, from cert-manager's Secret.
+    Process.put({Install, :ca}, go_pem(ca))
 
     FakeGitHub.releases(github, "EmpoweredHouse/eh-os", [
       release("0.51.0", %{"oldest_kubernetes" => "1.37"}),
@@ -469,9 +470,16 @@ defmodule Ehosctl.LocalTest do
 
   describe "start" do
     test "starts the cluster, and installs the release that ran again when its node moved", %{
-      opts: opts
+      opts: opts,
+      ca: ca
     } do
       installed_tools()
+
+      config =
+        %Config{} |> Config.put("local", "https://ehos.localhost") |> Config.put_ca("local", ca)
+
+      config = put_in(config.installations["local"]["data_ca"], "the data CA")
+      :ok = Config.write(config, opts[:config_dir])
       Process.put({K3d, :presence}, :present)
       Process.put({K3d, :start}, {:ok, {:moved, ["10.249.0.4/32"]}})
       Process.put({Install, :running}, @running)
@@ -484,6 +492,10 @@ defmodule Ehosctl.LocalTest do
       assert server[:license_server_url] == ""
       assert stdout =~ "EHOS is running at https://ehos.localhost."
       assert stderr =~ "The node is at 10.249.0.4/32 now"
+
+      # The cluster kept its CA, so the CAs kept beside it stay.
+      {:ok, config} = Config.read(opts[:config_dir])
+      assert config.installations["local"]["data_ca"] == "the data CA"
     end
 
     test "only starts a cluster whose node kept its address", %{opts: opts} do
@@ -581,7 +593,7 @@ defmodule Ehosctl.LocalTest do
       for file <- ~w(k3d.yaml kubeconfig install.json),
           do: File.write!(Path.join(dir, file), "{}")
 
-      File.write!(Path.join(dir, "ca.crt"), ca)
+      File.write!(Path.join(dir, "ca.crt"), go_pem(ca))
 
       config =
         %Config{}
@@ -732,6 +744,10 @@ defmodule Ehosctl.LocalTest do
         {"NAME READY STATUS\nehos-governance-0 1/1 Running\n", 0}
     end)
   end
+
+  # As EHOS's install writes the CA, from cert-manager's Secret: Go ends a PEM with one newline,
+  # where Erlang's `:public_key.pem_encode/1` ends it with two.
+  defp go_pem(pem), do: String.trim_trailing(pem) <> "\n"
 
   defp release(version, fields \\ %{}) do
     described =

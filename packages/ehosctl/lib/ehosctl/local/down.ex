@@ -110,12 +110,12 @@ defmodule Ehosctl.Local.Down do
     end
   end
 
-  # The CA of this cluster, as EHOS's install wrote it, read before the file goes.
-  # sobelow_skip ["Traversal.FileModule"]
+  # The CA of this cluster, read before the file goes, as `Ehosctl.Local.keep/1` read it: EHOS's
+  # install writes it as Go encodes a PEM, and `ehosctl` keeps it as Erlang does.
   defp own_ca(opts) do
-    case File.read(Path.join(Local.dir(opts), "ca.crt")) do
-      {:ok, pem} -> pem
-      {:error, _reason} -> nil
+    case Ehosctl.TLS.ca_file_pem(%{"EHOSCTL_CA_FILE" => Path.join(Local.dir(opts), "ca.crt")}) do
+      {:ok, pem} when is_binary(pem) -> pem
+      _none_or_unreadable -> nil
     end
   end
 

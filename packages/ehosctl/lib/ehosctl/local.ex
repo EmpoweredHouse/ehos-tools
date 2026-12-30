@@ -196,7 +196,7 @@ defmodule Ehosctl.Local do
              {:ok,
               config
               |> Config.put(installation(), url())
-              |> Config.forget_trusted(installation())
+              |> forget_other_ca(pem)
               |> Config.put_ca(installation(), pem)}
            end) do
       :ok
@@ -211,6 +211,15 @@ defmodule Ehosctl.Local do
   def config_dir(opts),
     do:
       Keyword.get_lazy(opts, :config_dir, fn -> Config.dir(Ehosctl.SystemEnv.current().all()) end)
+
+  # A new cluster's CA: the data CA and the gateway CA kept for the old one go with it. A repair
+  # by `start` keeps the cluster's CA, and so keeps them.
+  defp forget_other_ca(config, pem) do
+    if Config.ca({installation(), config.installations[installation()] || %{}}) ==
+         {installation(), pem},
+       do: config,
+       else: Config.forget_trusted(config, installation())
+  end
 
   @doc """
   `:ok` unless `dir/1` holds a server of `ehosctl server` under the name `local`, made before the
