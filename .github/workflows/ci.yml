@@ -754,6 +754,7 @@ jobs:
         if: failure()
         run: |
           docker ps --all --filter name=k3d-ehos-local
+          docker logs --tail 80 k3d-ehos-local-server-0 2>&1 | grep -vE '^I[0-9]{4} ' | tail -40 || true
           docker exec k3d-ehos-local-server-0 kubectl get pods --all-namespaces || true
           docker exec k3d-ehos-local-server-0 kubectl get deployments --all-namespaces || true
       # `down` names the images it leaves; each must be one Docker holds, or its command fails.
