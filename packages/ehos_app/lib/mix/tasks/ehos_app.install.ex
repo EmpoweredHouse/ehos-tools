@@ -2401,26 +2401,27 @@ if Code.ensure_loaded?(Igniter) do
     defp contract_formatter(igniter, generated?) do
       igniter = Igniter.include_existing_file(igniter, ".formatter.exs")
 
-      if :ehos_contract in imported_deps(igniter),
-        do: contract_words(igniter),
-        else:
-          igniter
-          |> import_contract()
-          |> contract_words_imported(generated?)
+      cond do
+        # The developer removed it, so it is not brought back.
+        not Igniter.exists?(igniter, ".formatter.exs") -> contract_words(igniter)
+        :ehos_contract in imported_deps(igniter) -> contract_words(igniter)
+        true -> igniter |> import_contract() |> contract_words_imported(generated?)
+      end
     end
 
     # Igniter formats every file it has read when it changes `.formatter.exs`, the developer's
-    # included. So only that file, and a warning about it, are taken from what it answers.
+    # included, and that one also when it adds nothing to it. So only its warnings are taken from
+    # what it answers, and the file when the import is in it.
     defp import_contract(igniter) do
       imported = Igniter.Project.Formatter.import_dep(igniter, :ehos_contract)
-      formatter = Rewrite.source!(imported.rewrite, ".formatter.exs")
+      igniter = %{igniter | warnings: imported.warnings}
 
-      rewrite =
-        if Rewrite.has_source?(igniter.rewrite, ".formatter.exs"),
-          do: Rewrite.update!(igniter.rewrite, formatter),
-          else: Rewrite.put!(igniter.rewrite, formatter)
-
-      %{igniter | rewrite: rewrite, warnings: imported.warnings}
+      if :ehos_contract in imported_deps(imported) do
+        formatter = Rewrite.source!(imported.rewrite, ".formatter.exs")
+        %{igniter | rewrite: Rewrite.update!(igniter.rewrite, formatter)}
+      else
+        igniter
+      end
     end
 
     # Igniter adds to a literal list alone. On any other form it leaves the file as it is and warns
