@@ -2202,7 +2202,8 @@ if Code.ensure_loaded?(Igniter) do
       "f2c7ff18ff7ae0e51abf37e59f83aea6d218b3adecb217f855b38770bacfd549",
       "5464e8311c960d6bdf0b5f58fea78ebb201f128a0f8ba51a97a70aa9d4fa63b6",
       "93dd9d4f4d1cfc3ad9ad6f30575aab77ebe92095b3845e5b933340b0501f4a61",
-      "b956c46481310774e1b8ab365055f89132ebe0ed76ba0891dc3872451aebba37"
+      "b956c46481310774e1b8ab365055f89132ebe0ed76ba0891dc3872451aebba37",
+      "d871e08980b4a6c9c6aae5b60243a850bbf800147584e4e86e7411f76aef0180"
     ]
 
     # The workflow is the developer's once they change it. One that is still, byte for byte,
