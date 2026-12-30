@@ -132,8 +132,9 @@ pods can hold the last copy, and the command says to copy that one first.
   ran the role, unless the last kit holds the key. The record then says so, and the command warns. It
   warns once: the next record says what the new kit holds, as T-64 has it, so a kit after that one has only
   the words on the earlier kit.
-- Bad, because `ehosctl` 0.77.0 went out with recovery kits and without this record. Each kit that it
-  writes lacks the key in silence, and its `--force` writes such a kit over one that has the key. The
+- Bad, because `ehosctl` 0.77.0 went out with recovery kits and without this record, as does each release
+  until the first one with it. Each kit that they write lacks the key in silence, and their `--force`
+  writes such a kit over one that has the key. The
   changelog and the page of the command say to upgrade `ehosctl` on each computer that writes or opens a
   kit. A later `ehosctl` warns that such a kit does not hold the key.
 - Bad, because a person who gives `--force` each time gathers files. Each is encrypted, and each can hold

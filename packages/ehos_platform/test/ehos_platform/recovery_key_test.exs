@@ -451,9 +451,9 @@ defmodule EhosPlatform.RecoveryKeyTest do
   # What not to do while the key of a role that runs is missing, for the reason `why`.
   defp runs(why),
     do:
-      "run `ehosctl install` or `ehosctl upgrade`: #{why} Do not stop or restart the role: its " <>
-        "pods can hold the last copy of the key. The page of `ehosctl server restore-keys` says " <>
-        "how to copy it."
+      "run `ehosctl install`, `ehosctl upgrade`, or a `helm upgrade` that names no Secret with the " <>
+        "key: #{why} Do not stop or restart the role: its pods can hold the last copy of the key. " <>
+        "The page of `ehosctl server restore-keys` says how to copy it."
 
   defp chart_secrets,
     do: %{

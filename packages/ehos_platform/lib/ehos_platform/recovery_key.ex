@@ -205,9 +205,9 @@ defmodule EhosPlatform.RecoveryKey do
   # An install restarts the pods of the role, whose file can be the last copy of the key.
   defp before_back(%{ei: true} = lacking),
     do:
-      "run `ehosctl install` or `ehosctl upgrade`: #{without_key(lacking)} Do not stop or " <>
-        "restart the role: its pods can hold the last copy of the key. The page of `ehosctl " <>
-        "server restore-keys` says how to copy it."
+      "run `ehosctl install`, `ehosctl upgrade`, or a `helm upgrade` that names no Secret with the " <>
+        "key: #{without_key(lacking)} Do not stop or restart the role: its pods can hold the last " <>
+        "copy of the key. The page of `ehosctl server restore-keys` says how to copy it."
 
   defp before_back(lacking), do: "turn the role on: #{without_key(lacking)}"
 

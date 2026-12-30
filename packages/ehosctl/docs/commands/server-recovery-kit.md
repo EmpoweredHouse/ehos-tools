@@ -196,9 +196,9 @@ cluster. Keep the file after the import, because it still holds the keys.
 An `ehosctl` that does not know recovery kits, or the pseudonym key in one, refuses the file. It says to
 upgrade `ehosctl`.
 
-`ehosctl` 0.77.0 writes each recovery kit without the pseudonym key, and does not say so. With `--force`, it
-writes such a kit over a file that has the key. Upgrade `ehosctl` on each computer that writes or opens a
-kit.
+From 0.77.0 on, an `ehosctl` that does not know the pseudonym key writes each recovery kit without it, and
+does not say so. With `--force`, it writes such a kit over a file that has the key. Upgrade `ehosctl` on
+each computer that writes or opens a kit.
 
 [`ehosctl server restore-keys`](server-restore-keys.md) puts OpenBao's key and the key of second factors
 back into a cluster. It does not write the pseudonym key. You put that key back by hand, as the next

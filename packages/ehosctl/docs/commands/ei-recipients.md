@@ -203,7 +203,9 @@ Do this only if no copy of the key that EHOS takes is left, or if you must repla
 example because it leaked. If a recipient has read, each recipient gets new pseudonyms at the end.
 You cannot undo this.
 
-1. Give the role the new key. The way depends on the Secret:
+1. Give the role the new key. The way depends on the Secret. If EHOS uses a
+   [database of your own](install.md#a-database-of-your-own-for-ehos), or a Secret of your own for its
+   database, `ehosctl install` refuses. Take the second way then, and do not delete the Secret of the chart.
    - **The chart made the Secret, `ehos-ei-pseudonym-key`.** Delete it, then install the version that
      runs again. The chart keeps any value that the Secret has, so an install alone changes nothing.
      After the Secret is gone, the chart makes a new key, and the role restarts with it. If the role is
