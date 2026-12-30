@@ -264,7 +264,7 @@ jobs:
       # one for the template, the design system and the review gate, with
       # `packages/ehos_release/.tool-versions`' changie beside it for ehos_release's tests. The
       # CLI's has age too, for the tests of `server export` that run it.
-      - uses: jdx/mise-action@c2a87611a18de5b3828c5652fe268e992400cb5c # v4.3.0
+      - uses: jdx/mise-action@a5ec3d509d64a7ab52a24d42140b1d69468bb72d # v5.7.1
         with:
           working_directory: packages/${{ matrix.package }}
       # `test-ehos-app` restores ehos_app's under the same key and paths, copied there.
@@ -335,7 +335,7 @@ jobs:
           ref: ${{ inputs.commit }}
           fetch-depth: 0
           persist-credentials: false
-      - uses: jdx/mise-action@c2a87611a18de5b3828c5652fe268e992400cb5c # v4.3.0
+      - uses: jdx/mise-action@a5ec3d509d64a7ab52a24d42140b1d69468bb72d # v5.7.1
         with:
           working_directory: packages/ehos_app
       # `check (ehos_app)`'s cache, read and never written: that job saves it.
@@ -375,7 +375,7 @@ jobs:
         with:
           ref: ${{ inputs.commit }}
           persist-credentials: false
-      - uses: jdx/mise-action@c2a87611a18de5b3828c5652fe268e992400cb5c # v4.3.0
+      - uses: jdx/mise-action@a5ec3d509d64a7ab52a24d42140b1d69468bb72d # v5.7.1
         with:
           working_directory: packages/ehosctl
           # In a release the binaries are the release's, built with a toolchain installed now,
@@ -449,16 +449,14 @@ jobs:
           chmod +x "$RUNNER_TEMP/bin/ehosctl"
           echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
       # Only mise itself, as a developer would have it: `ehosctl init` installs the pinned
-      # Erlang and Elixir through it.
-      - uses: jdx/mise-action@c2a87611a18de5b3828c5652fe268e992400cb5c # v4.3.0
+      # Erlang and Elixir through it. The action keeps the job's token to its own step:
+      # third-party Hex packages compile and run in the later ones. Only `ehosctl init shop` needs
+      # one, for mise's Erlang, and sets it itself; the packages that step compiles can still read
+      # it.
+      - uses: jdx/mise-action@a5ec3d509d64a7ab52a24d42140b1d69468bb72d # v5.7.1
         with:
           install: false
           cache: false
-          # Any token here reaches every later step as `MISE_GITHUB_TOKEN`, where third-party Hex
-          # packages compile and run. Only `ehosctl init shop` needs one, for mise's Erlang, and
-          # sets it itself; the packages that step compiles can still read it. The action, with
-          # nothing to install, needs none, and its warning that it has none is expected.
-          github_token: ""
       # Only Hex's download cache, and none in a release, whose binaries are tested from nothing.
       # Erlang, Elixir and the generator's archives are left uncached on purpose: installing them
       # on a clean machine is part of what this job proves, and it is where a Linux-only bug in
@@ -513,7 +511,7 @@ jobs:
         env:
           EHOSCTL_TEMPLATE_SOURCE: path:${{ github.workspace }}/packages/ehos_app
           # mise fetches Erlang builds from GitHub on macOS; a token keeps it off the
-          # anonymous rate limit. On this step only (`github_token` above).
+          # anonymous rate limit. On this step only.
           MISE_GITHUB_TOKEN: ${{ github.token }}
         run: ehosctl init shop
       # The first commit is on `main`, the branch the generated CI publishes from, whatever the
@@ -605,11 +603,10 @@ jobs:
           chmod +x "$RUNNER_TEMP/bin/ehosctl"
           echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
       # Only mise itself: `ehosctl local up` installs k3d, Helm and kubectl through it.
-      - uses: jdx/mise-action@c2a87611a18de5b3828c5652fe268e992400cb5c # v4.3.0
+      - uses: jdx/mise-action@a5ec3d509d64a7ab52a24d42140b1d69468bb72d # v5.7.1
         with:
           install: false
           cache: false
-          github_token: ""
       - run: ehosctl --version
       - run: docker version
       # A kubeconfig of the person's own, which `ehosctl local` must leave as it is.
