@@ -1,0 +1,9 @@
+project: ehosctl
+kind: Security
+body: |-
+    In production, the session cookie of an application that `ehosctl init` makes has a name that
+      starts with `__Host-`, so another application of the same installation cannot set it.
+time: 2026-12-30T05:45:20.667312+01:00
+custom:
+    Breaking: "No"
+    Issue: EmpoweredHouse/ehos-tools#856

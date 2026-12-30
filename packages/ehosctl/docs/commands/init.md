@@ -95,8 +95,8 @@ hold all the pins. So one release of `ehosctl` always generates the same project
 | `phx_new` | 1.8.18 |
 | `igniter_new` | 0.5.35 |
 | `igniter` | ~> 0.8.6, the requirement that `init` gives the project |
-| `ehos_app` | [`packages/ehos_app`](https://github.com/EmpoweredHouse/ehos-tools/tree/b4e6c4b6c6c36e77fc02c8e985f2bc622698bfdb/packages/ehos_app) of ehos-tools at `b4e6c4b`, the commit the tag `ehos_app-v0.51.0` names |
-| `ehos_contract` | 0.23.0, which `ehos_app` 0.51.0 pins ([T-11](https://github.com/EmpoweredHouse/ehos-tools/blob/main/docs/adr/0011-a-generated-project-pins-eh-os-contract-s-release-by-the-commit-its-tag-names.md)) |
+| `ehos_app` | [`packages/ehos_app`](https://github.com/EmpoweredHouse/ehos-tools/tree/ad020c17400967fbb93667334178e7ae829cb0fe/packages/ehos_app) of ehos-tools at `ad020c1`, the commit the tag `ehos_app-v0.52.0` names |
+| `ehos_contract` | 0.23.0, which `ehos_app` 0.52.0 pins ([T-11](https://github.com/EmpoweredHouse/ehos-tools/blob/main/docs/adr/0011-a-generated-project-pins-eh-os-contract-s-release-by-the-commit-its-tag-names.md)) |
 
 ## Where it writes
 
