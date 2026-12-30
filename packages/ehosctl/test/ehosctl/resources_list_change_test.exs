@@ -15,7 +15,7 @@ defmodule Ehosctl.ResourcesListChangeTest do
   @digest "sha256:" <> String.duplicate("b", 64)
   @running %{"version" => "0.30.0", "image" => @image, "chart" => @chart}
   # The first EHOS with the role `ei`.
-  @with_role %{@running | "version" => "0.51.0"}
+  @with_role %{@running | "version" => "0.52.0"}
   @on_acme ~w(--installation acme --yes)
 
   # In place of `EhosPlatform.Install`: answers what runs as the test puts it, and says what it
@@ -77,7 +77,7 @@ defmodule Ehosctl.ResourcesListChangeTest do
 
   setup %{tmp_dir: dir} do
     github = FakeGitHub.start()
-    FakeGitHub.releases(github, "EmpoweredHouse/eh-os", [release("0.51.0"), release("0.30.0")])
+    FakeGitHub.releases(github, "EmpoweredHouse/eh-os", [release("0.52.0"), release("0.30.0")])
 
     %{cert: der} = :public_key.pkix_test_root_cert(~c"EHOS CA", [])
     Process.put({Platform, :ca}, :public_key.pem_encode([{:Certificate, der, :not_encrypted}]))
@@ -125,7 +125,7 @@ defmodule Ehosctl.ResourcesListChangeTest do
         revision: 4,
         ei: false,
         failed_ei: 5,
-        failed_version: "0.51.0",
+        failed_version: "0.52.0",
         last: %{revision: 5, status: "failed", description: "context deadline exceeded"}
       })
 
@@ -136,7 +136,7 @@ defmodule Ehosctl.ResourcesListChangeTest do
                   The role does not run in revision 4 of Helm, the last deployed one. Revision 5 came later and runs it, and Helm can have applied that one. While the role runs, production data can leave the installation.
                 What to do:
                   Stop the role before you run this command again. To run the role, give --ei in place of --no-ei:
-                  env -u SMTP_PASSWORD -u GITHUB_APP_CLIENT_SECRET ehosctl install --installation acme --version 0.51.0 --no-ei
+                  env -u SMTP_PASSWORD -u GITHUB_APP_CLIENT_SECRET ehosctl install --installation acme --version 0.52.0 --no-ei
                 """}
 
       refute_received {:render, _opts}
