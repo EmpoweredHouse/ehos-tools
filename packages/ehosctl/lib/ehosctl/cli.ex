@@ -61,7 +61,7 @@ defmodule Ehosctl.CLI do
     Ehosctl.SecondFactor,
     Ehosctl.Changelog,
     Ehosctl.Doctor,
-    Ehosctl.Local,
+    Ehosctl.Local.Group,
     Ehosctl.Server,
     Ehosctl.Install,
     Ehosctl.Upgrade
@@ -196,7 +196,7 @@ defmodule Ehosctl.CLI do
 
       with {:ok, config} <- Config.read(dir),
            {:ok, {name, %{"url" => url}} = installation, from} <-
-             Config.selected(config, parsed.options[:installation], env, here.project),
+             selected(command, config, parsed, {env, here.project}),
            {:ok, parsed} <- project_app(command, path, parsed, here) do
         opts =
           opts
@@ -269,6 +269,23 @@ defmodule Ehosctl.CLI do
   end
 
   defp chooses_installation?(command), do: optional?(command, :chooses_installation?)
+
+  # The installation a governed command names as its only one (`c:Ehosctl.Command.only_installation/0`),
+  # whatever else names one; else the one `--installation`, `EHOSCTL_INSTALLATION`, the project's
+  # link or the current one names.
+  defp selected(command, config, parsed, {env, project}) do
+    if fixed_installation?(command) do
+      with {:ok, installation, _flag} <- Config.selected(config, command.only_installation(), %{}),
+           do: {:ok, installation, :command}
+    else
+      Config.selected(config, parsed.options[:installation], env, project)
+    end
+  end
+
+  defp fixed_installation?(command) do
+    Code.ensure_loaded!(command)
+    function_exported?(command, :only_installation, 0)
+  end
 
   # The installation a command that chooses its own talks to, as `verify` chooses it, said on
   # stderr before it runs: `{:ok, nil}` when none is named or current, and `:unread` for any other
@@ -442,7 +459,7 @@ defmodule Ehosctl.CLI do
     spec = Keyword.put(command.spec(), :name, Atom.to_string(command.name()))
 
     spec =
-      if command.plane() == :governed,
+      if command.plane() == :governed and not fixed_installation?(command),
         do: governed(spec, optional?(command, :runs_bare?)),
         else: spec
 

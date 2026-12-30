@@ -217,7 +217,7 @@ defmodule Ehosctl.Login do
 
   # The name local is the EHOS at https://ehos.localhost (eh-os D-268); one kept at another address
   # before that keeps its name, and can be signed in to again.
-  defp reserved?(name, url), do: name == Config.local() and url != Ehosctl.Local.url()
+  defp reserved?(name, url), do: name == Config.local() and url != Config.local_url()
 
   # Without --installation, a name another installation here is at is not taken from it: checked
   # once the name the installation gives itself is known, which may be free where the host's is not.
@@ -225,7 +225,7 @@ defmodule Ehosctl.Login do
     if reserved?(name, url) and Config.named_at(config, url) != name,
       do:
         {:error, :invalid,
-         Failure.new("The name local is for the EHOS at #{Ehosctl.Local.url()}.",
+         Failure.new("The name local is for the EHOS at #{Config.local_url()}.",
            reason: "`ehosctl local up` runs it on this computer. ehosctl changed nothing.",
            advice: "Give the installation at #{url} another name, such as localhost:",
            to_do: ["ehosctl login #{Shell.word(url)} --installation localhost"]
@@ -355,7 +355,7 @@ defmodule Ehosctl.Login do
     host = URI.parse(url).host
 
     cond do
-      url == Ehosctl.Local.url() -> Config.local()
+      url == Config.local_url() -> Config.local()
       SignIn.loopback?(host) -> "localhost"
       true -> named_from(host)
     end

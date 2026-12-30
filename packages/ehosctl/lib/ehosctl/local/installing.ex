@@ -21,8 +21,9 @@ defmodule Ehosctl.Local.Installing do
   @doc """
   Installs `wanted`, a release as `Ehosctl.EhosRelease.installable/2` gives it, on `local`, and
   keeps `local` in `config.json` for `login` (`Ehosctl.Local.keep/1`). `parsed`'s `--yes` answers
-  the question about revisions that could not be read. Returns the report's text, as a result
-  with no JSON, or why it stopped.
+  the question about revisions that could not be read. `opts`' `:before_install`, where given,
+  runs once the Lease is held and before anything changes, and its refusal stops the install.
+  Returns the report's text, as a result with no JSON, or why it stopped.
   """
   @spec install(%{String.t() => term()}, Optimus.ParseResult.t(), keyword()) ::
           Ehosctl.Command.result() | :not_confirmed
@@ -32,9 +33,7 @@ defmodule Ehosctl.Local.Installing do
     with {:ok, installed} <- platform(Local.install(opts).installed(Local.platform_options(opts))),
          :ok <- Ehosctl.Install.warn_left_out(installed),
          :ok <- Ehosctl.Install.confirmed(Ehosctl.Install.unchecked_question(installed), parsed) do
-      InstallLease.held(Local.installation(), opts, fn lease ->
-        server(wanted, installed.unchecked, lease, opts)
-      end)
+      InstallLease.held(Local.installation(), opts, &held(wanted, installed.unchecked, &1, opts))
     end
   end
 
@@ -61,6 +60,11 @@ defmodule Ehosctl.Local.Installing do
         progress: &PlatformReport.progress/1,
         held: held
       ] ++ if(unchecked == [], do: [], else: [unchecked: unchecked])
+  end
+
+  defp held(wanted, unchecked, lease, opts) do
+    with :ok <- Keyword.get(opts, :before_install, fn -> :ok end).(),
+         do: server(wanted, unchecked, lease, opts)
   end
 
   defp server(wanted, unchecked, lease, opts) do

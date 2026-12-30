@@ -303,6 +303,16 @@ defmodule Ehosctl.Config do
   def local, do: @local
 
   @doc """
+  The address of the EHOS that `ehosctl local` runs on this computer, and of the developer's
+  cluster (eh-os D-268).
+
+      iex> Ehosctl.Config.local_url()
+      "https://ehos.localhost"
+  """
+  @spec local_url() :: String.t()
+  def local_url, do: "https://ehos.localhost"
+
+  @doc """
   The name of the current installation, or `nil` when none is: `local` is never current, also
   where `config.json` says it is (eh-os D-268).
   """

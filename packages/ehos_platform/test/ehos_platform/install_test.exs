@@ -7377,6 +7377,40 @@ defmodule EhosPlatform.InstallTest do
                 }}
     end
 
+    # eh-os D-268: `ehosctl local start` after an upgrade that stopped installs the release of
+    # Helm's last revision, whose EHOS may have migrated the database, not the deployed one.
+    test "stopped_release/1 reads the release of a last revision that is pending or failed", %{
+      opts: opts,
+      home: home
+    } do
+      newer = %{@installed | "version" => "0.6.0"}
+
+      for status <- ["pending-upgrade", "failed"] do
+        mock_helm([
+          history([{4, "deployed"}, {5, status}]),
+          values(@digest),
+          {Jason.encode!(%{"installed" => newer, "image" => %{"digest" => @pending_digest}}), 0}
+        ])
+
+        assert Install.stopped_release(opts) ==
+                 {:ok, %{revision: 5, status: status, running: newer, digest: @pending_digest}}
+
+        assert for({:helm, args} <- drain(), do: args) ==
+                 Enum.take(helm_reads(home, 4), 2) ++ [pending_values(home, 5)]
+      end
+    end
+
+    test "stopped_release/1 is nil when the last revision runs, and unknown when it records none",
+         %{opts: opts} do
+      mock_helm([history([{3, "superseded"}, {4, "deployed"}]), values(@digest)])
+      assert Install.stopped_release(opts) == {:ok, nil}
+
+      mock_helm([history([{1, "pending-install"}]), {"{}", 0}])
+
+      assert Install.stopped_release(opts) ==
+               {:ok, %{revision: 1, status: "pending-install", running: :unknown, digest: nil}}
+    end
+
     # ehos-tools#1253: a pending revision whose objects Helm applied, even in part, has a Deployment
     # that names its image, by digest; one Helm did not reach still names the deployed image.
     test "says whether a pending revision is applied, from the image each Deployment names", %{

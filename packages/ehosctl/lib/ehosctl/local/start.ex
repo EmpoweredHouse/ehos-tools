@@ -53,27 +53,16 @@ defmodule Ehosctl.Local.Start do
 
     with {:ok, _docker} <- Docker.check(opts),
          :ok <- Local.server_free(opts),
-         :ok <- present(Local.presence(opts)),
+         :ok <- Local.present(opts),
          :ok <- Local.warn_definition(opts),
          {:ok, started} <- started(opts),
          {:ok, what} <- what_runs(opts) do
-      what.running |> after_start(started, parsed, opts) |> result()
+      what |> after_start(started, parsed, opts) |> result()
     end
   end
 
-  defp present(:present), do: :ok
-  defp present({:error, _kind, _message} = error), do: error
-
-  defp present(:absent),
-    do:
-      {:error, :failed,
-       Ehosctl.Failure.new("There is no EHOS on this computer.",
-         advice: "Start one with:",
-         to_do: ["ehosctl local up"]
-       )}
-
-  defp after_start(%{} = running, started, parsed, opts),
-    do: repaired_when_moved(running, started, parsed, opts)
+  defp after_start(%{running: %{}} = what, started, parsed, opts),
+    do: finished(what, started, parsed, opts)
 
   defp after_start(_none_or_unknown, _started, _parsed, _opts),
     do:
@@ -131,6 +120,202 @@ defmodule Ehosctl.Local.Start do
       {:error, message} -> {:error, :failed, PlatformReport.failure(message)}
     end
   end
+
+  @doc """
+  The outcome for `what`, as `what_runs/1` reads it, once the cluster `started`. Where Helm's last
+  revision stopped or failed, as after an upgrade that was killed, its release is installed again,
+  which ends that change, and not the one that runs: its EHOS may have migrated the database
+  (eh-os D-268). Else as `repaired_when_moved/4`. `parsed`'s `--yes` answers the questions.
+  `opts` as `call/3`'s.
+  """
+  @spec finished(
+          EhosPlatform.Install.what_runs(),
+          :current | {:moved, [String.t()]},
+          Optimus.ParseResult.t(),
+          keyword()
+        ) ::
+          {:ok, Output.text()}
+          | :not_confirmed
+          | {:error, Output.kind(), Ehosctl.Failure.message()}
+  def finished(what, started, parsed, opts) do
+    with {:ok, stopped} <- stopped(what.last, opts),
+         do: ended(stopped, what, started, parsed, opts)
+  end
+
+  @doc """
+  `finished/4` once `stopped/2` read `stopped`, for a caller that says something of it first.
+  """
+  @spec ended(
+          EhosPlatform.Install.stopped() | nil,
+          EhosPlatform.Install.what_runs(),
+          :current | {:moved, [String.t()]},
+          Optimus.ParseResult.t(),
+          keyword()
+        ) ::
+          {:ok, Output.text()}
+          | :not_confirmed
+          | {:error, Output.kind(), Ehosctl.Failure.message()}
+  def ended(stopped, what, started, parsed, opts),
+    do: finished_with(stopped, ending(stopped, what), what.running, started, {parsed, opts})
+
+  @doc """
+  The release that `ended/5` installs for `stopped`, as `stopped/2` reads it, beside `what`: the
+  release of the change that stopped, or the deployed one where that change is to an older
+  release, such as a rollback by hand, since the deployed EHOS may have migrated the database
+  (eh-os D-268). As `stopped`, with its `:running` and `:digest` of the release installed.
+  """
+  @spec ending(EhosPlatform.Install.stopped() | nil, EhosPlatform.Install.what_runs()) ::
+          EhosPlatform.Install.stopped() | nil
+  def ending(%{running: %{"version" => _version} = stopped} = last, %{
+        running: %{"version" => _deployed} = deployed,
+        digest: digest
+      }) do
+    if older?(stopped, deployed),
+      do: %{last | running: deployed, digest: digest || EhosRelease.image_digest(deployed)},
+      else: last
+  end
+
+  def ending(stopped, _what), do: stopped
+
+  @doc """
+  Whether the release `stopped` is older than `deployed`, each a map with its `"version"`; a
+  version that does not parse is not older.
+
+      iex> Ehosctl.Local.Start.older?(%{"version" => "0.51.0"}, %{"version" => "0.52.0"})
+      true
+      iex> Ehosctl.Local.Start.older?(%{"version" => "0.52.0"}, %{"version" => "0.51.0"})
+      false
+      iex> Ehosctl.Local.Start.older?(%{"version" => "next"}, %{"version" => "0.51.0"})
+      false
+  """
+  @spec older?(%{String.t() => String.t()}, %{String.t() => String.t()}) :: boolean()
+  def older?(%{"version" => stopped}, %{"version" => deployed}) do
+    with {:ok, stopped} <- Version.parse(stopped),
+         {:ok, deployed} <- Version.parse(deployed),
+         do: Version.compare(stopped, deployed) == :lt,
+         else: (_unread -> false)
+  end
+
+  @doc """
+  The release of `last`, Helm's last revision as `what_runs/1` reads it, where that revision is
+  pending or failed, as `EhosPlatform.Install.stopped_release/1` reads it; else `nil`, with no
+  read. `opts` as `call/3`'s.
+  """
+  @spec stopped(map() | nil, keyword()) ::
+          {:ok, EhosPlatform.Install.stopped() | nil}
+          | {:error, :failed, Ehosctl.Failure.message()}
+  def stopped(last, opts) do
+    if EhosPlatform.Install.stopped?(last), do: stopped_release(opts), else: {:ok, nil}
+  end
+
+  defp stopped_release(opts) do
+    case Local.install(opts).stopped_release(Local.platform_options(opts)) do
+      {:ok, stopped} -> {:ok, stopped}
+      {:error, message} -> {:error, :failed, PlatformReport.failure(message)}
+    end
+  end
+
+  defp finished_with(nil, _ending, running, started, {parsed, opts}),
+    do: repaired_when_moved(running, started, parsed, opts)
+
+  defp finished_with(
+         %{running: %{} = stopped} = last,
+         %{running: release} = ending,
+         _running,
+         _started,
+         {parsed, opts}
+       ) do
+    Output.progress(installing(last, stopped, release))
+    wanted = Map.put(release, "digest", ending.digest || EhosRelease.image_digest(release))
+    still = fn -> still_not_behind(wanted, opts) end
+
+    with {:ok, done} <-
+           Installing.install(wanted, parsed, Keyword.put(opts, :before_install, still)),
+         :ok <- served(opts),
+         do: {:ok, done.text}
+  end
+
+  defp finished_with(%{running: :unknown} = last, _ending, _running, _started, _parsed_opts),
+    do: {:error, :failed, no_release(last)}
+
+  # Read again once the Lease is held: another command may have moved EHOS to a later release
+  # since this one read it.
+  defp still_not_behind(wanted, opts) do
+    with {:ok, what} <- what_runs(opts), do: not_behind(wanted, what.running)
+  end
+
+  @doc """
+  `:ok` unless `wanted` is older than `running`, the release that runs as `what_runs/1` reads it
+  once the installation's Lease is held: then another command moved EHOS to a later release
+  since the caller read it, and an earlier EHOS can fail on the database that one left. A
+  `running` that is no release, or none ehosctl can read, is refused too, as is a version of
+  either that does not parse. A later change that stopped is the platform's to refuse
+  (`EhosPlatform.Install.server/1`).
+  """
+  @spec not_behind(%{String.t() => term()}, term()) ::
+          :ok | {:error, :invalid, Ehosctl.Failure.t()}
+  def not_behind(%{"version" => wanted_version} = wanted, %{"version" => version} = running),
+    do: compared(Version.parse(wanted_version), Version.parse(version), wanted, running)
+
+  def not_behind(_wanted, _none_or_unknown),
+    do:
+      {:error, :failed,
+       Ehosctl.Failure.new(
+         "Another command changed the EHOS on this computer since this one read it, and no " <>
+           "release of it that ehosctl can read runs now.",
+         reason: "ehosctl changed nothing on EHOS.",
+         advice: "Run the command again, which reads what runs now."
+       )}
+
+  defp compared({:ok, wanted_version}, {:ok, version}, wanted, running) do
+    if Version.compare(wanted_version, version) == :lt,
+      do: {:error, :invalid, moved_past(wanted, running)},
+      else: :ok
+  end
+
+  defp compared(_wanted_read, _running_read, wanted, _running), do: not_behind(wanted, :unknown)
+
+  defp moved_past(wanted, running),
+    do:
+      Ehosctl.Failure.new(
+        "Another command moved the EHOS on this computer to #{running["version"]} since this " <>
+          "one read it, and #{wanted["version"]} is an earlier release.",
+        reason:
+          "Migrations do not run backwards: the older code would meet the database that the " <>
+            "newer one left. ehosctl changed nothing on EHOS.",
+        advice:
+          "Run the command again, which reads what runs now, or move EHOS to " <>
+            "#{running["version"]} or a later release:",
+        to_do: ["ehosctl local upgrade"]
+      )
+
+  defp installing(last, stopped, stopped),
+    do:
+      "The last change to EHOS, revision #{last.revision} of Helm, is #{last.status}. " <>
+        "Installing EHOS #{stopped["version"]}, its release, again"
+
+  defp installing(last, stopped, deployed),
+    do:
+      "The last change to EHOS, revision #{last.revision} of Helm, is #{last.status}. Its " <>
+        "release, EHOS #{stopped["version"]}, is older than #{deployed["version"]}, which may " <>
+        "have changed the database. Installing EHOS #{deployed["version"]} again"
+
+  @doc """
+  The refusal where `stopped`, as `stopped/2` reads it, records no release: which EHOS ran on the
+  database since cannot be told, so none is installed.
+  """
+  @spec no_release(EhosPlatform.Install.stopped()) :: Ehosctl.Failure.t()
+  def no_release(stopped),
+    do:
+      Ehosctl.Failure.new(
+        "The last change to EHOS, revision #{stopped.revision} of Helm, is #{stopped.status}, " <>
+          "and it records no release.",
+        reason:
+          "ehosctl cannot tell which EHOS ran on the database since, so it installs none. " <>
+            "ehosctl changed nothing on EHOS.",
+        advice: "Make EHOS on this computer again, which deletes its data on this computer:",
+        to_do: ["ehosctl local down", "ehosctl local up"]
+      )
 
   @doc """
   The outcome for `running`, the release that runs, once the cluster `started`: when its node

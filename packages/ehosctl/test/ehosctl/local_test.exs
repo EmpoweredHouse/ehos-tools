@@ -17,6 +17,7 @@ defmodule Ehosctl.LocalTest do
   doctest Ehosctl.Local.Docker
   doctest Ehosctl.Local.Invite
   doctest Ehosctl.Local.Release
+  doctest Ehosctl.Local.Push
 
   @moduletag :tmp_dir
 
@@ -24,6 +25,7 @@ defmodule Ehosctl.LocalTest do
   @chart "oci://ghcr.io/empoweredhouse/charts/ehos@sha256:" <> String.duplicate("c", 64)
   @running %{"version" => "0.51.0", "image" => @image, "chart" => @chart}
   @link "https://ehos.localhost/invitations/a-secret"
+  @digest "sha256:" <> String.duplicate("e", 64)
   @now ~U[2026-12-30 10:00:00Z]
 
   # In place of `EhosPlatform.K3d`: says what it was asked, and answers as the test puts it.
@@ -61,6 +63,20 @@ defmodule Ehosctl.LocalTest do
 
     def kubernetes(_cluster, _opts),
       do: {:ok, Process.get({__MODULE__, :kubernetes}, ["v1.37.1+k3s1"])}
+
+    def push(cluster, name, source, opts) do
+      send(self(), {:push, cluster.name, name, source, opts[:tag]})
+
+      Process.get(
+        {__MODULE__, :push},
+        {:ok,
+         %{
+           digest: "sha256:" <> String.duplicate("d", 64),
+           reference:
+             "k3d-ehos-local-registry.localhost:5111/#{name}@sha256:" <> String.duplicate("d", 64)
+         }}
+      )
+    end
   end
 
   # In place of `EhosPlatform.K3d.Ports`.
@@ -86,8 +102,25 @@ defmodule Ehosctl.LocalTest do
        }}
     end
 
-    def what_runs(_opts),
-      do: {:ok, %{running: Process.get({__MODULE__, :running}, :none), digest: nil, last: nil}}
+    # A list in `:runs` is what each read in turn finds running, as another command changes it.
+    def what_runs(_opts) do
+      running =
+        case Process.get({__MODULE__, :runs}, []) do
+          [now | later] ->
+            Process.put({__MODULE__, :runs}, later)
+            now
+
+          [] ->
+            Process.get({__MODULE__, :running}, :none)
+        end
+
+      {:ok, %{running: running, digest: nil, last: Process.get({__MODULE__, :last})}}
+    end
+
+    def stopped_release(_opts) do
+      send(self(), :stopped_release)
+      {:ok, Process.get({__MODULE__, :stopped})}
+    end
 
     def server(opts) do
       send(self(), {:server, Ehosctl.Case.without_held(opts)})
@@ -468,6 +501,40 @@ defmodule Ehosctl.LocalTest do
       assert stderr =~ "EHOS 0.51.0 runs on this computer, and `ehosctl local up` keeps it."
     end
 
+    # eh-os D-268: as `start` does, and without saying that it keeps the release that runs.
+    test "on a cluster whose last upgrade stopped, ends it with that upgrade's release", %{
+      opts: opts,
+      ca: ca
+    } do
+      installed_tools()
+      Process.put({K3d, :presence}, :present)
+      ca_kept(opts, ca)
+      Process.put({Install, :running}, @running)
+      newer = %{@running | "version" => "0.52.0"}
+      Process.put({Install, :last}, %{revision: 5, status: "pending-upgrade", description: ""})
+
+      Process.put(
+        {Install, :stopped},
+        %{revision: 5, status: "pending-upgrade", running: newer, digest: @digest}
+      )
+
+      {0, _stdout, stderr} = ehosctl(~w(local up --version 0.51.0 --yes), opts)
+      assert_received {:server, server}
+      assert server[:installed] == newer
+      refute stderr =~ "keeps it"
+
+      assert stderr =~
+               "! An earlier change to EHOS on this computer stopped before it ended, and " <>
+                 "`ehosctl local up` ends it, with EHOS 0.52.0."
+
+      assert stderr =~ "It does not install 0.51.0."
+
+      {0, _stdout, stderr} = ehosctl(~w(local up --version 0.52.0 --yes), opts)
+      assert_received {:server, again}
+      assert again[:installed] == newer
+      refute stderr =~ "!"
+    end
+
     test "on a cluster whose node moved, installs the release that ran again", %{opts: opts} do
       installed_tools()
       Process.put({K3d, :presence}, :present)
@@ -774,10 +841,433 @@ defmodule Ehosctl.LocalTest do
       assert stderr =~ "`ehosctl local down`, then `ehosctl local up`"
     end
 
+    # eh-os D-268: an upgrade killed during Helm leaves its revision pending, and its EHOS may
+    # have migrated the database: start ends that change with its release, never the older one.
+    test "after an upgrade that stopped, installs the release of Helm's last revision", %{
+      opts: opts,
+      ca: ca
+    } do
+      installed_tools()
+      Process.put({K3d, :presence}, :present)
+      ca_kept(opts, ca)
+      Process.put({Install, :running}, @running)
+      newer = %{@running | "version" => "0.52.0"}
+
+      for status <- ["pending-upgrade", "failed"] do
+        Process.put({Install, :last}, %{revision: 5, status: status, description: status})
+
+        Process.put(
+          {Install, :stopped},
+          %{revision: 5, status: status, running: newer, digest: @digest}
+        )
+
+        {0, stdout, stderr} = ehosctl(~w(local start --yes), opts)
+        assert_received :stopped_release
+        assert_received {:server, server}
+        assert server[:installed] == newer
+        assert server[:digest] == @digest
+        assert stderr =~ "revision 5 of Helm, is #{status}. Installing EHOS 0.52.0, its release"
+        assert stdout =~ "EHOS is running at https://ehos.localhost."
+      end
+    end
+
+    test "after a rollback to an older release that stopped, installs the deployed release", %{
+      opts: opts,
+      ca: ca
+    } do
+      installed_tools()
+      Process.put({K3d, :presence}, :present)
+      ca_kept(opts, ca)
+      deployed = %{@running | "version" => "0.52.0"}
+      Process.put({Install, :running}, deployed)
+      Process.put({Install, :last}, %{revision: 5, status: "pending-rollback", description: ""})
+
+      Process.put(
+        {Install, :stopped},
+        %{revision: 5, status: "pending-rollback", running: @running, digest: @digest}
+      )
+
+      {0, _stdout, stderr} = ehosctl(~w(local start --yes), opts)
+      assert_received {:server, server}
+      assert server[:installed] == deployed
+
+      assert stderr =~
+               "revision 5 of Helm, is pending-rollback. Its release, EHOS 0.51.0, is older " <>
+                 "than 0.52.0, which may have changed the database. Installing EHOS 0.52.0 again"
+
+      {0, _stdout, stderr} = ehosctl(~w(local up --yes --version 0.52.0), opts)
+      refute stderr =~ "It does not install"
+      assert_received {:server, server}
+      assert server[:installed]["version"] == "0.52.0"
+    end
+
+    test "after an upgrade that stopped, refuses its release where another moved past it", %{
+      opts: opts,
+      ca: ca
+    } do
+      installed_tools()
+      Process.put({K3d, :presence}, :present)
+      ca_kept(opts, ca)
+      Process.put({Install, :runs}, [@running, %{@running | "version" => "0.53.0"}])
+      Process.put({Install, :last}, %{revision: 5, status: "pending-upgrade", description: ""})
+      newer = %{@running | "version" => "0.52.0"}
+
+      Process.put(
+        {Install, :stopped},
+        %{revision: 5, status: "pending-upgrade", running: newer, digest: @digest}
+      )
+
+      assert {2, _stdout, stderr} = ehosctl(~w(local start --yes), opts)
+
+      assert stderr =~
+               "Another command moved the EHOS on this computer to 0.53.0 since this one " <>
+                 "read it, and 0.52.0 is an earlier release."
+
+      refute_received {:server, _server}
+    end
+
+    test "after an upgrade that stopped, refuses a release it cannot read once it holds the Lease",
+         %{
+           opts: opts,
+           ca: ca
+         } do
+      installed_tools()
+      Process.put({K3d, :presence}, :present)
+      ca_kept(opts, ca)
+
+      Process.put({Install, :runs}, [
+        @running,
+        :unknown,
+        @running,
+        %{@running | "version" => "next"}
+      ])
+
+      Process.put({Install, :last}, %{revision: 5, status: "pending-upgrade", description: ""})
+
+      Process.put(
+        {Install, :stopped},
+        %{
+          revision: 5,
+          status: "pending-upgrade",
+          running: %{@running | "version" => "0.52.0"},
+          digest: @digest
+        }
+      )
+
+      # A release that is no version, then one whose version does not parse.
+      for _read <- 1..2 do
+        assert {1, _stdout, stderr} = ehosctl(~w(local start --yes), opts)
+        assert stderr =~ "no release of it that ehosctl can read runs now."
+        refute_received {:server, _server}
+      end
+    end
+
+    test "after a change that stopped and records no release, installs nothing", %{
+      opts: opts,
+      ca: ca
+    } do
+      installed_tools()
+      Process.put({K3d, :presence}, :present)
+      ca_kept(opts, ca)
+      Process.put({Install, :running}, @running)
+      Process.put({Install, :last}, %{revision: 5, status: "pending-upgrade", description: ""})
+
+      Process.put(
+        {Install, :stopped},
+        %{revision: 5, status: "pending-upgrade", running: :unknown, digest: nil}
+      )
+
+      assert {1, "", stderr} = ehosctl(~w(local start --yes), opts)
+      assert stderr =~ "revision 5 of Helm, is pending-upgrade, and it records no release."
+      refute_received {:server, _server}
+    end
+
+    test "reads no stopped release where the last revision runs", %{opts: opts, ca: ca} do
+      installed_tools()
+      Process.put({K3d, :presence}, :present)
+      ca_kept(opts, ca)
+      Process.put({Install, :running}, @running)
+
+      {0, _stdout, _stderr} = ehosctl(~w(local start), opts)
+      refute_received :stopped_release
+      refute_received {:server, _server}
+    end
+
     test "says to run up where there is no cluster", %{opts: opts} do
       assert {1, "", stderr} = ehosctl(~w(local start), opts)
       assert stderr =~ "There is no EHOS on this computer."
       assert stderr =~ "ehosctl local up"
+    end
+  end
+
+  describe "upgrade" do
+    setup %{github: github} do
+      installed_tools()
+      Process.put({K3d, :presence}, :present)
+      Process.put({Install, :running}, @running)
+
+      FakeGitHub.releases(github, "EmpoweredHouse/eh-os", [
+        release("0.52.0", %{"oldest_kubernetes" => "1.37"}),
+        release("0.51.0", %{"oldest_kubernetes" => "1.37"}),
+        release("0.50.0")
+      ])
+
+      :ok
+    end
+
+    test "moves EHOS to the newest release after the yes, through the path of a server", %{
+      opts: opts
+    } do
+      {0, stdout, stderr} = ehosctl(~w(local upgrade --yes), opts)
+      assert_received {:server, server}
+      assert server[:installed]["version"] == "0.52.0"
+      assert server[:localhost] == true
+      assert server[:license_server_url] == ""
+      refute Keyword.has_key?(server, :token)
+      assert stderr =~ "This moves the EHOS on this computer from 0.51.0 to 0.52.0."
+
+      assert stderr =~
+               "A migration of its databases cannot be undone: EHOS cannot go back to 0.51.0"
+
+      assert stdout =~ "EHOS is running at https://ehos.localhost."
+    end
+
+    test "refuses a release another command moved past while it asked", %{opts: opts} do
+      Process.put({Install, :runs}, [@running, %{@running | "version" => "0.53.0"}])
+
+      assert {2, "", stderr} = ehosctl(~w(local upgrade --yes --to 0.52.0), opts)
+
+      assert stderr =~
+               "Another command moved the EHOS on this computer to 0.53.0 since this one " <>
+                 "read it, and 0.52.0 is an earlier release."
+
+      refute_received {:server, _server}
+    end
+
+    test "changes nothing without a yes", %{opts: opts} do
+      expect(TerminalMock, :gets, fn "Move EHOS? [y/N] " -> "n\n" end)
+
+      assert {0, "· ehosctl changed nothing.\n", _stderr} = ehosctl(~w(local upgrade), opts)
+      refute_received {:server, _server}
+    end
+
+    test "refuses an earlier release, and changes nothing", %{opts: opts} do
+      Process.put({Install, :running}, %{@running | "version" => "0.52.0"})
+
+      assert {2, "", stderr} = ehosctl(~w(local upgrade --yes --to 0.51.0), opts)
+      assert stderr =~ "EHOS 0.52.0 runs on this computer, and 0.51.0 is an earlier release."
+      assert stderr =~ "Migrations do not run backwards"
+      refute_received {:server, _server}
+    end
+
+    test "changes nothing on the release that runs", %{opts: opts} do
+      assert {0, stdout, _stderr} = ehosctl(~w(local upgrade --yes --to 0.51.0), opts)
+
+      assert stdout ==
+               "· EHOS 0.51.0 runs on this computer already. ehosctl changed nothing.\n"
+
+      refute_received {:server, _server}
+    end
+
+    test "ends a move of the release that runs that stopped", %{opts: opts} do
+      Process.put({Install, :last}, %{revision: 5, status: "failed", description: "failed"})
+
+      Process.put(
+        {Install, :stopped},
+        %{revision: 5, status: "failed", running: @running, digest: @digest}
+      )
+
+      {0, _stdout, stderr} = ehosctl(~w(local upgrade --yes --to 0.51.0), opts)
+      assert stderr =~ "An earlier move of the EHOS on this computer stopped before it ended."
+      assert_received {:server, server}
+      assert server[:installed]["version"] == "0.51.0"
+    end
+
+    # The database may be at the release of the move that stopped, not at the one deployed.
+    test "after a move that stopped, compares with that move's release", %{opts: opts} do
+      Process.put({Install, :last}, %{revision: 5, status: "pending-upgrade", description: ""})
+
+      Process.put(
+        {Install, :stopped},
+        %{
+          revision: 5,
+          status: "pending-upgrade",
+          running: %{@running | "version" => "0.52.0"},
+          digest: @digest
+        }
+      )
+
+      assert {2, "", stderr} = ehosctl(~w(local upgrade --yes --to 0.51.0), opts)
+
+      assert stderr =~
+               "A move of the EHOS on this computer to 0.52.0 stopped before it ended, and " <>
+                 "0.51.0 is an earlier release."
+
+      refute_received {:server, _server}
+
+      {0, _stdout, stderr} = ehosctl(~w(local upgrade --yes), opts)
+      assert stderr =~ "An earlier move of the EHOS on this computer stopped before it ended."
+      assert stderr =~ "This ends it, with EHOS 0.52.0."
+      assert stderr =~ "EHOS cannot go back to an earlier release afterwards."
+      refute stderr =~ "go back to 0.52.0"
+      assert_received {:server, server}
+      assert server[:installed]["version"] == "0.52.0"
+    end
+
+    # A rollback by hand to an older release that stopped: the database is at the deployed one.
+    test "after a move to an older release that stopped, compares with the deployed one", %{
+      opts: opts
+    } do
+      Process.put({Install, :running}, %{@running | "version" => "0.52.0"})
+      Process.put({Install, :last}, %{revision: 5, status: "pending-rollback", description: ""})
+
+      Process.put(
+        {Install, :stopped},
+        %{revision: 5, status: "pending-rollback", running: @running, digest: @digest}
+      )
+
+      assert {2, "", stderr} = ehosctl(~w(local upgrade --yes --to 0.51.0), opts)
+      assert stderr =~ "EHOS 0.52.0 runs on this computer, and 0.51.0 is an earlier release."
+      refute_received {:server, _server}
+
+      {0, _stdout, stderr} = ehosctl(~w(local upgrade --yes --to 0.52.0), opts)
+      assert stderr =~ "This ends it, with EHOS 0.52.0."
+      assert stderr =~ "EHOS cannot go back to an earlier release afterwards."
+      assert_received {:server, server}
+      assert server[:installed]["version"] == "0.52.0"
+    end
+
+    test "after a move that stopped and records no release, changes nothing", %{opts: opts} do
+      Process.put({Install, :last}, %{revision: 5, status: "failed", description: "failed"})
+
+      Process.put(
+        {Install, :stopped},
+        %{revision: 5, status: "failed", running: :unknown, digest: nil}
+      )
+
+      assert {1, "", stderr} = ehosctl(~w(local upgrade --yes), opts)
+      assert stderr =~ "revision 5 of Helm, is failed, and it records no release."
+      refute_received {:server, _server}
+    end
+
+    test "refuses a cluster whose Kubernetes is older than the release names, and changes nothing",
+         %{opts: opts} do
+      Process.put({K3d, :kubernetes}, ["v1.36.4+k3s1"])
+
+      assert {2, "", stderr} = ehosctl(~w(local upgrade --yes), opts)
+      assert stderr =~ "The cluster ehos-local runs Kubernetes 1.36."
+      assert stderr =~ "EHOS 0.52.0 needs Kubernetes 1.37 or later"
+      assert stderr =~ "ehosctl local down"
+      refute_received {:server, _server}
+    end
+
+    test "refuses a release that needs a newer Kubernetes than this ehosctl makes", %{
+      opts: opts,
+      github: github
+    } do
+      FakeGitHub.releases(github, "EmpoweredHouse/eh-os", [
+        release("0.52.0", %{"oldest_kubernetes" => "1.99"}),
+        release("0.51.0", %{"oldest_kubernetes" => "1.37"})
+      ])
+
+      assert {2, "", stderr} = ehosctl(~w(local upgrade --yes), opts)
+      assert stderr =~ "EHOS 0.52.0 needs Kubernetes 1.99 or later, and this ehosctl makes"
+      assert stderr =~ "Update ehosctl"
+      refute_received {:server, _server}
+    end
+
+    test "refuses a release that names no oldest Kubernetes", %{opts: opts} do
+      assert {2, "", stderr} = ehosctl(~w(local upgrade --yes --to 0.50.0), opts)
+      assert stderr =~ "EHOS 0.50.0 does not name the oldest Kubernetes it runs on"
+      refute_received {:server, _server}
+    end
+
+    test "warns about a cluster made with an older definition, and goes on", %{opts: opts} do
+      Process.put({K3d, :definition}, 0)
+
+      {0, _stdout, stderr} = ehosctl(~w(local upgrade --yes), opts)
+      assert stderr =~ "The cluster ehos-local was made by an earlier ehosctl, and lacks"
+      assert_received {:server, _server}
+    end
+
+    # T-58: no command installs the chart without the installation's Lease.
+    test "installs nothing while another run holds the Lease", %{opts: opts} do
+      stub(Ehosctl.ClusterLeaseMock, :read, fn _platform ->
+        {:ok, %{holder: "abc other@desk", renewed: @now, duration: 120, version: "3"}}
+      end)
+
+      assert {3, _stdout, stderr} = ehosctl(~w(local upgrade --yes), opts)
+      assert stderr =~ "Another ehosctl command runs on local"
+      refute_received {:server, _server}
+    end
+
+    test "says to run up where no release runs, or there is no cluster", %{opts: opts} do
+      Process.put({Install, :running}, :none)
+      assert {1, "", stderr} = ehosctl(~w(local upgrade --yes), opts)
+      assert stderr =~ "No release of EHOS runs on the cluster ehos-local."
+
+      Process.put({K3d, :presence}, :absent)
+      assert {1, "", stderr} = ehosctl(~w(local upgrade --yes), opts)
+      assert stderr =~ "There is no EHOS on this computer."
+    end
+  end
+
+  describe "push" do
+    test "sends the image to the cluster's registry, and prints the reference deploy takes", %{
+      opts: opts
+    } do
+      Process.put({K3d, :presence}, :present)
+      installed_tools()
+
+      reference =
+        "k3d-ehos-local-registry.localhost:5111/shop@sha256:" <> String.duplicate("d", 64)
+
+      assert ehosctl(~w(local push shop:local), opts) ==
+               {0,
+                """
+                ✓ Sent shop to the registry of the EHOS on this computer.
+                  Image   #{reference}
+
+                Next:
+                  ehosctl deploy APPLICATION --env ENV --image #{reference} --bundle BUNDLE --installation local
+                """, ""}
+
+      assert_received {:push, "ehos-local", "shop", "shop:local", "local"}
+
+      assert {0, json, ""} =
+               ehosctl(~w(local push ghcr.io/acme/shop:1 --name ledger --json), opts)
+
+      assert JSON.decode!(json) == %{
+               "reference" => String.replace(reference, "/shop@", "/ledger@"),
+               "digest" => "sha256:" <> String.duplicate("d", 64)
+             }
+    end
+
+    test "refuses a name no registry takes, and pushes nothing", %{opts: opts} do
+      assert {2, "", stderr} = ehosctl(~w(local push Shop:local), opts)
+      assert stderr =~ "Shop is not a name an image has in a registry."
+      assert stderr =~ "--name"
+      refute_received {:push, _cluster, _name, _source, _tag}
+    end
+
+    test "says to start one where there is no EHOS on this computer", %{opts: opts} do
+      assert {1, "", stderr} = ehosctl(~w(local push shop:local), opts)
+      assert stderr =~ "There is no EHOS on this computer."
+      refute_received {:push, _cluster, _name, _source, _tag}
+    end
+
+    test "says to see whether EHOS runs when Docker cannot push", %{opts: opts} do
+      Process.put({K3d, :presence}, :present)
+      installed_tools()
+
+      Process.put(
+        {K3d, :push},
+        {:error, EhosPlatform.Failure.exited("docker", 1, "connection refused\n")}
+      )
+
+      assert {1, "", stderr} = ehosctl(~w(local push shop:local), opts)
+      assert stderr =~ "ehosctl local start"
+      assert stderr =~ "connection refused"
     end
   end
 
@@ -795,6 +1285,13 @@ defmodule Ehosctl.LocalTest do
       {0, stdout, _stderr} = ehosctl(~w(local invite ada@example.com), opts)
       assert_received {:invite, [email: "ada@example.com", name: "local", server_command: _]}
       assert stdout =~ "    " <> @link
+
+      # eh-os D-89: the terminal's sign-in asks for a password, which the link does not set.
+      assert plain(stdout) =~
+               "The link sets no password. `ehosctl login` asks for a password. Set one in " <>
+                 "your account in EHOS within 10 minutes after you open the link, or run " <>
+                 "`ehosctl local invite ada@example.com` again for a new link. Then sign in with:\n" <>
+                 "  ehosctl login https://ehos.localhost\n"
     end
 
     test "refuses an address EHOS would refuse", %{opts: opts} do
@@ -916,6 +1413,12 @@ defmodule Ehosctl.LocalTest do
          %{opts: opts, local_dir: dir} do
       expect(TerminalMock, :gets, fn "Delete EHOS on this computer? [y/N] " -> "y\n" end)
 
+      stub_docker(%{
+        pushed:
+          "WARNING: Error loading config file\nlocalhost:5111/shop:<none>\n" <>
+            "localhost:5111/shop:local\nlocalhost:5111/ledger:local\n"
+      })
+
       {0, stdout, stderr} = ehosctl(~w(local down), opts)
       assert stderr =~ "! This deletes, on this computer, and nobody can get them back:"
       assert_received {:delete, "ehos-local"}
@@ -932,6 +1435,11 @@ defmodule Ehosctl.LocalTest do
       assert stdout =~ "docker image rm #{Definition.image(Definition.k3s())} "
       assert stdout =~ "rancher/k3s:v1.37.1-k3s1@sha256:"
       assert stdout =~ "mise uninstall aqua:k3d-io/k3d@5.9.0"
+
+      assert stdout =~
+               "The tags that `ehosctl local push` gave images in Docker:\n" <>
+                 "  docker image rm localhost:5111/shop:local localhost:5111/ledger:local\n\n" <>
+                 "The tools that"
     end
 
     test "keeps a CA that is another cluster's, and a file it did not make", %{
@@ -1075,6 +1583,9 @@ defmodule Ehosctl.LocalTest do
 
       "docker", ["inspect", "--format", "{{.State.Running}}" | _containers] ->
         {Map.get(fields, :running, "true\ntrue\ntrue\n"), 0}
+
+      "docker", ["image", "ls", "--filter", "reference=localhost:5111/*" | _format] ->
+        {Map.get(fields, :pushed, ""), 0}
 
       "docker", ["ps", "--all", "--quiet" | _filter] ->
         case Map.get(fields, :containers, "") do

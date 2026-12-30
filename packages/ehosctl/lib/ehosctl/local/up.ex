@@ -119,7 +119,7 @@ defmodule Ehosctl.Local.Up do
     with :ok <- Local.warn_definition(opts),
          {:ok, started} <- Local.Start.started(opts),
          {:ok, what} <- Local.Start.what_runs(opts),
-         {:ok, text} <- on_cluster(what.running, started, parsed, opts) do
+         {:ok, text} <- on_cluster(what, started, parsed, opts) do
       {:ok, text, email, parsed}
     else
       # The cluster runs now: what was declined after its start is only the install.
@@ -129,9 +129,11 @@ defmodule Ehosctl.Local.Up do
   end
 
   # The release that runs stays; one was never deployed after a run that stopped halfway.
-  defp on_cluster(%{"version" => version} = running, started, parsed, opts) do
-    kept_said(version, parsed.options[:version])
-    Local.Start.repaired_when_moved(running, started, parsed, opts)
+  defp on_cluster(%{running: %{"version" => version}} = what, started, parsed, opts) do
+    with {:ok, stopped} <- Local.Start.stopped(what.last, opts) do
+      kept_said(Local.Start.ending(stopped, what), version, parsed.options[:version])
+      Local.Start.ended(stopped, what, started, parsed, opts)
+    end
   end
 
   defp on_cluster(_none_or_unknown, _started, parsed, opts) do
@@ -142,9 +144,25 @@ defmodule Ehosctl.Local.Up do
          do: {:ok, done.text}
   end
 
-  defp kept_said(version, asked) when asked in [nil, version], do: :ok
+  # A change that stopped is ended with its own release, which `Local.Start.ended/5` names.
+  defp kept_said(%{running: %{"version" => version}}, _deployed, asked)
+       when asked in [nil, version],
+       do: :ok
 
-  defp kept_said(version, asked),
+  defp kept_said(%{running: %{"version" => version}}, _deployed, asked),
+    do:
+      Output.warn(
+        "An earlier change to EHOS on this computer stopped before it ended, and " <>
+          "`ehosctl local up` ends it, with EHOS #{version}.",
+        "It does not install #{asked}."
+      )
+
+  # One that records no release is refused next.
+  defp kept_said(%{running: :unknown}, _deployed, _asked), do: :ok
+
+  defp kept_said(nil, version, asked) when asked in [nil, version], do: :ok
+
+  defp kept_said(nil, version, asked),
     do:
       Output.warn(
         "EHOS #{version} runs on this computer, and `ehosctl local up` keeps it.",

@@ -93,12 +93,15 @@ defmodule Ehosctl.Local.Invite do
       |> Keyword.put(:email, email)
 
     case Local.install(opts).invite(invite) do
-      {:ok, said} -> {:ok, text(said)}
+      {:ok, said} -> {:ok, text(said, email)}
       {:error, message} -> {:error, :failed, Ehosctl.PlatformReport.failure(message)}
     end
   end
 
-  defp text(%{invited: invited, link: link} = said) do
+  @no_password "The link sets no password. `ehosctl login` asks for a password. Set one in " <>
+                 "your account in EHOS within 10 minutes after you open the link,"
+
+  defp text(%{invited: invited, link: link} = said, email) do
     Output.warn(
       EhosPlatform.Secret.weight(:invitation_link),
       "Whoever opens it first signs in as that person, and as the administrator while there " <>
@@ -110,7 +113,25 @@ defmodule Ehosctl.Local.Invite do
 
     Output.lines(
       [Output.outcome(:done, invited), "", "    " <> link] ++
-        if(said[:administrator], do: ["", said[:administrator]], else: [])
+        if(said[:administrator], do: ["", said[:administrator]], else: []) ++
+        [
+          "",
+          # eh-os D-89: a terminal's sign-in counts only a password typed for it, and the link,
+          # a sign-in of its own, sets none.
+          Output.commands(
+            Output.mentioned(
+              [
+                @no_password <> " or run ",
+                {:command, command(email)},
+                " again for a new link. Then sign in with:"
+              ],
+              @no_password <>
+                " or run `#{command(nil)}` again, with the address, for a new link. Then sign " <>
+                "in with:"
+            ),
+            ["ehosctl login #{Ehosctl.Config.local_url()}"]
+          )
+        ]
     )
   end
 
