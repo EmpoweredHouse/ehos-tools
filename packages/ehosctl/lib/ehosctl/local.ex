@@ -201,7 +201,8 @@ defmodule Ehosctl.Local do
   @doc """
   Keeps `local` in `config.json` at `url/0`, with the CA that EHOS's install wrote in `dir/1`, for
   `ehosctl login --installation local`. It does not make it current (eh-os D-268). The CAs kept for
-  `local` before, such as those of the developer's cluster at the same address, are replaced.
+  `local` before, such as those of the developer's cluster at the same address, are replaced. A
+  name `local` that another address has is left as it is, and refused.
   """
   @spec keep(keyword()) :: :ok | {:error, Ehosctl.Output.kind(), Ehosctl.Failure.message()}
   def keep(opts) do
@@ -211,17 +212,30 @@ defmodule Ehosctl.Local do
     with {:ok, pem} when is_binary(pem) <-
            Ehosctl.TLS.ca_file_pem(%{"EHOSCTL_CA_FILE" => ca_file}),
          {:ok, _read, _written} <-
-           Config.update(config_dir, fn config ->
-             {:ok,
-              config
-              |> Config.put(installation(), url())
-              |> forget_other_ca(pem)
-              |> Config.put_ca(installation(), pem)}
-           end) do
+           Config.update(config_dir, &kept(&1, pem)) do
       :ok
     else
       {:error, _kind, _message} = error -> error
       _unread -> {:error, :failed, "ehosctl cannot read the CA of EHOS in #{ca_file}."}
+    end
+  end
+
+  # A name local that another address has is the person's, as `up` refuses to take it: kept.
+  defp kept(config, pem) do
+    ours = url()
+
+    case config.installations[installation()] do
+      %{"url" => other} when other != ours ->
+        {:error, :invalid,
+         "ehosctl knows the installation local at #{Ehosctl.Refusal.shown(other)}, and keeps " <>
+           "it. `ehosctl login` reaches the EHOS on this computer once that name is free."}
+
+      _none_or_ours ->
+        {:ok,
+         config
+         |> Config.put(installation(), ours)
+         |> forget_other_ca(pem)
+         |> Config.put_ca(installation(), pem)}
     end
   end
 

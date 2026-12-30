@@ -687,6 +687,28 @@ defmodule Ehosctl.LocalTest do
              }
     end
 
+    test "keeps a name local that another address has, and says so", %{opts: opts, ca: ca} do
+      installed_tools()
+      Process.put({K3d, :presence}, :present)
+      ca_kept(opts, ca)
+      Process.put({Install, :running}, @running)
+
+      config =
+        %Config{}
+        |> Config.put("local", "https://localhost:4000")
+        |> Config.put_ca("local", "theirs")
+
+      :ok = Config.write(config, opts[:config_dir])
+
+      assert {0, _stdout, stderr} = ehosctl(~w(local start), opts)
+
+      assert plain(stderr) =~
+               "ehosctl could not keep the installation local in its configuration.\n" <>
+                 "  ehosctl knows the installation local at https://localhost:4000, and keeps it."
+
+      assert Config.read(opts[:config_dir]) == {:ok, config}
+    end
+
     test "names the developer's cluster and the command that stops it, when it holds a port",
          %{opts: opts} do
       installed_tools()
