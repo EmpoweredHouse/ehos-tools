@@ -6,7 +6,8 @@ defmodule Ehosctl.Local do
   governed one can join the group.
 
   What they share is here: the installation `local`, its cluster and the files of both in
-  `~/.ehos/local` (the k3d configuration, the kubeconfig, the CA of EHOS and what was installed),
+  `~/.ehos/local` (the k3d configuration, the kubeconfig, the CA of EHOS, what was installed and the
+  kinds of secrets the install has not reported yet),
   and the options every call of `ehos_platform` takes for it. Every `k3d` command runs with that
   kubeconfig, so `~/.kube/config` is never touched. The modules that do the work are given in
   `opts`, for tests: `:k3d` (`EhosPlatform.K3d`), `:ports` (`EhosPlatform.K3d.Ports`), `:install`
@@ -19,7 +20,7 @@ defmodule Ehosctl.Local do
   alias EhosPlatform.K3d.Cluster
 
   # The files `up` makes in the folder of `local`, which `down` deletes, and no other.
-  @files ~w(k3d.yaml kubeconfig ca.crt install.json)
+  @files ~w(k3d.yaml kubeconfig ca.crt install.json secrets-untold.json)
 
   @impl Ehosctl.Command
   def name, do: :local

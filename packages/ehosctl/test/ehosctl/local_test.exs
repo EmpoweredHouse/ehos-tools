@@ -638,7 +638,7 @@ defmodule Ehosctl.LocalTest do
       dir = Path.join(opts[:home], "local")
       File.mkdir_p!(dir)
 
-      for file <- ~w(k3d.yaml kubeconfig install.json),
+      for file <- ~w(k3d.yaml kubeconfig install.json secrets-untold.json),
           do: File.write!(Path.join(dir, file), "{}")
 
       File.write!(Path.join(dir, "ca.crt"), go_pem(ca))
@@ -699,6 +699,7 @@ defmodule Ehosctl.LocalTest do
 
       assert stdout =~ "✓ EHOS on this computer is deleted, with its data."
       assert stdout =~ "ehosctl logout --installation local"
+      assert stdout =~ "Keep Helm and kubectl if you run `ehosctl server`, `install` or `upgrade`"
       assert stdout =~ "docker image rm rancher/k3s:#{Definition.k3s()}"
       assert stdout =~ "mise uninstall aqua:k3d-io/k3d@5.9.0"
     end

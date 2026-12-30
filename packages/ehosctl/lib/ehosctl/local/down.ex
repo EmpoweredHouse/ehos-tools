@@ -159,7 +159,11 @@ defmodule Ehosctl.Local.Down do
         "docker image rm #{Enum.join(images(), " ")}"
       ]),
       "",
-      Output.commands("The tools that `ehosctl local up` installed with mise:", uninstalls())
+      Output.commands(
+        "The tools that `ehosctl local up` installed with mise. Keep Helm and kubectl if you " <>
+          "run `ehosctl server`, `install` or `upgrade`: they use the same ones.",
+        uninstalls()
+      )
     ])
   end
 
