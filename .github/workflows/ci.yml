@@ -750,8 +750,19 @@ jobs:
           csrf() { grep -oE '<meta name="csrf-token" content="[^"]+"' "$work/page" | sed -E 's/.*content="([^"]+)"/\1/'; }
           # Where a redirect went, with no query and no token: a failure says it.
           went() { local path=${1#"$URL"}; echo "${path%%\?*}" | sed -E 's|/people/log-in/[^/?#]+|/people/log-in/<token>|'; }
-          # EHOS's own words on a page, such as why it did not sign the person in.
-          said() { grep -oE 'EHOS did not [^<]*' "$work/page" | head -n 3 || true; }
+          # EHOS's own words on the last page, such as why it did not sign the person in.
+          said() { grep -oE '(EHOS|You) [^<]{0,200}' "$work/page" | head -n 5 || true; }
+          # The redirects of a navigation within EHOS, at most 3, each path said; the last page is
+          # in $work/page.
+          follow() {
+            local to=$1 status
+            for _ in 1 2 3; do
+              [[ "$to" == "$URL/"* ]] || return 0
+              read -r status to < <(page "$to" "$2")
+              echo "  -> $status $(went "$to")"
+              [[ "$status" =~ ^30[1237]$ ]] || return 0
+            done
+          }
 
           # `invite` prints the link only at a terminal, which `script` gives it.
           script --quiet --return --command "ehosctl local invite $EMAIL" /dev/null > "$work/invite" 2>&1 ||
@@ -765,12 +776,11 @@ jobs:
             --data-urlencode "_csrf_token=$(csrf)" --data-urlencode "person[token]@$work/token" \
             --data-urlencode "person[email]=$EMAIL" --data-urlencode "$password" \
             --data-urlencode "person[password_confirmation]@$work/password")
-          if ! [[ "$status" = 302 && "$(went "$to")" != /people/log-in* ]]; then
-            where=$(went "$to")
-            if [[ "$to" == "$URL/"* ]]; then page "$to" "$work/invited" > /dev/null || true; fi
-            said
-            fail "The password of the invitation answered $status, to $where."
-          fi
+          # EHOS creates the account and signs the person in, and says so on the page it sends to.
+          test "$status" = 302 || fail "The password of the invitation answered $status."
+          echo "The invitation sent the browser to $(went "$to")."
+          follow "$to" "$work/invited"
+          grep --quiet 'You created your account' "$work/page" || { said; fail "EHOS did not say that it created the account."; }
 
           # The browser `ehosctl login` opens on Linux (Ehosctl.Browser): an xdg-open that writes
           # the address down and returns at once.
@@ -797,9 +807,10 @@ jobs:
           read -r status to < <(post "/people/log-in" "$jar" --data-urlencode "_csrf_token=$(csrf)" \
             --data-urlencode "person[email]=$EMAIL" --data-urlencode "$password")
           if ! [[ "$status" =~ ^30[23]$ && "$to" == "$URL/oauth/authorize/continue"* ]]; then
-            where=$(went "$to")
-            if [[ "$to" == "$URL/"* ]]; then page "$to" "$jar" > /dev/null || true; said; fi
-            fail "Logging in with the password answered $status, to $where."
+            echo "The log-in sent the browser to $(went "$to")."
+            follow "$to" "$jar"
+            said
+            fail "Logging in with the password answered $status, not EHOS's continue page."
           fi
           read -r status _ < <(page "$to" "$jar")
           test "$status" = 200 || fail "EHOS's returning page answered $status."
