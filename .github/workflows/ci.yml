@@ -449,7 +449,7 @@ jobs:
           chmod +x "$RUNNER_TEMP/bin/ehosctl"
           echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
       # Only mise itself, as a developer would have it: `ehosctl init` installs the pinned
-      # Erlang and Elixir through it. The action keeps the job's token to its own step, since
+      # Erlang and Elixir through it. The action keeps the job's token to its own step:
       # third-party Hex packages compile and run in the later ones. Only `ehosctl init shop` needs
       # one, for mise's Erlang, and sets it itself; the packages that step compiles can still read
       # it.
