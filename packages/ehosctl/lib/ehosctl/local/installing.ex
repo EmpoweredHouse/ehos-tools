@@ -76,8 +76,13 @@ defmodule Ehosctl.Local.Installing do
     end
   end
 
-  # EHOS runs: a failure to keep it for `login` is said, and the report is given all the same.
-  defp kept(report, opts) do
+  @doc """
+  Keeps the installation `local`, its address and the CA in `~/.ehos/local`, in the configuration
+  for `ehosctl login` (`Ehosctl.Local.keep/1`). EHOS runs all the same, so a failure is a
+  warning. `opts` as `install/3`'s.
+  """
+  @spec keep(keyword()) :: :ok
+  def keep(opts) do
     with {:error, _kind, message} <- Local.keep(opts) do
       Ehosctl.Output.warn(
         "ehosctl could not keep the installation local in its configuration.",
@@ -85,6 +90,11 @@ defmodule Ehosctl.Local.Installing do
       )
     end
 
+    :ok
+  end
+
+  defp kept(report, opts) do
+    keep(opts)
     {:ok, %{text: PlatformReport.text(for_this_computer(report)), json: nil}}
   end
 

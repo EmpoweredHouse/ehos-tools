@@ -5281,6 +5281,7 @@ defmodule EhosPlatform.Install do
         "--timeout=5m"
       ])
     else
+      # ehos-tools' e2e-local kills `ehosctl local up` at this line: change both together.
       target.progress.({:step, "Installing #{release.title} (chart #{release.version})"})
 
       case release do
@@ -5845,6 +5846,7 @@ defmodule EhosPlatform.Install do
   @spec wait_for_certificate(t(), String.t(), String.t(), String.t()) ::
           :ok | {:error, Failure.message()}
   def wait_for_certificate(%__MODULE__{} = target, namespace, name, timeout \\ "2m") do
+    # ehos-tools' e2e-local kills `ehosctl local up` at this line: change both together.
     target.progress.({:step, "Waiting for the certificate #{namespace}/#{name}"})
 
     kubectl(target, [
@@ -6550,6 +6552,7 @@ defmodule EhosPlatform.Install do
            # Helm has no compare-and-set: the history is read again just before it writes.
            :ok <- unchanged_since(target, opts),
            :ok <- held(opts, "Helm") do
+        # ehos-tools' e2e-local kills `ehosctl local up` at this line: change both together.
         target.progress.({:step, "Installing EHOS and waiting until it is ready"})
 
         helm(

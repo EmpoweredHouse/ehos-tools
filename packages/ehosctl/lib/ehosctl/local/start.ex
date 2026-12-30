@@ -320,7 +320,8 @@ defmodule Ehosctl.Local.Start do
   @doc """
   The outcome for `running`, the release that runs, once the cluster `started`: when its node
   moved, EHOS is installed again from that release, the chart and the image it ran, and not a
-  newer one. `parsed`'s `--yes` answers the questions. `opts` as `call/3`'s.
+  newer one. Either way, `local` and its CA are kept for `ehosctl login`. `parsed`'s `--yes`
+  answers the questions. `opts` as `call/3`'s.
   """
   @spec repaired_when_moved(
           %{String.t() => String.t()},
@@ -331,9 +332,12 @@ defmodule Ehosctl.Local.Start do
           {:ok, Output.text()}
           | :not_confirmed
           | {:error, Output.kind(), Ehosctl.Failure.message()}
+  # A run killed after Helm and before it kept local, as `Installing.install/3` does, leaves EHOS
+  # running with no CA for `login` once `down` forgot the last cluster's: it is kept here too.
   def repaired_when_moved(%{"version" => version}, :current, _parsed, opts) do
     with :ok <- answering(opts),
          :ok <- served(opts),
+         :ok <- Installing.keep(opts),
          do: {:ok, Output.outcome(:done, "EHOS #{version} runs at #{Local.url()}.")}
   end
 

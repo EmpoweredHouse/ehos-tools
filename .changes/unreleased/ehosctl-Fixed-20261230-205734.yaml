@@ -1,0 +1,10 @@
+project: ehosctl
+kind: Fixed
+body: |-
+    `ehosctl local up` and `ehosctl local start` keep the installation `local` with its CA again
+    where EHOS already runs, so `ehosctl login` works after an `up` stopped once Helm had
+    installed EHOS.
+time: 2026-12-30T20:57:34.305349+01:00
+custom:
+    Breaking: "No"
+    Issue: EmpoweredHouse/eh-os#3045

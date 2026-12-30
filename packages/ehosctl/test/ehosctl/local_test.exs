@@ -667,6 +667,26 @@ defmodule Ehosctl.LocalTest do
       refute_received {:server, _server}
     end
 
+    test "keeps local with its CA again where EHOS runs, as after an up killed before it kept it",
+         %{opts: opts, ca: ca} do
+      installed_tools()
+      Process.put({K3d, :presence}, :present)
+      ca_kept(opts, ca)
+      Process.put({Install, :running}, @running)
+
+      :ok =
+        Config.write(Config.put(%Config{}, "local", "https://ehos.localhost"), opts[:config_dir])
+
+      assert {0, _stdout, _stderr} = ehosctl(~w(local up --yes), opts)
+      refute_received {:server, _server}
+
+      {:ok, config} = Config.read(opts[:config_dir])
+
+      assert config.installations == %{
+               "local" => %{"url" => "https://ehos.localhost", "ca" => ca}
+             }
+    end
+
     test "names the developer's cluster and the command that stops it, when it holds a port",
          %{opts: opts} do
       installed_tools()
