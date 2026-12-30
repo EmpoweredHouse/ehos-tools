@@ -454,6 +454,10 @@ jobs:
         with:
           install: false
           cache: false
+          # The action gives its token to every later step as `MISE_GITHUB_TOKEN`. Those compile
+          # and run third-party Hex packages, whose code has no business with it, so only
+          # `ehosctl init shop` sets one. With nothing to install, the action needs none.
+          github_token: ""
       # Only Hex's download cache, and none in a release, whose binaries are tested from nothing.
       # Erlang, Elixir and the generator's archives are left uncached on purpose: installing them
       # on a clean machine is part of what this job proves, and it is where a Linux-only bug in
@@ -483,7 +487,7 @@ jobs:
         run: |
           dmg="$RUNNER_TEMP/postgres.dmg"
           curl --fail --silent --show-error --location --retry 3 --retry-all-errors \
-            --connect-timeout 30 --max-time 300 --output "$dmg" \
+            --connect-timeout 30 --max-time 300 --retry-max-time 900 --output "$dmg" \
             "https://github.com/PostgresApp/PostgresApp/releases/download/v$VERSION/Postgres-$VERSION-18.dmg"
           echo "$SHA256  $dmg" | shasum -a 256 --check --strict -
           hdiutil attach "$dmg" -quiet -nobrowse -readonly -mountpoint "$RUNNER_TEMP/postgres"
@@ -508,8 +512,7 @@ jobs:
         env:
           EHOSCTL_TEMPLATE_SOURCE: path:${{ github.workspace }}/packages/ehos_app
           # mise fetches Erlang builds from GitHub on macOS; a token keeps it off the
-          # anonymous rate limit. Set on this step only: the later ones compile
-          # third-party Hex packages, whose code has no business with it.
+          # anonymous rate limit. On this step only (`github_token` above).
           MISE_GITHUB_TOKEN: ${{ github.token }}
         run: ehosctl init shop
       # The first commit is on `main`, the branch the generated CI publishes from, whatever the
@@ -556,6 +559,9 @@ jobs:
         env:
           MIX_ENV: test
           EHOS_APP_GENERATED_PROJECT: ${{ runner.temp }}/shop
+          # `mise exec` would install the changie of the root `mise.toml` from GitHub, without a
+          # token, and these tests run none.
+          MISE_DISABLE_TOOLS: changie
         run: |
           mise trust --quiet "$GITHUB_WORKSPACE/.tool-versions"
           mise exec -- mix local.hex --force --if-missing
