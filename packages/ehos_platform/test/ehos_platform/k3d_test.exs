@@ -604,6 +604,77 @@ defmodule EhosPlatform.K3dTest do
                )
     end
 
+    test "leaves a node with a fixed address to k3d, after stopping the cluster's own container that holds it",
+         %{local: local} do
+      calls =
+        mock_docker(
+          clusters: [%{name: "ehos-local", running: false}],
+          fixed_address: "10.249.0.3",
+          holders:
+            "k3d-ehos-local-registry.localhost 10.249.0.2/24\n" <>
+              "k3d-ehos-local-serverlb 10.249.0.3/24\npostgres-stand-in 10.249.0.14/24\n"
+        )
+
+      assert K3d.start(local, runner: CommandRunnerMock, loopback: LoopbackMock) ==
+               {:ok, :current}
+
+      assert [
+               {"docker", ["stop", "k3d-ehos-local-serverlb"], []},
+               # k3d writes CoreDNS's NodeHosts only for a node it starts itself.
+               {"k3d", ["cluster", "start", "ehos-local"], _env}
+             ] =
+               Enum.filter(
+                 calls.(),
+                 &(match?({"docker", [verb | _], _} when verb in ["start", "stop"], &1) or
+                     match?({"k3d", ["cluster", "start" | _], _}, &1))
+               )
+    end
+
+    test "refuses, and names it, when a container that is not the cluster's holds the node's address, starting and stopping nothing",
+         %{local: local} do
+      calls =
+        mock_docker(
+          clusters: [%{name: "ehos-local", running: false}],
+          fixed_address: "10.249.0.3",
+          holders: "k3d-ehos-local-serverlb 10.249.0.3/24\npostgres-stand-in 10.249.0.3/24\n"
+        )
+
+      assert K3d.start(local, runner: CommandRunnerMock, loopback: LoopbackMock) ==
+               {:error,
+                "The container postgres-stand-in holds 10.249.0.3, the address of the node of " <>
+                  "the cluster ehos-local, so it cannot start. Take it off the network with " <>
+                  "`docker network disconnect k3d-ehos-local postgres-stand-in`, then start again"}
+
+      refute Enum.any?(
+               calls.(),
+               &(match?({"docker", [verb | _], _} when verb in ["start", "stop"], &1) or
+                   match?({"k3d", ["cluster", "start" | _], _}, &1))
+             )
+    end
+
+    test "says which containers hold the node's address, the cluster's own apart", %{
+      local: local
+    } do
+      mock_docker(
+        clusters: [%{name: "ehos-local", running: false}],
+        fixed_address: "WARNING: a note of Docker's\n10.249.0.3",
+        holders:
+          "k3d-ehos-local-server-0 10.249.0.3/24\nk3d-ehos-local-serverlb 10.249.0.3/24\n" <>
+            "postgres-stand-in 10.249.0.3/24\nk3d-ehos-local-registry.localhost 10.249.0.2/24\n"
+      )
+
+      assert K3d.address_holders(local, runner: CommandRunnerMock) == %{
+               address: "10.249.0.3",
+               own: ["k3d-ehos-local-serverlb"],
+               other: ["postgres-stand-in"]
+             }
+    end
+
+    test "says no node's address is held for a node with no fixed address", %{local: local} do
+      mock_docker(clusters: [%{name: "ehos-local", running: false}])
+      assert K3d.address_holders(local, runner: CommandRunnerMock) == nil
+    end
+
     test "says the addresses the node moved to, once the Service names them alone", %{
       local: local
     } do
@@ -1059,6 +1130,32 @@ defmodule EhosPlatform.K3dTest do
     running = for container <- containers, do: "#{container not in stopped}\n"
     {{"WARNING: a line Docker prints\n" <> Enum.join(running), 0}, state}
   end
+
+  # The node's fixed address, none unless a test gives one.
+  defp fake(
+         "docker",
+         ["inspect", "--type", "container", "--format", _format, _server],
+         _env,
+         state
+       ),
+       do: {{Keyword.get(state.opts, :fixed_address, "") <> "\n", 0}, state}
+
+  # The format as Go's template reads it: `\n` as two characters, not a newline.
+  defp fake(
+         "docker",
+         [
+           "network",
+           "inspect",
+           "--format",
+           ~S({{range .Containers}}{{.Name}} {{.IPv4Address}}{{"\n"}}{{end}}),
+           _network
+         ],
+         _env,
+         state
+       ),
+       do: {{Keyword.get(state.opts, :holders, ""), 0}, state}
+
+  defp fake("docker", ["stop", _container], _env, state), do: {{"", 0}, state}
 
   defp fake("docker", ["inspect", "--format", _format, _server], _env, state),
     do: {{Keyword.get(state.opts, :node_address, "192.168.107.3") <> " \n", 0}, state}

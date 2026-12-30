@@ -560,18 +560,22 @@ defmodule Ehosctl.Server do
   # `ehosctl login` named installations. With none or several, it is `trial`, the default name,
   # which is refused when other servers are here. `up` does not take the only server:
   # after `down` its folder stays, and a bare `up` would make again the server that `down` removed.
+  # `local` is never current (eh-os D-268), also where `config.json` says it is.
   defp unnamed(_config, linked, _servers, _need) when is_binary(linked),
     do: {:ok, linked, :project}
 
-  defp unnamed(%Config{current: nil}, nil, [only], need) when need != :up,
-    do: {:ok, only, :only}
+  defp unnamed(config, nil, servers, need),
+    do: unlinked(Config.current_name(config), servers, need)
 
-  defp unnamed(%Config{current: nil}, nil, _none_or_several, _need),
-    do: {:ok, "trial", :default}
-
-  defp unnamed(%Config{current: current}, nil, _servers, _need), do: {:ok, current, :current}
+  defp unlinked(nil, [only], need) when need != :up, do: {:ok, only, :only}
+  defp unlinked(nil, _none_or_several, _need), do: {:ok, "trial", :default}
+  defp unlinked(current, _servers, _need), do: {:ok, current, :current}
 
   defp here(opts), do: Keyword.fetch!(opts, :here)
+
+  # eh-os D-268: `local` is the EHOS that `ehosctl local` runs on this computer.
+  defp known(need, "local", from, _servers, _opts) when need in [:up, :adopt],
+    do: {:error, :invalid, local_reserved(shown("local", from))}
 
   defp known(:adopt, name, from, _servers, _opts) do
     cond do
@@ -621,7 +625,11 @@ defmodule Ehosctl.Server do
         {:ok, name}
 
       servers == [] ->
-        up = if Platform.valid_name?(name), do: name, else: "NAME"
+        # `local` is the EHOS of `ehosctl local`, which `server up` refuses (eh-os D-268).
+        up =
+          if Platform.valid_name?(name) and name != Ehosctl.Config.local(),
+            do: name,
+            else: "NAME"
 
         {:error, :failed,
          Failure.new(
@@ -637,6 +645,18 @@ defmodule Ehosctl.Server do
            "#{servers_said(servers)}. Run the command again with #{which(servers)}."}
     end
   end
+
+  @doc """
+  Why a server cannot have the name `shown`, `local`: the name is the EHOS that `ehosctl local`
+  runs on this computer (eh-os D-268). `server up`, `adopt` and `import` refuse it.
+  """
+  @spec local_reserved(String.t()) :: Failure.message()
+  def local_reserved(shown),
+    do:
+      Failure.new("#{shown} cannot be the name of a server.",
+        reason: "The installation local is the EHOS that `ehosctl local` runs on this computer.",
+        advice: "Give the server another name with --installation."
+      )
 
   defp servers_said([one]), do: "It has a server for the installation #{one}"
 

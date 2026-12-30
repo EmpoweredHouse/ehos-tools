@@ -145,7 +145,7 @@ defmodule Ehosctl.VersionsTest do
                   Version   #{@new}
 
                 Next:
-                  ehosctl apps review 'ledger; echo hi' #{@new} --env ENVIRONMENT --installation local
+                  ehosctl apps review 'ledger; echo hi' #{@new} --env ENVIRONMENT --installation localhost
                 """, ""}
     end
 
@@ -168,7 +168,7 @@ defmodule Ehosctl.VersionsTest do
                   Version   #{@new}
 
                 Next:
-                  ehosctl apps review ledger #{@new} --env ENVIRONMENT --installation local
+                  ehosctl apps review ledger #{@new} --env ENVIRONMENT --installation localhost
                 """, ""}
 
       assert FakeProvider.requests(provider, "POST /api/v1/applications/manifests") == [
@@ -218,7 +218,7 @@ defmodule Ehosctl.VersionsTest do
                {1, "",
                 "ehosctl: #{provider.issuer} answered with something ehosctl cannot read. EHOS " <>
                   "answered 201, so it kept the version.\nWhat to do:\n  To see it, run:\n" <>
-                  "  ehosctl apps show APPLICATION --installation local\n"}
+                  "  ehosctl apps show APPLICATION --installation localhost\n"}
     end
 
     test "writes a utility service's manifest from its ehos.yaml, as EHOS writes it, and " <>
@@ -249,7 +249,7 @@ defmodule Ehosctl.VersionsTest do
                     Version   #{@new}
 
                   Next:
-                    ehosctl apps review invoice-pdf #{@new} --env ENVIRONMENT --installation local
+                    ehosctl apps review invoice-pdf #{@new} --env ENVIRONMENT --installation localhost
                   """, ""}
       end
 
@@ -1158,7 +1158,7 @@ defmodule Ehosctl.VersionsTest do
 
       assert ehosctl(["apps"], opts) ==
                {0,
-                "· No applications in local.\n  An application shows here when you have a role " <>
+                "· No applications in localhost.\n  An application shows here when you have a role " <>
                   "binding to one of its roles.\n", ""}
     end
   end

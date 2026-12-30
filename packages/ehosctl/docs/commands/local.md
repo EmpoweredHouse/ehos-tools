@@ -1,0 +1,109 @@
+# Running EHOS on your computer
+
+`ehosctl local` runs a released EHOS on your computer, in Docker. Use it to try EHOS, or an
+application on EHOS, before you have a server. Only your computer reaches it, at
+`https://ehos.localhost`. The
+[glossary of eh-os](https://github.com/EmpoweredHouse/eh-os/blob/main/docs/architecture/glossary.md)
+defines the words of this page.
+
+```sh
+ehosctl local up --email ada@example.com
+ehosctl login https://ehos.localhost
+ehosctl whoami --installation local
+```
+
+The EHOS on your computer is for trials. Real data belongs on a server:
+[The server under an installation](server.md) says how to make one.
+
+## Prerequisites
+
+- Docker on this computer: Docker Desktop, OrbStack, Colima or Docker Engine. On Linux, Docker
+  Engine 28 or later. A Docker host on another computer, such as one that `DOCKER_HOST` names
+  over SSH, is refused.
+- Docker has 4952 MiB of memory, 2 CPUs and 20 GB of disk for EHOS. If it has less, `up` warns
+  you and continues.
+- Ports 443 and 5111 of this computer are free. EHOS uses 443, and its registry uses 5111.
+- mise, installed as the
+  [golden path](https://github.com/EmpoweredHouse/ehos-tools/blob/main/docs/golden-path.md)
+  says. `ehosctl local` installs k3d, Helm and kubectl with it.
+
+## Start EHOS
+
+1. Run `ehosctl local up --email` with your email address.
+2. `up` checks Docker, the ports and the release. Then it lists what it adds to this computer:
+   the tools, the cluster `ehos-local` and the directory `~/.ehos/local`.
+3. Answer `y` to add them. `up` installs the newest release of EHOS. This takes some minutes.
+4. `up` prints a link that signs you in one time, within 15 minutes. Open it in your browser.
+   You are now the administrator of this EHOS.
+5. Run `ehosctl login https://ehos.localhost` to sign in with `ehosctl`.
+
+Copy the link only to your browser. Whoever opens it first becomes the administrator.
+
+With `--yes`, `up` asks nothing and prints no link. A link is also not printed when the output of
+`up` is not a terminal, such as in a log. Then run `ehosctl local invite EMAIL` in a terminal of
+your own.
+
+`--version` installs another release, such as `--version 0.51.0`. `up` refuses a release that
+does not name the oldest Kubernetes it runs on. It also refuses a release that needs a later
+Kubernetes than this `ehosctl` makes.
+
+If `up` stops before it ends, run it again. It continues with the cluster that it made.
+
+## Reach the EHOS on your computer
+
+The installation `local` is never the current installation. So a command that you type for a
+server never goes to your computer by accident, and the reverse. A command reaches `local` only
+when one of these names it:
+
+- `--installation local`
+- the variable `EHOSCTL_INSTALLATION=local`
+- the link of a project, which `ehosctl link local` makes
+
+`ehosctl login https://ehos.localhost` gives the name `local` to this address. Any other address
+on this computer gets the name `localhost`.
+
+## Stop and start it again
+
+`ehosctl local stop` stops the cluster and gives its memory back. The data stays.
+
+`ehosctl local start` starts it again. After a restart of your computer or of Docker, the cluster
+stays stopped until you run `ehosctl local start`. The data stays. The node of the cluster keeps
+one address in Docker. If the load balancer or the registry of the cluster holds that address,
+`start` stops it and starts the node first.
+
+`ehosctl local status` shows the cluster, if it runs, the release of EHOS, the pods of EHOS and
+the disk that its containers use. It changes nothing.
+
+## Remove it
+
+`ehosctl local down` deletes the cluster with EHOS and all its data. It asks first, and `--yes`
+answers for a script. It deletes only the files that `up` made in `~/.ehos/local`. It keeps the
+address of `local` and the links of projects to it. So a command in such a project does not go
+to another installation.
+
+These stay on your computer, and `down` gives the command that removes each:
+
+- the sign-in to `local`: `ehosctl logout --installation local`
+- the installation in `ehosctl`: `ehosctl installations remove local`
+- the images of k3s, k3d and the registry in Docker
+- the tools that mise installed
+
+## What can go wrong
+
+| Message | Cause | What to do |
+| --- | --- | --- |
+| The name local is taken. | `ehosctl` knows another installation `local`, at another address or as a server. | Run the commands that the message gives. To keep that installation, sign in to it again under another name first. |
+| `ehosctl local` needs ports 443 and 5111. | Another program uses port 443 or 5111, such as the developer's cluster of eh-os. | Stop that program. For the developer's cluster, run `mix ehos.cluster stop` in eh-os. |
+| The container … holds …, the address of the node of ehos-local. | k3d gives the node of the cluster a fixed address in its Docker network. Another container on that network has the address now. | Run the `docker network disconnect` command that the message gives. Then run `ehosctl local start` again. |
+| `ehosctl local` runs EHOS only on the Docker of this computer. | `DOCKER_HOST` or the Docker context names another computer. | Use a Docker on this computer. |
+
+## Next steps
+
+- [Signing in](login.md)
+- [Linking a project to an installation](installations.md)
+- [The server under an installation](server.md), for real data
+
+## Background
+
+- [eh-os D-268](https://github.com/EmpoweredHouse/eh-os/blob/main/docs/adr/0268-ehosctl-local-runs-a-released-ehos-in-a-k3d-cluster-of-its-own-on-a-person-s-computer-with-the-code-that-mix-ehos-cluster-uses.md):
+  why `ehosctl local` runs a released EHOS in a cluster of its own.

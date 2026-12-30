@@ -9,6 +9,8 @@ consulted: []
 
 Amended by [T-52](0052-a-platform-command-with-no-installation-named-or-current-uses-the-only-server-on-the-computer-and-every-command-says-its-installation-and-where-it-came-from.md): with no installation named or current, a platform command uses the only server on the computer before `trial`, and says which installation it acts on.
 
+Amended by [eh-os D-268](https://github.com/EmpoweredHouse/eh-os/blob/main/docs/adr/0268-ehosctl-local-runs-a-released-ehos-in-a-k3d-cluster-of-its-own-on-a-person-s-computer-with-the-code-that-mix-ehos-cluster-uses.md): `ehosctl local` installs the tools it runs, k3d, Helm and kubectl at their pins, with mise, after the person agrees once to what it adds; the other platform commands still leave that to the person. Its cluster's files are in `~/.ehos/local`, and the `server` commands make, adopt or import no server under the name `local`.
+
 Decides what [eh-os D-92](https://github.com/EmpoweredHouse/eh-os/blob/main/docs/adr/0092-the-installation-code-is-a-package-in-ehos-tools-and-ehos-s-release-carries-the-chart-and-modules-it-installs.md)
 left to ehos-tools: how platform commands run their tools, and how an installation's
 `~/.ehos/<name>/` relates to the installations

@@ -14,9 +14,9 @@ defmodule Ehosctl.ConfigTest do
   # The file `config/0` is written as.
   @written %{
     "version" => 1,
-    "current" => "local",
+    "current" => "localhost",
     "installations" => %{
-      "local" => %{"url" => "http://ehos.localhost"},
+      "localhost" => %{"url" => "http://ehos.localhost"},
       "staging" => %{"url" => "https://ehos.staging.example.com"}
     }
   }
@@ -176,7 +176,7 @@ defmodule Ehosctl.ConfigTest do
     assert {:ok, read} = Config.read(dir)
     assert read.installations["staging"]["warned"] == ["openbao_key"]
     assert Config.warned?(read, "staging", :openbao_key)
-    refute Config.warned?(read, "local", :openbao_key)
+    refute Config.warned?(read, "localhost", :openbao_key)
 
     assert Config.put_warned(read, "staging", :openbao_key) == read
 
@@ -197,9 +197,9 @@ defmodule Ehosctl.ConfigTest do
     moved = Config.put(config, "staging", "https://ehos.elsewhere.example.com")
 
     assert moved == %Config{
-             current: "local",
+             current: "localhost",
              installations: %{
-               "local" => %{"url" => "http://ehos.localhost"},
+               "localhost" => %{"url" => "http://ehos.localhost"},
                "staging" => %{"url" => "https://ehos.elsewhere.example.com"}
              }
            }
@@ -207,9 +207,9 @@ defmodule Ehosctl.ConfigTest do
     assert Config.ca({"staging", moved.installations["staging"]}) == nil
 
     assert Config.put_ca(config, "staging", nil) == %Config{
-             current: "local",
+             current: "localhost",
              installations: %{
-               "local" => %{"url" => "http://ehos.localhost"},
+               "localhost" => %{"url" => "http://ehos.localhost"},
                "staging" => %{"url" => "https://ehos.staging.example.com", "sign_in" => %{}}
              }
            }
@@ -288,7 +288,7 @@ defmodule Ehosctl.ConfigTest do
 
     assert Config.update(dir, fn read ->
              send(self(), {:locked, File.exists?(lock)})
-             {:ok, %{read | current: "local"}}
+             {:ok, %{read | current: "localhost"}}
            end) == {:ok, config(nil), config()}
 
     assert_received {:locked, true}
@@ -298,7 +298,7 @@ defmodule Ehosctl.ConfigTest do
 
   test "keeps what another command wrote while it waited for the lock", %{tmp_dir: dir} do
     lock = Config.path(dir) <> ".lock"
-    local = Config.put(%Config{}, "local", "http://ehos.localhost")
+    localhost = Config.put(%Config{}, "localhost", "http://ehos.localhost")
     mock_sleep_says_waiting()
 
     waiter =
@@ -312,11 +312,11 @@ defmodule Ehosctl.ConfigTest do
           end)
 
         assert_receive :waiting
-        :ok = Config.write(local, dir)
+        :ok = Config.write(localhost, dir)
         waiter
       end)
 
-    assert Task.await(waiter) == {:ok, local, config(nil)}
+    assert Task.await(waiter) == {:ok, localhost, config(nil)}
     assert Config.read(dir) == {:ok, config(nil)}
   end
 
@@ -366,7 +366,7 @@ defmodule Ehosctl.ConfigTest do
   end
 
   test "links a repository only to an installation it knows, and replaces its link" do
-    {:ok, linked} = Config.link(config(), "github.com/acme/shop", "local")
+    {:ok, linked} = Config.link(config(), "github.com/acme/shop", "localhost")
     {:ok, relinked} = Config.link(linked, "github.com/acme/shop", "staging")
 
     assert Config.linked(relinked, "github.com/acme/shop") == "staging"
@@ -383,14 +383,14 @@ defmodule Ehosctl.ConfigTest do
 
   test "refuses a link under a key that config.json could not be read back with" do
     for key <- ["", "/srv/no\ttes/.git", "/srv/\e[31mnotes/.git"] do
-      assert {:error, :invalid, _message} = Config.link(config(), key, "local"), inspect(key)
+      assert {:error, :invalid, _message} = Config.link(config(), key, "localhost"), inspect(key)
     end
   end
 
   test "removing an installation removes the links to it, and keeps the others" do
     {:ok, linked} = Config.link(config(), "github.com/acme/shop", "staging")
     {:ok, linked} = Config.link(linked, "/home/someone/notes/.git", "staging")
-    {:ok, linked} = Config.link(linked, "github.com/acme/ledger", "local")
+    {:ok, linked} = Config.link(linked, "github.com/acme/ledger", "localhost")
 
     assert Config.linked_to(linked, "staging") ==
              ["/home/someone/notes/.git", "github.com/acme/shop"]
@@ -398,9 +398,9 @@ defmodule Ehosctl.ConfigTest do
     assert Config.remove(linked, "staging") ==
              {:ok,
               %Config{
-                current: "local",
-                installations: %{"local" => %{"url" => "http://ehos.localhost"}},
-                links: %{"github.com/acme/ledger" => "local"}
+                current: "localhost",
+                installations: %{"localhost" => %{"url" => "http://ehos.localhost"}},
+                links: %{"github.com/acme/ledger" => "localhost"}
               }}
   end
 
@@ -416,7 +416,7 @@ defmodule Ehosctl.ConfigTest do
   end
 
   test "removing the current installation leaves none current, rather than picking one" do
-    assert Config.remove(config(), "local") ==
+    assert Config.remove(config(), "localhost") ==
              {:ok,
               %Config{
                 current: nil,
@@ -426,32 +426,32 @@ defmodule Ehosctl.ConfigTest do
     assert Config.remove(config(), "staging") ==
              {:ok,
               %Config{
-                current: "local",
-                installations: %{"local" => %{"url" => "http://ehos.localhost"}}
+                current: "localhost",
+                installations: %{"localhost" => %{"url" => "http://ehos.localhost"}}
               }}
   end
 
   test "talks to --installation, else EHOSCTL_INSTALLATION, else the current one" do
     env = %{"EHOSCTL_INSTALLATION" => "staging"}
-    local = {:ok, {"local", %{"url" => "http://ehos.localhost"}}}
+    localhost = {:ok, {"localhost", %{"url" => "http://ehos.localhost"}}}
 
-    assert Config.select(config("staging"), "local", env) == local
+    assert Config.select(config("staging"), "localhost", env) == localhost
 
-    assert Config.select(config("local"), nil, env) ==
+    assert Config.select(config("localhost"), nil, env) ==
              {:ok, {"staging", %{"url" => "https://ehos.staging.example.com"}}}
 
-    assert Config.select(config(), nil, %{}) == local
-    assert Config.select(config(), nil, %{"EHOSCTL_INSTALLATION" => ""}) == local
+    assert Config.select(config(), nil, %{}) == localhost
+    assert Config.select(config(), nil, %{"EHOSCTL_INSTALLATION" => ""}) == localhost
   end
 
   test "says where the installation it talks to came from" do
-    local = {"local", %{"url" => "http://ehos.localhost"}}
+    localhost = {"localhost", %{"url" => "http://ehos.localhost"}}
     staging = {"staging", %{"url" => "https://ehos.staging.example.com"}}
     env = %{"EHOSCTL_INSTALLATION" => "staging"}
 
-    assert Config.selected(config(), "local", env) == {:ok, local, :flag}
+    assert Config.selected(config(), "localhost", env) == {:ok, localhost, :flag}
     assert Config.selected(config(), nil, env) == {:ok, staging, :env}
-    assert Config.selected(config(), nil, %{}) == {:ok, local, :current}
+    assert Config.selected(config(), nil, %{}) == {:ok, localhost, :current}
 
     assert Config.selected(config(), nil, %{"EHOSCTL_URL" => "https://ehos.ci.example"}) ==
              {:ok, {"EHOSCTL_URL", %{"url" => "https://ehos.ci.example", "via" => "EHOSCTL_URL"}},
@@ -476,11 +476,11 @@ defmodule Ehosctl.ConfigTest do
               )}
   end
 
-  defp config(current \\ "local") do
+  defp config(current \\ "localhost") do
     %Config{
       current: current,
       installations: %{
-        "local" => %{"url" => "http://ehos.localhost"},
+        "localhost" => %{"url" => "http://ehos.localhost"},
         "staging" => %{"url" => "https://ehos.staging.example.com"}
       }
     }

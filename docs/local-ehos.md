@@ -83,8 +83,8 @@ Do these steps one time for each cluster.
    EHOSCTL_CA_FILE=<eh-os>/_build/k3d/ca.crt ehosctl login https://ehos.localhost --installation local
    ```
 
-   This sign-in makes `local` the current installation of `ehosctl`, also for your other projects.
-   To go back to another installation, run `ehosctl installations use <name>`.
+   This sign-in does not change the current installation of `ehosctl`: `local` is never the
+   current one.
 
    Each command below has `--installation local`, so it goes to the local EHOS whatever the current
    installation is. The option also wins over the variable `EHOSCTL_INSTALLATION`.

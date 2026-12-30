@@ -260,7 +260,7 @@ defmodule Ehosctl.TemplateServiceEntriesTest do
                 "ehosctl: The hosts sent are not the hosts the service names now in its source." <>
                   "\nWhat to do:\n  To list them, run:\n" <>
                   "  ehosctl env template service-entry list sandbox --app office " <>
-                  "--installation local\n"}
+                  "--installation localhost\n"}
     end
 
     test "says the hosts changed, without the command to read them, when the environment template's name holds a character a terminal acts on",
@@ -316,5 +316,5 @@ defmodule Ehosctl.TemplateServiceEntriesTest do
       {1, "",
        "ehosctl: #{provider.issuer} answered with something ehosctl cannot read. It answered " <>
          "that something was done, but not as what was asked.\nWhat to do:\n  See what was " <>
-         "done:\n  ehosctl #{@look} --installation local\n"}
+         "done:\n  ehosctl #{@look} --installation localhost\n"}
 end

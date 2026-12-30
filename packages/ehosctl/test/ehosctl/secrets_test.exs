@@ -209,7 +209,7 @@ defmodule Ehosctl.SecretsTest do
                ehosctl does not read the value of smtp_password from a terminal, which can show or keep it. It reads the value from a pipe, or from the file that --from-file names.
              What to do:
                For a value of several lines or of more than 1000 bytes, give --from-file. For a shorter value of one line, run this command in zsh. It does not show what you type:
-               (unset v; set +ax; IFS= read -rs 'v?Value of smtp_password: ' && echo && printf '%s' "$v" | ehosctl secrets rotate smtp_password --app ledger --env ledger-try --installation local)
+               (unset v; set +ax; IFS= read -rs 'v?Value of smtp_password: ' && echo && printf '%s' "$v" | ehosctl secrets rotate smtp_password --app ledger --env ledger-try --installation localhost)
              """
 
       stub_env(%{"SHELL" => "/usr/local/bin/bash"})
@@ -224,7 +224,7 @@ defmodule Ehosctl.SecretsTest do
                "one line, run this command in bash. It does not show what you type:\n" <>
                  "  (unset v; set +ax; IFS= read -rsp 'Value of smtp_password: ' v && echo && printf '%s' \"$v\" | " <>
                  "ehosctl secrets set smtp_password --app ledger --template 'small team' " <>
-                 "--installation local)\n"
+                 "--installation localhost)\n"
 
       assert FakeProvider.requests(provider, "PUT #{@env_path}/smtp_password") == []
     end
@@ -380,7 +380,7 @@ defmodule Ehosctl.SecretsTest do
       assert ehosctl(~w(secrets set smtp_password --app ledger --env ledger-try), opts) ==
                {1, "",
                 "ehosctl: #{provider.issuer} answered with something ehosctl cannot read. It " <>
-                  "answered that something was done, but not as what was asked.\nWhat to do:\n  See what was done:\n  ehosctl secrets list --app ledger --env ledger-try --installation local\n"}
+                  "answered that something was done, but not as what was asked.\nWhat to do:\n  See what was done:\n  ehosctl secrets list --app ledger --env ledger-try --installation localhost\n"}
     end
   end
 
@@ -493,7 +493,7 @@ defmodule Ehosctl.SecretsTest do
 
   # At a terminal, a governed command first names the installation it acts on.
   defp announced(provider),
-    do: "Installation: local (#{provider.issuer}), the current installation\n\n"
+    do: "Installation: localhost (#{provider.issuer}), the current installation\n\n"
 
   # A person at a terminal, who answers `answer`.
   defp mock_terminal_answer(answer) do

@@ -11,7 +11,7 @@ defmodule Ehosctl.MixProject do
                     env-parked env-quota env-template secrets db role-bindings github-actions audit verify
                     status domains assistant-clients license second-factor versions server install upgrade server-backup add-database server-invite
                     server-admin server-handover server-export server-recovery-kit
-                    server-restore-keys)
+                    server-restore-keys local)
 
   def project do
     [
@@ -239,7 +239,18 @@ defmodule Ehosctl.MixProject do
           Ehosctl.ResourcesPrepareSql,
           Ehosctl.PlatformRunner,
           Ehosctl.EhosRelease,
-          Ehosctl.ServerRelease
+          Ehosctl.ServerRelease,
+          Ehosctl.Local,
+          Ehosctl.Local.Up,
+          Ehosctl.Local.Invite,
+          Ehosctl.Local.Status,
+          Ehosctl.Local.Stop,
+          Ehosctl.Local.Start,
+          Ehosctl.Local.Down,
+          Ehosctl.Local.Docker,
+          Ehosctl.Local.Installing,
+          Ehosctl.Local.Release,
+          Ehosctl.Local.Tools
         ],
         "Versions and releases": [
           Ehosctl.Acceptance,

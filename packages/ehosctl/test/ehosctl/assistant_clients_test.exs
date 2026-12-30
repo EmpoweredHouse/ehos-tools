@@ -103,7 +103,7 @@ defmodule Ehosctl.AssistantClientsTest do
                 If the installation does not name the host, the operator adds the host to the chart value governance.assistants.clientHosts. Then an administrator can list the AI assistant.
 
                 Next:
-                  ehosctl assistant-clients add NAME --installation local
+                  ehosctl assistant-clients add NAME --installation localhost
                 """, ""}
 
       {0, json, ""} = ehosctl(~w(assistant-clients --json), opts)
@@ -366,7 +366,7 @@ defmodule Ehosctl.AssistantClientsTest do
       assert ehosctl(["assistant-clients", "remove", @url, "--yes"], opts) ==
                {1, "",
                 "ehosctl: EHOS lists no AI assistant client at #{@url}.\nWhat to do:\n" <>
-                  "  See the clients:\n  ehosctl assistant-clients --installation local\n"}
+                  "  See the clients:\n  ehosctl assistant-clients --installation localhost\n"}
 
       assert FakeProvider.requests(provider, "DELETE /api/v1/assistant-clients/#{@web["id"]}") ==
                []

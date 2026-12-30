@@ -217,7 +217,7 @@ defmodule Ehosctl.DomainsTest do
                   "  A domain shows here when a person maps it with `ehosctl domains map` or " <>
                   "on the Domains tab of the application in the console.\n" <>
                   "  If the name is not an application of the installation, `ehosctl apps " <>
-                  "--installation local` lists the applications.\n", ""}
+                  "--installation localhost` lists the applications.\n", ""}
     end
 
     test "says EHOS's refusal, and refuses an answer it cannot read", %{
@@ -482,7 +482,7 @@ defmodule Ehosctl.DomainsTest do
 
       assert ehosctl(~w(domains remove ledger.client.example), opts) ==
                {2, "",
-                "Installation: local (#{provider.issuer}), the current installation\n\n" <>
+                "Installation: localhost (#{provider.issuer}), the current installation\n\n" <>
                   "Remove the mapping of ledger.client.example? The application stops answering " <>
                   "at the domain. [y/N] \e[31mehosctl:\e[0m You did not confirm, so nothing was removed.\n"}
 

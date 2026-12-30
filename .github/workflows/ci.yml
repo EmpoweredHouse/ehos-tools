@@ -569,6 +569,254 @@ jobs:
           mise exec -- mix deps.get
           mise exec -- mix test --warnings-as-errors --only generated_project
 
+  # `ehosctl local` from `up` to `down` on Linux x64, with the binary `build` made (eh-os D-268):
+  # the newest release of EHOS in a k3d cluster of its own, ports bound to this computer alone, a
+  # `GHCR_TOKEN` in the environment that reaches nothing in the cluster, a restart of Docker that
+  # leaves the cluster stopped until `start`, and the node's address taken: by the cluster's own
+  # load balancer, which `start` stops, and by another container, which `start` refuses and
+  # names. `~/.kube/config` is the same before and after. It waits for a release of ehosctl or
+  # a run started by hand, as `e2e` does, and needs a release of EHOS that names the oldest
+  # Kubernetes it runs on.
+  e2e-local:
+    # Not `e2e (…)`: release-ehosctl.yml counts the four jobs of that name. `CI passed` holds a
+    # release to this one.
+    name: e2e-local (linux_x64)
+    needs: build
+    if: (inputs.release && inputs.component == 'ehosctl') || (!inputs.release && github.event_name == 'workflow_dispatch')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    env:
+      # A value no registry takes, that `ehosctl local` must not read: it is looked for below in
+      # the cluster's Secrets, ConfigMaps, pods and containers.
+      GHCR_TOKEN: ghp_ehosctl-local-e2e-must-not-reach-the-cluster
+      URL: https://ehos.localhost
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.commit }}
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: ehosctl
+          path: ${{ runner.temp }}/bin
+      - name: Put the Linux x64 binary on the path, as `ehosctl`
+        run: |
+          mv "$RUNNER_TEMP/bin/ehosctl_linux_x64" "$RUNNER_TEMP/bin/ehosctl"
+          chmod +x "$RUNNER_TEMP/bin/ehosctl"
+          echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
+      # Only mise itself: `ehosctl local up` installs k3d, Helm and kubectl through it.
+      - uses: jdx/mise-action@c2a87611a18de5b3828c5652fe268e992400cb5c # v4.3.0
+        with:
+          install: false
+          cache: false
+          github_token: ""
+      - run: ehosctl --version
+      - run: docker version
+      # A kubeconfig of the person's own, which `ehosctl local` must leave as it is.
+      - name: A ~/.kube/config that stays as it is
+        run: |
+          mkdir -p ~/.kube
+          printf 'apiVersion: v1\nkind: Config\nclusters: []\ncontexts: []\nusers: []\n' > ~/.kube/config
+          sha256sum ~/.kube/config > "$RUNNER_TEMP/kubeconfig.sha256"
+      - name: ehosctl local up
+        env:
+          # mise fetches k3d, Helm and kubectl from GitHub; a token keeps it off the anonymous
+          # rate limit. On this step only, as `e2e` does for `init`.
+          MISE_GITHUB_TOKEN: ${{ github.token }}
+        run: ehosctl local up --yes --email ci@ehos-tools.invalid
+      # Every port a container of ehos-local publishes, the Kubernetes API's among them, and what
+      # listens on 443 and 5111.
+      - name: The ports are bound to this computer alone
+        run: |
+          docker ps --filter name=k3d-ehos-local --format '{{.Ports}}' | tr ',' '\n' | grep -- '->' | sed 's/^ *//' | tee "$RUNNER_TEMP/published"
+          grep --quiet -- '->6443/tcp' "$RUNNER_TEMP/published"
+          sudo ss -ltnH '( sport = :443 or sport = :5111 )' | awk '{print $4}' | tee "$RUNNER_TEMP/ports"
+          test -s "$RUNNER_TEMP/ports"
+          if grep -vE '^(127\.[0-9.]+|\[::1\]):' "$RUNNER_TEMP/published" "$RUNNER_TEMP/ports"; then
+            echo "::error::A port of ehos-local is bound beyond this computer."; exit 1
+          fi
+      # Which containers of the cluster k3d gives a fixed address, and which ones Docker chooses.
+      - name: The addresses of the cluster's containers after up
+        run: |
+          docker exec k3d-ehos-local-server-0 kubectl --namespace kube-system get configmap coredns --output jsonpath='{.data.NodeHosts}' || true
+          docker exec k3d-ehos-local-server-0 grep -n -A4 NodeHosts /var/lib/rancher/k3s/server/manifests/coredns.yaml || true
+          docker ps --all --filter name=k3d-ehos-local --format '{{.Names}}' | xargs docker inspect --format '{{.Name}} {{with index .NetworkSettings.Networks "k3d-ehos-local"}}{{.IPAddress}} fixed={{with .IPAMConfig}}{{.IPv4Address}}{{end}}{{end}}' | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: ~/.kube/config is as it was after up
+        run: sha256sum --check "$RUNNER_TEMP/kubeconfig.sha256"
+      - name: EHOS answers at https://ehos.localhost
+        run: curl --fail --silent --show-error --cacert ~/.ehos/local/ca.crt "$URL/.well-known/openid-configuration" > /dev/null
+      # Read with the node's own kubectl, which k3s carries. A token hides in base64 twice in a
+      # pull credential (`.auths[].auth`), and in base64 twice and gzip in Helm's record of a
+      # release, which holds the values: each is decoded as far as it goes before the search.
+      - name: GHCR_TOKEN reached nothing in the cluster
+        shell: bash
+        run: |
+          kube="docker exec k3d-ehos-local-server-0 kubectl"
+          $kube get secrets --all-namespaces -o json > "$RUNNER_TEMP/secrets.json"
+          pull=$(jq '[.items[] | select(.type == "kubernetes.io/dockerconfigjson" or .type == "kubernetes.io/dockercfg")] | length' "$RUNNER_TEMP/secrets.json")
+          echo "Pull credentials in the cluster: $pull" | tee -a "$GITHUB_STEP_SUMMARY"
+          # The images of EHOS are public, and `local up` installs without a pull credential.
+          if [ "$pull" -ne 0 ]; then
+            echo "::error::ehos-local holds $pull pull credentials."; exit 1
+          fi
+          {
+            jq -r '.items[].data // {} | .[]' "$RUNNER_TEMP/secrets.json" | while read -r value; do
+              echo "$value" | base64 -d; echo
+            done
+            jq -r '.items[] | select(.type == "kubernetes.io/dockerconfigjson") | .data[".dockerconfigjson"]' "$RUNNER_TEMP/secrets.json" |
+              while read -r value; do
+                echo "$value" | base64 -d | jq -r '.auths[]?.auth // empty' | base64 -d; echo
+              done
+            jq -r '.items[] | select(.type == "helm.sh/release.v1") | .data.release' "$RUNNER_TEMP/secrets.json" |
+              while read -r value; do
+                echo "$value" | base64 -d | base64 -d | gunzip; echo
+              done
+            $kube get configmaps,pods --all-namespaces -o json
+            docker ps --all --quiet --filter name=k3d-ehos-local | xargs docker inspect
+            docker exec k3d-ehos-local-server-0 cat /etc/rancher/k3s/registries.yaml || true
+          } > "$RUNNER_TEMP/cluster.txt"
+          # An `auth` of a Docker configuration in any other shape, such as an Opaque Secret's.
+          { grep -oE '"auth" *: *"[A-Za-z0-9+/=]+"' "$RUNNER_TEMP/cluster.txt" || true; } |
+            sed -E 's/.*"([^"]+)"$/\1/' |
+            while read -r value; do
+              echo "$value" | base64 -d; echo
+            done > "$RUNNER_TEMP/auths.txt"
+          cat "$RUNNER_TEMP/auths.txt" >> "$RUNNER_TEMP/cluster.txt"
+          # The search must find what it looks for: Helm's record of EHOS is among what was read.
+          grep --quiet --fixed-strings '"name":"ehos"' "$RUNNER_TEMP/cluster.txt"
+          if grep --quiet --fixed-strings "$GHCR_TOKEN" "$RUNNER_TEMP/cluster.txt"; then
+            echo "::error::GHCR_TOKEN reached the cluster ehos-local."; exit 1
+          fi
+      - run: ehosctl local status
+      # Not a terminal here, so `invite` prints no link and says why.
+      - name: ehosctl local invite prints no link where its output is not a terminal
+        run: |
+          if ehosctl local invite ci@ehos-tools.invalid > "$RUNNER_TEMP/invite" 2>&1; then
+            cat "$RUNNER_TEMP/invite"; echo "::error::invite ran where its output is not a terminal."; exit 1
+          fi
+          grep --quiet "not a terminal" "$RUNNER_TEMP/invite"
+          if grep --quiet "https://ehos.localhost/" "$RUNNER_TEMP/invite"; then
+            echo "::error::invite printed a link."; exit 1
+          fi
+      - name: The room EHOS takes
+        run: |
+          {
+            echo "### The room ehos-local takes"
+            echo '```'
+            docker system df
+            docker system df --verbose | sed -n '/^Local Volumes/,/^$/p'
+            docker ps --all --size --filter name=k3d-ehos-local --format 'table {{.Names}}\t{{.Size}}'
+            echo '```'
+          } | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: After a restart of Docker, the cluster waits for start
+        run: |
+          sudo systemctl restart docker
+          sleep 10
+          running=$(docker ps --quiet --filter name=k3d-ehos-local | wc -l)
+          if [ "$running" -ne 0 ]; then
+            docker ps --filter name=k3d-ehos-local
+            echo "::error::Docker started $running containers of ehos-local again."; exit 1
+          fi
+          ehosctl local status
+          ehosctl local start
+          curl --fail --silent --show-error --cacert ~/.ehos/local/ca.crt "$URL/.well-known/openid-configuration" > /dev/null
+          echo "After a restart of Docker and local start:" | tee -a "$GITHUB_STEP_SUMMARY"
+          docker ps --all --filter name=k3d-ehos-local --format '{{.Names}}' | xargs docker inspect --format '{{.Name}} {{with index .NetworkSettings.Networks "k3d-ehos-local"}}{{.IPAddress}} fixed={{with .IPAMConfig}}{{.IPv4Address}}{{end}}{{end}}' | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: ehosctl local stop stops every container of ehos-local
+        run: |
+          ehosctl local stop
+          docker ps --all --filter name=k3d-ehos-local --format 'table {{.Names}}\t{{.Status}}' | tee -a "$GITHUB_STEP_SUMMARY"
+          running=$(docker ps --quiet --filter name=k3d-ehos-local | wc -l)
+          if [ "$running" -ne 0 ]; then
+            echo "::error::$running containers of ehos-local still run after stop."; exit 1
+          fi
+      # k3d fixes the node's address, so another container on the network that holds it keeps the
+      # node from starting: start refuses before it starts anything, and names that container.
+      - name: start names a container that holds the node's address, and starts nothing
+        shell: bash
+        run: |
+          node=k3d-ehos-local-server-0
+          network=k3d-ehos-local
+          address=$(docker inspect "$node" --format "{{(index .NetworkSettings.Networks \"$network\").IPAMConfig.IPv4Address}}")
+          test -n "$address"
+          # registry:2, which the cluster's registry already pulled, holds a `sleep`.
+          docker run --detach --name ehos-local-squatter --network "$network" --ip "$address" --entrypoint sleep registry:2 3600
+          if ehosctl local start > "$RUNNER_TEMP/taken" 2>&1; then
+            cat "$RUNNER_TEMP/taken"; echo "::error::start ran while another container held the node's address."; exit 1
+          fi
+          cat "$RUNNER_TEMP/taken"
+          grep --quiet "The container ehos-local-squatter holds $address" "$RUNNER_TEMP/taken"
+          grep --quiet "docker network disconnect $network ehos-local-squatter" "$RUNNER_TEMP/taken"
+          running=$(docker ps --quiet --filter name=k3d-ehos-local | wc -l)
+          if [ "$running" -ne 0 ]; then
+            docker ps --filter name=k3d-ehos-local
+            echo "::error::start refused, but started $running containers of ehos-local."; exit 1
+          fi
+          docker network disconnect "$network" ehos-local-squatter
+          docker rm --force ehos-local-squatter
+          ehosctl local start
+          curl --fail --silent --show-error --cacert ~/.ehos/local/ca.crt "$URL/.well-known/openid-configuration" > /dev/null
+          ehosctl local stop
+      # The registry and the load balancer have no fixed address. Started while the node is
+      # stopped, registry first, Docker may give one of them the node's: start must come back all
+      # the same, with no refusal that names a container of ehos-local's own.
+      - name: The cluster's own containers started before the node leave it its address
+        shell: bash
+        run: |
+          docker start k3d-ehos-local-registry.localhost
+          docker start k3d-ehos-local-serverlb || true
+          sleep 5
+          echo "The registry and the load balancer started before the node:" | tee -a "$GITHUB_STEP_SUMMARY"
+          docker ps --all --filter name=k3d-ehos-local --format '{{.Names}}' | xargs docker inspect --format '{{.Name}} {{.State.Status}} {{with index .NetworkSettings.Networks "k3d-ehos-local"}}{{.IPAddress}} fixed={{with .IPAMConfig}}{{.IPv4Address}}{{end}}{{end}}' | tee -a "$GITHUB_STEP_SUMMARY"
+          address=$(docker inspect k3d-ehos-local-server-0 --format '{{(index .NetworkSettings.Networks "k3d-ehos-local").IPAMConfig.IPv4Address}}')
+          holder=$(docker network inspect k3d-ehos-local --format '{{range .Containers}}{{.Name}} {{.IPv4Address}}{{"\n"}}{{end}}' | awk -v a="$address" '{ split($2, ip, "/"); if (ip[1] == a) print $1 }')
+          echo "The node's address $address is held by: ${holder:-nobody}" | tee -a "$GITHUB_STEP_SUMMARY"
+          case "$holder" in
+            k3d-ehos-local-serverlb|k3d-ehos-local-registry.localhost) ;;
+            *) echo "::error::No container of the cluster's own took the node's address: the step proves nothing."; exit 1 ;;
+          esac
+          ehosctl local start 2>&1 | tee "$RUNNER_TEMP/own"
+          grep --quiet "$holder holds $address, the node's address: stopping it" "$RUNNER_TEMP/own"
+          curl --fail --silent --show-error --cacert ~/.ehos/local/ca.crt "$URL/.well-known/openid-configuration" > /dev/null
+          echo "After local start:" | tee -a "$GITHUB_STEP_SUMMARY"
+          after=$(docker inspect k3d-ehos-local-server-0 --format '{{(index .NetworkSettings.Networks "k3d-ehos-local").IPAddress}}')
+          test "$after" = "$address"
+          for own in k3d-ehos-local-serverlb k3d-ehos-local-registry.localhost; do
+            test "$(docker inspect --format '{{.State.Running}}' "$own")" = true
+          done
+          docker ps --all --filter name=k3d-ehos-local --format '{{.Names}}' | xargs docker inspect --format '{{.Name}} {{.State.Status}} {{with index .NetworkSettings.Networks "k3d-ehos-local"}}{{.IPAddress}} fixed={{with .IPAMConfig}}{{.IPv4Address}}{{end}}{{end}}' | tee -a "$GITHUB_STEP_SUMMARY"
+          ehosctl local stop
+      - name: ehosctl local down
+        run: |
+          ehosctl local down --yes | tee "$RUNNER_TEMP/down"
+          if docker ps --all --quiet --filter name=k3d-ehos-local | grep --quiet .; then
+            echo "::error::Containers of ehos-local are left after down."; exit 1
+          fi
+          if [ -e ~/.ehos/local ]; then
+            ls -la ~/.ehos/local; echo "::error::~/.ehos/local is left after down."; exit 1
+          fi
+          sha256sum --check "$RUNNER_TEMP/kubeconfig.sha256"
+      - name: What ran when a step failed
+        if: failure()
+        run: |
+          docker ps --all --filter name=k3d-ehos-local
+          docker inspect k3d-ehos-local-server-0 --format '{{json .State}}' || true
+          docker logs --tail 60 k3d-ehos-local-server-0 2>&1 || true
+          docker logs k3d-ehos-local-server-0 2>&1 | grep -E '^(F|E)[0-9]{4} |level=(fatal|error)' | tail -30 || true
+          docker exec k3d-ehos-local-server-0 kubectl get pods --all-namespaces || true
+          docker exec k3d-ehos-local-server-0 kubectl get deployments --all-namespaces || true
+          docker exec k3d-ehos-local-server-0 kubectl --namespace kube-system get configmap coredns --output yaml || true
+          docker exec k3d-ehos-local-server-0 ls -la /var/lib/rancher/k3s/server/manifests || true
+          docker exec k3d-ehos-local-server-0 grep -n -A4 NodeHosts /var/lib/rancher/k3s/server/manifests/coredns.yaml || true
+          docker logs k3d-ehos-local-server-0 2>&1 | grep -i -E 'coredns|nodehosts' | tail -40 || true
+      # `down` names the images it leaves; each must be one Docker holds, or its command fails.
+      - name: The images down names are Docker's
+        run: |
+          images=$(grep -oE 'docker image rm .*' "$RUNNER_TEMP/down" | sed 's/^docker image rm //')
+          test -n "$images"
+          docker image ls --format '{{.Repository}}:{{.Tag}}' | tee -a "$GITHUB_STEP_SUMMARY"
+          for image in $images; do docker image inspect "$image" > /dev/null; done
+
   # eh-os D-205, "Between releases": every pin a pull request adds or moves into eh-os, ehos-tools
   # or ehos_contract names a commit of the producer's `main` (`mix ehos_release.pins`). This
   # repository calls its own copy; the release checks every pin again against a protected tag.
@@ -587,7 +835,7 @@ jobs:
   ci-passed:
     name: CI passed
     if: always()
-    needs: [changes, check, test-ehos-app, build, e2e, pins]
+    needs: [changes, check, test-ehos-app, build, e2e, e2e-local, pins]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions: {}
@@ -598,6 +846,7 @@ jobs:
           REQUIRED: >-
             ${{ needs.changes.result }} ${{ needs.check.result }} ${{ needs.test-ehos-app.result }}
             ${{ needs.build.result }} ${{ inputs.component == 'ehosctl' && needs.e2e.result || 'success' }}
+            ${{ inputs.component == 'ehosctl' && needs.e2e-local.result || 'success' }}
         run: |
           echo "Results: $RESULTS"
           for result in $RESULTS; do

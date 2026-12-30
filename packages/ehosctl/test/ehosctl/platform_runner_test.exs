@@ -4,6 +4,8 @@ defmodule Ehosctl.PlatformRunnerTest do
   alias Ehosctl.PlatformRunner
   alias EhosPlatform.Tools
 
+  doctest Ehosctl.PlatformRunner
+
   @moduletag :tmp_dir
 
   # A fake mise runs for real, and writes down where and how it was asked.
@@ -64,7 +66,8 @@ defmodule Ehosctl.PlatformRunnerTest do
   end
 
   test "names every pinned tool by a backend, so that none is missing from the table" do
-    assert Enum.map([Tools.age() | Tools.all()], &PlatformRunner.backend/1) == [
+    assert Enum.map([Tools.k3d(), Tools.age() | Tools.all()], &PlatformRunner.backend/1) == [
+             "aqua:k3d-io/k3d@5.9.0",
              "aqua:FiloSottile/age@1.3.2",
              "aqua:opentofu/opentofu@1.13.1",
              "aqua:helm/helm@4.3.0",

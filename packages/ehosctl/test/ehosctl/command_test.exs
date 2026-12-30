@@ -48,6 +48,7 @@ defmodule Ehosctl.CommandTest do
     domains: :governed,
     verify: :governed,
     doctor: :platform,
+    local: :platform,
     server: :platform,
     install: :platform,
     upgrade: :platform,
@@ -62,6 +63,12 @@ defmodule Ehosctl.CommandTest do
     [:resources, :"mark-gone"] => :platform,
     [:resources, :"remove-database"] => :platform,
     [:resources, :"prepare-sql"] => :local,
+    [:local, :up] => :platform,
+    [:local, :invite] => :platform,
+    [:local, :status] => :platform,
+    [:local, :stop] => :platform,
+    [:local, :start] => :platform,
+    [:local, :down] => :platform,
     [:server, :admin] => :platform,
     [:server, :admin, :key] => :local,
     [:server, :allow] => :platform,
@@ -120,6 +127,7 @@ defmodule Ehosctl.CommandTest do
     versions: :installation,
     changelog: :installation,
     doctor: :installation,
+    local: :installation,
     server: :installation,
     install: :installation,
     upgrade: :installation
@@ -131,7 +139,7 @@ defmodule Ehosctl.CommandTest do
 
   # A governed command acts only with what EHOS issued. These tools act with accounts EHOS
   # does not issue, so a governed command that calls one is a way around EHOS (eh-os D-87).
-  @platform_tools ~w(kubectl helm tofu ssh)
+  @platform_tools ~w(kubectl helm tofu ssh docker k3d)
 
   test "lists every command with its plane" do
     assert Map.new(Ehosctl.CLI.commands(), &{&1.name(), &1.plane()}) == @planes

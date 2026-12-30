@@ -61,6 +61,7 @@ defmodule Ehosctl.CLI do
     Ehosctl.SecondFactor,
     Ehosctl.Changelog,
     Ehosctl.Doctor,
+    Ehosctl.Local,
     Ehosctl.Server,
     Ehosctl.Install,
     Ehosctl.Upgrade

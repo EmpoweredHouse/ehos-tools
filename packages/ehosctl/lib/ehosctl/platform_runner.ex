@@ -3,8 +3,8 @@ defmodule Ehosctl.PlatformRunner do
   How the platform plane runs the programs `ehos_platform` asks for (T-13): an
   `EhosPlatform.CommandRunner`.
 
-  A program `EhosPlatform.Tools` pins, `tofu`, `helm`, `kubectl` or `age`, runs as the binary mise
-  installed for its pin, found with `mise which <program> --tool <backend>@<version>`, by the
+  A program `EhosPlatform.Tools` pins, `tofu`, `helm`, `kubectl`, `age` or `k3d`, runs as the
+  binary mise installed for its pin, found with `mise which <program> --tool <backend>@<version>`, by the
   tool's backend named in full (`backend/1`), else by its short name, and then run directly.
   mise is asked from a private, empty directory, `MISE_CEILING_PATHS` stops it there, and
   `MISE_PARANOID` refuses any configuration it was not told to trust, so a `mise.toml` or
@@ -13,7 +13,7 @@ defmodule Ehosctl.PlatformRunner do
   installed is a program not found, which `ehosctl doctor` says how to install; nothing is
   downloaded on the way, and no other version runs in its place. Only `install/2` downloads one,
   when a command asks for it, as `ehosctl server export`, `recovery-kit`, `restore-keys`, `import`
-  and `backup` do for `age`.
+  and `backup` do for `age`, and `ehosctl local up` for `k3d`, `kubectl` and `helm` (eh-os D-268).
 
   Every other program, `ssh` first, is the system's, from the `PATH`.
   """
@@ -33,7 +33,8 @@ defmodule Ehosctl.PlatformRunner do
     "opentofu" => "aqua:opentofu/opentofu",
     "helm" => "aqua:helm/helm",
     "kubectl" => "aqua:kubernetes/kubernetes/kubectl",
-    "age" => "aqua:FiloSottile/age"
+    "age" => "aqua:FiloSottile/age",
+    "k3d" => "aqua:k3d-io/k3d"
   }
 
   @doc """
@@ -51,7 +52,7 @@ defmodule Ehosctl.PlatformRunner do
   """
   @spec resolve(String.t(), keyword()) :: {:ok, String.t()} | {:error, :not_found}
   def resolve(program, opts \\ []) do
-    case Tools.for_program(program) do
+    case pin(program) do
       nil ->
         {:ok, program}
 
@@ -62,6 +63,21 @@ defmodule Ehosctl.PlatformRunner do
         )
     end
   end
+
+  @doc """
+  The pin of `EhosPlatform.Tools` that gives `program`, or `nil` for a program that is the
+  system's. `k3d`'s is among them, though `EhosPlatform.Tools.for_program/1` leaves it out: only
+  `ehosctl local` runs it, and installs it first (eh-os D-268).
+
+      iex> Ehosctl.PlatformRunner.pin("k3d")
+      EhosPlatform.Tools.k3d()
+
+      iex> Ehosctl.PlatformRunner.pin("docker")
+      nil
+  """
+  @spec pin(String.t()) :: Tools.t() | nil
+  def pin("k3d"), do: Tools.k3d()
+  def pin(program), do: Tools.for_program(program)
 
   defp pinned(_tool, nil), do: {:error, :not_found}
 

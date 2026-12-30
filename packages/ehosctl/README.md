@@ -128,6 +128,7 @@ INSTALLATION:
     second-factor   Require a second factor of every person from a day.
     changelog       Print what changed in the releases newer than yours.
     doctor          Check that this machine has what the platform commands need.
+    local           Run a released EHOS on this computer, in Docker.
     server          Make, reach, read and remove the server of an installation.
     install         Install a release of EHOS on the server.
     upgrade         Move EHOS on the server to another release.

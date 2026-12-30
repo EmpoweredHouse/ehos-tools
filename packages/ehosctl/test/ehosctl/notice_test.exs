@@ -197,7 +197,7 @@ defmodule Ehosctl.NoticeTest do
                {0, plain,
                 announced(provider) <>
                   released() <>
-                  "\e[33m! local runs EHOS 0.5.0, which does not accept this ehosctl " <>
+                  "\e[33m! localhost runs EHOS 0.5.0, which does not accept this ehosctl " <>
                   "(#{Ehosctl.version()}): this version of ehosctl reads ehos.api/v1, and this " <>
                   "installation's API is ehos.api/v2.\e[0m\n" <>
                   "  `ehosctl versions` says whether it accepts the newest release.\n"}
@@ -291,7 +291,7 @@ defmodule Ehosctl.NoticeTest do
       opts = Keyword.put(opts, :notice, notice)
 
       assert ehosctl(["roles"], opts) ==
-               {0, plain, announced(provider) <> released() <> no_license(provider, "local")}
+               {0, plain, announced(provider) <> released() <> no_license(provider, "localhost")}
 
       assert license_reads(provider) == 1
 
@@ -300,7 +300,7 @@ defmodule Ehosctl.NoticeTest do
       cache = File.read!(Path.join(dir, "notice.json"))
 
       assert ehosctl(["roles"], opts) ==
-               {0, plain, announced(provider) <> no_license(provider, "local")}
+               {0, plain, announced(provider) <> no_license(provider, "localhost")}
 
       assert license_reads(provider) == 1
       assert File.read!(Path.join(dir, "notice.json")) == cache
@@ -309,7 +309,7 @@ defmodule Ehosctl.NoticeTest do
       earlier(dir, 24)
 
       assert ehosctl(["roles"], opts) ==
-               {0, plain, announced(provider) <> released() <> no_license(provider, "local")}
+               {0, plain, announced(provider) <> released() <> no_license(provider, "localhost")}
 
       assert license_reads(provider) == 2
     end
@@ -318,7 +318,7 @@ defmodule Ehosctl.NoticeTest do
          %{provider: provider, opts: opts, notice: notice, plain: plain} do
       login!(provider, opts, ["--installation", "dev"])
 
-      plain = String.replace(plain, "roles in local", "roles in dev")
+      plain = String.replace(plain, "roles in localhost", "roles in dev")
 
       assert ehosctl(["roles", "--installation", "dev"], Keyword.put(opts, :notice, notice)) ==
                {0, plain,
@@ -362,7 +362,7 @@ defmodule Ehosctl.NoticeTest do
       earlier(dir, 25)
 
       assert ehosctl(["roles"], opts) ==
-               {0, plain, announced(provider) <> released() <> no_license(provider, "local")}
+               {0, plain, announced(provider) <> released() <> no_license(provider, "localhost")}
 
       earlier(dir, 24)
       assert ehosctl(["roles"], opts) == {0, plain, announced(provider) <> released()}
@@ -422,7 +422,9 @@ defmodule Ehosctl.NoticeTest do
 
       # An ordinary command still says what is known, until it is a day old and cannot be read
       # again.
-      assert ehosctl(["roles"], opts) == {0, plain, announced <> no_license(provider, "local")}
+      assert ehosctl(["roles"], opts) ==
+               {0, plain, announced <> no_license(provider, "localhost")}
+
       File.chmod!(cache_dir, 0o700)
       earlier(cache_dir, 25)
       File.chmod!(cache_dir, 0o500)
@@ -446,7 +448,7 @@ defmodule Ehosctl.NoticeTest do
 
       # Another sign-in on this computer, for which EHOS does not answer: what the first one read
       # is kept, and not said to it.
-      signed_in_again(opts, "local", "2026-10-11T09:30:00Z")
+      signed_in_again(opts, "localhost", "2026-10-11T09:30:00Z")
       api(provider, "GET", "/api/v1/license", 500, %{"error" => "internal", "message" => "Down."})
 
       assert ehosctl(["roles"], opts) == {0, plain, announced(provider)}
@@ -474,14 +476,14 @@ defmodule Ehosctl.NoticeTest do
       login!(provider, opts, ["--installation", "dev"])
       signed_in_again(opts, "dev", "2026-10-11T09:30:00Z")
       opts = Keyword.put(opts, :notice, notice)
-      dev = String.replace(plain, "roles in local", "roles in dev")
+      dev = String.replace(plain, "roles in localhost", "roles in dev")
       announced_dev = "Installation: dev (#{provider.issuer}), from --installation\n\n"
-      announced_local = "Installation: local (#{provider.issuer}), from --installation\n\n"
+      announced_local = "Installation: localhost (#{provider.issuer}), from --installation\n\n"
 
-      # `local`'s sign-in may not read the license; `dev`'s may.
+      # `localhost`'s sign-in may not read the license; `dev`'s may.
       api(provider, "GET", "/api/v1/license", 403, %{"error" => "forbidden", "message" => "No."})
 
-      assert ehosctl(["roles", "--installation", "local"], opts) ==
+      assert ehosctl(["roles", "--installation", "localhost"], opts) ==
                {0, plain, announced_local <> released()}
 
       api(provider, "GET", "/api/v1/license", 200, @unregistered)
@@ -489,7 +491,8 @@ defmodule Ehosctl.NoticeTest do
       assert ehosctl(["roles", "--installation", "dev"], opts) ==
                {0, dev, announced_dev <> no_license(provider, "dev")}
 
-      assert ehosctl(["roles", "--installation", "local"], opts) == {0, plain, announced_local}
+      assert ehosctl(["roles", "--installation", "localhost"], opts) ==
+               {0, plain, announced_local}
 
       assert ehosctl(["roles", "--installation", "dev"], opts) ==
                {0, dev, announced_dev <> no_license(provider, "dev")}
@@ -610,14 +613,14 @@ defmodule Ehosctl.NoticeTest do
   end
 
   defp ends_line(said) do
-    "\e[33m! The Enterprise license of local #{said}.\e[0m\n" <>
-      "  Run `ehosctl license show --installation local` for the Enterprise features that " <>
+    "\e[33m! The Enterprise license of localhost #{said}.\e[0m\n" <>
+      "  Run `ehosctl license show --installation localhost` for the Enterprise features that " <>
       "then add nothing new.\n"
   end
 
   defp ended_line(said) do
-    "\e[33m! The Enterprise license of local #{said}.\e[0m\n" <>
-      "  Run `ehosctl license show --installation local` for the Enterprise features that " <>
+    "\e[33m! The Enterprise license of localhost #{said}.\e[0m\n" <>
+      "  Run `ehosctl license show --installation localhost` for the Enterprise features that " <>
       "add nothing new now.\n"
   end
 
@@ -672,7 +675,7 @@ defmodule Ehosctl.NoticeTest do
 
   # The notice's warning for the installation `@described` describes.
   defp refused do
-    "\e[33m! local runs EHOS 0.5.0, which does not accept this ehosctl " <>
+    "\e[33m! localhost runs EHOS 0.5.0, which does not accept this ehosctl " <>
       "(#{Ehosctl.version()}): this installation requires ehosctl >= 100.0.0.\e[0m\n" <>
       "  `ehosctl versions` says whether it accepts the newest release.\n"
   end
@@ -715,5 +718,5 @@ defmodule Ehosctl.NoticeTest do
   defp mock_error_terminal(tty?), do: stub(Ehosctl.TerminalMock, :error_terminal?, fn -> tty? end)
 
   defp announced(provider),
-    do: "Installation: local (#{provider.issuer}), the current installation\n\n"
+    do: "Installation: localhost (#{provider.issuer}), the current installation\n\n"
 end
