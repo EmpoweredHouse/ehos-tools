@@ -8,6 +8,7 @@ defmodule Ehosctl.LocalTest do
   alias Ehosctl.CommandRunnerMock
   alias Ehosctl.Config
   alias Ehosctl.FakeGitHub
+  alias Ehosctl.FakeHTTP
   alias Ehosctl.RunnerMock
   alias Ehosctl.TerminalMock
   alias EhosPlatform.K3d.Definition
@@ -590,6 +591,49 @@ defmodule Ehosctl.LocalTest do
 
       assert {0, _stdout, _stderr} = ehosctl(~w(local start), opts)
       assert_received {:start, "ehos-local"}
+    end
+
+    test "says EHOS runs only once it answers at its address, with the CA up kept", %{
+      opts: opts,
+      ca: ca
+    } do
+      installed_tools()
+      Process.put({K3d, :presence}, :present)
+      Process.put({Install, :running}, @running)
+      File.mkdir_p!(Path.join(opts[:home], "local"))
+      File.write!(Path.join([opts[:home], "local", "ca.crt"]), ca)
+
+      ehos = FakeHTTP.open(origin: "https://ehos.localhost")
+      {:ok, answers} = Agent.start_link(fn -> [503, 503, 200] end)
+
+      FakeHTTP.stub(ehos, "GET", "/.well-known/openid-configuration", fn conn ->
+        status = Agent.get_and_update(answers, fn [status | rest] -> {status, rest} end)
+        Plug.Conn.send_resp(conn, status, "{}")
+      end)
+
+      expect(Ehosctl.ClockMock, :sleep, 2, fn 2_000 -> :ok end)
+
+      assert {0, "✓ EHOS 0.51.0 runs at https://ehos.localhost.\n", _stderr} =
+               ehosctl(~w(local start), opts)
+
+      assert Agent.get(answers, & &1) == []
+    end
+
+    test "says EHOS did not answer at its address when it never does", %{opts: opts, ca: ca} do
+      installed_tools()
+      Process.put({K3d, :presence}, :present)
+      Process.put({Install, :running}, @running)
+      File.mkdir_p!(Path.join(opts[:home], "local"))
+      File.write!(Path.join([opts[:home], "local", "ca.crt"]), ca)
+      ehos = FakeHTTP.open(origin: "https://ehos.localhost")
+      FakeHTTP.down(ehos)
+      stub(Ehosctl.ClockMock, :sleep, fn 2_000 -> :ok end)
+
+      assert {1, "", stderr} = ehosctl(~w(local start), opts)
+
+      assert stderr =~
+               "The cluster ehos-local started, but EHOS did not answer at " <>
+                 "https://ehos.localhost within 2 minutes."
     end
 
     test "says EHOS is not ready when its Deployments are not available in time, and waits for EHOS's alone",

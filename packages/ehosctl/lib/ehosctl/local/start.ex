@@ -148,6 +148,7 @@ defmodule Ehosctl.Local.Start do
           | {:error, Output.kind(), Ehosctl.Failure.message()}
   def repaired_when_moved(%{"version" => version}, :current, _parsed, opts) do
     with :ok <- answering(opts),
+         :ok <- served(opts),
          do: {:ok, Output.outcome(:done, "EHOS #{version} runs at #{Local.url()}.")}
   end
 
@@ -188,6 +189,46 @@ defmodule Ehosctl.Local.Start do
       {_output, 0} -> {:cont, :ok}
       {output, _status} when is_binary(output) -> {:halt, {:error, :failed, not_ready(output)}}
       {:error, :not_found} -> {:halt, {:error, :failed, not_ready(nil)}}
+    end
+  end
+
+  # Ready pods are not yet EHOS at its address: k3d's load balancer and k3s's own one for Traefik
+  # start after them, and e2e-local found https://ehos.localhost closing the connection after
+  # the Deployments were available. EHOS runs once it answers there, with the CA `up` kept.
+  @served_attempts 60
+  @served_wait 2_000
+
+  defp served(opts) do
+    case Ehosctl.TLS.ca_file_pem(%{"EHOSCTL_CA_FILE" => Path.join(Local.dir(opts), "ca.crt")}) do
+      {:ok, ca} when is_binary(ca) -> served(ca, @served_attempts)
+      # No CA to trust it with: the Deployments say all that can be said.
+      _no_ca -> :ok
+    end
+  end
+
+  defp served(ca, attempts) do
+    url = Local.url() <> "/.well-known/openid-configuration"
+
+    case Ehosctl.HTTP.current().request(:get, url, nil, :none,
+           ca: ca,
+           public: true,
+           timeout: 5_000
+         ) do
+      {:ok, %{status: 200}} ->
+        :ok
+
+      _not_yet when attempts > 1 ->
+        :ok = Ehosctl.Clock.current().sleep(@served_wait)
+        served(ca, attempts - 1)
+
+      _never ->
+        {:error, :failed,
+         Ehosctl.Failure.new(
+           "The cluster ehos-local started, but EHOS did not answer at #{Local.url()} " <>
+             "within 2 minutes.",
+           advice: "See which of EHOS's pods do not run:",
+           to_do: ["ehosctl local status"]
+         )}
     end
   end
 
