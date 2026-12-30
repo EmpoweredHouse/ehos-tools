@@ -220,5 +220,5 @@ It prints why it refuses and exits with 2 while `HEAD` is unmarked, and exits wi
 ## Where it comes from
 
 It is ported from EHOS's `Ehos.Dev.Review`
-([eh-os](https://github.com/EmpoweredHouse/eh-os/blob/main/lib/ehos/dev/review.ex)), and now
-lives in `ehos_app` as `EhosApp.Review`, so an application and this repository share one gate.
+([eh-os](https://github.com/EmpoweredHouse/eh-os/blob/main/tools/ehos_dev/lib/ehos/dev/review.ex)),
+and now lives in `ehos_app` as `EhosApp.Review`, so an application and this repository share one gate.
