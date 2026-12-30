@@ -190,8 +190,10 @@ defmodule Ehosctl.ServerRecoveryKitTest do
     File.mkdir_p!(shared)
     File.chmod!(shared, 0o755)
 
-    assert {0, _stdout, ""} = kit(["--output", Path.join(shared, "kit.age")])
-    assert File.exists?(Path.join(shared, "kit.age"))
+    {0, stdout, ""} = kit(["--output", Path.join(shared, "kit.age")])
+    assert stdout =~ "  File        #{Path.join(shared, "kit.age")}\n"
+    assert {:ok, _manifest, _entries, _keys} = shared |> Path.join("kit.age") |> unpacked()
+    assert (File.stat!(shared).mode &&& 0o777) == 0o755
   end
 
   test "with --json, names the keys and shows neither one nor its hash, and keeps age's terminal " <>
@@ -455,6 +457,8 @@ defmodule Ehosctl.ServerRecoveryKitTest do
     File.mkdir_p!(dir)
     File.chmod!(dir, 0o700)
   end
+
+  defp unpacked(file), do: file |> File.read!() |> InstallationCopy.unpack_kit()
 
   defp sha256(bytes), do: :sha256 |> :crypto.hash(bytes) |> Base.encode16(case: :lower)
 

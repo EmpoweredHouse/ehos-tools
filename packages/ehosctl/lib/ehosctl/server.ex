@@ -1020,8 +1020,8 @@ defmodule Ehosctl.Server do
           "remove.",
       advice:
         "If you moved the folder or its state, move it back, and run the command again. If the " <>
-          "console of the provider shows nothing of this installation, remove the folder. " <>
-          lost_state()
+          "console of the provider shows nothing of this installation, " <>
+          kits_first(dir) <> "remove the folder. " <> lost_state()
     )
   end
 
@@ -1036,6 +1036,15 @@ defmodule Ehosctl.Server do
           "folder, give yourself access to it. If you moved the state, move it back. Then run " <>
           "the command again. " <> lost_state()
     )
+  end
+
+  # A folder of kits is removed with the folder of the installation.
+  defp kits_first(dir) do
+    kits = Path.join(dir, Ehosctl.InstallationCopy.kits_dir())
+
+    if age_files?(kits),
+      do: "move the recovery kits in #{kits} to another place, then ",
+      else: ""
   end
 
   # `adopt` takes GCP and Oracle Cloud alone, and refuses a server that an `up` did not finish.

@@ -1905,6 +1905,21 @@ defmodule Ehosctl.ServerTest do
       mock_kept_passphrase("acme")
       assert ehosctl(command, Keyword.delete(opts, :passphrase)) == no_state
 
+      # The folder can hold kits, which removing it would remove.
+      kits = Path.join([home, "acme", "recovery-kits"])
+      File.mkdir_p!(kits)
+      File.write!(Path.join(kits, "ehos-acme-recovery-kit-2026-12-28.age"), "")
+      {1, "", said} = no_state
+
+      assert ehosctl(command, opts) ==
+               {1, "",
+                String.replace(
+                  said,
+                  "this installation, remove the folder.",
+                  "this installation, move the recovery kits in #{kits} to another place, then " <>
+                    "remove the folder."
+                )}
+
       # The file of 0 bytes that an apply which was killed leaves.
       File.write!(Path.join([home, "acme", "terraform.tfstate"]), "")
 
