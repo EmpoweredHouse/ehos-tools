@@ -158,7 +158,9 @@ defmodule Ehosctl.Local.Start do
         "name. Installing EHOS #{running["version"]} again"
     )
 
-    with {:ok, done} <- Installing.install(release(running), parsed, opts), do: {:ok, done.text}
+    with {:ok, done} <- Installing.install(release(running), parsed, opts),
+         :ok <- served(opts),
+         do: {:ok, done.text}
   end
 
   # The API server answers before EHOS's pods are ready again, and before Traefik's, which
@@ -202,16 +204,30 @@ defmodule Ehosctl.Local.Start do
   defp served(opts) do
     path = Path.join(Local.dir(opts), "ca.crt")
 
+    # `up` writes ca.crt with the cluster: without it, nothing says the address is EHOS's.
     with true <- File.exists?(path),
          {:ok, ca} when is_binary(ca) <- Ehosctl.TLS.ca_file_pem(%{"EHOSCTL_CA_FILE" => path}) do
       clock = Ehosctl.Clock.current()
       served(ca, clock, clock.monotonic() + @served_for)
     else
-      # No CA kept, as for a cluster `up` did not make: the Deployments say all that can be said.
-      false -> :ok
-      _unread -> {:error, :failed, "ehosctl cannot read the CA of EHOS in #{path}."}
+      false -> {:error, :failed, no_ca(path)}
+      _unread -> {:error, :failed, unread_ca(path)}
     end
   end
+
+  defp no_ca(path),
+    do:
+      Ehosctl.Failure.new("#{path} is not there, so ehosctl cannot check EHOS's address.",
+        advice: "Make EHOS on this computer again, which deletes its data:",
+        to_do: ["ehosctl local down", "ehosctl local up"]
+      )
+
+  defp unread_ca(path),
+    do:
+      Ehosctl.Failure.new("ehosctl cannot read the CA of EHOS in #{path}.",
+        reason: "The file is not one that ehosctl can read, or holds no certificate.",
+        advice: "Make sure that you can read the file, then run the command again."
+      )
 
   defp served(ca, clock, deadline) do
     url = Local.url() <> "/.well-known/openid-configuration"

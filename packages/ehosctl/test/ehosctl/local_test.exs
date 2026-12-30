@@ -142,6 +142,10 @@ defmodule Ehosctl.LocalTest do
     stub_env(%{"GHCR_TOKEN" => "ghp_a_token_that_must_stay_here", "USER" => "ada"})
     stub_now(@now)
     stub(Ehosctl.ClockMock, :monotonic, fn -> 0 end)
+    # A wait that never ends fails a test at once, rather than when ExUnit's timeout ends it.
+    stub(Ehosctl.ClockMock, :sleep, fn _wait ->
+      flunk("ehosctl waited with a clock that stands")
+    end)
 
     stub(Ehosctl.OSMock, :find_executable, fn
       "mise" -> "/mise"
@@ -162,7 +166,14 @@ defmodule Ehosctl.LocalTest do
       config_dir: Path.join(dir, "config")
     ]
 
-    %{opts: opts, dir: dir, ca: ca, github: github}
+    # EHOS answers at its address, unless a test says otherwise.
+    ehos = FakeHTTP.open(origin: "https://ehos.localhost")
+
+    FakeHTTP.stub(ehos, "GET", "/.well-known/openid-configuration", fn conn ->
+      Plug.Conn.send_resp(conn, 200, "{}")
+    end)
+
+    %{opts: opts, dir: dir, ca: ca, github: github, ehos: ehos}
   end
 
   describe "up" do
@@ -395,6 +406,7 @@ defmodule Ehosctl.LocalTest do
 
       assert {2, "", stderr} = ehosctl(~w(local up --yes), opts)
       assert stderr =~ "holds a server of `ehosctl server` under the name local"
+      assert plain(stderr) =~ "set EHOS_STATE_PASSPHRASE to it for the server's commands."
       refute_received {:create, _cluster, _opts}
     end
 
@@ -440,9 +452,13 @@ defmodule Ehosctl.LocalTest do
       refute_received {:server, _server}
     end
 
-    test "on a cluster that exists, starts it and keeps the release that runs", %{opts: opts} do
+    test "on a cluster that exists, starts it and keeps the release that runs", %{
+      opts: opts,
+      ca: ca
+    } do
       installed_tools()
       Process.put({K3d, :presence}, :present)
+      ca_kept(opts, ca)
       Process.put({Install, :running}, @running)
 
       {0, stdout, stderr} = ehosctl(~w(local up --version 0.50.0), opts)
@@ -503,6 +519,45 @@ defmodule Ehosctl.LocalTest do
   end
 
   describe "start" do
+    test "after it installs again for a node that moved, says EHOS runs only once it answers", %{
+      opts: opts,
+      ehos: ehos
+    } do
+      installed_tools()
+      Process.put({K3d, :presence}, :present)
+      Process.put({K3d, :start}, {:ok, {:moved, ["10.249.0.4/32"]}})
+      Process.put({Install, :running}, @running)
+      FakeHTTP.down(ehos)
+      {:ok, now} = Agent.start_link(fn -> 0 end)
+      stub(Ehosctl.ClockMock, :monotonic, fn -> Agent.get_and_update(now, &{&1, &1 + 7_000}) end)
+      stub(Ehosctl.ClockMock, :sleep, fn 2_000 -> :ok end)
+
+      assert {1, "", stderr} = ehosctl(~w(local start), opts)
+      assert_received {:server, _server}
+
+      assert stderr =~
+               "The cluster ehos-local started, but EHOS did not answer at " <>
+                 "https://ehos.localhost within 2 minutes."
+    end
+
+    test "refuses to say EHOS runs when the CA up kept is gone", %{opts: opts} do
+      installed_tools()
+      Process.put({K3d, :presence}, :present)
+      Process.put({Install, :running}, @running)
+
+      assert {1, "", stderr} = ehosctl(~w(local start), opts)
+      assert stderr =~ "ca.crt is not there, so ehosctl cannot check EHOS's address."
+      assert stderr =~ "ehosctl local down\n  ehosctl local up\n"
+
+      # A file that is there and holds no certificate costs no data.
+      File.mkdir_p!(Path.join(opts[:home], "local"))
+      File.write!(Path.join([opts[:home], "local", "ca.crt"]), "not a certificate")
+      assert {1, "", stderr} = ehosctl(~w(local start), opts)
+      assert stderr =~ "ehosctl cannot read the CA of EHOS in "
+      refute stderr =~ "ehosctl local down"
+      refute stderr =~ "EHOSCTL_CA_FILE"
+    end
+
     test "starts the cluster, and installs the release that ran again when its node moved", %{
       opts: opts,
       ca: ca
@@ -532,9 +587,10 @@ defmodule Ehosctl.LocalTest do
       assert config.installations["local"]["data_ca"] == "the data CA"
     end
 
-    test "only starts a cluster whose node kept its address", %{opts: opts} do
+    test "only starts a cluster whose node kept its address", %{opts: opts, ca: ca} do
       installed_tools()
       Process.put({K3d, :presence}, :present)
+      ca_kept(opts, ca)
       Process.put({Install, :running}, @running)
 
       assert ehosctl(~w(local start), opts) ==
@@ -578,10 +634,12 @@ defmodule Ehosctl.LocalTest do
     end
 
     test "leaves the cluster's own load balancer on the node's address to the start", %{
-      opts: opts
+      opts: opts,
+      ca: ca
     } do
       installed_tools()
       Process.put({K3d, :presence}, :present)
+      ca_kept(opts, ca)
       Process.put({Install, :running}, @running)
 
       stub_docker(%{
@@ -600,8 +658,7 @@ defmodule Ehosctl.LocalTest do
       installed_tools()
       Process.put({K3d, :presence}, :present)
       Process.put({Install, :running}, @running)
-      File.mkdir_p!(Path.join(opts[:home], "local"))
-      File.write!(Path.join([opts[:home], "local", "ca.crt"]), ca)
+      ca_kept(opts, ca)
 
       {:ok, answers} = Agent.start_link(fn -> [503, 503, 200] end)
       # As ehosctl keeps it: the install writes it as Go encodes a PEM.
@@ -629,13 +686,15 @@ defmodule Ehosctl.LocalTest do
       assert Agent.get(answers, & &1) == []
     end
 
-    test "says EHOS did not answer at its address when it never does", %{opts: opts, ca: ca} do
+    test "says EHOS did not answer at its address when it never does", %{
+      opts: opts,
+      ca: ca,
+      ehos: ehos
+    } do
       installed_tools()
       Process.put({K3d, :presence}, :present)
       Process.put({Install, :running}, @running)
-      File.mkdir_p!(Path.join(opts[:home], "local"))
-      File.write!(Path.join([opts[:home], "local", "ca.crt"]), ca)
-      ehos = FakeHTTP.open(origin: "https://ehos.localhost")
+      ca_kept(opts, ca)
       FakeHTTP.down(ehos)
 
       # Each request takes up to 5 seconds besides the wait: the bound is on the time, not the tries.
@@ -659,8 +718,7 @@ defmodule Ehosctl.LocalTest do
       installed_tools()
       Process.put({K3d, :presence}, :present)
       Process.put({Install, :running}, @running)
-      File.mkdir_p!(Path.join(opts[:home], "local"))
-      File.write!(Path.join([opts[:home], "local", "ca.crt"]), ca)
+      ca_kept(opts, ca)
 
       expect(Ehosctl.HTTPMock, :request, fn :get, _url, nil, :none, _opts ->
         {:error, :failed, "The certificate of https://ehos.localhost is not trusted."}
@@ -701,9 +759,13 @@ defmodule Ehosctl.LocalTest do
       assert stderr =~ "ehosctl local status"
     end
 
-    test "warns about a cluster made with an older definition, and goes on", %{opts: opts} do
+    test "warns about a cluster made with an older definition, and goes on", %{
+      opts: opts,
+      ca: ca
+    } do
       installed_tools()
       Process.put({K3d, :presence}, :present)
+      ca_kept(opts, ca)
       Process.put({K3d, :definition}, 0)
       Process.put({Install, :running}, @running)
 
@@ -767,6 +829,16 @@ defmodule Ehosctl.LocalTest do
       assert stdout =~ "State     stopped"
       assert stdout =~ "k3d-ehos-local-server-0: 1.2GB (virtual 1.5GB)"
       assert stdout =~ "Next:\n  ehosctl local start"
+    end
+
+    test "status says the release is unknown, not absent, when EHOS runs with no record of it",
+         %{opts: opts} do
+      installed_tools()
+      Process.put({K3d, :presence}, :present)
+      Process.put({Install, :running}, :unknown)
+
+      {0, stdout, _stderr} = ehosctl(~w(local status), opts)
+      assert stdout =~ "EHOS      unknown: EHOS runs, with no record of its release"
     end
 
     test "status says there is no EHOS on this computer", %{opts: opts} do
@@ -877,6 +949,28 @@ defmodule Ehosctl.LocalTest do
       assert config.installations["local"]["ca"] == "another CA"
     end
 
+    test "keeps ca.crt when it cannot forget the CA, so that down again forgets it", %{
+      opts: opts,
+      local_dir: dir
+    } do
+      config_file = Path.join(opts[:config_dir], "config.json")
+      File.chmod!(opts[:config_dir], 0o500)
+
+      try do
+        assert {code, _stdout, _stderr} = ehosctl(~w(local down --yes), opts)
+        assert code != 0
+        assert File.exists?(Path.join(dir, "ca.crt"))
+      after
+        File.chmod!(opts[:config_dir], 0o700)
+      end
+
+      {0, _stdout, _stderr} = ehosctl(~w(local down --yes), opts)
+      refute File.exists?(dir)
+      assert File.exists?(config_file)
+      {:ok, config} = Config.read(opts[:config_dir])
+      refute Map.has_key?(config.installations["local"], "ca")
+    end
+
     test "changes nothing without a yes", %{opts: opts, local_dir: dir} do
       assert ehosctl(~w(local down), opts) |> elem(1) == "· ehosctl changed nothing.\n"
       refute_received {:delete, _name}
@@ -909,6 +1003,12 @@ defmodule Ehosctl.LocalTest do
         assert stderr =~ "the EHOS that `ehosctl local` runs on this computer"
       end
     end
+  end
+
+  # The CA as EHOS's install writes it in ~/.ehos/local when `up` makes the cluster.
+  defp ca_kept(opts, ca) do
+    File.mkdir_p!(Path.join(opts[:home], "local"))
+    File.write!(Path.join([opts[:home], "local", "ca.crt"]), ca)
   end
 
   # What a terminal shows, without its colours.

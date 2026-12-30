@@ -350,6 +350,7 @@ defmodule Ehosctl.Local do
             "ehosctl changed nothing.",
         advice:
           "Move that folder to another name, which then names the server, and run the " <>
-            "command again."
+            "command again. A state passphrase that the keychain keeps for local stays " <>
+            "under that name: set EHOS_STATE_PASSPHRASE to it for the server's commands."
       )
 end

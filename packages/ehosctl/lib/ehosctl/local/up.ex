@@ -255,9 +255,15 @@ defmodule Ehosctl.Local.Up do
              "`ehosctl local up` gives that name to the EHOS on this computer. ehosctl changed " <>
              "nothing.",
          advice:
-           "End its sign-in and forget it, then run the command again. To keep it, sign in " <>
-             "to it again under another name first, with " <>
-             "`ehosctl login #{EhosPlatform.Shell.word(url)} --installation NAME`.",
+           "End its sign-in and forget it, then run the command again. " <>
+             Output.mentioned(
+               [
+                 "To keep it, sign in to it again under another name first, with ",
+                 {:command, "ehosctl login #{EhosPlatform.Shell.word(url)} --installation NAME"},
+                 "."
+               ],
+               "To keep it, sign in to it again under another name first."
+             ),
          to_do: ["ehosctl logout --installation local", "ehosctl installations remove local"]
        )}
 

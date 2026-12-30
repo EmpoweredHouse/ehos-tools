@@ -84,7 +84,8 @@ defmodule Ehosctl.Local.Status do
   defp release(opts) do
     case Local.install(opts).what_runs(Local.platform_options(opts)) do
       {:ok, %{running: %{"version" => version}}} -> version
-      {:ok, _none_or_unknown} -> Output.none()
+      {:ok, %{running: :unknown}} -> "unknown: EHOS runs, with no record of its release"
+      {:ok, _none} -> Output.none()
       {:error, _message} -> "unknown: ehosctl could not read it"
     end
   end

@@ -239,6 +239,18 @@ defmodule Ehosctl.ServerImport do
          to_do: ["ehosctl server admin key --installation NAME"]
        )}
 
+  # The name comes from the file, so `--installation`, which names a server elsewhere, cannot help.
+  defp local_archive,
+    do:
+      Ehosctl.Failure.new("The file holds a server named local, which ehosctl cannot import.",
+        reason:
+          "The installation local is the EHOS that `ehosctl local` runs on this computer, " <>
+            "and the server would take its folder. ehosctl changed nothing.",
+        advice:
+          "Keep the file. ehosctl does not yet import a server under another name: " <>
+            "https://github.com/EmpoweredHouse/ehos-tools/issues/1957"
+      )
+
   # An installation of the same name is refused, or with `--force` moved aside, never written over.
   # sobelow_skip ["Traversal.FileModule"]
   defp room(home, %{"installation" => name} = manifest, force?) do
@@ -247,7 +259,7 @@ defmodule Ehosctl.ServerImport do
     cond do
       # eh-os D-268: `local` is the EHOS of `ehosctl local`, which `--force` would move aside.
       name == Ehosctl.Config.local() ->
-        {:error, :invalid, Ehosctl.Server.local_reserved("local")}
+        {:error, :invalid, local_archive()}
 
       not File.exists?(target) ->
         {:ok, nil, :none}

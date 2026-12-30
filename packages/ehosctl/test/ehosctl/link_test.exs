@@ -109,14 +109,17 @@ defmodule Ehosctl.LinkTest do
       holder =
         change_config_while_locked(dir, fn ->
           {:ok, config} = Config.read(dir)
-          Config.put(config, "dev", "https://ehos.dev.example.com")
+          Config.put(config, "qa", "https://ehos.qa.example.com")
         end)
 
       assert {0, _stdout, ""} = ehosctl(["link", "--installation", "staging"], config_dir: dir)
       assert Task.await(holder) == :ok
 
-      assert {:ok, %Config{installations: %{"dev" => _dev}, links: %{@shop => "staging"}}} =
-               Config.read(dir)
+      assert {:ok,
+              %Config{
+                installations: %{"qa" => %{"url" => "https://ehos.qa.example.com"}},
+                links: %{@shop => "staging"}
+              }} = Config.read(dir)
     end
 
     test "links to the installation another command made current while it waited",

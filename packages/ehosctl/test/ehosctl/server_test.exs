@@ -1964,6 +1964,10 @@ defmodule Ehosctl.ServerTest do
                   "  Make one, where PROVIDER is one of aws, gcp, oci, ovh:\n" <>
                   "  ehosctl server up --provider PROVIDER --installation acme\n"}
 
+      # `server up` refuses the name local, so the advice does not give it.
+      assert {1, "", stderr} = ehosctl(~w(server status --installation local), opts)
+      assert stderr =~ "  ehosctl server up --provider PROVIDER --installation NAME\n"
+
       assert platform_calls() == []
     end
 

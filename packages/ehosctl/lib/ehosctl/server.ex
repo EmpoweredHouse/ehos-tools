@@ -625,7 +625,11 @@ defmodule Ehosctl.Server do
         {:ok, name}
 
       servers == [] ->
-        up = if Platform.valid_name?(name), do: name, else: "NAME"
+        # `local` is the EHOS of `ehosctl local`, which `server up` refuses (eh-os D-268).
+        up =
+          if Platform.valid_name?(name) and name != Ehosctl.Config.local(),
+            do: name,
+            else: "NAME"
 
         {:error, :failed,
          Failure.new(

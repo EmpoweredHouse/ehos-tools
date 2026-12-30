@@ -55,8 +55,9 @@ defmodule Ehosctl.Local.Down do
          :ok <- Ehosctl.Install.confirmed(question(presence), parsed),
          ca = own_ca(opts),
          :ok <- deleted(presence, opts),
-         :ok <- files_deleted(opts),
-         :ok <- cas_forgotten(ca, opts) do
+         # Before the files: a second `down` after a failure finds the CA in ca.crt again.
+         :ok <- cas_forgotten(ca, opts),
+         :ok <- files_deleted(opts) do
       {:ok, %{text: text(presence), json: nil}}
     else
       :not_confirmed ->
