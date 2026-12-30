@@ -97,7 +97,7 @@ defmodule Mix.Tasks.EhosApp.InstallTest.Example do
       assert lines(
                contract,
                "    # The caller gives the entry's identity: it is not `generated: :uuid` with a `creates:`",
-               "    identity(:entry_id)"
+               "    identity :entry_id"
              ) ==
                """
                    # The caller gives the entry's identity: it is not `generated: :uuid` with a `creates:`
@@ -105,7 +105,7 @@ defmodule Mix.Tasks.EhosApp.InstallTest.Example do
                    # refused as invalid. Give each new entry a fresh id, a UUID: an id in use records onto that
                    # entry, and `Entry` does not read its state, so even onto a flagged one. A UUID only avoids
                    # collisions; it does not guard an entry, since whoever may `record_entry` may name any id.
-                   identity(:entry_id)
+                   identity :entry_id
                """
     end
 
@@ -129,14 +129,23 @@ defmodule Mix.Tasks.EhosApp.InstallTest.Example do
              """
     end
 
+    # The library is not fetched yet when a new project's files are written, as here, and
+    # `mix format` keeps parentheses it finds (ehos-tools#1931).
+    test "writes the contract and the domain without parentheses, as the library's docs do" do
+      igniter = installed(["--example"])
+
+      for path <- ["lib/test/contracts/entries.ex", "lib/test/domain.ex"] do
+        assert Regex.scan(~r/^ *[a-z_]+\(.*/m, content(igniter, path)) == []
+      end
+    end
+
     test "publishes a recorded entry under the application's name" do
       assert installed(["--example"])
              |> content("lib/test/contracts/entries.ex")
-             |> lines("  publish(:entry_recorded,", "  )") == """
-               publish(:entry_recorded,
+             |> lines("  publish :entry_recorded,", "    fields: [:entry_id, :amount]") == """
+               publish :entry_recorded,
                  from: :recorded,
                  fields: [:entry_id, :amount]
-               )
              """
     end
 
@@ -160,17 +169,16 @@ defmodule Mix.Tasks.EhosApp.InstallTest.Example do
       assert content(igniter, "lib/my_shop/contracts/entries.ex")
              |> lines(
                "  # What other applications may learn of an entry: the one way an event leaves this one. The",
-               "  )"
+               "    fields: [:entry_id, :amount]"
              ) == """
                # What other applications may learn of an entry: the one way an event leaves this one. The
                # library names each from the domain's name, the publication and its version, 1 unless
                # `version:` says otherwise. Other applications receive the first as
                # "my-shop.entry_recorded.v1" and subscribe to it as
                # `{:"my-shop", :entry_recorded, 1}`.
-               publish(:entry_recorded,
+               publish :entry_recorded,
                  from: :recorded,
                  fields: [:entry_id, :amount]
-               )
              """
 
       assert igniter.warnings == []

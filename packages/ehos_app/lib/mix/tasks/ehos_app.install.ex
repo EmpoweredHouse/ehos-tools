@@ -179,6 +179,21 @@ if Code.ensure_loaded?(Igniter) do
                      "contract.md"
                    ])
 
+    # The words of the contract language that the templates write without parentheses, as
+    # ehos_contract's `.formatter.exs` exports them. In a new project that file is not fetched yet
+    # when the templates are formatted, and `mix format` never takes parentheses away again.
+    @contract_words [
+      actor: 3,
+      actor: 4,
+      command: 3,
+      event: 2,
+      field: 2,
+      identity: 1,
+      publish: 2,
+      subdomain: 3,
+      term: 2
+    ]
+
     # The record of every event's fields the engine keeps beside `mix.lock`.
     @schema_lock "ehos_contract.lock"
 
@@ -470,6 +485,8 @@ if Code.ensure_loaded?(Igniter) do
       |> contract_deps(pins)
       |> installer_for_development_only()
       |> contract_compiler()
+      # Before any template with a contract in it is written.
+      |> contract_formatter(generated?)
       |> boundary_setup(fresh?)
       |> Igniter.Project.Config.configure_new("config.exs", :ehos_contract, [:applications], [
         app
@@ -2376,6 +2393,57 @@ if Code.ensure_loaded?(Igniter) do
 
     # Where `config/test.exs` names the clock of ehos_contract's drain (`drain_clock/3`).
     @drain_clock [EhosContract.Testing, :now]
+
+    # `mix format` leaves a contract without parentheses once `.formatter.exs` imports the words
+    # ehos_contract exports (ehos-tools#1931). The list is read evaluated, so a project that
+    # names the library in any form is left as it is. No other package of EHOS's that a project
+    # gets exports a rule.
+    defp contract_formatter(igniter, generated?) do
+      igniter = Igniter.include_existing_file(igniter, ".formatter.exs")
+
+      if :ehos_contract in imported_deps(igniter),
+        do: contract_words(igniter),
+        else:
+          igniter
+          |> Igniter.Project.Formatter.import_dep(:ehos_contract)
+          |> contract_words_imported(generated?)
+    end
+
+    # Igniter adds to a literal list alone. On any other form it leaves the file as it is and warns
+    # to add the entry by hand, and the project's `mix format` still adds the parentheses.
+    defp contract_words_imported(igniter, generated?) do
+      if :ehos_contract in imported_deps(igniter),
+        do: igniter |> contract_words() |> contract_formatter_notice(generated?),
+        else: igniter
+    end
+
+    # Evaluated as Mix evaluates it, and as Igniter does for each run. Not through
+    # `Rewrite.DotFormatter.read/2`, which answers an error while a plugin the file names is not
+    # compiled.
+    defp imported_deps(igniter) do
+      {options, _binding} = igniter |> file_content(".formatter.exs") |> Code.eval_string()
+      if Keyword.keyword?(options), do: List.wrap(options[:import_deps]), else: []
+    end
+
+    defp contract_words(igniter) do
+      dot_formatter = Rewrite.dot_formatter(igniter.rewrite)
+      words = Enum.uniq(List.wrap(dot_formatter.locals_without_parens) ++ @contract_words)
+
+      rewrite =
+        Rewrite.dot_formatter(igniter.rewrite, %{dot_formatter | locals_without_parens: words})
+
+      %{igniter | rewrite: rewrite}
+    end
+
+    defp contract_formatter_notice(igniter, false), do: igniter
+
+    defp contract_formatter_notice(igniter, true) do
+      Igniter.add_notice(igniter, """
+      mix format no longer adds parentheses to the words of a contract, such as command and event:
+      .formatter.exs now has :ehos_contract in import_deps. It keeps the parentheses it added
+      before. To write a contract as ehos_contract's docs do, remove them by hand.
+      """)
+    end
 
     # The agent harness. A seed is written once and then the developer's; a managed section,
     # between two markers, is rewritten by every run, so what EHOS requires reaches an

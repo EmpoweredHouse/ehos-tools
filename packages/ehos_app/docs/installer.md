@@ -41,6 +41,11 @@ name of the OTP application, and `<App>` its module.
 - **The contract compiler.** The installer adds `ehos_contract` to the compilers in `mix.exs`,
   after the compiler of Elixir. The rules between a contract, its domain and its siblings record no
   compile dependency, so the engine checks them as a compiler.
+- **The formatter.** The installer adds `ehos_contract` to `import_deps` in `.formatter.exs`, and
+  keeps the other entries. `mix format` then leaves the words of a contract without parentheses,
+  as the documentation of `ehos_contract` shows them. `mix format` keeps the parentheses that a
+  contract already has, so after an upgrade the developer removes them by hand.
+  If `import_deps` is not a literal list, a warning tells the developer to add the entry.
 - **Boundary.** In a new project, the installer adds Boundary and its compiler first. See
   [Boundary](#boundary).
 - **`mix precommit`.** The installer adds these steps to the alias in `mix.exs`:
