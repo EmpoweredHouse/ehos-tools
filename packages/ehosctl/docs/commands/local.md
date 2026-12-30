@@ -147,8 +147,9 @@ If an upgrade stopped before it ended, such as when your computer stopped, `star
 install the release of that upgrade again. If that release is older than the one that ran before,
 they install the release that ran before: that EHOS may have changed the database.
 
-To end it with `ehosctl local upgrade`, give the same release with `--to VERSION`. Without
-`--to`, `upgrade` moves EHOS to the newest release, which can be a later one.
+To end it with `ehosctl local upgrade`, give the release that `start` installs with
+`--to VERSION`. Without `--to`, `upgrade` moves EHOS to the newest release, which can be a later
+one.
 
 `ehosctl local status` shows the cluster, if it runs, the release of EHOS, the pods of EHOS and
 the disk that its containers use. It changes nothing.

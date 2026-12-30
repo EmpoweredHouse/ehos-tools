@@ -71,7 +71,6 @@ defmodule Ehosctl.Local.Upgrade do
          :ok <- Local.server_free(opts),
          :ok <- Local.present(opts),
          :ok <- Local.warn_definition(opts),
-         {:ok, mark} <- mark(opts),
          {:ok, what} <- Start.what_runs(opts),
          {:ok, running} <- running(what.running),
          {:ok, stopped} <- Start.stopped(what.last, opts),
@@ -80,16 +79,34 @@ defmodule Ehosctl.Local.Upgrade do
          {:ok, move} <- move(from, wanted, stopped),
          {:ok, nodes} <- Start.kubernetes(opts),
          :ok <- Release.cluster_fits(nodes, wanted) do
-      upgrade(move, from, wanted, parsed, Keyword.put(opts, :expected_mark, mark))
+      upgrade(
+        move,
+        from,
+        wanted,
+        parsed,
+        Keyword.put(opts, :before_install, fn -> current(wanted, opts) end)
+      )
     end
   end
 
-  # Read before the decision: an install refuses a release another command changed since, which
-  # could have made a later release run than the one this compared with.
-  defp mark(opts) do
-    case Local.install(opts).mark(Local.platform_options(opts)) do
-      {:ok, mark} -> {:ok, mark}
-      {:error, message} -> {:error, :failed, Ehosctl.PlatformReport.failure(message)}
+  # Read again once the Lease is held: another command may have moved EHOS to a later release
+  # since this one decided, and migrations do not run backwards.
+  defp current(wanted, opts) do
+    with {:ok, %{running: %{"version" => _version} = running}} <- Start.what_runs(opts),
+         true <- Start.older?(wanted, running) do
+      {:error, :invalid,
+       Failure.new(
+         "Another command moved the EHOS on this computer to #{running["version"]} while this " <>
+           "one asked, and #{wanted["version"]} is an earlier release.",
+         reason:
+           "A migration of its databases cannot be undone, and an earlier EHOS can fail on them. " <>
+             "ehosctl changed nothing.",
+         advice: "Move it to #{running["version"]} or a later release:",
+         to_do: ["ehosctl local upgrade"]
+       )}
+    else
+      {:error, _kind, _message} = error -> error
+      _not_later -> :ok
     end
   end
 

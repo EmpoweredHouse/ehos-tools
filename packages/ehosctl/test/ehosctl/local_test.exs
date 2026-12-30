@@ -25,7 +25,6 @@ defmodule Ehosctl.LocalTest do
   @chart "oci://ghcr.io/empoweredhouse/charts/ehos@sha256:" <> String.duplicate("c", 64)
   @running %{"version" => "0.51.0", "image" => @image, "chart" => @chart}
   @link "https://ehos.localhost/invitations/a-secret"
-  @mark %{revision: 4, status: "deployed", updated: "t"}
   @digest "sha256:" <> String.duplicate("e", 64)
   @now ~U[2026-12-30 10:00:00Z]
 
@@ -103,18 +102,20 @@ defmodule Ehosctl.LocalTest do
        }}
     end
 
-    def what_runs(_opts),
-      do:
-        {:ok,
-         %{
-           running: Process.get({__MODULE__, :running}, :none),
-           digest: nil,
-           last: Process.get({__MODULE__, :last})
-         }}
+    # A list in `:runs` is what each read in turn finds running, as another command changes it.
+    def what_runs(_opts) do
+      running =
+        case Process.get({__MODULE__, :runs}, []) do
+          [now | later] ->
+            Process.put({__MODULE__, :runs}, later)
+            now
 
-    def mark(_opts),
-      do:
-        {:ok, Process.get({__MODULE__, :mark}, %{revision: 4, status: "deployed", updated: "t"})}
+          [] ->
+            Process.get({__MODULE__, :running}, :none)
+        end
+
+      {:ok, %{running: running, digest: nil, last: Process.get({__MODULE__, :last})}}
+    end
 
     def stopped_release(_opts) do
       send(self(), :stopped_release)
@@ -968,8 +969,18 @@ defmodule Ehosctl.LocalTest do
                "A migration of its databases cannot be undone: EHOS cannot go back to 0.51.0"
 
       assert stdout =~ "EHOS is running at https://ehos.localhost."
-      # The release as read before the question: one another command changed since is refused.
-      assert server[:expected_mark] == @mark
+    end
+
+    test "refuses a release another command moved past while it asked", %{opts: opts} do
+      Process.put({Install, :runs}, [@running, %{@running | "version" => "0.53.0"}])
+
+      assert {2, "", stderr} = ehosctl(~w(local upgrade --yes --to 0.52.0), opts)
+
+      assert stderr =~
+               "Another command moved the EHOS on this computer to 0.53.0 while this one " <>
+                 "asked, and 0.52.0 is an earlier release."
+
+      refute_received {:server, _server}
     end
 
     test "changes nothing without a yes", %{opts: opts} do
@@ -1218,7 +1229,7 @@ defmodule Ehosctl.LocalTest do
       assert plain(stdout) =~
                "The link sets no password. `ehosctl login` asks for a password. Set one in " <>
                  "your account in EHOS within 10 minutes after you open the link, or run " <>
-                 "`ehosctl local invite` again for a new link. Then sign in with:\n" <>
+                 "`ehosctl local invite EMAIL` again for a new link. Then sign in with:\n" <>
                  "  ehosctl login https://ehos.localhost\n"
     end
 

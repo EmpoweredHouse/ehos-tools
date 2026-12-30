@@ -118,7 +118,7 @@ defmodule Ehosctl.Local.Invite do
           Output.commands(
             "The link sets no password. `ehosctl login` asks for a password. Set one in your " <>
               "account in EHOS within 10 minutes after you open the link, or run " <>
-              "`ehosctl local invite` again for a new link. Then sign in with:",
+              "`ehosctl local invite EMAIL` again for a new link. Then sign in with:",
             ["ehosctl login #{Ehosctl.Config.local_url()}"]
           )
         ]
