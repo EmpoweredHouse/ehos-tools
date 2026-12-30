@@ -91,13 +91,18 @@ defmodule Ehosctl.Local.Start do
   defp result(error), do: error
 
   @doc """
-  Starts the cluster, which `EhosPlatform.K3d.start/2` also checks when it runs: `{:ok, :current}`,
+  Starts the cluster once no other holds its ports (`Ehosctl.Local.ports_free/1`), which
+  `EhosPlatform.K3d.start/2` also checks when it runs: `{:ok, :current}`,
   or `{:ok, {:moved, addresses}}` when EHOS's network policies do not name the node's address.
   """
   @spec started(keyword()) ::
           {:ok, :current | {:moved, [String.t()]}}
           | {:error, :failed, Ehosctl.Failure.message()}
   def started(opts) do
+    with :ok <- Local.ports_free(opts), do: k3d_started(opts)
+  end
+
+  defp k3d_started(opts) do
     case Local.k3d(opts).start(Local.cluster(opts), Local.k3d_options(opts)) do
       {:ok, started} -> {:ok, started}
       {:error, message} -> {:error, :failed, PlatformReport.failure(message)}

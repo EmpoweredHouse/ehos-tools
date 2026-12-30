@@ -510,6 +510,19 @@ defmodule Ehosctl.LocalTest do
       refute_received {:server, _server}
     end
 
+    test "names the developer's cluster and the command that stops it, when it holds a port",
+         %{opts: opts} do
+      installed_tools()
+      Process.put({K3d, :presence}, :present)
+      Process.put({Ports, :taken}, [{443, {:cluster, "ehos"}}, {5111, {:cluster, "ehos-local"}}])
+
+      assert {1, "", stderr} = ehosctl(~w(local start), opts)
+      assert stderr =~ "Port 443 is held by the developer's cluster ehos."
+      assert stderr =~ "`mix ehos.cluster stop`"
+      refute stderr =~ "Port 5111"
+      refute_received {:start, _name}
+    end
+
     test "says EHOS is not ready when its Deployments are not available in time", %{opts: opts} do
       installed_tools()
       Process.put({K3d, :presence}, :present)

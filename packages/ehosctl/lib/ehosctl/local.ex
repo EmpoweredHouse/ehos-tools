@@ -253,6 +253,37 @@ defmodule Ehosctl.Local do
   end
 
   @doc """
+  `:ok` while no other cluster, container or program holds a port the cluster publishes: the
+  cluster's own containers may. Else the refusal, which names the developer's cluster `ehos` with
+  the command that stops it (eh-os D-268).
+  """
+  @spec ports_free(keyword()) :: :ok | {:error, :failed, Ehosctl.Failure.message()}
+  def ports_free(opts) do
+    cluster = cluster(opts)
+
+    case Enum.reject(
+           ports(opts).taken(cluster, runner: runner(opts)),
+           &match?({_port, {:cluster, "ehos-local"}}, &1)
+         ) do
+      [] ->
+        :ok
+
+      taken ->
+        {:error, :failed,
+         Ehosctl.Failure.new("`ehosctl local` needs ports 443 and 5111. ehosctl changed nothing.",
+           reason: Enum.map_join(taken, " ", &held/1)
+         )}
+    end
+  end
+
+  defp held({port, {:cluster, "ehos"}}),
+    do:
+      "Port #{port} is held by the developer's cluster ehos. Stop it with `mix ehos.cluster " <>
+        "stop` in the checkout of eh-os, then run this again."
+
+  defp held(taken), do: EhosPlatform.K3d.Ports.said(taken) <> "."
+
+  @doc """
   `:ok` unless `dir/1` holds a server of `ehosctl server` under the name `local`, made before the
   name was kept for the EHOS on this computer. `up`, `start` and `down` refuse it: its kubeconfig,
   CA and install record are in the same files as the cluster's.

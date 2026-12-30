@@ -97,7 +97,7 @@ defmodule Ehosctl.Local.Up do
 
   defp up(parsed, :absent, {docker, mise, email}, opts) do
     with {:ok, wanted} <- Release.find(parsed.options[:version], opts),
-         :ok <- ports_free(opts),
+         :ok <- Local.ports_free(opts),
          :ok <- warn_room(docker, opts),
          missing = Tools.missing(mise),
          :ok <- consent(adds(missing, wanted, opts), parsed),
@@ -239,29 +239,6 @@ defmodule Ehosctl.Local.Up do
        )}
 
   defp address_free(_none_or_ours), do: :ok
-
-  defp ports_free(opts) do
-    cluster = Local.cluster(opts)
-
-    case Local.ports(opts).taken(cluster, runner: Local.runner(opts)) do
-      [] ->
-        :ok
-
-      taken ->
-        {:error, :failed,
-         Failure.new("`ehosctl local` needs ports 443 and 5111. ehosctl changed nothing.",
-           reason: Enum.map_join(taken, " ", &held/1)
-         )}
-    end
-  end
-
-  # eh-os D-268: the developer's cluster is named, with the command that stops it.
-  defp held({port, {:cluster, "ehos"}}),
-    do:
-      "Port #{port} is held by the developer's cluster ehos. Stop it with `mix ehos.cluster " <>
-        "stop` in the checkout of eh-os, then run this again."
-
-  defp held(taken), do: EhosPlatform.K3d.Ports.said(taken) <> "."
 
   defp warn_room(docker, opts) do
     for {head, explanation} <- Docker.room(docker, opts), do: Output.warn(head, explanation)
