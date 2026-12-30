@@ -17,6 +17,9 @@ defmodule Ehosctl.Local.Down do
   alias Ehosctl.Local
   alias Ehosctl.Output
 
+  # A tag that `ehosctl local push` gives, with its port: `localhost:5111/shop:local`.
+  @pushed ~r{\Alocalhost:(\d+)/[a-z0-9]+(?:[._-][a-z0-9]+)*:local\z}
+
   @impl Ehosctl.Command
   def name, do: :down
 
@@ -150,9 +153,18 @@ defmodule Ehosctl.Local.Down do
            "--format",
            "{{.Repository}}:{{.Tag}}"
          ]) do
-      {output, 0} -> output |> String.split("\n", trim: true) |> Enum.filter(&Output.pastable?/1)
-      _failed -> []
+      {output, 0} ->
+        output |> String.split("\n", trim: true) |> Enum.filter(&pushed_tag?(&1, port))
+
+      _failed ->
+        []
     end
+  end
+
+  # Only a tag `push` gives, `localhost:PORT/NAME:local`: Docker also lists an image whose tag a
+  # later push moved, as `NAME:<none>`, and the runner gives its stderr, a warning among it.
+  defp pushed_tag?(line, port) do
+    Regex.run(@pushed, line) == [line, to_string(port)]
   end
 
   defp text(presence, pushed) do
@@ -179,6 +191,7 @@ defmodule Ehosctl.Local.Down do
       ]),
       "",
       pushed_kept(pushed),
+      "",
       Output.commands(
         "The tools that `ehosctl local up` installed with mise. Keep Helm and kubectl if you " <>
           "run `ehosctl server`, `install` or `upgrade`: they use the same ones.",
@@ -190,12 +203,10 @@ defmodule Ehosctl.Local.Down do
   defp pushed_kept([]), do: nil
 
   defp pushed_kept(pushed),
-    do: [
+    do:
       Output.commands("The tags that `ehosctl local push` gave images in Docker:", [
-        "docker image rm #{Enum.join(pushed, " ")}"
-      ]),
-      ""
-    ]
+        "docker image rm #{Enum.map_join(pushed, " ", &EhosPlatform.Shell.word/1)}"
+      ])
 
   @doc """
   The images in Docker that the cluster was made from, which `down` keeps: k3s's, and k3d's load

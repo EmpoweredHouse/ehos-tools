@@ -1187,7 +1187,12 @@ defmodule Ehosctl.LocalTest do
     test "deletes the cluster and the files up made after a yes, forgets this cluster's CA, and keeps the address and the links",
          %{opts: opts, local_dir: dir} do
       expect(TerminalMock, :gets, fn "Delete EHOS on this computer? [y/N] " -> "y\n" end)
-      stub_docker(%{pushed: "localhost:5111/shop:local\nlocalhost:5111/ledger:local\n"})
+
+      stub_docker(%{
+        pushed:
+          "WARNING: Error loading config file\nlocalhost:5111/shop:<none>\n" <>
+            "localhost:5111/shop:local\nlocalhost:5111/ledger:local\n"
+      })
 
       {0, stdout, stderr} = ehosctl(~w(local down), opts)
       assert stderr =~ "! This deletes, on this computer, and nobody can get them back:"
@@ -1208,7 +1213,8 @@ defmodule Ehosctl.LocalTest do
 
       assert stdout =~
                "The tags that `ehosctl local push` gave images in Docker:\n" <>
-                 "  docker image rm localhost:5111/shop:local localhost:5111/ledger:local\n"
+                 "  docker image rm localhost:5111/shop:local localhost:5111/ledger:local\n\n" <>
+                 "The tools that"
     end
 
     test "keeps a CA that is another cluster's, and a file it did not make", %{
