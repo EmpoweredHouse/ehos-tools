@@ -1,7 +1,0 @@
-project: ehos_platform
-kind: Fixed
-body: '`EhosPlatform.K3d.Cluster.ehos/1` and `ehos_local/1` refuse a k3s whose version does not parse, such as `v01.37.1-k3s1`, with an `ArgumentError`; `EhosPlatform.K3d.check/2` crashed on one.'
-time: 2026-12-30T06:53:09.454809+01:00
-custom:
-    Breaking: "No"
-    Issue: EmpoweredHouse/ehos-tools#1946

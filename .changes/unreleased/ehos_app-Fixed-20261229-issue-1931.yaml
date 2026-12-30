@@ -5,7 +5,8 @@ body: |-
       parentheses, as the documentation of `ehos_contract` shows them: the installer adds
       `:ehos_contract` to `import_deps` in `.formatter.exs`. A new application gets its example
       contract and its domain in that form. An upgrade adds the entry too, and keeps the entries
-      of the developer. `mix format` keeps the parentheses that it added before: remove them by
+      of the developer. If `import_deps` is not a literal list, a warning says to add the entry
+      by hand. `mix format` keeps the parentheses that it added before: remove them by
       hand.
 time: 2026-12-29T22:11:53.133812+01:00
 custom:

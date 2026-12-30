@@ -171,7 +171,8 @@ defmodule Mix.Tasks.EhosApp.InstallTest.AgentHarness do
       assert item(content(igniter, "lib/test_web/AGENTS.md"), "**Phoenix's rules**") == """
              - **Phoenix's rules** for the version this project was generated with are in
                [docs/phoenix.md](../../docs/phoenix.md). Read them before changing a template, a component, a
-               LiveView or a route.\
+               LiveView or a route. On the look, the next rule wins: do not follow Phoenix's where they ask
+               for components of your own instead of daisyUI's, or for a unique design.\
              """
     end
 

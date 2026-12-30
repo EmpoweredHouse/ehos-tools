@@ -107,7 +107,8 @@ rewrites it. Write this application's own rules below it.
   declares. EHOS probes it there, and never exposes that port.
 <%= if @phoenix_rules do %>- **Phoenix's rules** for the version this project was generated with are in
   [docs/phoenix.md](../../docs/phoenix.md). Read them before changing a template, a component, a
-  LiveView or a route.
+  LiveView or a route. On the look, the next rule wins: do not follow Phoenix's where they ask
+  for components of your own instead of daisyUI's, or for a unique design.
 <% end %><%= if @design_system_declined do %>- **The UI's look is this application's own**: it declined the EmpoweredHouse design system,
   and `assets/css/app.css` says so above where its import was. Build on `core_components.ex` and
   this application's own styles.
