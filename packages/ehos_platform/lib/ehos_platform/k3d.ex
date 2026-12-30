@@ -441,9 +441,9 @@ defmodule EhosPlatform.K3d do
   chart again, so that its pods reach the API server.
 
   Docker gives a container without a fixed address the lowest free one when it starts. A node
-  whose address k3d fixed, as it does in a network with a subnet the configuration names, starts
-  first and takes it; a load balancer or a registry of the cluster that holds it already is
-  stopped first, so that the node can start, and k3d starts it again; another container that
+  whose address k3d fixed, as it does in a network with a subnet the configuration names, k3d
+  starts first, and it takes that address; a load balancer or a registry of the cluster that holds
+  it already is stopped first, so that the node can start, and k3d starts it again; another container that
   holds it is refused, and named, before anything is stopped (`address_holders/2`). A node without a fixed
   address, in a cluster made before its configuration named a subnet, starts after the load
   balancer, so that each gets its address back. A cluster that runs is checked all the same.
@@ -568,19 +568,17 @@ defmodule EhosPlatform.K3d do
 
   defp own_containers_off(_runner, nil, _progress), do: :ok
 
-  # A node with a fixed address starts first and takes it, before a container without one can.
-  # A node without one starts after the load balancer, which would otherwise lose its address to
-  # the node, as k3d starts the node first (eh-os#2551).
+  # A node with a fixed address is left to k3d, which starts the servers before the load
+  # balancer, so the node takes its address first. k3d writes CoreDNS's NodeHosts only for a
+  # server it starts itself, and CoreDNS does not start without it (eh-os#3040). A node without
+  # one starts after the load balancer, which would otherwise lose its address to the node, as
+  # k3d starts the node first (eh-os#2551).
   defp first_started(cluster, runner, nil) do
     runner.run("docker", ["start", Cluster.load_balancer(cluster)])
     :ok
   end
 
-  defp first_started(cluster, runner, _fixed) do
-    runner.run("docker", ["start", Cluster.server(cluster)])
-    runner.run("docker", ["start", Cluster.load_balancer(cluster)])
-    :ok
-  end
+  defp first_started(_cluster, _runner, _fixed), do: :ok
 
   # The cluster's own containers hold its ports while it runs.
   defp ports_free(cluster, opts) do

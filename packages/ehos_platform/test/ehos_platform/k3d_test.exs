@@ -604,7 +604,7 @@ defmodule EhosPlatform.K3dTest do
                )
     end
 
-    test "starts a node with a fixed address first, after stopping the cluster's own container that holds it",
+    test "leaves a node with a fixed address to k3d, after stopping the cluster's own container that holds it",
          %{local: local} do
       calls =
         mock_docker(
@@ -620,8 +620,7 @@ defmodule EhosPlatform.K3dTest do
 
       assert [
                {"docker", ["stop", "k3d-ehos-local-serverlb"], []},
-               {"docker", ["start", "k3d-ehos-local-server-0"], []},
-               {"docker", ["start", "k3d-ehos-local-serverlb"], []},
+               # k3d writes CoreDNS's NodeHosts only for a node it starts itself.
                {"k3d", ["cluster", "start", "ehos-local"], _env}
              ] =
                Enum.filter(
