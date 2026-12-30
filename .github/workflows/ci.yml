@@ -416,11 +416,10 @@ jobs:
     # `e2e`. A release of another package is called from a run that may be started by hand too.
     if: (inputs.release && inputs.component == 'ehosctl') || (!inputs.release && github.event_name == 'workflow_dispatch')
     runs-on: ${{ matrix.runner }}
-    # The slowest, macOS x64, took up to 69 minutes in the runs that finished in December 2026, and
-    # 75 stopped three others. Homebrew has no ready PostgreSQL for an Intel Mac, so that job
-    # compiles one, in 42 to 62 minutes, and once was not done after 74 (#1899). The timeout is
-    # about twice the longest, as T-04 says.
-    timeout-minutes: 150
+    # The slowest is macOS x64. With a PostgreSQL that is ready to use it took 18 minutes on
+    # December 29, 2026, and 15 to 37 before Homebrew had to compile one there (T-46, #1899). The
+    # timeout is about twice the longest, as T-04 says.
+    timeout-minutes: 75
     strategy:
       fail-fast: false
       matrix:
@@ -430,7 +429,7 @@ jobs:
           - { runner: ubuntu-24.04, target: linux_x64 }
           - { runner: ubuntu-24.04-arm, target: linux_arm64 }
     # The generated project's configuration reads the port of its PostgreSQL from `PGPORT`, as
-    # its own CI sets it: here, the one `action-setup-postgres` starts below.
+    # its own CI sets it: here, the one a step below starts.
     env:
       PGPORT: "5432"
     steps:
@@ -465,7 +464,37 @@ jobs:
           path: ~/.hex/packages
           key: hex-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('packages/ehos_app/lib/**', 'packages/ehos_app/priv/pins.json', 'packages/ehosctl/lib/ehosctl/template.ex', 'packages/ehosctl/priv/pins.json') }}
           restore-keys: hex-${{ runner.os }}-${{ runner.arch }}-
-      - uses: ikalnytskyi/action-setup-postgres@c4dda34aae1c821e3a771b68b73b13af3198a7ee # v8
+      - if: matrix.target != 'macos_x64'
+        uses: ikalnytskyi/action-setup-postgres@c4dda34aae1c821e3a771b68b73b13af3198a7ee # v8
+        with:
+          # The next step's too.
+          postgres-version: "18"
+      # On macOS the action installs with Homebrew, which has no ready PostgreSQL for an Intel Mac
+      # and compiles one (#1899). Postgres.app, which postgresql.org lists, is built for both
+      # processors. The major version is the one above, and the user and the `initdb` settings
+      # are the action's, so that the four targets test against the same server. It goes when
+      # `macos-15-intel` does, in August 2027. To move it: the release's version, and the SHA-256
+      # GitHub shows for the file.
+      - name: PostgreSQL 18 from Postgres.app
+        if: matrix.target == 'macos_x64'
+        env:
+          VERSION: 2.9.7
+          SHA256: e00a4a45e322bb966253bab691c83fac06ec8eacf6833da27c98d4179f5052f6
+        run: |
+          dmg="$RUNNER_TEMP/postgres.dmg"
+          curl --fail --silent --show-error --location --retry 3 --retry-all-errors \
+            --connect-timeout 30 --max-time 300 --output "$dmg" \
+            "https://github.com/PostgresApp/PostgresApp/releases/download/v$VERSION/Postgres-$VERSION-18.dmg"
+          echo "$SHA256  $dmg" | shasum -a 256 --check --strict -
+          hdiutil attach "$dmg" -quiet -nobrowse -readonly -mountpoint "$RUNNER_TEMP/postgres"
+          ditto "$RUNNER_TEMP/postgres/Postgres.app" /Applications/Postgres.app
+          bin=/Applications/Postgres.app/Contents/Versions/18/bin
+          data="$RUNNER_TEMP/pgdata"
+          echo postgres > "$RUNNER_TEMP/pwfile"
+          "$bin/initdb" --pgdata="$data" --username=postgres --pwfile="$RUNNER_TEMP/pwfile" \
+            --auth=scram-sha-256 --encoding=UTF-8 --locale=en_US.UTF-8 --no-instructions
+          echo "unix_socket_directories = ''" >> "$data/postgresql.conf"
+          "$bin/pg_ctl" start --pgdata="$data" --options="-p $PGPORT"
       # `ehosctl init` makes the project's first commit.
       - run: git config --global user.name "ehos-tools CI" && git config --global user.email "ci@ehos-tools.invalid"
       # Git's own default branch, as on most Linux distributions, so that the check after `init`
