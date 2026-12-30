@@ -49,9 +49,9 @@ defmodule Ehosctl.Local.Setup do
       about:
         "Prepare the EHOS on this computer for a first application, as the person who signed " <>
           "in to it with ehosctl login https://ehos.localhost. The resource trial serves " <>
-          "non-production environments, the default environment template is sandbox, and it " <>
-          "gives trial for a PostgreSQL database. An ephemeral environment then has a " <>
-          "database. What is already so is kept, so you can run it again."
+          "non-production environments, an environment template is the default, sandbox where " <>
+          "none is, and it gives trial for a PostgreSQL database. An ephemeral environment " <>
+          "then has a database. What is already so is kept, so you can run it again."
     ]
 
   @impl Ehosctl.Command

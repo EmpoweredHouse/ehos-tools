@@ -65,22 +65,25 @@ on this computer gets the name `localhost`.
 
 ## Prepare it for applications
 
-Before you deploy an application, run `ehosctl local setup` once. It signs in as you, with the
+Before you deploy an application, run `ehosctl local setup` once. It acts as you, with the
 sign-in of `ehosctl login https://ehos.localhost`. It changes only what is missing:
 
 1. It classifies the resource `trial`, the PostgreSQL server in the cluster, for non-production
    environments.
-2. It makes the environment template `sandbox` the default. If `sandbox` is not there, it creates
-   it.
-3. It gives `trial` for PostgreSQL in `sandbox`. An ephemeral environment from `sandbox` then gets
-   its database on `trial`.
+2. It makes sure that one environment template is the default. If none is, it makes `sandbox` the
+   default, and creates `sandbox` if it is not there.
+3. It gives `trial` for PostgreSQL in the default environment template. An ephemeral environment
+   from that template then gets its database on `trial`.
 
 `setup` prints a line for each item, and a `✓` for each item that it changed. A second run changes
 nothing. `setup` always goes to `local`: it does not accept `--installation`.
 
-If you made another environment template the default, `setup` keeps it. If `sandbox` gives
-another resource for PostgreSQL, `setup` keeps it too, and prints the command that gives `trial`
+If you made another environment template the default, `setup` uses it. If the default gives
+another resource for PostgreSQL, `setup` keeps it, and prints the command that gives `trial`
 instead. If `trial` serves production, `setup` refuses. Production data belongs on a server.
+
+If `ehosctl` knows `local` at another address than `https://ehos.localhost`, `setup` refuses and
+changes nothing. The message gives the commands that remove that installation.
 
 ## Deploy an application
 
@@ -90,8 +93,8 @@ with the reference that `push` prints.
 1. Build the image in Docker, such as `docker build -t shop:local .`.
 2. Run `ehosctl local push shop:local`. `push` gives the image the tag `local` in the registry and
    prints its reference, with its digest.
-3. Run the `ehosctl deploy` command that `push` prints. Replace `ENV` with the environment, and
-   `BUNDLE` with the bundle of the application.
+3. Run the `ehosctl deploy` command that `push` prints. Replace `APPLICATION` with the
+   application, `ENV` with the environment, and `BUNDLE` with the bundle of the application.
 
 The name in the registry is the last part of the name of the image, such as `shop`. `--name` gives
 another name. A name has lowercase letters, digits, and `.`, `_` or `-` between them. `--json`
