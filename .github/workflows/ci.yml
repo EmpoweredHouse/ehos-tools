@@ -725,8 +725,11 @@ jobs:
           work="$RUNNER_TEMP/browser"
           mkdir -p "$work/bin"
           chmod 700 "$work"
+          # The password, the jars and the link stay in $work, on every way out of the step.
+          trap 'rm -rf "$work"' EXIT
           ca=~/.ehos/local/ca.crt
-          # The password stays in a file: a program's arguments are read by any process here.
+          # The password stays in a file, as the token does once it is posted: a program's
+          # arguments are read by any process here. The link's own GET holds the token in its URL.
           openssl rand -hex 24 | tr -d '\n' > "$work/password"
           password="person[password]@$work/password"
           fail() { echo "::error::$1"; exit 1; }
@@ -750,10 +753,11 @@ jobs:
             fail "ehosctl local invite failed at a terminal."
           link=$(grep -oE "$URL/people/log-in/[A-Za-z0-9_-]+" "$work/invite" | head -n 1 || true)
           test -n "$link" || fail "ehosctl local invite printed no link at a terminal."
+          printf '%s' "${link##*/}" > "$work/token"
           read -r status _ < <(page "$link" "$work/invited")
           test "$status" = 200 || fail "The invitation's page answered $status."
           read -r status _ < <(post "/people/log-in?_action=joined" "$work/invited" \
-            --data-urlencode "_csrf_token=$(csrf)" --data-urlencode "person[token]=${link##*/}" \
+            --data-urlencode "_csrf_token=$(csrf)" --data-urlencode "person[token]@$work/token" \
             --data-urlencode "person[email]=$EMAIL" --data-urlencode "$password" \
             --data-urlencode "person[password_confirmation]@$work/password")
           test "$status" = 302 || fail "The password of the invitation answered $status."
@@ -792,7 +796,6 @@ jobs:
           [[ "$status" =~ ^30[23]$ && "$to" == http://127.0.0.1:*/callback* ]] || fail "The request made again answered $status, not the terminal's loopback address."
           curl --silent --show-error --fail --max-time 60 --output /dev/null "$to" || fail "ehosctl's loopback address did not answer."
           wait "$login" || { sed -E 's#https?://[^ ]+#<address>#g' "$work/login"; fail "ehosctl login failed."; }
-          rm -rf "$work"
       # eh-os D-268: `local` is never the current installation, also where config.json says so.
       - name: No command without a name reaches local
         shell: bash
