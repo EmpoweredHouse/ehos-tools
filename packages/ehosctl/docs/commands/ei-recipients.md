@@ -168,7 +168,8 @@ If EHOS refused the last read because of another key, the command shows that key
 do then depends on why the key changed:
 
 - **Nobody replaced the key on purpose.** Look for the key that EHOS takes in the recovery kit, and
-  in the Secret that the role used before. If you find it, restore it, and restart the role. The
+  in the [other places](server-restore-keys.md#where-a-copy-of-the-key-can-be). If you find it, restore
+  it, and restart the role. The
   [installation guide](https://github.com/EmpoweredHouse/eh-os/blob/main/docs/INSTALLING.md#back-up-the-pseudonym-key-of-the-role-ei)
   says how. Nothing then changes for the recipients. If the role has that key again, do not accept the
   offered one, also if another person restored the key. The command shows the offered key until a
@@ -199,9 +200,13 @@ The command shows the offered key until a recipient reads again.
 
 ### Give the role a new key
 
-Do this only if no copy of the key that EHOS takes is left, or if you must replace that key, for
-example because it leaked. If a recipient has read, each recipient gets new pseudonyms at the end.
-You cannot undo this.
+Do this only in these cases:
+
+- You must replace the key that EHOS takes, for example because it leaked.
+- No copy of that key is left. First look in
+  [each place that can have one](server-restore-keys.md#where-a-copy-of-the-key-can-be).
+
+If a recipient has read, each recipient gets new pseudonyms at the end. You cannot undo this.
 
 1. Give the role the new key. The way depends on the Secret. If EHOS uses a
    [database of your own](install.md#a-database-of-your-own-for-ehos), or a Secret of your own for its

@@ -209,7 +209,7 @@ defmodule EhosPlatform.RecoveryKeyTest do
       earlier_kit =
         "An earlier recovery kit holds the key. The cluster has no Secret " <>
           "ehos-system/ehos-ei-pseudonym-key, and the Helm release ehos names no other one. The " <>
-          "key can still be in a Secret that the role used before."
+          "key can still be in a Secret that the role used before, or in an earlier revision of Helm."
 
       record = %{"ehos-recovery-kit" => %{"ei-pseudonym-sha256" => hash(@pseudonym)}}
 
@@ -238,7 +238,7 @@ defmodule EhosPlatform.RecoveryKeyTest do
         assert {:ok, [_current, _second_factor], lacking} = RecoveryKey.read(opts)
 
         assert RecoveryKey.lacking(lacking) == """
-               #{why} If you did not remove the key on purpose, put it back. The page of `ehosctl server recovery-kit` says how to take it from an earlier kit.
+               #{why} If you did not remove the key on purpose, put it back. The page of `ehosctl server recovery-kit` says how to take it from an earlier kit. If no kit has it, the page of `ehosctl server restore-keys` says where else it can be.
                Before it is back, do not #{before_back} Once it is back, write a new kit. If an earlier kit holds the key, keep that kit.
                If you removed the key on purpose, or no copy of it is left, the role needs a new key. The page of `ehosctl ei-recipients` says how to give it one. If a recipient has read, EHOS refuses every read until an administrator of EHOS accepts the new key. Each recipient then gets new pseudonyms, for good.\
                """

@@ -176,7 +176,8 @@ defmodule EhosPlatform.RecoveryKey do
   def lacking(lacking),
     do:
       "#{gone(lacking)} If you did not remove the key on purpose, put it back. The page of " <>
-        "`ehosctl server recovery-kit` says how to take it from an earlier kit.\n" <>
+        "`ehosctl server recovery-kit` says how to take it from an earlier kit. If no kit has it, " <>
+        "the page of `ehosctl server restore-keys` says where else it can be.\n" <>
         "Before it is back, do not #{before_back(lacking)} Once it is back, write a new kit. If " <>
         "an earlier kit holds the key, keep that kit.\n" <>
         "If you removed the key on purpose, or no copy of it is left, the role needs a new key. " <>
@@ -197,7 +198,7 @@ defmodule EhosPlatform.RecoveryKey do
     do:
       "An earlier recovery kit holds the key. The cluster has no Secret #{@namespace}/#{secret}, " <>
         "and the Helm release ehos names no other one. The key can still be in a Secret that the " <>
-        "role used before."
+        "role used before, or in an earlier revision of Helm."
 
   defp gone(%{secret: secret}),
     do: "The cluster has no Secret #{@namespace}/#{secret}, which holds the key."

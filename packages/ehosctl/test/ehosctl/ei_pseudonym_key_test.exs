@@ -72,7 +72,7 @@ defmodule Ehosctl.EiPseudonymKeyTest do
                 At             1 March 2030, 02:00 UTC
 
                 ! EHOS refused the last read, because the role ei used another pseudonym key.
-                  The key that EHOS takes can still be in the recovery kit, or in an earlier Secret of the role. If nobody replaced that key on purpose, restore it and restart the role. Then nothing changes for the recipients. If the role has that key again, do not accept the offered one. The next read clears this warning.
+                  The key that EHOS takes can still be in the recovery kit, an earlier Secret of the role, or an earlier revision of Helm. If nobody replaced that key on purpose, restore it and restart the role. Then nothing changes for the recipients. If the role has that key again, do not accept the offered one. The next read clears this warning.
                   If the key that EHOS takes is lost, or a person replaced it on purpose, for example because it leaked, accept the offered one. Each recipient gets a new pseudonym for each person, and must read every view again from the start. What it read before does not join with what it reads next. EHOS does not take a replaced key again. You cannot undo this.
 
                 Only if the key that EHOS takes is lost, or a person replaced it on purpose:
@@ -196,8 +196,8 @@ defmodule Ehosctl.EiPseudonymKeyTest do
           "(#{provider.issuer})? Each recipient gets a new pseudonym for each person, and must " <>
           "read every view again from the start. What it read before does not join with what it " <>
           "reads next. EHOS does not take a replaced key again. You cannot undo this. The key " <>
-          "that EHOS takes can still be in the recovery kit, or in an earlier Secret of the role. " <>
-          "If nobody replaced that key on purpose, answer no, restore it and restart the role. " <>
+          "that EHOS takes can still be in the recovery kit, an earlier Secret of the role, or an " <>
+          "earlier revision of Helm. If nobody replaced that key on purpose, answer no, restore it and restart the role. " <>
           "Then nothing changes for the recipients. If the role has that key again, answer no. " <>
           "EHOS takes it at the next read. Answer yes only if that key is lost, or a person " <>
           "replaced it on purpose, for example because it leaked. [y/N] "
@@ -218,8 +218,8 @@ defmodule Ehosctl.EiPseudonymKeyTest do
       assert ehosctl(argv, opts) ==
                {2, "",
                 "ehosctl: The pseudonym key did not change, because nobody can answer here. The key " <>
-                  "that EHOS takes can still be in the recovery kit, or in an earlier Secret of the " <>
-                  "role. If nobody replaced that key on purpose, restore it and restart the role. " <>
+                  "that EHOS takes can still be in the recovery kit, an earlier Secret of the role, or " <>
+                  "an earlier revision of Helm. If nobody replaced that key on purpose, restore it and restart the role. " <>
                   "Then nothing changes for the recipients. If the role has that key again, do not " <>
                   "accept another one. Accept another one only if that key is lost, or a person " <>
                   "replaced it on purpose, for example because it leaked. If you accept one, each " <>

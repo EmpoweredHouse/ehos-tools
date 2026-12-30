@@ -151,9 +151,9 @@ defmodule Ehosctl.EiPseudonymKey do
   # person who reads this can be another than the one who replaced the key, or who restored it.
   defp unless_on_purpose(restore),
     do:
-      "The key that EHOS takes can still be in the recovery kit, or in an earlier Secret of the " <>
-        "role. If nobody replaced that key on purpose, #{restore}. Then nothing changes for " <>
-        "the recipients."
+      "The key that EHOS takes can still be in the recovery kit, an earlier Secret of the role, " <>
+        "or an earlier revision of Helm. If nobody replaced that key on purpose, #{restore}. Then " <>
+        "nothing changes for the recipients."
 
   defp follows(recipient \\ "Each recipient"),
     do:

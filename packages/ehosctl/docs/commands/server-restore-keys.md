@@ -217,11 +217,25 @@ If the command made no Secret, see what it says:
   sudo k3s kubectl -n ehos-system get pods -l app.kubernetes.io/name=ehos,app.kubernetes.io/component=ei --field-selector=status.phase=Running
   ```
 
-  If it says `No resources found`, no pod has the key. Look for the key in each recovery kit, and in the
-  Secret that the role used before. If it says something else, start again with the first command.
+  If it says `No resources found`, no pod has the key. Look for the key in the
+  [other places](#where-a-copy-of-the-key-can-be). If it says something else, start again with the first
+  command.
 - **There is no message.** The file has no key. The key can then be only in the memory of the role, and it
-  goes if a pod restarts. Do not stop or restart the role. Look for the key in each recovery kit, and in the
-  Secret that the role used before.
+  goes if a pod restarts. Do not stop or restart the role. Look for the key in the
+  [other places](#where-a-copy-of-the-key-can-be).
+
+### Where a copy of the key can be
+
+If the Secret of the role does not have the key that EHOS takes, look for the key in these places:
+
+- each recovery kit;
+- the Secret that the role used before;
+- the earlier revisions of the Helm release `ehos`, if the chart made the key. Helm keeps the last 10
+  revisions. If the role was on in a revision, the revision has the key that the chart's Secret had then.
+
+The [installation guide](https://github.com/EmpoweredHouse/eh-os/blob/main/docs/INSTALLING.md#back-up-the-pseudonym-key-of-the-role-ei)
+has the command that takes the key from a revision, and the one that prints the fingerprint of a key. Do
+not print a whole revision: it has other secrets of EHOS.
 
 If no copy of the key is left, [give the role a new key](ei-recipients.md#give-the-role-a-new-key).
 
