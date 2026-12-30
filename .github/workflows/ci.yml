@@ -717,7 +717,8 @@ jobs:
       # `Ehos.ClusterBrowser` plays it. Nothing printed here holds the link, the password or a
       # code: each failure names its step, the status, the path it was sent to with no query and
       # no token, and EHOS's own words on that page.
-      - name: ehosctl login to local, as the invited administrator
+      - &sign-in
+        name: ehosctl login to local, as the invited administrator
         shell: bash
         run: |
           set -euo pipefail
@@ -846,7 +847,8 @@ jobs:
             cat "$RUNNER_TEMP/whoami"; echo "::error::whoami with no name reached local."; exit 1
           fi
           cat "$RUNNER_TEMP/whoami"
-      - name: ehosctl local setup, twice
+      - &setup-twice
+        name: ehosctl local setup, twice
         shell: bash
         run: |
           set -euo pipefail
@@ -870,7 +872,8 @@ jobs:
         run: |
           docker build --tag shop:local .
           mise exec -- mix ehos_contract.bundle --output-dir _build/ehos.bundle
-      - name: ehosctl local push, and a deployment of shop
+      - &deploy-shop
+        name: ehosctl local push, and a deployment of shop
         working-directory: ${{ runner.temp }}/shop
         shell: bash
         run: |
@@ -975,7 +978,8 @@ jobs:
           done
           docker ps --all --filter name=k3d-ehos-local --format '{{.Names}}' | xargs docker inspect --format '{{.Name}} {{.State.Status}} {{with index .NetworkSettings.Networks "k3d-ehos-local"}}{{.IPAddress}} fixed={{with .IPAMConfig}}{{.IPv4Address}}{{end}}{{end}}' | tee -a "$GITHUB_STEP_SUMMARY"
           ehosctl local stop
-      - name: ehosctl local down
+      - &down
+        name: ehosctl local down
         shell: bash
         run: |
           set -euo pipefail
@@ -987,6 +991,100 @@ jobs:
             ls -la ~/.ehos/local; echo "::error::~/.ehos/local is left after down."; exit 1
           fi
           sha256sum --check "$RUNNER_TEMP/kubeconfig.sha256"
+      # eh-os D-268: `down` keeps local's address and the projects' links, so that a linked
+      # project's next command does not go to the current installation. Here the current one is
+      # office, a listener that counts each connection, and shop is linked to local, which is gone.
+      - name: Between two clusters, a project linked to local reaches neither
+        working-directory: ${{ runner.temp }}/shop
+        shell: bash
+        run: |
+          set -euo pipefail
+          hits="$RUNNER_TEMP/office-hits"
+          : > "$hits"
+          python3 -c 'import socket, sys
+          s = socket.socket()
+          s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+          s.bind(("127.0.0.1", 18443))
+          s.listen()
+          while True:
+              c, _ = s.accept()
+              open(sys.argv[1], "a").write("a connection\n")
+              c.close()' "$hits" &
+          office=$!
+          trap 'kill "$office" || true' EXIT
+          ehosctl link --installation local
+          ehosctl link --show
+          config=~/.config/ehosctl/config.json
+          jq '.installations.office = {"url": "https://127.0.0.1:18443"} | .current = "office"' "$config" > "$RUNNER_TEMP/config.json"
+          cp "$RUNNER_TEMP/config.json" "$config"
+          if ehosctl apps show shop > "$RUNNER_TEMP/between" 2>&1; then
+            cat "$RUNNER_TEMP/between"; echo "::error::A command in shop ran with local gone."; exit 1
+          fi
+          cat "$RUNNER_TEMP/between"
+          # office has no sign-in, so a command that chose it would refuse before it connects:
+          # its name in the refusal shows that too.
+          if grep --quiet -E 'office|18443' "$RUNNER_TEMP/between"; then
+            echo "::error::A command in a project linked to local chose the current installation."; exit 1
+          fi
+          if [ -s "$hits" ]; then
+            echo "::error::A command in a project linked to local reached the current installation."; exit 1
+          fi
+      # eh-os D-268: `up` killed once the cluster is made, during EHOS's Helm, and once Helm
+      # installed EHOS, before `up` ends and before anyone is invited; each next `up` goes on, and
+      # the last finishes. Each point is a line `up` prints as it goes, on stderr. A killed run
+      # leaves the installation's Lease, which ends 120 seconds after its last renewal.
+      - name: A second cluster, with ehosctl local up killed three times
+        env:
+          MISE_GITHUB_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          node=k3d-ehos-local-server-0
+          releases() {
+            docker exec "$node" kubectl get secret --namespace ehos-system -l owner=helm,name=ehos \
+              -o jsonpath='{.items[*].metadata.labels.status}' 2>/dev/null || true
+          }
+          said() { grep --quiet -- "$1" "$out"; }
+          made() { said 'Installing CloudNativePG'; }
+          helming() { said 'Installing EHOS and waiting until it is ready' && releases | grep --quiet pending-install; }
+          installed() { awk '/Installing EHOS and waiting until it is ready/ { e = 1 } e && /Waiting for the certificate/ { f = 1 } END { exit !f }' "$out"; }
+          for point in made helming installed; do
+            out="$RUNNER_TEMP/up-$point"
+            setsid ehosctl local up --yes --email "$EMAIL" > "$out" 2>&1 &
+            up=$!
+            reached=false
+            for _ in $(seq 6000); do
+              if "$point"; then reached=true; break; fi
+              kill -0 "$up" 2>/dev/null || break
+              sleep 0.2
+            done
+            if [ "$reached" != true ] || ! kill -0 "$up" 2>/dev/null; then
+              cat "$out"; echo "::error::local up ended, or ran 20 minutes, before the point $point."; exit 1
+            fi
+            kill -KILL -- "-$up"
+            wait "$up" || true
+            echo "Killed local up at the point $point. Helm's revisions of EHOS: $(releases)" | tee -a "$GITHUB_STEP_SUMMARY"
+            sleep 125
+          done
+          ehosctl local up --yes --email "$EMAIL" 2>&1 | tee "$RUNNER_TEMP/up-last"
+          curl --fail --silent --show-error --cacert ~/.ehos/local/ca.crt "$URL/.well-known/openid-configuration" > /dev/null
+          echo "After the fourth local up, Helm's revisions of EHOS: $(releases)" | tee -a "$GITHUB_STEP_SUMMARY"
+      - *sign-in
+      - *setup-twice
+      - *deploy-shop
+      # eh-os D-268: the data tunnel of the second cluster, with the CA its `up` kept for local.
+      - name: ehosctl db connect on the second cluster
+        working-directory: ${{ runner.temp }}/shop
+        shell: bash
+        run: |
+          set -euo pipefail
+          psql --version
+          printf 'select 41 + 1 as answer;\n\\q\n' > "$RUNNER_TEMP/psql-in"
+          script --quiet --return --command "ehosctl db connect shop --env shop-try --installation local" /dev/null \
+            < "$RUNNER_TEMP/psql-in" | tee "$RUNNER_TEMP/connect"
+          tr -d '\r' < "$RUNNER_TEMP/connect" | grep --quiet -E '^ *42 *$' ||
+            { echo "::error::psql through ehosctl db connect did not answer 42."; exit 1; }
+      - *down
       - name: What ran when a step failed
         if: failure()
         run: |
