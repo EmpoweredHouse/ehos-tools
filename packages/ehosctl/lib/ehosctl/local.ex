@@ -211,4 +211,27 @@ defmodule Ehosctl.Local do
   def config_dir(opts),
     do:
       Keyword.get_lazy(opts, :config_dir, fn -> Config.dir(Ehosctl.SystemEnv.current().all()) end)
+
+  @doc """
+  `:ok` unless `dir/1` holds a server of `ehosctl server` under the name `local`, made before the
+  name was kept for the EHOS on this computer. `up`, `start` and `down` refuse it: its kubeconfig,
+  CA and install record are in the same files as the cluster's.
+  """
+  @spec server_free(keyword()) :: :ok | {:error, :invalid, Ehosctl.Failure.message()}
+  def server_free(opts) do
+    if EhosPlatform.Server.made?(home: Ehosctl.Server.home(opts), name: installation()),
+      do: {:error, :invalid, server_there(opts)},
+      else: :ok
+  end
+
+  defp server_there(opts),
+    do:
+      Ehosctl.Failure.new("The name local is taken.",
+        reason:
+          "#{dir(opts)} holds a server of `ehosctl server` under the name local. " <>
+            "ehosctl changed nothing.",
+        advice:
+          "Move that folder to another name, which then names the server, and run the " <>
+            "command again."
+      )
 end

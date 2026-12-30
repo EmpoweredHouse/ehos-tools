@@ -50,6 +50,7 @@ defmodule Ehosctl.Local.Down do
     opts = Local.local_opts(opts)
 
     with {:ok, _docker} <- Local.Docker.check(opts),
+         :ok <- Local.server_free(opts),
          presence when presence in [:present, :absent] <- Local.presence(opts),
          :ok <- Ehosctl.Install.confirmed(question(presence), parsed),
          ca = own_ca(opts),

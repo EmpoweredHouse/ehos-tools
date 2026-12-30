@@ -219,7 +219,7 @@ defmodule Ehosctl.Local.Up do
   defp name_free(opts) do
     with {:ok, config} <- Ehosctl.Config.read(Local.config_dir(opts)),
          :ok <- address_free(config.installations[Local.installation()]) do
-      server_free(opts)
+      Local.server_free(opts)
     end
   end
 
@@ -239,23 +239,6 @@ defmodule Ehosctl.Local.Up do
        )}
 
   defp address_free(_none_or_ours), do: :ok
-
-  defp server_free(opts) do
-    if EhosPlatform.Server.made?(home: Ehosctl.Server.home(opts), name: Local.installation()),
-      do: {:error, :invalid, server_there(opts)},
-      else: :ok
-  end
-
-  defp server_there(opts),
-    do:
-      Failure.new("The name local is taken.",
-        reason:
-          "#{Local.dir(opts)} holds a server of `ehosctl server` under the name local. " <>
-            "ehosctl changed nothing.",
-        advice:
-          "Move that folder to another name, which then names the server, and run the " <>
-            "command again."
-      )
 
   defp ports_free(opts) do
     cluster = Local.cluster(opts)

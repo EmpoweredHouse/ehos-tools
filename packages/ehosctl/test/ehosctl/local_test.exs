@@ -582,6 +582,20 @@ defmodule Ehosctl.LocalTest do
       %{local_dir: dir}
     end
 
+    test "refuses, and deletes nothing, where a server of ehosctl server has the name local",
+         %{opts: opts, local_dir: dir} do
+      Process.put({K3d, :presence}, :absent)
+      File.write!(Path.join(dir, "server.tfvars.json"), "{}")
+      File.write!(Path.join(dir, "installation.json"), ~s({"provider": "oci"}))
+
+      assert {2, "", stderr} = ehosctl(~w(local down --yes), opts)
+      assert stderr =~ "holds a server of `ehosctl server` under the name local"
+      refute_received {:delete, _name}
+      assert File.read!(Path.join(dir, "kubeconfig")) == "{}"
+
+      assert {2, "", _stderr} = ehosctl(~w(local start), opts)
+    end
+
     test "deletes the cluster and the files up made after a yes, forgets this cluster's CA, and keeps the address and the links",
          %{opts: opts, local_dir: dir} do
       expect(TerminalMock, :gets, fn "Delete EHOS on this computer? [y/N] " -> "y\n" end)

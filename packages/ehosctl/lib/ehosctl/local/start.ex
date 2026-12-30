@@ -52,6 +52,7 @@ defmodule Ehosctl.Local.Start do
     opts = Local.local_opts(opts)
 
     with {:ok, _docker} <- Docker.check(opts),
+         :ok <- Local.server_free(opts),
          :ok <- present(Local.presence(opts)),
          :ok <- Local.warn_definition(opts),
          {:ok, started} <- started(opts),
