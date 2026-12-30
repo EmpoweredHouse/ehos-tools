@@ -20,7 +20,7 @@ defines these words.
 EHOS is made of three repositories:
 
 - [eh-os](https://github.com/EmpoweredHouse/eh-os) is the platform. It deploys, secures, records
-  and connects the applications of a company. The repository is private for now.
+  and connects the applications of a company.
 - [ehos-tools](https://github.com/EmpoweredHouse/ehos-tools), this repository, holds the tools to
   build on EHOS: `ehosctl`, the application template `ehos_app` and the design system `ehos_design`.
 - [ehos_contract](https://github.com/EmpoweredHouse/ehos_contract) is the contract language and

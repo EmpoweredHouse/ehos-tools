@@ -1,0 +1,8 @@
+project: ehos_app
+kind: Fixed
+body: |-
+    The generated `DEVELOPMENT.md` shows how to promote a candidate to production with `ehosctl promotions`, `promote` and `approve`. Before, it said that `promote` and `approve` were still to come. An upgrade rewrites the section.
+time: 2026-12-29T21:55:44.610072+01:00
+custom:
+    Breaking: "No"
+    Issue: EmpoweredHouse/ehos-tools#1923

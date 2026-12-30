@@ -182,6 +182,23 @@ defmodule EhosPlatform.K3dTest do
                      ~s(such as v1.37.1-k3s1, not "v1.37.1+k3s1"),
                    fn -> Cluster.ehos(config_file: "k3d.yaml", k3s: "v1.37.1+k3s1") end
 
+      # A tag's form whose version does not parse, which checking the cluster compares.
+      assert_raise ArgumentError,
+                   ~s(the k3s of the cluster ehos must be a release as rancher/k3s tags it, ) <>
+                     ~s(such as v1.37.1-k3s1, not "v01.37.1-k3s1"),
+                   fn -> Cluster.ehos(config_file: "k3d.yaml", k3s: "v01.37.1-k3s1") end
+
+      assert_raise ArgumentError,
+                   ~s(the k3s of the cluster ehos-local must be a release as rancher/k3s tags it, ) <>
+                     ~s(such as v1.37.1-k3s1, not "v1.037.1-k3s1"),
+                   fn ->
+                     Cluster.ehos_local(
+                       config_file: "/a/k3d.yaml",
+                       kubeconfig: "/a/kubeconfig",
+                       k3s: "v1.037.1-k3s1"
+                     )
+                   end
+
       assert_raise ArgumentError,
                    "the cluster ehos-local publishes EHOS on 443, which its address names",
                    fn ->

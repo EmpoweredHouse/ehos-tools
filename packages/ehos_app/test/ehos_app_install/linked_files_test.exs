@@ -38,6 +38,30 @@ defmodule Mix.Tasks.EhosApp.InstallTest.LinkedFiles do
       end)
     end
 
+    # ehos-tools#1930: Phoenix's line on streams is not corrected through a link.
+    test "leaves a linked docs/phoenix.md that calls an append a prepend, and says to change it",
+         %{tmp_dir: dir} do
+      earlier = "  - prepend to stream - `stream(socket, :messages, [new_msg], at: -1)`\n"
+      File.mkdir_p!(Path.join(dir, "shared"))
+      File.write!(Path.join(dir, "shared/phoenix.md"), earlier)
+      File.mkdir_p!(Path.join(dir, "shop"))
+      File.ln_s!("../shared", Path.join(dir, "shop/docs"))
+
+      File.cd!(Path.join(dir, "shop"), fn ->
+        igniter = phx_test_project() |> with_file("docs/phoenix.md", earlier) |> run_installer()
+
+        assert content(igniter, "docs/phoenix.md") == earlier
+
+        assert notices_on(igniter, "docs/phoenix.md") == [
+                 """
+                 docs/phoenix.md calls `stream(…, at: -1)` a prepend, and it appends. The file is reached through a
+                 symbolic link, so the installer did not change it: write `at: 0` on that line of the file
+                 the link points to.
+                 """
+               ]
+      end)
+    end
+
     # ehos-tools#1402: the marker's name is not changed through a link.
     test "leaves a linked conventions test that asks for the former marker, and says to change it",
          %{tmp_dir: dir} do
@@ -164,6 +188,30 @@ defmodule Mix.Tasks.EhosApp.InstallTest.LinkedFiles do
 
         assert content(igniter, home) == page
         assert notices_on(igniter, home) == [linked(home, "Phoenix")]
+      end)
+    end
+
+    test "leaves Phoenix's header in a linked layout, and says so", %{tmp_dir: dir} do
+      layouts = "lib/test_web/components/layouts.ex"
+      phoenix = phx_test_project() |> content(layouts)
+      File.mkdir_p!(Path.join(dir, "other"))
+      File.write!(Path.join(dir, "other/layouts.ex"), phoenix)
+      File.mkdir_p!(Path.join(dir, "shop/#{Path.dirname(layouts)}"))
+      File.ln_s!(Path.join(dir, "other/layouts.ex"), Path.join(dir, "shop/#{layouts}"))
+
+      File.cd!(Path.join(dir, "shop"), fn ->
+        # A logo of the project's own changes nothing in that: the header is the other checkout's.
+        igniter =
+          phx_test_project()
+          |> replace_file("priv/static/images/logo.svg", "<svg>Shop</svg>\n")
+          |> run_installer()
+
+        assert content(igniter, layouts) == phoenix
+        assert notices_on(igniter, "#{layouts} still") == []
+
+        assert notices_on(igniter, "The header in #{layouts}") == [
+                 linked("The header in #{layouts}", "Phoenix")
+               ]
       end)
     end
   end
