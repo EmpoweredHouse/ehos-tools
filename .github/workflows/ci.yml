@@ -772,7 +772,7 @@ jobs:
           test -n "$link" || fail "ehosctl local invite printed no link at a terminal."
           printf '%s' "${link##*/}" > "$work/token"
           read -r status _ < <(page "$link" "$work/invited")
-          test "$status" = 200 || fail "The invitation's page answered $status."
+          test "$status" = 200 || fail "The page of the link answered $status."
           # The link signs the person in and confirms the account, through its page's own form.
           action=$(grep -oE '<form[^>]*id="(confirmation_form|login_form)"[^>]*>' "$work/page" |
             grep -oE 'action="[^"]+"' | head -n 1 | sed -E 's/action="([^"]+)"/\1/' || true)

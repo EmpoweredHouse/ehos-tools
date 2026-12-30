@@ -71,6 +71,7 @@ defmodule Ehosctl.Local.Upgrade do
          :ok <- Local.server_free(opts),
          :ok <- Local.present(opts),
          :ok <- Local.warn_definition(opts),
+         {:ok, mark} <- mark(opts),
          {:ok, what} <- Start.what_runs(opts),
          {:ok, running} <- running(what.running),
          {:ok, stopped} <- Start.stopped(what.last, opts),
@@ -79,7 +80,16 @@ defmodule Ehosctl.Local.Upgrade do
          {:ok, move} <- move(from, wanted, stopped),
          {:ok, nodes} <- Start.kubernetes(opts),
          :ok <- Release.cluster_fits(nodes, wanted) do
-      upgrade(move, from, wanted, parsed, opts)
+      upgrade(move, from, wanted, parsed, Keyword.put(opts, :expected_mark, mark))
+    end
+  end
+
+  # Read before the decision: an install refuses a release another command changed since, which
+  # could have made a later release run than the one this compared with.
+  defp mark(opts) do
+    case Local.install(opts).mark(Local.platform_options(opts)) do
+      {:ok, mark} -> {:ok, mark}
+      {:error, message} -> {:error, :failed, Ehosctl.PlatformReport.failure(message)}
     end
   end
 
@@ -98,18 +108,10 @@ defmodule Ehosctl.Local.Upgrade do
   defp from(running, nil), do: {:ok, running, :none}
 
   defp from(running, %{running: %{"version" => _version} = stopped}) do
-    if behind?(stopped, running), do: {:ok, running, :behind}, else: {:ok, stopped, :from}
+    if Start.older?(stopped, running), do: {:ok, running, :behind}, else: {:ok, stopped, :from}
   end
 
   defp from(_running, stopped), do: {:error, :failed, Start.no_release(stopped)}
-
-  # A version that does not parse is the stopped one's to refuse, in `move/3`.
-  defp behind?(%{"version" => stopped}, %{"version" => running}) do
-    with {:ok, stopped} <- Version.parse(stopped),
-         {:ok, running} <- Version.parse(running),
-         do: Version.compare(stopped, running) == :lt,
-         else: (_unread -> false)
-  end
 
   @doc """
   What moving from `from` to `wanted` is. `stopped` says whether a move stopped before it ended:
@@ -182,7 +184,7 @@ defmodule Ehosctl.Local.Upgrade do
         :warning,
         question_head(move, running, wanted),
         "Its data stays. A migration of its databases cannot be undone: EHOS cannot go back to " <>
-          "#{running["version"]} afterwards."
+          "#{back_to(move, running)} afterwards."
       )
     )
 
@@ -197,6 +199,9 @@ defmodule Ehosctl.Local.Upgrade do
         error
     end
   end
+
+  defp back_to(:later, running), do: running["version"]
+  defp back_to(:finish, _running), do: "an earlier release"
 
   defp question_head(:later, running, wanted),
     do: "This moves the EHOS on this computer from #{running["version"]} to #{wanted["version"]}."

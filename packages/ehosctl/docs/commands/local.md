@@ -36,8 +36,9 @@ The EHOS on your computer is for trials. Real data belongs on a server:
 3. Answer `y` to add them. `up` installs the newest release of EHOS. This takes some minutes.
 4. `up` prints a link that signs you in one time, within 15 minutes. Open it in your browser.
    You are now the administrator of this EHOS.
-5. In EHOS, open your account and set a password. The link sets none, and `ehosctl login` asks
-   for one.
+5. Within 10 minutes, open your account in EHOS and set a password. The link sets no password,
+   and `ehosctl login` asks for one. EHOS shows "You changed your password." After 10 minutes,
+   EHOS asks you to sign in again: run `ehosctl local invite EMAIL` for a new link.
 6. Run `ehosctl login https://ehos.localhost` to sign in with `ehosctl`. It opens EHOS's log-in
    page in your browser, where you type the password.
 
@@ -143,7 +144,11 @@ one address in Docker. If the load balancer or the registry of the cluster holds
 `start` stops it and starts the node first.
 
 If an upgrade stopped before it ended, such as when your computer stopped, `start` and `up`
-install the release of that upgrade again. Run `ehosctl local upgrade` again for the same result.
+install the release of that upgrade again. If that release is older than the one that ran before,
+they install the release that ran before: that EHOS may have changed the database.
+
+To end it with `ehosctl local upgrade`, give the same release with `--to VERSION`. Without
+`--to`, `upgrade` moves EHOS to the newest release, which can be a later one.
 
 `ehosctl local status` shows the cluster, if it runs, the release of EHOS, the pods of EHOS and
 the disk that its containers use. It changes nothing.

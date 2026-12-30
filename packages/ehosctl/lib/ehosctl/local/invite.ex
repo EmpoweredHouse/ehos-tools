@@ -116,8 +116,9 @@ defmodule Ehosctl.Local.Invite do
           # eh-os D-89: a terminal's sign-in counts only a password typed for it, and the link,
           # a sign-in of its own, sets none.
           Output.commands(
-            "The link sets no password, and `ehosctl login` asks for one. After you open the " <>
-              "link, set a password in your account in EHOS. Then sign in with:",
+            "The link sets no password. `ehosctl login` asks for a password. Set one in your " <>
+              "account in EHOS within 10 minutes after you open the link, or run " <>
+              "`ehosctl local invite` again for a new link. Then sign in with:",
             ["ehosctl login #{Ehosctl.Config.local_url()}"]
           )
         ]

@@ -131,7 +131,7 @@ defmodule Ehosctl.Local.Up do
   # The release that runs stays; one was never deployed after a run that stopped halfway.
   defp on_cluster(%{running: %{"version" => version}} = what, started, parsed, opts) do
     with {:ok, stopped} <- Local.Start.stopped(what.last, opts) do
-      kept_said(stopped, version, parsed.options[:version])
+      kept_said(Local.Start.ending(stopped, what), version, parsed.options[:version])
       Local.Start.ended(stopped, what, started, parsed, opts)
     end
   end

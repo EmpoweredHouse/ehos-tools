@@ -40,7 +40,8 @@ defmodule Ehosctl.Local.Installing do
 
   @doc """
   The options `install/3` gives `EhosPlatform.Install.server/1` for `wanted`, with `unchecked`,
-  the revisions asked about, and `held`, the check of the Lease. `opts` as `install/3`'s.
+  the revisions asked about, and `held`, the check of the Lease. `opts` as `install/3`'s, whose
+  `:expected_mark`, the release's mark a caller decided from, goes with them.
   """
   @spec server_options(
           %{String.t() => term()},
@@ -60,7 +61,9 @@ defmodule Ehosctl.Local.Installing do
         license_server_url: "",
         progress: &PlatformReport.progress/1,
         held: held
-      ] ++ if(unchecked == [], do: [], else: [unchecked: unchecked])
+      ] ++
+      if(unchecked == [], do: [], else: [unchecked: unchecked]) ++
+      Keyword.take(opts, [:expected_mark])
   end
 
   defp server(wanted, unchecked, lease, opts) do

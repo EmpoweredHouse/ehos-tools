@@ -25,6 +25,7 @@ defmodule Ehosctl.LocalTest do
   @chart "oci://ghcr.io/empoweredhouse/charts/ehos@sha256:" <> String.duplicate("c", 64)
   @running %{"version" => "0.51.0", "image" => @image, "chart" => @chart}
   @link "https://ehos.localhost/invitations/a-secret"
+  @mark %{revision: 4, status: "deployed", updated: "t"}
   @digest "sha256:" <> String.duplicate("e", 64)
   @now ~U[2026-12-30 10:00:00Z]
 
@@ -110,6 +111,10 @@ defmodule Ehosctl.LocalTest do
            digest: nil,
            last: Process.get({__MODULE__, :last})
          }}
+
+    def mark(_opts),
+      do:
+        {:ok, Process.get({__MODULE__, :mark}, %{revision: 4, status: "deployed", updated: "t"})}
 
     def stopped_release(_opts) do
       send(self(), :stopped_release)
@@ -865,6 +870,36 @@ defmodule Ehosctl.LocalTest do
       end
     end
 
+    test "after a rollback to an older release that stopped, installs the deployed release", %{
+      opts: opts,
+      ca: ca
+    } do
+      installed_tools()
+      Process.put({K3d, :presence}, :present)
+      ca_kept(opts, ca)
+      deployed = %{@running | "version" => "0.52.0"}
+      Process.put({Install, :running}, deployed)
+      Process.put({Install, :last}, %{revision: 5, status: "pending-rollback", description: ""})
+
+      Process.put(
+        {Install, :stopped},
+        %{revision: 5, status: "pending-rollback", running: @running, digest: @digest}
+      )
+
+      {0, _stdout, stderr} = ehosctl(~w(local start --yes), opts)
+      assert_received {:server, server}
+      assert server[:installed] == deployed
+
+      assert stderr =~
+               "revision 5 of Helm, is pending-rollback. Its release, EHOS 0.51.0, is older " <>
+                 "than 0.52.0, which may have changed the database. Installing EHOS 0.52.0 again"
+
+      {0, _stdout, stderr} = ehosctl(~w(local up --yes --version 0.52.0), opts)
+      refute stderr =~ "It does not install"
+      assert_received {:server, server}
+      assert server[:installed]["version"] == "0.52.0"
+    end
+
     test "after a change that stopped and records no release, installs nothing", %{
       opts: opts,
       ca: ca
@@ -928,8 +963,13 @@ defmodule Ehosctl.LocalTest do
       assert server[:license_server_url] == ""
       refute Keyword.has_key?(server, :token)
       assert stderr =~ "This moves the EHOS on this computer from 0.51.0 to 0.52.0."
-      assert stderr =~ "A migration of its databases cannot be undone"
+
+      assert stderr =~
+               "A migration of its databases cannot be undone: EHOS cannot go back to 0.51.0"
+
       assert stdout =~ "EHOS is running at https://ehos.localhost."
+      # The release as read before the question: one another command changed since is refused.
+      assert server[:expected_mark] == @mark
     end
 
     test "changes nothing without a yes", %{opts: opts} do
@@ -996,7 +1036,8 @@ defmodule Ehosctl.LocalTest do
       {0, _stdout, stderr} = ehosctl(~w(local upgrade --yes), opts)
       assert stderr =~ "An earlier move of the EHOS on this computer stopped before it ended."
       assert stderr =~ "This ends it, with EHOS 0.52.0."
-      assert stderr =~ "EHOS cannot go back to 0.52.0 afterwards."
+      assert stderr =~ "EHOS cannot go back to an earlier release afterwards."
+      refute stderr =~ "go back to 0.52.0"
       assert_received {:server, server}
       assert server[:installed]["version"] == "0.52.0"
     end
@@ -1019,7 +1060,7 @@ defmodule Ehosctl.LocalTest do
 
       {0, _stdout, stderr} = ehosctl(~w(local upgrade --yes --to 0.52.0), opts)
       assert stderr =~ "This ends it, with EHOS 0.52.0."
-      assert stderr =~ "EHOS cannot go back to 0.52.0 afterwards."
+      assert stderr =~ "EHOS cannot go back to an earlier release afterwards."
       assert_received {:server, server}
       assert server[:installed]["version"] == "0.52.0"
     end
@@ -1175,8 +1216,9 @@ defmodule Ehosctl.LocalTest do
 
       # eh-os D-89: the terminal's sign-in asks for a password, which the link does not set.
       assert plain(stdout) =~
-               "The link sets no password, and `ehosctl login` asks for one. After you open " <>
-                 "the link, set a password in your account in EHOS. Then sign in with:\n" <>
+               "The link sets no password. `ehosctl login` asks for a password. Set one in " <>
+                 "your account in EHOS within 10 minutes after you open the link, or run " <>
+                 "`ehosctl local invite` again for a new link. Then sign in with:\n" <>
                  "  ehosctl login https://ehos.localhost\n"
     end
 

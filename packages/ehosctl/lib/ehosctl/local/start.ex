@@ -156,7 +156,45 @@ defmodule Ehosctl.Local.Start do
           | :not_confirmed
           | {:error, Output.kind(), Ehosctl.Failure.message()}
   def ended(stopped, what, started, parsed, opts),
-    do: finished_with(stopped, what.running, started, {parsed, opts})
+    do: finished_with(stopped, ending(stopped, what), what.running, started, {parsed, opts})
+
+  @doc """
+  The release that `ended/5` installs for `stopped`, as `stopped/2` reads it, beside `what`: the
+  release of the change that stopped, or the deployed one where that change is to an older
+  release, such as a rollback by hand, since the deployed EHOS may have migrated the database
+  (eh-os D-268). As `stopped`, with its `:running` and `:digest` of the release installed.
+  """
+  @spec ending(EhosPlatform.Install.stopped() | nil, EhosPlatform.Install.what_runs()) ::
+          EhosPlatform.Install.stopped() | nil
+  def ending(%{running: %{"version" => _version} = stopped} = last, %{
+        running: %{"version" => _deployed} = deployed,
+        digest: digest
+      }) do
+    if older?(stopped, deployed),
+      do: %{last | running: deployed, digest: digest || EhosRelease.image_digest(deployed)},
+      else: last
+  end
+
+  def ending(stopped, _what), do: stopped
+
+  @doc """
+  Whether the release `stopped` is older than `deployed`, each a map with its `"version"`; a
+  version that does not parse is not older.
+
+      iex> Ehosctl.Local.Start.older?(%{"version" => "0.51.0"}, %{"version" => "0.52.0"})
+      true
+      iex> Ehosctl.Local.Start.older?(%{"version" => "0.52.0"}, %{"version" => "0.51.0"})
+      false
+      iex> Ehosctl.Local.Start.older?(%{"version" => "next"}, %{"version" => "0.51.0"})
+      false
+  """
+  @spec older?(%{String.t() => String.t()}, %{String.t() => String.t()}) :: boolean()
+  def older?(%{"version" => stopped}, %{"version" => deployed}) do
+    with {:ok, stopped} <- Version.parse(stopped),
+         {:ok, deployed} <- Version.parse(deployed),
+         do: Version.compare(stopped, deployed) == :lt,
+         else: (_unread -> false)
+  end
 
   @doc """
   The release of `last`, Helm's last revision as `what_runs/1` reads it, where that revision is
@@ -177,24 +215,37 @@ defmodule Ehosctl.Local.Start do
     end
   end
 
-  defp finished_with(nil, running, started, {parsed, opts}),
+  defp finished_with(nil, _ending, running, started, {parsed, opts}),
     do: repaired_when_moved(running, started, parsed, opts)
 
-  defp finished_with(%{running: %{} = stopped} = last, _running, _started, {parsed, opts}) do
-    Output.progress(
-      "The last change to EHOS, revision #{last.revision} of Helm, is #{last.status}. Installing " <>
-        "EHOS #{stopped["version"]}, its release, again"
-    )
-
-    wanted = Map.put(stopped, "digest", last.digest || EhosRelease.image_digest(stopped))
+  defp finished_with(
+         %{running: %{} = stopped} = last,
+         %{running: release} = ending,
+         _running,
+         _started,
+         {parsed, opts}
+       ) do
+    Output.progress(installing(last, stopped, release))
+    wanted = Map.put(release, "digest", ending.digest || EhosRelease.image_digest(release))
 
     with {:ok, done} <- Installing.install(wanted, parsed, opts),
          :ok <- served(opts),
          do: {:ok, done.text}
   end
 
-  defp finished_with(%{running: :unknown} = last, _running, _started, _parsed_opts),
+  defp finished_with(%{running: :unknown} = last, _ending, _running, _started, _parsed_opts),
     do: {:error, :failed, no_release(last)}
+
+  defp installing(last, stopped, stopped),
+    do:
+      "The last change to EHOS, revision #{last.revision} of Helm, is #{last.status}. " <>
+        "Installing EHOS #{stopped["version"]}, its release, again"
+
+  defp installing(last, stopped, deployed),
+    do:
+      "The last change to EHOS, revision #{last.revision} of Helm, is #{last.status}. Its " <>
+        "release, EHOS #{stopped["version"]}, is older than #{deployed["version"]}, which may " <>
+        "have changed the database. Installing EHOS #{deployed["version"]} again"
 
   @doc """
   The refusal where `stopped`, as `stopped/2` reads it, records no release: which EHOS ran on the
