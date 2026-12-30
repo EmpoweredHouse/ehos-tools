@@ -89,23 +89,25 @@ defmodule Review.CheckoutImpl do
   end
 
   @doc false
-  # The arguments of `env` that take this run's Elixir and Erlang, installed in `installs`, out
-  # of the environment `variables`. The shim that started this run put their directories first in
-  # `PATH`, before the shims, so the other checkout's `mix` would be this run's: it would build
-  # all of that checkout again with another version than its own, and time out
-  # (ehos-tools#1964). `MIX_HOME` and `MIX_ARCHIVES`, which asdf sets inside the Elixir it
-  # starts, go too, or the other version would load this one's archives. With no shim left to
-  # choose the version, or no `erl` left to run it, nothing changes: the only ones there are may
-  # be this run's.
+  # The arguments of `env` that let the shims choose the versions. The shim that started this run
+  # put the directories of its Elixir and Erlang, installed in `installs`, first in `PATH`, before
+  # the shims, so the other checkout's `mix` would be this run's: it would build all of that
+  # checkout again with another version than its own, and time out (ehos-tools#1964). They go to
+  # the end, not away: an Elixir in `/usr/local` shares its directory with programs that eh-os's
+  # gate asks for. `MIX_HOME` and `MIX_ARCHIVES`, which asdf sets inside the Elixir it starts, go,
+  # or the other version would load this one's archives. With no shim to choose the version,
+  # nothing changes.
   @spec toolchain(%{String.t() => String.t()}, [Path.t()]) :: [String.t()]
   def toolchain(variables, installs) do
-    path =
+    {own, rest} =
       variables
       |> Map.get("PATH", "")
       |> String.split(":")
-      |> Enum.reject(&(inside?(&1, installs) and toolchain?(&1)))
+      |> Enum.split_with(&inside?(&1, installs))
 
-    if shim?(path) and find(path, "erl") do
+    path = rest ++ own
+
+    if shim?(path) do
       homes = for name <- ~w(MIX_HOME MIX_ARCHIVES), inside?(variables[name], installs), do: name
       Enum.flat_map(homes, &["-u", &1]) ++ ["PATH=" <> Enum.join(path, ":")]
     else
@@ -115,16 +117,11 @@ defmodule Review.CheckoutImpl do
 
   # Both asdf and mise keep their shims in a directory named `shims`.
   defp shim?(path) do
-    case find(path, "mix") do
+    case Enum.find(path, &executable?(Path.join(&1, "mix"))) do
       nil -> false
       dir -> Path.basename(dir) == "shims"
     end
   end
-
-  # An Elixir installed in `/usr/local` shares it with programs that are not its own.
-  defp toolchain?(dir), do: Enum.any?(~w(mix elixir erl), &executable?(Path.join(dir, &1)))
-
-  defp find(path, program), do: Enum.find(path, &executable?(Path.join(&1, program)))
 
   defp executable?(file) do
     case File.stat(file) do
