@@ -1,0 +1,724 @@
+defmodule Ehosctl.LocalTest do
+  # `ehosctl local` (eh-os D-268). No test runs Docker, k3d, kubectl or Helm: the cluster's code,
+  # the ports' check and the install are fakes that say what they were asked, mise and Docker are
+  # mocks that answer as they do, and GitHub is a fake. The real ones run in CI's end-to-end job.
+  # Not async: it captures stderr.
+  use Ehosctl.Case, async: false
+
+  alias Ehosctl.CommandRunnerMock
+  alias Ehosctl.Config
+  alias Ehosctl.FakeGitHub
+  alias Ehosctl.RunnerMock
+  alias Ehosctl.TerminalMock
+  alias EhosPlatform.K3d.Definition
+
+  doctest Ehosctl.Local
+  doctest Ehosctl.Local.Docker
+  doctest Ehosctl.Local.Invite
+  doctest Ehosctl.Local.Release
+
+  @moduletag :tmp_dir
+
+  @image "ghcr.io/empoweredhouse/ehos@sha256:" <> String.duplicate("b", 64)
+  @chart "oci://ghcr.io/empoweredhouse/charts/ehos@sha256:" <> String.duplicate("c", 64)
+  @running %{"version" => "0.51.0", "image" => @image, "chart" => @chart}
+  @link "https://ehos.localhost/invitations/a-secret"
+  @now ~U[2026-12-30 10:00:00Z]
+
+  # In place of `EhosPlatform.K3d`: says what it was asked, and answers as the test puts it.
+  defmodule K3d do
+    @moduledoc false
+
+    def presence(_cluster, _opts), do: Process.get({__MODULE__, :presence}, :absent)
+
+    def create(cluster, opts) do
+      send(self(), {:create, cluster, Keyword.keys(opts)})
+      File.mkdir_p!(Path.dirname(cluster.kubeconfig))
+      File.write!(cluster.kubeconfig, "{}")
+      File.write!(cluster.config_file, "{}")
+      Process.put({__MODULE__, :presence}, :present)
+      {:ok, :created}
+    end
+
+    def start(cluster, _opts) do
+      send(self(), {:start, cluster.name})
+      Process.get({__MODULE__, :start}, {:ok, :current})
+    end
+
+    def stop(cluster, _opts) do
+      send(self(), {:stop, cluster.name})
+      {:ok, :stopped}
+    end
+
+    def delete(cluster, _opts) do
+      send(self(), {:delete, cluster.name})
+      {:ok, :deleted}
+    end
+
+    def definition(_cluster, _opts),
+      do: {:ok, Process.get({__MODULE__, :definition}, Definition.number())}
+
+    def kubernetes(_cluster, _opts),
+      do: {:ok, Process.get({__MODULE__, :kubernetes}, ["v1.37.1+k3s1"])}
+  end
+
+  # In place of `EhosPlatform.K3d.Ports`.
+  defmodule Ports do
+    @moduledoc false
+
+    def taken(_cluster, _opts), do: Process.get({__MODULE__, :taken}, [])
+  end
+
+  # In place of `EhosPlatform.Install`: answers what runs as the test puts it, and on an install
+  # says what it was asked and writes what the real one leaves beside the installation.
+  defmodule Install do
+    @moduledoc false
+
+    def installed(opts) do
+      send(self(), {:installed, opts[:name]})
+
+      {:ok,
+       %{
+         running: Process.get({__MODULE__, :running}, :none),
+         warnings: [],
+         unchecked: Process.get({__MODULE__, :unchecked}, [])
+       }}
+    end
+
+    def what_runs(_opts),
+      do: {:ok, %{running: Process.get({__MODULE__, :running}, :none), digest: nil, last: nil}}
+
+    def server(opts) do
+      send(self(), {:server, Ehosctl.Case.without_held(opts)})
+      dir = Path.join(opts[:home], opts[:name])
+      File.mkdir_p!(dir)
+      File.write!(Path.join(dir, "install.json"), ~s({"host":"ehos.localhost"}))
+      File.write!(Path.join(dir, "ca.crt"), Process.get({__MODULE__, :ca}))
+
+      Process.put(
+        {__MODULE__, :running},
+        Map.take(opts[:installed], ["version", "image", "chart"])
+      )
+
+      {:ok, %EhosPlatform.Report{outcome: "EHOS is running at https://ehos.localhost."}}
+    end
+
+    def invite(opts) do
+      send(self(), {:invite, Keyword.take(opts, [:email, :name, :server_command])})
+
+      {:ok,
+       %{
+         invited: "Invited #{opts[:email]}. The link signs them in once, within 15 minutes.",
+         link: "https://ehos.localhost/invitations/a-secret",
+         administrator: "#{opts[:email]} is the administrator of the platform.",
+         interrupted: nil
+       }}
+    end
+  end
+
+  setup %{tmp_dir: dir} do
+    dir = Path.expand(dir)
+    github = FakeGitHub.start()
+    %{cert: der} = :public_key.pkix_test_root_cert(~c"EHOS CA", [])
+    ca = :public_key.pem_encode([{:Certificate, der, :not_encrypted}])
+    Process.put({Install, :ca}, ca)
+
+    FakeGitHub.releases(github, "EmpoweredHouse/eh-os", [
+      release("0.51.0", %{"oldest_kubernetes" => "1.37"}),
+      release("0.50.0")
+    ])
+
+    stub_env(%{"GHCR_TOKEN" => "ghp_a_token_that_must_stay_here", "USER" => "ada"})
+    stub_now(@now)
+    stub(Ehosctl.ClockMock, :monotonic, fn -> 0 end)
+
+    stub(Ehosctl.OSMock, :find_executable, fn
+      "mise" -> "/mise"
+      _other -> nil
+    end)
+
+    stub(Ehosctl.OSMock, :type, fn -> {:unix, :darwin} end)
+    stub_home(dir)
+    stub_mise(dir)
+    stub_docker(%{})
+
+    opts = [
+      k3d: K3d,
+      ports: Ports,
+      install: Install,
+      runner: CommandRunnerMock,
+      home: Path.join(dir, ".ehos"),
+      config_dir: Path.join(dir, "config")
+    ]
+
+    %{opts: opts, dir: dir, ca: ca, github: github}
+  end
+
+  describe "up" do
+    test "makes the cluster, installs the newest release as local's, keeps local, and asks nothing with --yes",
+         %{opts: opts, ca: ca} do
+      {code, stdout, stderr} = ehosctl(~w(local up --yes), opts)
+      assert code == 0
+
+      # The three tools, each by its backend, after the yes.
+      assert Process.get(:mise_installed) == [
+               "aqua:k3d-io/k3d@5.9.0",
+               "aqua:helm/helm@4.3.0",
+               "aqua:kubernetes/kubernetes/kubectl@1.37.1"
+             ]
+
+      kubeconfig = Path.join([opts[:home], "local", "kubeconfig"])
+
+      assert_received {:create, %{name: "ehos-local", kubeconfig: ^kubeconfig},
+                       [:runner, :progress]}
+
+      assert_received {:installed, "local"}
+      assert_received {:server, server}
+
+      assert Keyword.drop(server, [:progress, :runner]) == [
+               name: "local",
+               home: opts[:home],
+               server_command: "ehosctl local",
+               release_option: "--version",
+               name_option: "--installation",
+               name_in_commands: false,
+               source: %EhosPlatform.Source{chart: {:oci, @chart}, modules: nil},
+               digest: "sha256:" <> String.duplicate("b", 64),
+               installed: @running,
+               localhost: true,
+               local_registry: "k3d-ehos-local-registry.localhost:5111/",
+               license_server_url: ""
+             ]
+
+      # No pull credential: GHCR_TOKEN is set, and the install is given none of it.
+      refute inspect(server) =~ "ghp_"
+
+      {:ok, config} = Config.read(opts[:config_dir])
+
+      assert config.installations == %{
+               "local" => %{"url" => "https://ehos.localhost", "ca" => ca}
+             }
+
+      assert config.current == nil
+
+      # With --yes, no link, and the command a person runs in a terminal of their own.
+      refute stdout =~ @link
+      refute_received {:invite, _invite}
+      assert stdout =~ "✓ EHOS is running at https://ehos.localhost."
+      assert stdout =~ "Next:\n  ehosctl local invite EMAIL"
+      assert stdout =~ "With --yes, ehosctl prints no link."
+      assert stdout =~ "it waits for `ehosctl local start`"
+      assert stdout =~ "An ephemeral environment ends at its time"
+      assert stderr =~ "! This adds to this computer:"
+    end
+
+    test "lists all it adds, and changes nothing before the yes", %{opts: opts} do
+      expect(TerminalMock, :gets, fn "Add them and start EHOS? [y/N] " -> "n\n" end)
+
+      {code, stdout, stderr} = ehosctl(~w(local up), opts)
+      assert {code, stdout} == {0, "· ehosctl changed nothing.\n"}
+
+      for added <- [
+            "The tools k3d 5.9.0, helm 4.3.0, kubectl 1.37.1, installed with mise.",
+            "The images of k3s #{Definition.k3s()}, and of k3d's load balancer, tools and registry",
+            "The k3d cluster ehos-local in Docker: the containers k3d-ehos-local-server-0, " <>
+              "k3d-ehos-local-serverlb and k3d-ehos-local-registry.localhost, the network " <>
+              "k3d-ehos-local (10.249.0.0/24) and a volume of images.",
+            "EHOS 0.51.0 at https://ehos.localhost, with its databases.",
+            "Ports 443 and 5111, and one that k3d chooses for the Kubernetes API, on 127.0.0.1 alone.",
+            "Its files in #{opts[:home]}/local",
+            "The installation local in #{opts[:config_dir]}/config.json. It never becomes the " <>
+              "current installation."
+          ] do
+        assert String.replace(stderr, ~r/\n\s+/, " ") =~ added
+      end
+
+      assert Process.get(:mise_installed, []) == []
+      refute_received {:create, _cluster, _opts}
+      refute_received {:server, _server}
+      refute File.exists?(opts[:config_dir])
+      refute File.exists?(Path.join(opts[:home], "local"))
+    end
+
+    test "prints the link at a terminal, after the yes", %{opts: opts} do
+      stub(TerminalMock, :output_terminal?, fn -> true end)
+      expect(TerminalMock, :gets, fn _question -> "y\n" end)
+
+      {0, stdout, stderr} = ehosctl(~w(local up --email ada@example.com), opts)
+      stdout = plain(stdout)
+
+      assert_received {:invite,
+                       [email: "ada@example.com", name: "local", server_command: "ehosctl local"]}
+
+      assert stdout =~ "✓ Invited ada@example.com."
+      assert stdout =~ "    " <> @link
+      assert stdout =~ "ada@example.com is the administrator of the platform."
+      assert stderr =~ "Whoever opens it first signs in as that person"
+    end
+
+    test "prints no link with --yes, even at a terminal, nor where its output is no terminal",
+         %{opts: opts} do
+      stub(TerminalMock, :output_terminal?, fn -> true end)
+      {0, stdout, _stderr} = ehosctl(~w(local up --yes --email ada@example.com), opts)
+      stdout = plain(stdout)
+      refute stdout =~ @link
+      assert stdout =~ "Next:\n  ehosctl local invite ada@example.com"
+      refute_received {:invite, _invite}
+
+      Process.delete({K3d, :presence})
+      stub(TerminalMock, :output_terminal?, fn -> false end)
+      expect(TerminalMock, :gets, fn _question -> "yes\n" end)
+      {0, stdout, _stderr} = ehosctl(~w(local up --email ada@example.com), opts)
+      refute stdout =~ @link
+      assert stdout =~ "ehosctl prints the link only in a terminal."
+      refute_received {:invite, _invite}
+    end
+
+    test "refuses a release without the oldest Kubernetes, and names the oldest that has it",
+         %{opts: opts} do
+      assert {2, "", stderr} = ehosctl(~w(local up --yes --version 0.50.0), opts)
+      assert stderr =~ "EHOS 0.50.0 does not name the oldest Kubernetes it runs on"
+      assert stderr =~ "ehosctl local up --version 0.51.0"
+      refute_received {:create, _cluster, _opts}
+      assert Process.get(:mise_installed, []) == []
+    end
+
+    test "refuses where no release names the oldest Kubernetes yet", %{opts: opts, github: github} do
+      FakeGitHub.releases(github, "EmpoweredHouse/eh-os", [release("0.50.0")])
+
+      assert {2, "", stderr} = ehosctl(~w(local up --yes), opts)
+      assert stderr =~ "No release of EHOS names it yet."
+      refute_received {:create, _cluster, _opts}
+    end
+
+    test "refuses a release that needs a newer Kubernetes than this ehosctl makes", %{
+      opts: opts,
+      github: github
+    } do
+      FakeGitHub.releases(github, "EmpoweredHouse/eh-os", [
+        release("0.52.0", %{"oldest_kubernetes" => "1.99"})
+      ])
+
+      assert {2, "", stderr} = ehosctl(~w(local up --yes), opts)
+
+      assert stderr =~
+               "EHOS 0.52.0 needs Kubernetes 1.99 or later, and this ehosctl makes a cluster"
+
+      assert stderr =~ "Update ehosctl"
+      refute_received {:create, _cluster, _opts}
+    end
+
+    test "refuses a Docker on another computer, by DOCKER_HOST or by its context", %{opts: opts} do
+      stub_env(%{"DOCKER_HOST" => "tcp://192.0.2.10:2376"})
+      assert {2, "", stderr} = ehosctl(~w(local up --yes), opts)
+      assert stderr =~ "`ehosctl local` runs EHOS only on the Docker of this computer."
+      assert stderr =~ "DOCKER_HOST names the Docker at tcp://192.0.2.10:2376."
+
+      stub_env(%{})
+      stub_docker(%{context: "ssh://build@192.0.2.10"})
+      assert {2, "", stderr} = ehosctl(~w(local up --yes), opts)
+      assert stderr =~ "the Docker context names the Docker at ssh://build@192.0.2.10."
+      refute_received {:create, _cluster, _opts}
+    end
+
+    test "refuses a Docker Engine older than 28 on Linux, and not elsewhere", %{opts: opts} do
+      stub_docker(%{version: "27.5.1"})
+      stub(Ehosctl.OSMock, :type, fn -> {:unix, :linux} end)
+
+      assert {2, "", stderr} = ehosctl(~w(local up --yes), opts)
+      assert stderr =~ "`ehosctl local` needs Docker Engine 28 or later, and this one is 27.5.1."
+      refute_received {:create, _cluster, _opts}
+
+      stub(Ehosctl.OSMock, :type, fn -> {:unix, :darwin} end)
+      assert {0, _stdout, _stderr} = ehosctl(~w(local up --yes), opts)
+    end
+
+    test "refuses a name local that another address or a server has", %{opts: opts} do
+      {:ok, config} = Config.read(opts[:config_dir])
+
+      :ok =
+        Config.write(Config.put(config, "local", "https://localhost:4000"), opts[:config_dir])
+
+      assert {2, "", stderr} = ehosctl(~w(local up --yes), opts)
+
+      assert plain(stderr) ==
+               "ehosctl: The name local is taken.\n" <>
+                 "  ehosctl knows the installation local at https://localhost:4000, and " <>
+                 "`ehosctl local up` gives that name to the EHOS on this computer. ehosctl " <>
+                 "changed nothing.\n" <>
+                 "What to do:\n" <>
+                 "  End its sign-in and forget it, then run the command again. To keep it, sign " <>
+                 "in to it again under another name first, with `ehosctl login " <>
+                 "https://localhost:4000 --installation NAME`.\n" <>
+                 "  ehosctl logout --installation local\n" <>
+                 "  ehosctl installations remove local\n"
+
+      :ok = Config.write(%Config{}, opts[:config_dir])
+      server = Path.join(opts[:home], "local")
+      File.mkdir_p!(server)
+      File.write!(Path.join(server, "server.tfvars.json"), "{}")
+      File.write!(Path.join(server, "installation.json"), ~s({"provider": "oci"}))
+
+      assert {2, "", stderr} = ehosctl(~w(local up --yes), opts)
+      assert stderr =~ "holds a server of `ehosctl server` under the name local"
+      refute_received {:create, _cluster, _opts}
+    end
+
+    test "names the developer's cluster that holds a port, and the command that stops it", %{
+      opts: opts
+    } do
+      Process.put({Ports, :taken}, [{443, {:cluster, "ehos"}}])
+
+      assert {1, "", stderr} = ehosctl(~w(local up --yes), opts)
+      assert stderr =~ "`ehosctl local` needs ports 443 and 5111. ehosctl changed nothing."
+      assert stderr =~ "Port 443 is held by the developer's cluster ehos."
+      assert stderr =~ "mix ehos.cluster stop"
+      refute_received {:create, _cluster, _opts}
+    end
+
+    test "warns where Docker has less memory, CPUs or disk than EHOS needs, and goes on", %{
+      opts: opts
+    } do
+      stub_docker(%{memory: 2 * 1_073_741_824, cpus: 1, free_kib: 1_048_576})
+
+      {0, _stdout, stderr} = ehosctl(~w(local up --yes), opts)
+      assert stderr =~ "Docker has 2048 MiB of memory, and EHOS needs 4952 MiB of memory."
+      assert stderr =~ "Docker has 1 CPUs, and EHOS needs 2 CPUs."
+      assert stderr =~ "Docker has 1 GiB of free disk, and EHOS needs 20 GiB of free disk."
+    end
+
+    test "refuses without mise, and says how to install it", %{opts: opts} do
+      stub(Ehosctl.OSMock, :find_executable, fn _program -> nil end)
+
+      assert {1, "", stderr} = ehosctl(~w(local up --yes), opts)
+      assert stderr =~ "ehosctl cannot find mise. ehosctl changed nothing."
+      assert stderr =~ "https://mise.jdx.dev/installing-mise.html"
+    end
+
+    # T-58: no command installs the chart without the installation's Lease.
+    test "installs nothing while another run holds the Lease", %{opts: opts} do
+      stub(Ehosctl.ClusterLeaseMock, :read, fn _platform ->
+        {:ok, %{holder: "abc other@desk", renewed: @now, duration: 120, version: "3"}}
+      end)
+
+      assert {3, _stdout, stderr} = ehosctl(~w(local up --yes), opts)
+      assert stderr =~ "Another ehosctl command runs on local"
+      refute_received {:server, _server}
+    end
+
+    test "on a cluster that exists, starts it and keeps the release that runs", %{opts: opts} do
+      installed_tools()
+      Process.put({K3d, :presence}, :present)
+      Process.put({Install, :running}, @running)
+
+      {0, stdout, stderr} = ehosctl(~w(local up --version 0.50.0), opts)
+      assert_received {:start, "ehos-local"}
+      refute_received {:server, _server}
+      assert stdout =~ "✓ EHOS 0.51.0 runs at https://ehos.localhost."
+      assert stderr =~ "EHOS 0.51.0 runs on this computer, and `ehosctl local up` keeps it."
+    end
+
+    test "on a cluster whose node moved, installs the release that ran again", %{opts: opts} do
+      installed_tools()
+      Process.put({K3d, :presence}, :present)
+      Process.put({K3d, :start}, {:ok, {:moved, ["10.249.0.4/32"]}})
+      Process.put({Install, :running}, @running)
+
+      {0, stdout, _stderr} = ehosctl(~w(local up --yes), opts)
+      assert_received {:server, server}
+      assert server[:installed] == @running
+      assert server[:localhost] == true
+      assert stdout =~ "EHOS is running at https://ehos.localhost."
+    end
+
+    test "on a cluster where no release was deployed, installs the one asked for", %{opts: opts} do
+      installed_tools()
+      Process.put({K3d, :presence}, :present)
+
+      {0, _stdout, _stderr} = ehosctl(~w(local up --yes), opts)
+      assert_received {:start, "ehos-local"}
+      assert_received {:server, server}
+      assert server[:installed]["version"] == "0.51.0"
+    end
+
+    test "on a cluster older than the release needs, changes nothing and says to make it again",
+         %{opts: opts} do
+      installed_tools()
+      Process.put({K3d, :presence}, :present)
+      Process.put({K3d, :kubernetes}, ["v1.36.4+k3s1"])
+
+      assert {2, _stdout, stderr} = ehosctl(~w(local up --yes), opts)
+      assert stderr =~ "The cluster ehos-local runs Kubernetes 1.36."
+      assert stderr =~ "ehosctl local down"
+      refute_received {:server, _server}
+    end
+  end
+
+  describe "start" do
+    test "starts the cluster, and installs the release that ran again when its node moved", %{
+      opts: opts
+    } do
+      installed_tools()
+      Process.put({K3d, :presence}, :present)
+      Process.put({K3d, :start}, {:ok, {:moved, ["10.249.0.4/32"]}})
+      Process.put({Install, :running}, @running)
+
+      {0, stdout, stderr} = ehosctl(~w(local start), opts)
+      assert_received {:start, "ehos-local"}
+      assert_received {:server, server}
+      assert server[:installed] == @running
+      assert server[:digest] == "sha256:" <> String.duplicate("b", 64)
+      assert server[:license_server_url] == ""
+      assert stdout =~ "EHOS is running at https://ehos.localhost."
+      assert stderr =~ "The node is at 10.249.0.4/32 now"
+    end
+
+    test "only starts a cluster whose node kept its address", %{opts: opts} do
+      installed_tools()
+      Process.put({K3d, :presence}, :present)
+      Process.put({Install, :running}, @running)
+
+      assert ehosctl(~w(local start), opts) ==
+               {0, "✓ EHOS 0.51.0 runs at https://ehos.localhost.\n", ""}
+
+      refute_received {:server, _server}
+    end
+
+    test "warns about a cluster made with an older definition, and goes on", %{opts: opts} do
+      installed_tools()
+      Process.put({K3d, :presence}, :present)
+      Process.put({K3d, :definition}, 0)
+      Process.put({Install, :running}, @running)
+
+      {0, _stdout, stderr} = ehosctl(~w(local start), opts)
+      assert stderr =~ "The cluster ehos-local was made by an earlier ehosctl, and lacks"
+      assert stderr =~ "`ehosctl local down`, then `ehosctl local up`"
+    end
+
+    test "says to run up where there is no cluster", %{opts: opts} do
+      assert {1, "", stderr} = ehosctl(~w(local start), opts)
+      assert stderr =~ "There is no EHOS on this computer."
+      assert stderr =~ "ehosctl local up"
+    end
+  end
+
+  describe "invite" do
+    test "prints no link where its output is not a terminal", %{opts: opts} do
+      installed_tools()
+      assert {2, "", stderr} = ehosctl(~w(local invite ada@example.com), opts)
+      assert stderr =~ "ehosctl printed no link: its output is not a terminal."
+      refute_received {:invite, _invite}
+    end
+
+    test "prints the link at a terminal", %{opts: opts} do
+      stub(TerminalMock, :output_terminal?, fn -> true end)
+
+      {0, stdout, _stderr} = ehosctl(~w(local invite ada@example.com), opts)
+      assert_received {:invite, [email: "ada@example.com", name: "local", server_command: _]}
+      assert stdout =~ "    " <> @link
+    end
+
+    test "refuses an address EHOS would refuse", %{opts: opts} do
+      stub(TerminalMock, :output_terminal?, fn -> true end)
+
+      assert {2, "", stderr} =
+               ehosctl(["local", "invite", "ada@example.com,eve@example.com"], opts)
+
+      assert stderr =~ "is not an email address EHOS takes"
+      refute_received {:invite, _invite}
+    end
+  end
+
+  describe "stop and status" do
+    test "stop stops the cluster, and says what its data and environments do", %{opts: opts} do
+      installed_tools()
+      Process.put({K3d, :presence}, :present)
+
+      {0, stdout, ""} = ehosctl(~w(local stop), opts)
+      assert_received {:stop, "ehos-local"}
+      assert stdout =~ "✓ EHOS on this computer is stopped. Its data stays."
+      assert stdout =~ "An ephemeral environment ends at its time"
+      assert stdout =~ "Next:\n  ehosctl local start"
+    end
+
+    test "status shows a stopped cluster and the disk its containers take", %{opts: opts} do
+      installed_tools()
+      Process.put({K3d, :presence}, :present)
+      stub_docker(%{running: "false\nfalse\nfalse\n"})
+
+      {0, stdout, ""} = ehosctl(~w(local status), opts)
+      assert stdout =~ "State     stopped"
+      assert stdout =~ "k3d-ehos-local-server-0: 1.2GB (virtual 1.5GB)"
+      assert stdout =~ "Next:\n  ehosctl local start"
+    end
+
+    test "status says there is no EHOS on this computer", %{opts: opts} do
+      assert ehosctl(~w(local status), opts) ==
+               {0, "· There is no EHOS on this computer.\n\nNext:\n  ehosctl local up\n", ""}
+    end
+  end
+
+  describe "down" do
+    setup %{opts: opts, ca: ca} do
+      installed_tools()
+      Process.put({K3d, :presence}, :present)
+      dir = Path.join(opts[:home], "local")
+      File.mkdir_p!(dir)
+
+      for file <- ~w(k3d.yaml kubeconfig install.json),
+          do: File.write!(Path.join(dir, file), "{}")
+
+      File.write!(Path.join(dir, "ca.crt"), ca)
+
+      config =
+        %Config{}
+        |> Config.put("local", "https://ehos.localhost")
+        |> Config.put_ca("local", ca)
+        |> Config.put("acme", "https://ehos.acme.example.com")
+
+      {:ok, config} = Config.make_current(config, "acme")
+      {:ok, config} = Config.link(config, "github.com/acme/shop", "local")
+      :ok = Config.write(config, opts[:config_dir])
+      %{local_dir: dir}
+    end
+
+    test "deletes the cluster and the files up made after a yes, forgets this cluster's CA, and keeps the address and the links",
+         %{opts: opts, local_dir: dir} do
+      expect(TerminalMock, :gets, fn "Delete EHOS on this computer? [y/N] " -> "y\n" end)
+
+      {0, stdout, stderr} = ehosctl(~w(local down), opts)
+      assert stderr =~ "! This deletes, on this computer, and nobody can get them back:"
+      assert_received {:delete, "ehos-local"}
+      refute File.exists?(dir)
+
+      {:ok, config} = Config.read(opts[:config_dir])
+      assert config.installations["local"] == %{"url" => "https://ehos.localhost"}
+      assert config.links == %{"github.com/acme/shop" => "local"}
+      assert config.current == "acme"
+
+      assert stdout =~ "✓ EHOS on this computer is deleted, with its data."
+      assert stdout =~ "ehosctl logout --installation local"
+      assert stdout =~ "docker image rm rancher/k3s:#{Definition.k3s()}"
+      assert stdout =~ "mise uninstall aqua:k3d-io/k3d@5.9.0"
+    end
+
+    test "keeps a CA that is another cluster's, and a file it did not make", %{
+      opts: opts,
+      local_dir: dir
+    } do
+      File.write!(Path.join(dir, "notes.txt"), "mine")
+      {:ok, config} = Config.read(opts[:config_dir])
+      :ok = Config.write(Config.put_ca(config, "local", "another CA"), opts[:config_dir])
+
+      {0, _stdout, _stderr} = ehosctl(~w(local down --yes), opts)
+
+      assert File.ls!(dir) == ["notes.txt"]
+      {:ok, config} = Config.read(opts[:config_dir])
+      assert config.installations["local"]["ca"] == "another CA"
+    end
+
+    test "changes nothing without a yes", %{opts: opts, local_dir: dir} do
+      assert ehosctl(~w(local down), opts) |> elem(1) == "· ehosctl changed nothing.\n"
+      refute_received {:delete, _name}
+      assert File.exists?(Path.join(dir, "kubeconfig"))
+    end
+  end
+
+  describe "the name local" do
+    test "is never the current installation", %{opts: opts} do
+      {:ok, config} = Config.read(opts[:config_dir])
+      config = Config.put(config, "local", "https://ehos.localhost")
+
+      assert {:error, :invalid, %Ehosctl.Failure{said: said}} =
+               Config.make_current(config, "local")
+
+      assert said =~ "never the current one"
+
+      # A file from an earlier ehosctl that says it is current is not followed.
+      :ok = Config.write(%{config | current: "local"}, opts[:config_dir])
+      assert {4, "", stderr} = ehosctl(~w(whoami), opts)
+      assert stderr =~ "No installation is current."
+      assert stderr =~ "The installation local is never the current one"
+    end
+
+    test "is refused for a server", %{opts: opts} do
+      for command <- [~w(server up --installation local), ~w(server adopt --installation local)] do
+        {code, _stdout, stderr} = ehosctl(command, opts)
+        assert code == 2
+        assert stderr =~ "local cannot be the name of a server."
+        assert stderr =~ "the EHOS that `ehosctl local` runs on this computer"
+      end
+    end
+  end
+
+  # What a terminal shows, without its colours.
+  defp plain(text), do: String.replace(text, ~r/\e\[[0-9;]*m/, "")
+
+  # The fake mise: the tools in `:mise_installed` and those `installed_tools/0` puts are there.
+  defp stub_mise(dir) do
+    stub(RunnerMock, :run, fn
+      "/mise", ["which", program, "--tool", tool], _opts ->
+        if tool in Process.get(:mise_installed, []) or program in Process.get(:mise_had, []) do
+          path = Path.join(dir, program)
+          File.write!(path, "")
+          {path <> "\n", 0}
+        else
+          {"mise ERROR #{tool} is not installed\n", 1}
+        end
+
+      "/mise", ["install", "--quiet", tool], _opts ->
+        Process.put(:mise_installed, Process.get(:mise_installed, []) ++ [tool])
+        {"", 0}
+    end)
+  end
+
+  defp installed_tools, do: Process.put(:mise_had, ~w(k3d kubectl helm))
+
+  # Docker as `fields` say: its context, version, memory, CPUs and free disk, and the state of the
+  # cluster's containers.
+  defp stub_docker(fields) do
+    info = %{
+      "ServerVersion" => Map.get(fields, :version, "29.1.3"),
+      "MemTotal" => Map.get(fields, :memory, 8 * 1_073_741_824),
+      "NCPU" => Map.get(fields, :cpus, 4),
+      "DockerRootDir" => "/var/lib/docker"
+    }
+
+    stub(CommandRunnerMock, :run, fn
+      "docker", ["context", "inspect" | _format] ->
+        {Map.get(fields, :context, "unix:///var/run/docker.sock") <> "\n", 0}
+
+      "docker", ["info" | _format] ->
+        {"WARNING: a warning of Docker's\n" <> JSON.encode!(info) <> "\n", 0}
+
+      "df", ["-Pk", _path] ->
+        {"Filesystem 1024-blocks Used Available Capacity Mounted on\n" <>
+           "/dev/disk3s5 488245288 1000 #{Map.get(fields, :free_kib, 104_857_600)} 1% /\n", 0}
+
+      "docker", ["inspect", "--format", "{{.State.Running}}" | _containers] ->
+        {Map.get(fields, :running, "true\ntrue\ntrue\n"), 0}
+
+      "docker", ["ps" | _args] ->
+        {"k3d-ehos-local-server-0: 1.2GB (virtual 1.5GB)\n", 0}
+
+      "kubectl", _args ->
+        {"NAME READY STATUS\nehos-governance-0 1/1 Running\n", 0}
+    end)
+  end
+
+  defp release(version, fields \\ %{}) do
+    described =
+      Map.merge(
+        %{
+          "schema" => "ehos.release/v1",
+          "component" => "ehos",
+          "version" => version,
+          "image" => @image,
+          "chart" => @chart
+        },
+        fields
+      )
+
+    {"v#{version}", %{"assets" => %{"release.json" => described}}}
+  end
+end

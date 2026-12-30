@@ -401,7 +401,10 @@ defmodule Ehosctl.Credentials do
       |> Config.put_sign_in(name, sign_in)
       |> kept_ca(name, opts)
 
-    if opts[:keep_current], do: config, else: %{config | current: name}
+    # eh-os D-268: a sign-in to the EHOS on this computer never makes it the current one.
+    if opts[:keep_current] || name == Config.local(),
+      do: config,
+      else: %{config | current: name}
   end
 
   # For the revocation at the old address: the CA kept for it, which `put` drops with its URL, and

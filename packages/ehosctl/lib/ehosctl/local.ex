@@ -1,0 +1,214 @@
+defmodule Ehosctl.Local do
+  @moduledoc """
+  `ehosctl local`: a released EHOS on this computer, in a k3d cluster of its own, `ehos-local`,
+  which a person starts, opens, stops and removes with its subcommands (eh-os D-268). Each
+  subcommand is a command of its own (`c:Ehosctl.Command.mounted/0`), with its own plane, so a
+  governed one can join the group.
+
+  What they share is here: the installation `local`, its cluster and the files of both in
+  `~/.ehos/local` (the k3d configuration, the kubeconfig, the CA of EHOS and what was installed),
+  and the options every call of `ehos_platform` takes for it. Every `k3d` command runs with that
+  kubeconfig, so `~/.kube/config` is never touched. The modules that do the work are given in
+  `opts`, for tests: `:k3d` (`EhosPlatform.K3d`), `:ports` (`EhosPlatform.K3d.Ports`), `:install`
+  (`EhosPlatform.Install`) and `:runner` (`Ehosctl.PlatformRunner`).
+  """
+
+  @behaviour Ehosctl.Command
+
+  alias Ehosctl.Config
+  alias EhosPlatform.K3d.Cluster
+
+  # The files `up` makes in the folder of `local`, which `down` deletes, and no other.
+  @files ~w(k3d.yaml kubeconfig ca.crt install.json)
+
+  @impl Ehosctl.Command
+  def name, do: :local
+
+  @impl Ehosctl.Command
+  def plane, do: :platform
+
+  @impl Ehosctl.Command
+  def group, do: :installation
+
+  @impl Ehosctl.Command
+  def summary, do: "Run a released EHOS on this computer, in Docker."
+
+  @impl Ehosctl.Command
+  def spec,
+    do: [
+      about:
+        "Run a released EHOS on this computer, in a k3d cluster of its own, ehos-local, in " <>
+          "Docker. It is the installation local, at https://ehos.localhost, which only this " <>
+          "computer reaches. A command reaches it only when --installation local, " <>
+          "EHOSCTL_INSTALLATION or the link of a project names it: it is never the current " <>
+          "installation. Real data belongs on a server.",
+      subcommands: []
+    ]
+
+  @impl Ehosctl.Command
+  def mounted,
+    do: [
+      Ehosctl.Local.Up,
+      Ehosctl.Local.Invite,
+      Ehosctl.Local.Status,
+      Ehosctl.Local.Stop,
+      Ehosctl.Local.Start,
+      Ehosctl.Local.Down
+    ]
+
+  # `ehosctl local` alone prints its help (`Ehosctl.CLI`): it has subcommands and does not run
+  # bare.
+  @impl Ehosctl.Command
+  def call(_path, _parsed, _opts),
+    do: {:error, :invalid, "Name a subcommand of `ehosctl local`, such as up."}
+
+  @doc "The name of the installation, `local` (`Ehosctl.Config.local/0`)."
+  @spec installation() :: String.t()
+  def installation, do: Config.local()
+
+  @doc "The address of EHOS on this computer."
+  @spec url() :: String.t()
+  def url, do: "https://ehos.localhost"
+
+  @doc "The folder of `local`'s files: `~/.ehos/local`, or under `opts[:home]`."
+  @spec dir(keyword()) :: Path.t()
+  def dir(opts), do: Path.join(Ehosctl.Server.home(opts), installation())
+
+  @doc "The files `up` makes in `dir/1`, which `down` deletes."
+  @spec files() :: [String.t()]
+  def files, do: @files
+
+  @doc """
+  The cluster `ehos-local`, with its k3d configuration and its kubeconfig in `dir/1`.
+
+      iex> cluster = Ehosctl.Local.cluster(home: "/home/a/.ehos")
+      iex> {cluster.name, cluster.context, cluster.kubeconfig}
+      {"ehos-local", "ehos-local", "/home/a/.ehos/local/kubeconfig"}
+  """
+  @spec cluster(keyword()) :: Cluster.t()
+  def cluster(opts) do
+    dir = dir(opts)
+
+    Cluster.ehos_local(
+      config_file: Path.join(dir, "k3d.yaml"),
+      kubeconfig: Path.join(dir, "kubeconfig")
+    )
+  end
+
+  @doc """
+  `opts` with what makes `ehos_platform`'s sentences and `Ehosctl.Install.platform_options/2`
+  name the commands of `local`: `ehosctl local start`, with no `--installation`.
+  """
+  @spec local_opts(keyword()) :: keyword()
+  def local_opts(opts),
+    do: Keyword.merge(opts, server_command: "ehosctl local", name_in_commands: false)
+
+  @doc "The options every call of `EhosPlatform.Install` for `local` takes. `opts` as the commands'."
+  @spec platform_options(keyword()) :: keyword()
+  def platform_options(opts),
+    do: Ehosctl.Install.platform_options(installation(), local_opts(opts))
+
+  @doc """
+  The options every call of `EhosPlatform.K3d` and `EhosPlatform.K3d.Ports` takes: the runner of
+  the platform plane, and the progress said on stderr.
+  """
+  @spec k3d_options(keyword()) :: keyword()
+  def k3d_options(opts),
+    do: [
+      runner: runner(opts),
+      progress: &Ehosctl.PlatformReport.progress/1
+    ]
+
+  @doc "The runner of the platform plane (`Ehosctl.PlatformRunner`), or the one `opts` gives."
+  @spec runner(keyword()) :: module()
+  def runner(opts), do: Keyword.get(opts, :runner, Ehosctl.PlatformRunner)
+
+  @doc "The module that makes the cluster: `EhosPlatform.K3d`, or the one `opts` gives."
+  @spec k3d(keyword()) :: module()
+  def k3d(opts), do: Keyword.get(opts, :k3d, EhosPlatform.K3d)
+
+  @doc "The module that checks the ports: `EhosPlatform.K3d.Ports`, or the one `opts` gives."
+  @spec ports(keyword()) :: module()
+  def ports(opts), do: Keyword.get(opts, :ports, EhosPlatform.K3d.Ports)
+
+  @doc "The module that installs EHOS: `EhosPlatform.Install`, or the one `opts` gives."
+  @spec install(keyword()) :: module()
+  def install(opts), do: Keyword.get(opts, :install, EhosPlatform.Install)
+
+  @doc """
+  Whether k3d lists the cluster: `:present`, `:absent`, or why it could not say. Without mise or
+  the pinned k3d, which only `ehosctl local up` installs, there is no cluster of `ehosctl`'s.
+  """
+  @spec presence(keyword()) :: :present | :absent | {:error, :failed, Ehosctl.Failure.message()}
+  def presence(opts) do
+    with {:ok, mise} <- Ehosctl.Local.Tools.mise(),
+         true <- Ehosctl.Local.Tools.k3d?(mise) do
+      listed(k3d(opts).presence(cluster(opts), k3d_options(opts)))
+    else
+      _no_k3d -> :absent
+    end
+  end
+
+  defp listed({:error, message}), do: {:error, :failed, Ehosctl.PlatformReport.failure(message)}
+  defp listed(presence), do: presence
+
+  @doc """
+  A warning for a cluster made with an older definition than this `ehosctl`'s
+  (`EhosPlatform.K3d.Definition`): what it lacks, and that `down` and `up` add it and lose the
+  data. Nothing is refused. A number that cannot be read is said too.
+  """
+  @spec warn_definition(keyword()) :: :ok
+  def warn_definition(opts) do
+    case k3d(opts).definition(cluster(opts), k3d_options(opts)) do
+      {:ok, number} -> warn_lacks(EhosPlatform.K3d.Definition.lacks(number))
+      {:error, message} -> Ehosctl.Output.warn(said(message))
+    end
+  end
+
+  defp warn_lacks([]), do: :ok
+
+  defp warn_lacks(lacks),
+    do:
+      Ehosctl.Output.warn(
+        "The cluster ehos-local was made by an earlier ehosctl, and lacks " <>
+          Enum.join(lacks, "; ") <> ".",
+        "`ehosctl local down`, then `ehosctl local up`, make the cluster again with it. That " <>
+          "deletes EHOS's data on this computer."
+      )
+
+  defp said(%EhosPlatform.Failure{said: said}), do: said
+  defp said(message), do: message
+
+  @doc """
+  Keeps `local` in `config.json` at `url/0`, with the CA that EHOS's install wrote in `dir/1`, for
+  `ehosctl login --installation local`. It does not make it current (eh-os D-268). The CAs kept for
+  `local` before, such as those of the developer's cluster at the same address, are replaced.
+  """
+  @spec keep(keyword()) :: :ok | {:error, Ehosctl.Output.kind(), Ehosctl.Failure.message()}
+  def keep(opts) do
+    config_dir = config_dir(opts)
+    ca_file = Path.join(dir(opts), "ca.crt")
+
+    with {:ok, pem} when is_binary(pem) <-
+           Ehosctl.TLS.ca_file_pem(%{"EHOSCTL_CA_FILE" => ca_file}),
+         {:ok, _read, _written} <-
+           Config.update(config_dir, fn config ->
+             {:ok,
+              config
+              |> Config.put(installation(), url())
+              |> Config.forget_trusted(installation())
+              |> Config.put_ca(installation(), pem)}
+           end) do
+      :ok
+    else
+      {:error, _kind, _message} = error -> error
+      _unread -> {:error, :failed, "ehosctl cannot read the CA of EHOS in #{ca_file}."}
+    end
+  end
+
+  @doc "The folder of `config.json`: `opts[:config_dir]`, else `Ehosctl.Config.dir/1`'s."
+  @spec config_dir(keyword()) :: Path.t()
+  def config_dir(opts),
+    do:
+      Keyword.get_lazy(opts, :config_dir, fn -> Config.dir(Ehosctl.SystemEnv.current().all()) end)
+end

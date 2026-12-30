@@ -245,6 +245,10 @@ defmodule Ehosctl.ServerImport do
     target = Path.join(home, name)
 
     cond do
+      # eh-os D-268: `local` is the EHOS of `ehosctl local`, which `--force` would move aside.
+      name == Ehosctl.Config.local() ->
+        {:error, :invalid, Ehosctl.Server.local_reserved("local")}
+
       not File.exists?(target) ->
         {:ok, nil, :none}
 

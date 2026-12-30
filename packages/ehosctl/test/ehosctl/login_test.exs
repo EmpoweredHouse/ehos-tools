@@ -723,6 +723,57 @@ defmodule Ehosctl.LoginTest do
                 "this installation another name with --installation NAME.\n"}
   end
 
+  describe "the name local (eh-os D-268)" do
+    test "is not taken from an installation at another address that names itself so",
+         %{provider: provider, opts: opts} do
+      FakeProvider.put_discovery(provider, %{"ehos_installation_name" => "local"})
+
+      assert login!(provider, opts) ==
+               signed_in(provider, "localhost", "the system keychain", "local")
+
+      assert {:ok, %Config{current: "localhost", installations: installations}} =
+               Config.read(opts[:config_dir])
+
+      assert Map.keys(installations) == ["localhost"]
+    end
+
+    test "is refused for another address with --installation, naming the command to run",
+         %{provider: provider, opts: opts} do
+      assert ehosctl(["login", provider.issuer, "--installation", "local"], opts) ==
+               {2, "",
+                "ehosctl: The name local is for the EHOS at https://ehos.localhost.\n" <>
+                  "  `ehosctl local up` runs it on this computer. ehosctl changed nothing.\n" <>
+                  "What to do:\n" <>
+                  "  Give the installation at #{provider.issuer} another name, such as " <>
+                  "localhost:\n" <>
+                  "  ehosctl login #{provider.issuer} --installation localhost\n"}
+
+      assert Config.read(opts[:config_dir]) == {:ok, %Config{}}
+    end
+
+    test "kept at another address before, stays there and can be signed in to again",
+         %{provider: provider, opts: opts} do
+      :ok =
+        Config.write(
+          %Config{installations: %{"local" => %{"url" => provider.issuer}}},
+          opts[:config_dir]
+        )
+
+      assert login!(provider, opts) == signed_in(provider, "local")
+    end
+  end
+
+  test "names a second address on this computer localhost too, and refuses it as taken",
+       %{provider: provider, opts: opts} do
+    login!(provider, opts)
+    other = FakeProvider.start()
+
+    assert ehosctl(["login", other.issuer], opts) ==
+             {2, "",
+              "ehosctl: The installation localhost is already at #{provider.issuer}. Give " <>
+                "this installation another name with --installation NAME.\n"}
+  end
+
   test "refuses an address that is not an installation's", %{opts: opts} do
     for {url, stderr} <- [
           {"http://ehos.example.com",

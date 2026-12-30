@@ -1,0 +1,153 @@
+defmodule Ehosctl.Local.Start do
+  @moduledoc """
+  `ehosctl local start`: starts the cluster `ehos-local` again, after `ehosctl local stop`, or
+  after a restart of the computer or of Docker, which leaves it stopped (eh-os D-268).
+
+  The node can come back at another address than EHOS's network policies name, and EHOS and its
+  databases then do not answer. So `start` checks the address each time, also on a cluster that
+  runs, and repairs it by installing again the release that ran
+  (`Ehosctl.Local.Installing`), under the installation's Lease. A cluster made with an older
+  definition is warned about, and nothing is refused for it.
+  """
+
+  @behaviour Ehosctl.Command
+
+  alias Ehosctl.EhosRelease
+  alias Ehosctl.Local
+  alias Ehosctl.Local.Docker
+  alias Ehosctl.Local.Installing
+  alias Ehosctl.Output
+  alias Ehosctl.PlatformReport
+
+  @impl Ehosctl.Command
+  def name, do: :start
+
+  @impl Ehosctl.Command
+  def plane, do: :platform
+
+  @impl Ehosctl.Command
+  def group, do: :installation
+
+  @impl Ehosctl.Command
+  def summary, do: "Start the EHOS on this computer again."
+
+  @impl Ehosctl.Command
+  def spec,
+    do: [
+      about:
+        "Start the cluster ehos-local again, after ehosctl local stop or a restart of the " <>
+          "computer or of Docker. If its node came back at another address, it installs the " <>
+          "release that ran again, so that EHOS answers. The data stays.",
+      flags: [
+        yes: [
+          long: "--yes",
+          help: "Answer yes to the questions, for a script or an AI agent."
+        ]
+      ]
+    ]
+
+  @impl Ehosctl.Command
+  @spec call([atom()], Optimus.ParseResult.t(), keyword()) :: Ehosctl.Command.result()
+  def call([], parsed, opts) do
+    opts = Local.local_opts(opts)
+
+    with {:ok, _docker} <- Docker.check(opts),
+         :ok <- present(Local.presence(opts)),
+         :ok <- Local.warn_definition(opts),
+         {:ok, started} <- started(opts),
+         {:ok, what} <- what_runs(opts) do
+      what.running |> after_start(started, parsed, opts) |> result()
+    end
+  end
+
+  defp present(:present), do: :ok
+  defp present({:error, _kind, _message} = error), do: error
+
+  defp present(:absent),
+    do:
+      {:error, :failed,
+       Ehosctl.Failure.new("There is no EHOS on this computer.",
+         advice: "Start one with:",
+         to_do: ["ehosctl local up"]
+       )}
+
+  defp after_start(%{} = running, started, parsed, opts),
+    do: repaired_when_moved(running, started, parsed, opts)
+
+  defp after_start(_none_or_unknown, _started, _parsed, _opts),
+    do:
+      {:error, :failed,
+       Ehosctl.Failure.new("The cluster ehos-local runs, but no release of EHOS runs on it.",
+         advice: "Install one: `ehosctl local up` ends what a run that stopped halfway left.",
+         to_do: ["ehosctl local up"]
+       )}
+
+  defp result({:ok, text}), do: {:ok, %{text: text, json: nil}}
+
+  defp result(:not_confirmed),
+    do: {:ok, %{text: Output.outcome(:unchanged, "EHOS was not repaired."), json: nil}}
+
+  defp result(error), do: error
+
+  @doc """
+  Starts the cluster, which `EhosPlatform.K3d.start/2` also checks when it runs: `{:ok, :current}`,
+  or `{:ok, {:moved, addresses}}` when EHOS's network policies do not name the node's address.
+  """
+  @spec started(keyword()) ::
+          {:ok, :current | {:moved, [String.t()]}}
+          | {:error, :failed, Ehosctl.Failure.message()}
+  def started(opts) do
+    case Local.k3d(opts).start(Local.cluster(opts), Local.k3d_options(opts)) do
+      {:ok, started} -> {:ok, started}
+      {:error, message} -> {:error, :failed, PlatformReport.failure(message)}
+    end
+  end
+
+  @doc "What runs on the cluster (`EhosPlatform.Install.what_runs/1`)."
+  @spec what_runs(keyword()) ::
+          {:ok, EhosPlatform.Install.what_runs()} | {:error, :failed, Ehosctl.Failure.message()}
+  def what_runs(opts) do
+    case Local.install(opts).what_runs(Local.platform_options(opts)) do
+      {:ok, what} -> {:ok, what}
+      {:error, message} -> {:error, :failed, PlatformReport.failure(message)}
+    end
+  end
+
+  @doc "The k3s the cluster's nodes run, as they report it (`EhosPlatform.K3d.kubernetes/2`)."
+  @spec kubernetes(keyword()) ::
+          {:ok, [String.t()]} | {:error, :failed, Ehosctl.Failure.message()}
+  def kubernetes(opts) do
+    case Local.k3d(opts).kubernetes(Local.cluster(opts), Local.k3d_options(opts)) do
+      {:ok, running} -> {:ok, running}
+      {:error, message} -> {:error, :failed, PlatformReport.failure(message)}
+    end
+  end
+
+  @doc """
+  The outcome for `running`, the release that runs, once the cluster `started`: when its node
+  moved, EHOS is installed again from that release, the chart and the image it ran, and not a
+  newer one. `parsed`'s `--yes` answers the questions. `opts` as `call/3`'s.
+  """
+  @spec repaired_when_moved(
+          %{String.t() => String.t()},
+          :current | {:moved, [String.t()]},
+          Optimus.ParseResult.t(),
+          keyword()
+        ) ::
+          {:ok, Output.text()}
+          | :not_confirmed
+          | {:error, Output.kind(), Ehosctl.Failure.message()}
+  def repaired_when_moved(%{"version" => version}, :current, _parsed, _opts),
+    do: {:ok, Output.outcome(:done, "EHOS #{version} runs at #{Local.url()}.")}
+
+  def repaired_when_moved(running, {:moved, addresses}, parsed, opts) do
+    Output.progress(
+      "The node is at #{Enum.join(addresses, ", ")} now, which EHOS's network policies do not " <>
+        "name. Installing EHOS #{running["version"]} again"
+    )
+
+    with {:ok, done} <- Installing.install(release(running), parsed, opts), do: {:ok, done.text}
+  end
+
+  defp release(running), do: Map.put(running, "digest", EhosRelease.image_digest(running))
+end

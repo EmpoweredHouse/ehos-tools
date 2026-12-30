@@ -2254,7 +2254,8 @@ defmodule Ehosctl.Install do
   @doc """
   The options every call of `EhosPlatform.Install` for the installation `name` takes: its name
   and home, the runner of the platform plane, and how the sentences it writes name `ehosctl`'s
-  commands. `opts` as `call/3`'s.
+  commands: `ehosctl server … --installation NAME`, unless `opts` gives `:server_command` and
+  `:name_in_commands`, as `ehosctl local` does (`ehosctl local start`). `opts` as `call/3`'s.
   """
   @spec platform_options(String.t(), keyword()) :: keyword()
   def platform_options(name, opts),
@@ -2262,10 +2263,10 @@ defmodule Ehosctl.Install do
       name: name,
       home: Ehosctl.Server.home(opts),
       runner: Keyword.get(opts, :runner, Ehosctl.PlatformRunner),
-      server_command: "ehosctl server",
+      server_command: Keyword.get(opts, :server_command, "ehosctl server"),
       release_option: "--version",
       name_option: "--installation",
-      name_in_commands: true
+      name_in_commands: Keyword.get(opts, :name_in_commands, true)
     ]
 
   @doc """
