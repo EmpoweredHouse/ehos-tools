@@ -1,0 +1,12 @@
+project: ehos_app
+kind: Fixed
+body: |-
+    `lib/<app>_web/AGENTS.md` says which rule a coding agent follows for the look of the
+      application. The rules of Phoenix, in `docs/phoenix.md`, ask for components of your own instead
+      of daisyUI's and for a unique design. The rule of the application asks to build on
+      `core_components.ex` and its design system, or on the application's own styles. The rule of the
+      application wins. An upgrade brings the text.
+time: 2026-12-26T23:07:49.000000Z
+custom:
+    Breaking: "No"
+    Issue: EmpoweredHouse/ehos-tools#198

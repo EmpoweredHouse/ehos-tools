@@ -295,8 +295,8 @@ T-04 made `e2e` wait for a release because a macOS runner cost ten times as much
 on a private repository. This repository is public, and GitHub does not bill the standard hosted
 runners `ci.yml` uses, but `e2e` still waits, for the time it takes
 ([T-46](docs/adr/0046-on-a-public-repository-e2e-still-waits-for-a-release-because-of-the-time-it-takes-not-its-cost.md)):
-on macOS x64 it took 56 to 69 minutes in the runs that finished between 13 and 28 December 2026,
-and a limit of 75 stopped three others, because Homebrew compiles PostgreSQL there
+on macOS x64, the slowest, it took 15 to 37 minutes. That job takes PostgreSQL from
+Postgres.app, because Homebrew compiles it there, which took 42 to 62 minutes
 ([#1899](https://github.com/EmpoweredHouse/ehos-tools/issues/1899)).
 A pull request that changes what goes into a binary (`packages/ehosctl`'s `lib/`, `config/`,
 `rel/`, `priv/`, `mix.exs`, `mix.lock` or `.tool-versions`, `packages/ehos_platform`'s `lib/`,
@@ -468,6 +468,9 @@ request that moves `phx_new` says how to move the lock:
    `@phoenix_home_pages` in `ehos_app.install.ex`. Do the same in the welcome page's row of
    `packages/ehos_app/README.md`. If the page changed, add its hash to `@phoenix_home_pages`.
    Then say in that comment and that row which versions write each page.
+5. Do the same for the header of `Layouts.app/1` in `layouts.ex` and for `logo.svg`. Their hashes
+   are `@phoenix_headers` and `@phoenix_logos` in `ehos_app.install.ex`. The range is in the
+   comment above `@phoenix_headers`, and in "The header" of `packages/ehos_app/docs/installer.md`.
 
 The pull request needs a fragment of `ehosctl`. It needs one of `ehos_app` only when a hash was
 added. Otherwise its description has the line `No changelog (ehos_app): <why>`.
