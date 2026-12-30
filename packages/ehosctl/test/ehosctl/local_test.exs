@@ -495,6 +495,35 @@ defmodule Ehosctl.LocalTest do
       assert stderr =~ "EHOS 0.51.0 runs on this computer, and `ehosctl local up` keeps it."
     end
 
+    # eh-os D-268: as `start` does, and without saying that it keeps the release that runs.
+    test "on a cluster whose last upgrade stopped, ends it with that upgrade's release", %{
+      opts: opts,
+      ca: ca
+    } do
+      installed_tools()
+      Process.put({K3d, :presence}, :present)
+      ca_kept(opts, ca)
+      Process.put({Install, :running}, @running)
+      newer = %{@running | "version" => "0.52.0"}
+      Process.put({Install, :last}, %{revision: 5, status: "pending-upgrade", description: ""})
+
+      Process.put(
+        {Install, :stopped},
+        %{revision: 5, status: "pending-upgrade", running: newer, digest: @digest}
+      )
+
+      {0, _stdout, stderr} = ehosctl(~w(local up --version 0.51.0 --yes), opts)
+      assert_received {:server, server}
+      assert server[:installed] == newer
+      refute stderr =~ "keeps it"
+
+      assert stderr =~
+               "! An earlier change to EHOS on this computer stopped before it ended, and " <>
+                 "`ehosctl local up` ends it."
+
+      assert stderr =~ "It does not install 0.51.0."
+    end
+
     test "on a cluster whose node moved, installs the release that ran again", %{opts: opts} do
       installed_tools()
       Process.put({K3d, :presence}, :present)

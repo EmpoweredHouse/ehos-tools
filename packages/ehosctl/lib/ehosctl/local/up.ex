@@ -130,7 +130,7 @@ defmodule Ehosctl.Local.Up do
 
   # The release that runs stays; one was never deployed after a run that stopped halfway.
   defp on_cluster(%{running: %{"version" => version}} = what, started, parsed, opts) do
-    kept_said(version, parsed.options[:version])
+    kept_said(EhosPlatform.Install.stopped?(what.last), version, parsed.options[:version])
     Local.Start.finished(what, started, parsed, opts)
   end
 
@@ -142,9 +142,20 @@ defmodule Ehosctl.Local.Up do
          do: {:ok, done.text}
   end
 
-  defp kept_said(version, asked) when asked in [nil, version], do: :ok
+  # A change that stopped is ended with its own release, which `Local.Start.finished/4` names.
+  defp kept_said(true = _stopped?, _version, nil), do: :ok
 
-  defp kept_said(version, asked),
+  defp kept_said(true = _stopped?, _version, asked),
+    do:
+      Output.warn(
+        "An earlier change to EHOS on this computer stopped before it ended, and " <>
+          "`ehosctl local up` ends it.",
+        "It does not install #{asked}."
+      )
+
+  defp kept_said(false, version, asked) when asked in [nil, version], do: :ok
+
+  defp kept_said(false, version, asked),
     do:
       Output.warn(
         "EHOS #{version} runs on this computer, and `ehosctl local up` keeps it.",
