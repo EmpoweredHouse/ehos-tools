@@ -79,7 +79,8 @@ defmodule Review.EhOs do
       {:error,
        "eh-os's review gate, `mix ehos.review gate` in #{main}, did not answer within " <>
          "#{Review.Checkout.timeout_seconds()} seconds. Build it there first " <>
-         "(`mix deps.get && mix compile`), then open the pull request again."}
+         "(`mix deps.get && mix compile`), with Elixir #{System.version()} if neither asdf nor " <>
+         "mise has its shims in `PATH`, then open the pull request again."}
 
   defp verdict({:error, :not_installed}, _dir, _main),
     do: {:error, "`env` is not installed, so eh-os's review gate cannot run"}

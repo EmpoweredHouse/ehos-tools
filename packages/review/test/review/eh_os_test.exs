@@ -59,8 +59,9 @@ defmodule Review.EhOsTest do
     for {answer, refusal} <- [
           {{:error, :timeout},
            "eh-os's review gate, `mix ehos.review gate` in #{main}, did not answer within 60 " <>
-             "seconds. Build it there first (`mix deps.get && mix compile`), then open the pull " <>
-             "request again."},
+             "seconds. Build it there first (`mix deps.get && mix compile`), with Elixir " <>
+             "#{System.version()} if neither asdf nor mise has its shims in `PATH`, then open " <>
+             "the pull request again."},
           {{:error, {:exit, 1}},
            "eh-os's review gate, `mix ehos.review gate` in #{main}, failed to run (exit status " <>
              "1). Run it there to see the error, then open the pull request again."},
@@ -175,7 +176,7 @@ defmodule Review.EhOsTest do
       # Compiled first, so that the gate starts its program well before the timeout.
       :ok = Review.CheckoutImpl.gate(main, "pass")
 
-      assert Review.CheckoutImpl.gate(main, "hang", 3_000) == {:error, :timeout}
+      assert Review.CheckoutImpl.gate(main, "hang", 3_000, System.get_env()) == {:error, :timeout}
 
       child = main |> Path.join("child.pid") |> File.read!() |> String.trim()
       assert gone?(child)
@@ -186,7 +187,58 @@ defmodule Review.EhOsTest do
       :ok = Review.CheckoutImpl.gate(main, "pass")
 
       # A line every 100 ms: a wait that starts again with each message would never end.
-      assert Review.CheckoutImpl.gate(main, "trickle", 5_000) == {:error, :timeout}
+      assert Review.CheckoutImpl.gate(main, "trickle", 5_000, System.get_env()) ==
+               {:error, :timeout}
+    end
+
+    # What asdf leaves in a run it started: the versions it chose, then its shims.
+    test "runs the gate through the shims, not with the Elixir of this run", %{tmp_dir: tmp_dir} do
+      main = fake_eh_os!(tmp_dir)
+      shims = programs!(tmp_dir, "shims", ["mix"])
+      File.write!(Path.join(shims, "mix"), "#!/bin/sh\nexit 7\n")
+      elixir = Path.expand("../../bin", :code.lib_dir(:elixir))
+      erlang = Path.join(:code.root_dir(), "bin")
+      path = Enum.join([erlang, elixir, shims, System.get_env("PATH")], ":")
+
+      assert Review.CheckoutImpl.gate(main, "pass", 30_000, %{"PATH" => path}) ==
+               {:error, {:exit, 7}}
+    end
+
+    test "puts the versions of this run last, and takes out the homes asdf set in them", %{
+      tmp_dir: tmp_dir
+    } do
+      erlang = programs!(tmp_dir, "erlang/1/bin", ["erl"])
+      elixir = programs!(tmp_dir, "elixir/1/bin", ["mix", "elixir"])
+      other = programs!(tmp_dir, "elixir/10/bin", ["mix"])
+      shims = programs!(tmp_dir, "shims", ["mix"])
+      # asdf's own plugin for Elixir has such a directory, whose `mix` cannot be run.
+      plugin = programs!(tmp_dir, "plugin/shims", ["mix"])
+      File.chmod!(Path.join(plugin, "mix"), 0o644)
+
+      variables = %{
+        "PATH" => Enum.join([erlang, elixir, plugin, shims, other], ":"),
+        "MIX_HOME" => Path.join(tmp_dir, "elixir/1/.mix"),
+        "MIX_ARCHIVES" => "/home/me/archives"
+      }
+
+      installs = [Path.join(tmp_dir, "erlang/1"), Path.join(tmp_dir, "elixir/1")]
+
+      assert Review.CheckoutImpl.toolchain(variables, installs) == [
+               "-u",
+               "MIX_HOME",
+               "PATH=" <> Enum.join([plugin, shims, other, erlang, elixir], ":")
+             ]
+    end
+
+    test "leaves the environment as it is when no shim would choose the version",
+         %{tmp_dir: tmp_dir} do
+      run = programs!(tmp_dir, "run/bin", ["mix"])
+      system = programs!(tmp_dir, "bin", ["mix"])
+
+      for rest <- ["/nowhere", system] do
+        variables = %{"PATH" => "#{run}:#{rest}", "MIX_HOME" => Path.join(tmp_dir, "run/.mix")}
+        assert Review.CheckoutImpl.toolchain(variables, [Path.join(tmp_dir, "run")]) == [], rest
+      end
     end
 
     test "fails to run a gate in a directory that is not there", %{tmp_dir: tmp_dir} do
@@ -227,6 +279,19 @@ defmodule Review.EhOsTest do
     """)
 
     main
+  end
+
+  # A directory `name` that holds `programs`, each executable and empty.
+  defp programs!(tmp_dir, name, programs) do
+    dir = Path.join(tmp_dir, name)
+    File.mkdir_p!(dir)
+
+    for program <- programs do
+      File.write!(Path.join(dir, program), "")
+      File.chmod!(Path.join(dir, program), 0o755)
+    end
+
+    dir
   end
 
   # Whether the process `pid` has exited, within a second: a killed child is an orphan until
