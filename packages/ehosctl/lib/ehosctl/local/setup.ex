@@ -57,12 +57,37 @@ defmodule Ehosctl.Local.Setup do
   @impl Ehosctl.Command
   @spec call([atom()], Optimus.ParseResult.t(), keyword()) :: Ehosctl.Command.result()
   def call([], _parsed, opts) do
-    with {:ok, classified} <- classified(opts),
+    with :ok <- on_this_computer(Keyword.fetch!(opts, :installation)),
+         {:ok, classified} <- classified(opts),
          {:ok, template, made} <- default_template(opts),
          {:ok, bound} <- bound(template, opts) do
       {:ok, %{text: Output.lines([classified, made, bound]), json: nil}}
     end
   end
+
+  # An installation kept as `local` at another address, before eh-os D-268, keeps its name; a
+  # class is set once, so what is meant for this computer never goes there.
+  defp on_this_computer({_name, %{"url" => url}}) do
+    if url == Ehosctl.Config.local_url(), do: :ok, else: elsewhere(url)
+  end
+
+  defp elsewhere(url),
+    do:
+      {:error, :invalid,
+       Failure.new(
+         "The installation local is at #{Ehosctl.Refusal.shown(url)}, not on this computer.",
+         reason:
+           "`ehosctl local setup` prepares only the EHOS at #{Ehosctl.Config.local_url()}. " <>
+             "ehosctl changed nothing.",
+         advice:
+           "End its sign-in and forget it, then sign in to the EHOS on this computer. To keep " <>
+             "it, sign in to it again under another name first.",
+         to_do: [
+           "ehosctl logout --installation local",
+           "ehosctl installations remove local",
+           "ehosctl login #{Ehosctl.Config.local_url()}"
+         ]
+       )}
 
   # The class of `trial`: set once, by a person, and never changed (D-57).
   defp classified(opts) do

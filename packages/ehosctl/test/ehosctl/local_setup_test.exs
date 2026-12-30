@@ -154,6 +154,34 @@ defmodule Ehosctl.LocalSetupTest do
     end
   end
 
+  # An installation kept as `local` at another address, before eh-os D-268, keeps its name:
+  # setup's changes, such as a class set once, never go there.
+  test "refuses local at another address, and sends it nothing", %{opts: opts} do
+    office = FakeProvider.start(origin: "https://ehos.office.client")
+    Ehosctl.Case.stub_browser(FakeProvider.browser(office))
+
+    File.mkdir_p!(opts[:config_dir])
+
+    File.write!(
+      Path.join(opts[:config_dir], "config.json"),
+      Jason.encode!(%{
+        "version" => 1,
+        "installations" => %{"local" => %{"url" => "https://ehos.office.client"}}
+      })
+    )
+
+    {0, _stdout, _stderr} =
+      ehosctl(~w(login https://ehos.office.client --installation local), opts)
+
+    assert {2, "", stderr} = ehosctl(~w(local setup), opts)
+
+    assert stderr =~
+             "The installation local is at https://ehos.office.client, not on this computer."
+
+    assert stderr =~ "ehosctl logout --installation local"
+    assert FakeProvider.requests(office, "GET /api/v1/resources/trial") == []
+  end
+
   test "says to sign in to local first", %{opts: opts} do
     assert {_status, "", stderr} = ehosctl(~w(local setup), opts)
     assert stderr =~ "No installation is named \"local\"."
