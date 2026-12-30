@@ -207,6 +207,11 @@ defmodule Mix.Tasks.EhosApp.InstallTest.Example do
       assert lines_with(live, "Form.changeset(") |> length() == 1
       refute live =~ "dispatch"
 
+      # A duplicate's receipt says what the first submit recorded (ehos-tools#1921).
+      assert lines_with(live, "duplicate: true") == [
+               "  defp recorded(%Receipt{duplicate: true, events: [%{amount: amount}]}),"
+             ]
+
       assert lines_with(content(igniter, "test/test_web/live/entry_live_test.exs"), "sign_in(") ==
                [~s|    token = sign_in("u-person", capabilities)|]
 

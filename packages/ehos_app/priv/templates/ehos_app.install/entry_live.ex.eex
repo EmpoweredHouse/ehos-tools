@@ -19,13 +19,14 @@ defmodule <%= inspect(@module) %> do
 
   The page gives each form an entry id, a fresh UUID when it opens, and holds the form and the
   command to it with `data:`: an `"entry_id"` sent inside the entry is not read. The id is also
-  the command's idempotency key: a second submit of the same form records nothing more, and an
-  accepted one opens a new form. The id travels in a hidden input beside the entry, so a form
-  LiveView recovers after a reconnect gives it back (`phx-change`), and a submit sent again then
-  is a duplicate too, as is a second submit of a form already accepted. The page takes back a
-  UUID alone, as it makes them, but any UUID: the person can still name any id, as a caller of
-  `/api` can. Only a contract can guard an entry that exists, and the example's does not: it
-  records onto any entry, even a flagged one.
+  the command's idempotency key: a second submit of the same form records nothing more, whatever
+  amount it sends, and the page says what the first one recorded. An accepted submit opens a new
+  form. The id travels in a hidden input beside the entry, so a form LiveView recovers after a
+  reconnect gives it back (`phx-change`), and a submit sent again then is a duplicate too, as is a
+  second submit of a form already accepted. The page takes back a UUID alone, as it makes them,
+  but any UUID: the person can still name any id, as a caller of `/api` can. Only a contract can
+  guard an entry that exists, and the example's does not: it records onto any entry, even a
+  flagged one.
   """
 
   use <%= inspect(@web) %>, :live_view
@@ -34,6 +35,7 @@ defmodule <%= inspect(@module) %> do
 
   alias EhosContract.Auth.Session
   alias EhosContract.Form
+  alias EhosContract.Receipt
   alias <%= inspect(@context) %>
 
   # The command the form is checked against, by the name the context issues it by.
@@ -67,8 +69,8 @@ defmodule <%= inspect(@module) %> do
     socket = keep_id(socket, event["entry_id"])
 
     with {:ok, actor} <- Session.actor(socket.assigns.session),
-         {:ok, _receipt} <- Entries.record_entry(actor, socket.assigns.entry_id, params) do
-      {:noreply, socket |> put_flash(:info, "The entry is recorded.") |> new_form()}
+         {:ok, receipt} <- Entries.record_entry(actor, socket.assigns.entry_id, params) do
+      {:noreply, socket |> put_flash(:info, recorded(receipt)) |> new_form()}
     else
       {:error, reason} -> {:noreply, socket |> refused_form(params, reason) |> refused(reason)}
     end
@@ -121,6 +123,13 @@ defmodule <%= inspect(@module) %> do
   end
 
   defp keep_id(socket, _id), do: socket
+
+  # A duplicate's receipt holds the event the first submit recorded, not what this one sent. A
+  # submit sent again as it was is a normal retry, so this is no error.
+  defp recorded(%Receipt{duplicate: true, events: [%{amount: amount}]}),
+    do: "The entry was already recorded, with the amount #{amount}. Nothing new was recorded."
+
+  defp recorded(%Receipt{duplicate: false}), do: "The entry is recorded."
 
   # A refusal at a field shows at that field, and the flash says every refusal in a sentence.
   # `Form.refused/3` leaves out what the changeset already shows.
