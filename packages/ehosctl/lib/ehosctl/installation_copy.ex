@@ -14,7 +14,8 @@ defmodule Ehosctl.InstallationCopy do
   The copy leaves out what the next commands write again on the other workstation: OpenTofu's
   working directory (`tofu/`, with the provider's program for this one), the tunnel's files and the
   kubeconfig, the cluster's administrator credential. It leaves out the backups of EHOS's database
-  too (`Ehosctl.ServerBackup`), which can be larger than all the rest. A copy that is read back
+  too (`Ehosctl.ServerBackup`), which can be larger than all the rest, and the recovery kits, so
+  that no kit holds an earlier one. A copy that is read back
   holds only regular files under one directory, the installation's, so that it cannot write anywhere
   else, and none of those: a kubeconfig or a tunnel's record from the sender would point the
   receiver's commands at a cluster of the sender's choice.
@@ -23,6 +24,7 @@ defmodule Ehosctl.InstallationCopy do
   alias EhosPlatform.RecoveryKey
 
   @manifest "ehos-export.json"
+  @kits "recovery-kits"
   @format 1
   @kit_format 2
   # No installation has a `.` in its name (`EhosPlatform.Server.valid_name?/1`), so no file of one
@@ -65,6 +67,10 @@ defmodule Ehosctl.InstallationCopy do
   @spec manifest_name() :: String.t()
   def manifest_name, do: @manifest
 
+  @doc "The folder of the installation's directory that holds its recovery kits."
+  @spec kits_dir() :: String.t()
+  def kits_dir, do: @kits
+
   @doc "The format of a copy with no keys, as `ehosctl server export` writes it."
   @spec format() :: pos_integer()
   def format, do: @format
@@ -97,6 +103,11 @@ defmodule Ehosctl.InstallationCopy do
       iex> Ehosctl.InstallationCopy.left_out?("backups/ehos-office-0.48.0-20261226T100000Z.age")
       true
 
+  So do the recovery kits that `ehosctl server recovery-kit` writes there, which hold the keys:
+
+      iex> Ehosctl.InstallationCopy.left_out?("recovery-kits/ehos-office-recovery-kit-2026-12-28.age")
+      true
+
   A command that stopped can leave a plan, the plain state of an `adopt`, or the directory of a
   write that `EhosPlatform.PrivateFile` had not finished, which may hold the kubeconfig:
 
@@ -120,6 +131,8 @@ defmodule Ehosctl.InstallationCopy do
   def left_out?("tofu/" <> _rest), do: true
   def left_out?("backups"), do: true
   def left_out?("backups/" <> _rest), do: true
+  def left_out?(@kits), do: true
+  def left_out?(@kits <> "/" <> _rest), do: true
   def left_out?("tunnel." <> _rest), do: true
   def left_out?("kubeconfig"), do: true
   def left_out?("adopt." <> _rest), do: true
@@ -602,7 +615,7 @@ defmodule Ehosctl.InstallationCopy do
 
     # A copy written during an apply, by an ehosctl that did not leave it out yet, holds OpenTofu's
     # lock file: it says only that the apply ran there, so it is dropped rather than refused. So are
-    # the backups that an ehosctl that did not know them exported with the folder.
+    # the backups and the kits that an ehosctl that did not know them exported with the folder.
     entries =
       files
       |> Enum.map(fn {path, contents} -> {String.replace_prefix(path, prefix, ""), contents} end)
@@ -640,6 +653,8 @@ defmodule Ehosctl.InstallationCopy do
   defp dropped?(".terraform.tfstate.lock.info"), do: true
   defp dropped?("backups"), do: true
   defp dropped?("backups/" <> _rest), do: true
+  defp dropped?(@kits), do: true
+  defp dropped?(@kits <> "/" <> _rest), do: true
   defp dropped?(_path), do: false
 
   defp respelled?(path) do

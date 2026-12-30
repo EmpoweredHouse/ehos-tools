@@ -65,18 +65,19 @@ defmodule Ehosctl.ServerRecoveryKitTest do
       0
     end)
 
-    %{dir: dir, installation: installation, sealed: Path.join(dir, @file_name)}
+    kits = Path.join(installation, "recovery-kits")
+    %{dir: dir, installation: installation, kits: kits, sealed: Path.join(kits, @file_name)}
   end
 
   test "writes the kit, records the hashes of its keys, and says what it does not hold",
-       %{sealed: file} do
+       %{dir: dir, kits: kits, sealed: file} do
     mock_cluster()
 
     assert kit([]) ==
              {0,
               """
               ✓ ehosctl wrote the recovery kit of the installation office.
-                File        #{@file_name}
+                File        #{file}
                 Opened by   The passphrase that you gave age
                 Keys        OpenBao's key, ehos-2
                             OpenBao's previous key, ehos-1
@@ -97,6 +98,9 @@ defmodule Ehosctl.ServerRecoveryKitTest do
               """, ""}
 
     assert (File.stat!(file).mode &&& 0o777) == 0o600
+    assert (File.stat!(kits).mode &&& 0o777) == 0o700
+    assert File.ls!(kits) == [@file_name]
+    refute File.exists?(Path.join(dir, @file_name))
     {:ok, manifest, entries, keys} = InstallationCopy.unpack_kit(File.read!(file))
 
     assert manifest == %{
@@ -136,8 +140,38 @@ defmodule Ehosctl.ServerRecoveryKitTest do
            }
   end
 
+  test "holds no earlier kit, and writes where --output says, by its full path", %{
+    dir: dir,
+    sealed: earlier
+  } do
+    mock_cluster()
+    {0, _stdout, ""} = kit([])
+
+    {0, stdout, ""} = kit(["--output", "kit.age"])
+    file = Path.join(dir, "kit.age")
+    assert stdout =~ "  File        #{file}\n"
+    assert File.exists?(earlier)
+
+    {:ok, _manifest, entries, _keys} = InstallationCopy.unpack_kit(File.read!(file))
+
+    assert entries |> Enum.map(&elem(&1, 0)) |> Enum.sort() ==
+             ["installation.json", "server.tfvars.json", "terraform.tfstate"]
+  end
+
+  test "writes no kit in a folder of kits that other users can open", %{kits: kits} do
+    mock_cluster()
+    File.mkdir_p!(kits)
+    File.chmod!(kits, 0o755)
+
+    {code, "", stderr} = kit([])
+    assert code == Ehosctl.Output.code(:failed)
+    assert stderr =~ "Other users of this computer can open #{kits}."
+    assert File.ls!(kits) == []
+  end
+
   test "with --json, names the keys and shows neither one nor its hash, and keeps age's terminal " <>
-         "out of the JSON" do
+         "out of the JSON",
+       %{sealed: file} do
     mock_cluster()
 
     expect(Ehosctl.RunnerMock, :foreground_on_stderr, fn _age, ["-p", "-o", out, pipe], [] ->
@@ -149,7 +183,7 @@ defmodule Ehosctl.ServerRecoveryKitTest do
 
     assert JSON.decode!(stdout) == %{
              "installation" => "office",
-             "file" => @file_name,
+             "file" => file,
              "opened_by" => "passphrase",
              "keys" => [
                %{"name" => "openbao-current", "id" => "ehos-2"},
@@ -232,8 +266,10 @@ defmodule Ehosctl.ServerRecoveryKitTest do
 
   test "writes no kit when a key changes, or can no longer be read, while age asks", %{
     dir: dir,
+    kits: kits,
     sealed: file
   } do
+    private_folder(kits)
     File.write!(file, "the kit before")
     factors = "ehos-governance-second-factor-key"
 
@@ -275,12 +311,13 @@ defmodule Ehosctl.ServerRecoveryKitTest do
              "The state does not open. ehosctl writes a recovery kit only when it reads the server"
   end
 
-  test "does not write over a file, unless --force", %{sealed: file} do
+  test "does not write over a file, unless --force", %{kits: kits, sealed: file} do
+    private_folder(kits)
     File.write!(file, "another kit")
 
     {code, "", stderr} = kit([])
     assert code == Ehosctl.Output.code(:invalid)
-    assert stderr =~ "#{@file_name} is there. ehosctl wrote nothing."
+    assert stderr =~ "#{file} is there. ehosctl wrote nothing."
     assert File.read!(file) == "another kit"
 
     mock_cluster()
@@ -386,6 +423,12 @@ defmodule Ehosctl.ServerRecoveryKitTest do
     ehosctl(["server", "recovery-kit", "--installation", "office" | args],
       runner: Ehosctl.CommandRunnerMock
     )
+  end
+
+  # A folder of kits that an earlier command made.
+  defp private_folder(dir) do
+    File.mkdir_p!(dir)
+    File.chmod!(dir, 0o700)
   end
 
   defp sha256(bytes), do: :sha256 |> :crypto.hash(bytes) |> Base.encode16(case: :lower)

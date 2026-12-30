@@ -108,10 +108,11 @@ defmodule Ehosctl.InstallationCopyTest do
     end
   end
 
-  # An ehosctl that did not know the backups exported them with the folder.
-  test "leaves out the backups of an earlier export, in any case of their letters" do
+  # An ehosctl that did not know the backups or the kits exported them with the folder.
+  test "leaves out the backups and the kits of an earlier export, in any case of their letters" do
     backups = member("office/backups/a.age", "a backup") <> member("office/Backups/b.age", "")
-    files = backups <> member("office/release/backups/x", "x") <> member("office/y", "y")
+    kits = member("office/recovery-kits/a.age", "a kit") <> member("office/Recovery-Kits/b", "")
+    files = backups <> kits <> member("office/release/backups/x", "x") <> member("office/y", "y")
 
     assert InstallationCopy.unpack(copy(files)) ==
              {:ok, @manifest, [{"release/backups/x", "x"}, {"y", "y"}]}
@@ -123,6 +124,15 @@ defmodule Ehosctl.InstallationCopyTest do
 
     many = for n <- 1..1_000, into: "", do: member("office/backups/#{n}.age", "")
     assert InstallationCopy.unpack(copy(many)) == too_many()
+  end
+
+  test "packs a directory without its recovery kits", %{dir: dir} do
+    File.mkdir_p!(Path.join(dir, "recovery-kits"))
+    File.write!(Path.join(dir, "recovery-kits/ehos-office-recovery-kit-2026-12-28.age"), "kit")
+    {:ok, packed} = InstallationCopy.pack(dir, "office", @manifest)
+
+    assert InstallationCopy.unpack(packed) ==
+             {:ok, @manifest, [{"release/release.json", "{}"}, {"terraform.tfstate", "state"}]}
   end
 
   test "packs a directory whose backups pass the limits, without them", %{dir: dir} do

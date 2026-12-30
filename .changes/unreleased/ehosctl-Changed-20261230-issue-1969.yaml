@@ -1,0 +1,11 @@
+project: ehosctl
+kind: Changed
+body: |-
+    `ehosctl server recovery-kit` writes the kit in `~/.ehos/<installation>/recovery-kits/`, which
+    only you can open, and no longer in the current directory, which can be a Git repository. It
+    prints the full path of the file. `--output` still gives another path. A new kit and
+    `ehosctl server export` leave out this folder, so a kit does not hold an earlier kit.
+time: 2026-12-30T18:00:00.000000+01:00
+custom:
+    Breaking: "Yes"
+    Issue: EmpoweredHouse/ehos-tools#1969
