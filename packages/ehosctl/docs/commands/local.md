@@ -93,6 +93,7 @@ These stay on your computer, and `down` gives the command that removes each:
 | --- | --- | --- |
 | The name local is taken. | `ehosctl` knows another installation `local`, at another address or as a server. | Run the commands that the message gives. To keep that installation, sign in to it again under another name first. |
 | `ehosctl local` needs ports 443 and 5111. | Another program uses port 443 or 5111, such as the developer's cluster of eh-os. | Stop that program. For the developer's cluster, run `mix ehos.cluster stop` in eh-os. |
+| The container … holds …, the address of the node of ehos-local. | k3d gives the node of the cluster a fixed address in its Docker network. Another container on that network has the address now. | Run the `docker network disconnect` command that the message gives. Then run `ehosctl local start` again. |
 | `ehosctl local` runs EHOS only on the Docker of this computer. | `DOCKER_HOST` or the Docker context names another computer. | Use a Docker on this computer. |
 
 ## Next steps

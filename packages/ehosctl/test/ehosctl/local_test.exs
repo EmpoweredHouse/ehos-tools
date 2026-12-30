@@ -556,6 +556,26 @@ defmodule Ehosctl.LocalTest do
       refute_received {:start, _name}
     end
 
+    test "refuses, and starts nothing, where another container holds the node's address", %{
+      opts: opts
+    } do
+      installed_tools()
+      Process.put({K3d, :presence}, :present)
+
+      stub_docker(%{
+        network: "k3d-ehos-local-serverlb 10.249.0.4/24\npostgres-stand-in 10.249.0.3/24\n"
+      })
+
+      assert {1, "", stderr} = ehosctl(~w(local start), opts)
+
+      assert stderr =~
+               "The container postgres-stand-in holds 10.249.0.3, the address of the node of " <>
+                 "ehos-local, so the cluster cannot start. ehosctl changed nothing."
+
+      assert stderr =~ "docker network disconnect k3d-ehos-local postgres-stand-in"
+      refute_received {:start, _name}
+    end
+
     test "says EHOS is not ready when its Deployments are not available in time, and waits for EHOS's alone",
          %{opts: opts} do
       installed_tools()
@@ -818,7 +838,7 @@ defmodule Ehosctl.LocalTest do
   defp installed_tools, do: Process.put(:mise_had, ~w(k3d kubectl helm))
 
   # Docker as `fields` say: its context, version, memory, CPUs and free disk, the containers of the
-  # cluster it lists, and their state.
+  # cluster it lists, their state, the node's fixed address and who holds which address.
   defp stub_docker(fields) do
     info = %{
       "ServerVersion" => Map.get(fields, :version, "29.1.3"),
@@ -837,6 +857,16 @@ defmodule Ehosctl.LocalTest do
       "df", ["-Pk", _path] ->
         {"Filesystem 1024-blocks Used Available Capacity Mounted on\n" <>
            "/dev/disk3s5 488245288 1000 #{Map.get(fields, :free_kib, 104_857_600)} 1% /\n", 0}
+
+      "docker", ["inspect", "--type", "container", "--format", _address, _node] ->
+        {Map.get(fields, :address, "10.249.0.3") <> "\n", 0}
+
+      "docker", ["network", "inspect", "--format", _format, "k3d-ehos-local"] ->
+        {Map.get(
+           fields,
+           :network,
+           "k3d-ehos-local-serverlb 10.249.0.4/24\nk3d-ehos-local-server-0 10.249.0.3/24\n"
+         ), 0}
 
       "docker", ["inspect", "--format", "{{.State.Running}}" | _containers] ->
         {Map.get(fields, :running, "true\ntrue\ntrue\n"), 0}

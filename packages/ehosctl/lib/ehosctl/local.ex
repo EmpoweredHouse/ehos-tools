@@ -266,6 +266,75 @@ defmodule Ehosctl.Local do
   end
 
   @doc """
+  `:ok` unless another container on the cluster's network holds the address k3d fixed for the
+  node: Docker then does not start the node ("Address already in use"), and k3d's error says
+  neither which container nor what to do. The refusal names the container and the command that
+  takes it off the network. A node with no fixed address, or no node, is `:ok`: `start` says
+  the rest.
+  """
+  @spec address_free(keyword()) :: :ok | {:error, :failed, Ehosctl.Failure.message()}
+  def address_free(opts) do
+    cluster = cluster(opts)
+    node = EhosPlatform.K3d.Cluster.server(cluster)
+    network = "k3d-#{cluster.name}"
+
+    case fixed_address(runner(opts), node, network) do
+      nil -> :ok
+      address -> address_holder(runner(opts), node, network, address)
+    end
+  end
+
+  defp fixed_address(runner, node, network) do
+    format =
+      ~s({{with index .NetworkSettings.Networks "#{network}"}}{{with .IPAMConfig}}) <>
+        "{{.IPv4Address}}{{end}}{{end}}"
+
+    case runner.run("docker", ["inspect", "--type", "container", "--format", format, node]) do
+      {output, 0} -> output |> String.trim() |> nil_when_empty()
+      _no_node -> nil
+    end
+  end
+
+  defp nil_when_empty(""), do: nil
+  defp nil_when_empty(address), do: address
+
+  # Docker lists a network's running containers only, which are the ones that hold an address.
+  defp address_holder(runner, node, network, address) do
+    format = ~s({{range .Containers}}{{.Name}} {{.IPv4Address}}{{"\n"}}{{end}})
+
+    case runner.run("docker", ["network", "inspect", "--format", format, network]) do
+      {output, 0} -> holder(output, node, address, network)
+      _no_network -> :ok
+    end
+  end
+
+  defp holder(listed, node, address, network) do
+    holders =
+      for line <- String.split(listed, "\n", trim: true),
+          [name, held] <- [String.split(line, " ", parts: 2)],
+          name != node,
+          held |> String.split("/") |> hd() == address,
+          do: name
+
+    case holders do
+      [] -> :ok
+      [name | _others] -> {:error, :failed, address_taken(name, address, network)}
+    end
+  end
+
+  defp address_taken(name, address, network),
+    do:
+      Ehosctl.Failure.new(
+        "The container #{name} holds #{address}, the address of the node of ehos-local, so " <>
+          "the cluster cannot start. ehosctl changed nothing.",
+        reason:
+          "k3d fixes the node's address in the network #{network}, and Docker gives no " <>
+            "container an address that another one holds.",
+        advice: "Take that container off the network, then run the command again:",
+        to_do: ["docker network disconnect #{network} #{name}"]
+      )
+
+  @doc """
   `:ok` while no other cluster, container or program holds a port the cluster publishes: the
   cluster's own containers may. Else the refusal, which names the developer's cluster `ehos` with
   the command that stops it (eh-os D-268).

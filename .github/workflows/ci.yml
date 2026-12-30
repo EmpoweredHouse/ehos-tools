@@ -634,6 +634,9 @@ jobs:
           if grep -vE '^(127\.0\.0\.1|\[::1\]):' "$RUNNER_TEMP/published" "$RUNNER_TEMP/ports"; then
             echo "::error::A port of ehos-local is bound beyond this computer."; exit 1
           fi
+      # Which containers of the cluster k3d gives a fixed address, and which ones Docker chooses.
+      - name: The addresses of the cluster's containers after up
+        run: docker ps --all --filter name=k3d-ehos-local --format '{{.Names}}' | xargs docker inspect --format '{{.Name}} {{with index .NetworkSettings.Networks "k3d-ehos-local"}}{{.IPAddress}} fixed={{with .IPAMConfig}}{{.IPv4Address}}{{end}}{{end}}' | tee -a "$GITHUB_STEP_SUMMARY"
       - name: ~/.kube/config is as it was after up
         run: sha256sum --check "$RUNNER_TEMP/kubeconfig.sha256"
       - name: EHOS answers at https://ehos.localhost
@@ -713,6 +716,8 @@ jobs:
           ehosctl local status
           ehosctl local start
           curl --fail --silent --show-error --cacert ~/.ehos/local/ca.crt "$URL/.well-known/openid-configuration" > /dev/null
+          echo "After a restart of Docker and local start:" | tee -a "$GITHUB_STEP_SUMMARY"
+          docker ps --all --filter name=k3d-ehos-local --format '{{.Names}}' | xargs docker inspect --format '{{.Name}} {{with index .NetworkSettings.Networks "k3d-ehos-local"}}{{.IPAddress}} fixed={{with .IPAMConfig}}{{.IPv4Address}}{{end}}{{end}}' | tee -a "$GITHUB_STEP_SUMMARY"
       - name: ehosctl local stop stops every container of ehos-local
         run: |
           ehosctl local stop
@@ -721,6 +726,33 @@ jobs:
           if [ "$running" -ne 0 ]; then
             echo "::error::$running containers of ehos-local still run after stop."; exit 1
           fi
+      # k3d fixes the node's address, so another container on the network that holds it keeps the
+      # node from starting: start refuses before it starts anything, and names that container.
+      - name: start names a container that holds the node's address, and starts nothing
+        shell: bash
+        run: |
+          node=k3d-ehos-local-server-0
+          network=k3d-ehos-local
+          address=$(docker inspect "$node" --format "{{(index .NetworkSettings.Networks \"$network\").IPAMConfig.IPv4Address}}")
+          test -n "$address"
+          # registry:2, which the cluster's registry already pulled, holds a `sleep`.
+          docker run --detach --name ehos-local-squatter --network "$network" --ip "$address" --entrypoint sleep registry:2 3600
+          if ehosctl local start > "$RUNNER_TEMP/taken" 2>&1; then
+            cat "$RUNNER_TEMP/taken"; echo "::error::start ran while another container held the node's address."; exit 1
+          fi
+          cat "$RUNNER_TEMP/taken"
+          grep --quiet "The container ehos-local-squatter holds $address" "$RUNNER_TEMP/taken"
+          grep --quiet "docker network disconnect $network ehos-local-squatter" "$RUNNER_TEMP/taken"
+          running=$(docker ps --quiet --filter name=k3d-ehos-local | wc -l)
+          if [ "$running" -ne 0 ]; then
+            docker ps --filter name=k3d-ehos-local
+            echo "::error::start refused, but started $running containers of ehos-local."; exit 1
+          fi
+          docker network disconnect "$network" ehos-local-squatter
+          docker rm --force ehos-local-squatter
+          ehosctl local start
+          curl --fail --silent --show-error --cacert ~/.ehos/local/ca.crt "$URL/.well-known/openid-configuration" > /dev/null
+          ehosctl local stop
       # k3d gives the node a fixed address in the cluster's network, so Docker never moves it by
       # itself: the stopped node is given another one, as a network made again would.
       - name: A node at another address is repaired by start
