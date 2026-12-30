@@ -717,7 +717,8 @@ jobs:
       # The sign-in a person makes (eh-os D-89), with curl as their browser: the invitation link,
       # which sets the administrator's password, then `ehosctl login`'s request through EHOS's
       # log-in page, as eh-os's `Ehos.ClusterBrowser` plays it. Nothing printed here holds the
-      # link, the password or a code: each failure names its step and the status alone.
+      # link, the password or a code: each failure names its step, the status, the path it was
+      # sent to with no query and no token, and EHOS's own words on that page.
       - name: ehosctl login to local, as the invited administrator
         shell: bash
         run: |
@@ -747,6 +748,10 @@ jobs:
               --output "$work/page" --write-out '%{http_code} %{redirect_url}\n' "$@" "$URL$path"
           }
           csrf() { grep -oE '<meta name="csrf-token" content="[^"]+"' "$work/page" | sed -E 's/.*content="([^"]+)"/\1/'; }
+          # Where a redirect went, with no query and no token: a failure says it.
+          went() { local path=${1#"$URL"}; echo "${path%%\?*}" | sed -E 's|/people/log-in/[^/?#]+|/people/log-in/<token>|'; }
+          # EHOS's own words on a page, such as why it did not sign the person in.
+          said() { grep -oE 'EHOS did not [^<]*' "$work/page" | head -n 3 || true; }
 
           # `invite` prints the link only at a terminal, which `script` gives it.
           script --quiet --return --command "ehosctl local invite $EMAIL" /dev/null > "$work/invite" 2>&1 ||
@@ -756,11 +761,16 @@ jobs:
           printf '%s' "${link##*/}" > "$work/token"
           read -r status _ < <(page "$link" "$work/invited")
           test "$status" = 200 || fail "The invitation's page answered $status."
-          read -r status _ < <(post "/people/log-in?_action=joined" "$work/invited" \
+          read -r status to < <(post "/people/log-in?_action=joined" "$work/invited" \
             --data-urlencode "_csrf_token=$(csrf)" --data-urlencode "person[token]@$work/token" \
             --data-urlencode "person[email]=$EMAIL" --data-urlencode "$password" \
             --data-urlencode "person[password_confirmation]@$work/password")
-          test "$status" = 302 || fail "The password of the invitation answered $status."
+          if ! [[ "$status" = 302 && "$(went "$to")" != /people/log-in* ]]; then
+            where=$(went "$to")
+            if [[ "$to" == "$URL/"* ]]; then page "$to" "$work/invited" > /dev/null || true; fi
+            said
+            fail "The password of the invitation answered $status, to $where."
+          fi
 
           # The browser `ehosctl login` opens on Linux (Ehosctl.Browser): an xdg-open that writes
           # the address down and returns at once.
@@ -786,7 +796,11 @@ jobs:
           grep --quiet 'id="terminal-sign-in"' "$work/page" || fail "EHOS's log-in page did not say that a terminal asks to sign in."
           read -r status to < <(post "/people/log-in" "$jar" --data-urlencode "_csrf_token=$(csrf)" \
             --data-urlencode "person[email]=$EMAIL" --data-urlencode "$password")
-          [[ "$status" =~ ^30[23]$ && "$to" == "$URL/oauth/authorize/continue"* ]] || fail "Logging in with the password answered $status."
+          if ! [[ "$status" =~ ^30[23]$ && "$to" == "$URL/oauth/authorize/continue"* ]]; then
+            where=$(went "$to")
+            if [[ "$to" == "$URL/"* ]]; then page "$to" "$jar" > /dev/null || true; said; fi
+            fail "Logging in with the password answered $status, to $where."
+          fi
           read -r status _ < <(page "$to" "$jar")
           test "$status" = 200 || fail "EHOS's returning page answered $status."
           again=$(grep -oiE '<meta http-equiv="refresh" content="[0-9]+; *url=[^"]+"' "$work/page" | sed -E 's/.*url=([^"]+)"/\1/I; s/&amp;/\&/g' || true)
