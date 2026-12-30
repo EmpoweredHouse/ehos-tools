@@ -753,6 +753,22 @@ jobs:
           ehosctl local start
           curl --fail --silent --show-error --cacert ~/.ehos/local/ca.crt "$URL/.well-known/openid-configuration" > /dev/null
           ehosctl local stop
+      # The registry and the load balancer have no fixed address. Started while the node is
+      # stopped, registry first, Docker may give one of them the node's: start must come back all
+      # the same, with no refusal that names a container of ehos-local's own.
+      - name: The cluster's own containers started before the node leave it its address
+        shell: bash
+        run: |
+          docker start k3d-ehos-local-registry.localhost
+          docker start k3d-ehos-local-serverlb || true
+          sleep 5
+          echo "The registry and the load balancer started before the node:" | tee -a "$GITHUB_STEP_SUMMARY"
+          docker ps --all --filter name=k3d-ehos-local --format '{{.Names}}' | xargs docker inspect --format '{{.Name}} {{.State.Status}} {{with index .NetworkSettings.Networks "k3d-ehos-local"}}{{.IPAddress}} fixed={{with .IPAMConfig}}{{.IPv4Address}}{{end}}{{end}}' | tee -a "$GITHUB_STEP_SUMMARY"
+          ehosctl local start 2>&1 | tee "$RUNNER_TEMP/own"
+          curl --fail --silent --show-error --cacert ~/.ehos/local/ca.crt "$URL/.well-known/openid-configuration" > /dev/null
+          echo "After local start:" | tee -a "$GITHUB_STEP_SUMMARY"
+          docker ps --all --filter name=k3d-ehos-local --format '{{.Names}}' | xargs docker inspect --format '{{.Name}} {{.State.Status}} {{with index .NetworkSettings.Networks "k3d-ehos-local"}}{{.IPAddress}} fixed={{with .IPAMConfig}}{{.IPv4Address}}{{end}}{{end}}' | tee -a "$GITHUB_STEP_SUMMARY"
+          ehosctl local stop
       # k3d gives the node a fixed address in the cluster's network, so Docker never moves it by
       # itself: the stopped node is given another one, as a network made again would.
       - name: A node at another address is repaired by start
