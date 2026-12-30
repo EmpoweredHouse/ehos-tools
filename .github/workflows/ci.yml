@@ -734,7 +734,16 @@ jobs:
           test "$before" != "$moved"
           docker network disconnect "$network" "$node"
           docker network connect --ip "$moved" "$network" "$node"
-          ehosctl local start --yes 2>&1 | tee "$RUNNER_TEMP/start"
+          if ! ehosctl local start --yes 2>&1 | tee "$RUNNER_TEMP/start"; then
+            # Diagnosis, the step fails all the same: whether a second start of the node comes up.
+            echo "::warning::The first start at the new address failed; starting again to see."
+            docker start k3d-ehos-local-server-0 || true
+            sleep 30
+            docker inspect k3d-ehos-local-server-0 --format '{{json .State}}' || true
+            ehosctl local start --yes 2>&1 || true
+            docker inspect k3d-ehos-local-server-0 --format '{{json .State}}' || true
+            exit 1
+          fi
           grep --quiet -E "Installing EHOS [0-9.]+ again" "$RUNNER_TEMP/start"
           after=$(docker inspect "$node" --format "{{(index .NetworkSettings.Networks \"$network\").IPAddress}}")
           echo "The node moved from $before to $after." | tee -a "$GITHUB_STEP_SUMMARY"
