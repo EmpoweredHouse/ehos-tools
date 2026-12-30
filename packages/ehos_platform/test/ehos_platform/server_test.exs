@@ -6205,8 +6205,8 @@ defmodule EhosPlatform.ServerTest do
         created = @now |> DateTime.add(-seconds) |> DateTime.to_iso8601()
         printed = nodes_json([node("ehos", created, ready: "True")])
 
-        assert %Report{tables: [{"Nodes", _columns, [["ehos", "Ready", _version, ^age]]}]} =
-                 Server.status_report("---\nstatus: done\n---\n" <> printed, @now)
+        assert Server.status_report("---\nstatus: done\n---\n" <> printed, @now).tables ==
+                 [{"Nodes", ~w(NAME STATE VERSION AGE), [["ehos", "Ready", "v1.37.1+k3s1", age]]}]
       end
     end
 

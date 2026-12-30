@@ -3,7 +3,8 @@ defmodule Ehosctl.PlatformReport do
   Gives what `ehos_platform` says the shapes of
   [T-28](https://github.com/EmpoweredHouse/ehos-tools/blob/main/docs/adr/0028-ehosctl-says-everything-in-a-few-shared-shapes-built-as-tagged-data-and-colours-them-only-on-a-terminal-without-no-color.md):
   an `EhosPlatform.Report` becomes an outcome, its values, its tables, what another program
-  printed and the next commands, and each `t:EhosPlatform.Report.event/0` of a long command a line on stderr.
+  printed and the next commands, and each `t:EhosPlatform.Report.event/0` of a long command a
+  line on stderr.
   """
 
   alias Ehosctl.Output

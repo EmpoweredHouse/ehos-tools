@@ -1503,8 +1503,8 @@ defmodule EhosPlatform.Server do
 
   # kubectl's own state of a node: Ready when its condition Ready holds, NotReady when it does
   # not or is unknown, Unknown when the node has none, and SchedulingDisabled after it when the
-  # node is cordoned. ehosctl adds after it each other condition that holds, as DiskPressure,
-  # which kubectl leaves out.
+  # node is cordoned. This report adds after it each other condition that holds, as
+  # DiskPressure, which kubectl leaves out.
   defp node_state(status, spec) do
     conditions =
       for %{"type" => type} = condition <- List.wrap(status["conditions"]),
