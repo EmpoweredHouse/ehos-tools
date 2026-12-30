@@ -11,6 +11,7 @@ defmodule Mix.Tasks.EhosApp.InstallTest.LinkedFiles do
   @moduletag :tmp_dir
 
   @ci ".github/workflows/ci.yml"
+  @review ".github/workflows/review.yml"
   @pull_request_template ".github/pull_request_template.md"
 
   describe "a file reached through a symbolic link" do
@@ -114,8 +115,10 @@ defmodule Mix.Tasks.EhosApp.InstallTest.LinkedFiles do
          %{tmp_dir: dir} do
       workflow = File.read!("test/fixtures/ci_workflows/0.38.0.yml")
       template = File.read!("test/fixtures/pull_request_template_0.27.0.md")
+      review = File.read!("test/fixtures/review_workflows/0.42.0.yml")
       File.mkdir_p!(Path.join(dir, "shared/workflows"))
       File.write!(Path.join(dir, "shared/workflows/ci.yml"), workflow)
+      File.write!(Path.join(dir, "shared/workflows/review.yml"), review)
       File.write!(Path.join(dir, "shared/pull_request_template.md"), template)
       File.mkdir_p!(Path.join(dir, "shop"))
       File.ln_s!("../shared", Path.join(dir, "shop/.github"))
@@ -124,20 +127,22 @@ defmodule Mix.Tasks.EhosApp.InstallTest.LinkedFiles do
         igniter =
           phx_test_project()
           |> with_file(@ci, workflow)
+          |> with_file(@review, review)
           |> with_file(@pull_request_template, template)
           |> run_installer()
 
-        assert {content(igniter, @ci), content(igniter, @pull_request_template)} ==
-                 {workflow, template}
+        paths = [@ci, @review, @pull_request_template]
+        assert Enum.map(paths, &content(igniter, &1)) == [workflow, review, template]
 
-        assert notices_on(igniter, @ci) ++ notices_on(igniter, @pull_request_template) == [
+        assert Enum.flat_map(paths, &notices_on(igniter, &1)) == [
                  linked(@ci, "an earlier version of ehos_app"),
+                 linked(@review, "an earlier version of ehos_app"),
                  linked(@pull_request_template, "an earlier version of ehos_app")
                ]
       end)
     end
 
-    test "writes no CI workflow and no pull request template into a linked directory that " <>
+    test "writes no workflow and no pull request template into a linked directory that " <>
            "lacks them, and says so",
          %{tmp_dir: dir} do
       File.mkdir_p!(Path.join(dir, "shared"))
@@ -147,11 +152,12 @@ defmodule Mix.Tasks.EhosApp.InstallTest.LinkedFiles do
       File.cd!(Path.join(dir, "shop"), fn ->
         igniter = run_installer(phx_test_project())
 
-        refute Igniter.exists?(igniter, @ci)
-        refute Igniter.exists?(igniter, @pull_request_template)
+        paths = [@ci, @review, @pull_request_template]
+        assert Enum.filter(paths, &Igniter.exists?(igniter, &1)) == []
 
-        assert notices_on(igniter, @ci) ++ notices_on(igniter, @pull_request_template) == [
+        assert Enum.flat_map(paths, &notices_on(igniter, &1)) == [
                  unwritten(@ci),
+                 unwritten(@review),
                  unwritten(@pull_request_template)
                ]
       end)

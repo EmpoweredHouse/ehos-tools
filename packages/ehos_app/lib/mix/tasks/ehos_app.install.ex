@@ -602,26 +602,6 @@ if Code.ensure_loaded?(Igniter) do
       |> then(&Igniter.add_notice(&1, ready_notice(compose_database?(&1))))
     end
 
-    @review_workflow_secrets_notice """
-    .github/workflows/review.yml is the project's own, and still reads ehos_contract and
-    ehos-tools with a token of the GitHub App that the secrets EHOS_CI_APP_ID and
-    EHOS_CI_APP_PRIVATE_KEY name. Both repositories are public now. Remove its step "Check
-    the App's secrets are set", its step `private-deps`, and the `env` of its step
-    `mix deps.get`. When no workflow of the repository names the two secrets, delete them.
-    """
-
-    # The review workflow an earlier version wrote read ehos_contract and ehos-tools with a token
-    # of the GitHub App they needed while they were private. One the developer changed is left as
-    # it is, and the notice says what to remove before the App's secrets can go.
-    defp review_workflow_secrets(igniter) do
-      path = ".github/workflows/review.yml"
-      igniter = Igniter.include_existing_file(igniter, path)
-
-      if Igniter.exists?(igniter, path) and file_content(igniter, path) =~ "EHOS_CI_APP_ID",
-        do: Igniter.add_notice(igniter, @review_workflow_secrets_notice),
-        else: igniter
-    end
-
     # A new project's `mix setup` starts its database from `compose.yaml`; any other names its own.
     defp ready_notice(compose_database?) do
       start =
@@ -2221,6 +2201,42 @@ if Code.ensure_loaded?(Igniter) do
 
     defp review_workflow(igniter), do: workflow(igniter, "review.yml", @earlier_review_workflows)
 
+    @review_workflow_secrets_notice """
+    .github/workflows/review.yml is the project's own, and still reads ehos_contract and
+    ehos-tools with a token of the GitHub App that the secrets EHOS_CI_APP_ID and
+    EHOS_CI_APP_PRIVATE_KEY name. Both repositories are public now. Remove its step "Check
+    the App's secrets are set", its step `private-deps`, and the `env` of its step
+    `mix deps.get`. When no workflow of the repository names the two secrets, delete them.
+    """
+
+    @replaced_review_workflow_secrets_notice """
+    .github/workflows/review.yml no longer reads the secrets EHOS_CI_APP_ID and
+    EHOS_CI_APP_PRIVATE_KEY of a GitHub App: ehos_contract and ehos-tools are public. When no
+    workflow of the repository names the two secrets, delete them.
+    """
+
+    # The review workflow an earlier version wrote read ehos_contract and ehos-tools with a token
+    # of the GitHub App they needed while they were private. It runs before `review_workflow/1`,
+    # which replaces one still as that version wrote it: then the App's secrets are what is left
+    # to remove. One the developer changed, or a linked one, stays, so the notice says what to
+    # remove from it first.
+    defp review_workflow_secrets(igniter) do
+      path = ".github/workflows/review.yml"
+      igniter = Igniter.include_existing_file(igniter, path)
+      content = file_content(igniter, path)
+
+      cond do
+        not String.contains?(content, "EHOS_CI_APP_ID") ->
+          igniter
+
+        sha256(content) in @earlier_review_workflows and not linked?(path) ->
+          Igniter.add_notice(igniter, @replaced_review_workflow_secrets_notice)
+
+        true ->
+          Igniter.add_notice(igniter, @review_workflow_secrets_notice)
+      end
+    end
+
     # A workflow is the developer's once they change it. One that is still, byte for byte,
     # what an earlier version wrote was never changed, so it is replaced by this version's
     # (T-02); 0.2's CI read ehos_contract alone and checked the lock against half its
@@ -2563,8 +2579,8 @@ if Code.ensure_loaded?(Igniter) do
       |> managed("docs/elixir.md", "elixir", "elixir.md", assigns)
       |> managed("docs/planning.md", "planning", "planning.md", assigns)
       |> pull_request_template()
-      |> review_workflow()
       |> review_workflow_secrets()
+      |> review_workflow()
       |> copy_file("priv/templates/ehos_app.install/coderabbit.yaml", ".coderabbit.yaml")
       |> copy_file(
         "priv/templates/ehos_app.install/platform_issues.md",
@@ -4181,14 +4197,17 @@ if Code.ensure_loaded?(Igniter) do
       """)
     end
 
-    # The review workflow, which no run replaces, as an earlier version wrote it: its token reaches
+    # The review workflow of an earlier version, once the developer changed it: its token reaches
     # the repository under its old name alone, so on the new name its `deps.get` fails. Renamed
-    # also in a project the developer moved to the new name by hand.
+    # also in a project the developer moved to the new name by hand. One still as that version
+    # wrote it is `review_workflow/1`'s to replace.
     defp former_review_workflow(igniter) do
       igniter = Igniter.include_existing_file(igniter, @former_review_workflow, required?: false)
 
-      if Igniter.exists?(igniter, @former_review_workflow) and
-           file_content(igniter, @former_review_workflow) =~ "EmpoweredHouse/eh-os-contract" do
+      content = file_content(igniter, @former_review_workflow)
+
+      if content =~ "EmpoweredHouse/eh-os-contract" and
+           sha256(content) not in @earlier_review_workflows do
         igniter
         |> Igniter.update_file(@former_review_workflow, fn source ->
           Rewrite.Source.update(source, :content, &renamed_text/1)

@@ -1060,6 +1060,28 @@ defmodule Mix.Tasks.EhosApp.InstallTest.CI do
              |> Enum.filter(&String.starts_with?(&1, ".github/workflows/review.yml")) == []
     end
 
+    # Replaced, so nothing is left to remove from it: only the App's secrets are.
+    test "says that the App's secrets can go once it replaces the review workflow that read them" do
+      for version <- ~w(0.15.0 0.38.0) do
+        igniter =
+          phx_test_project()
+          |> Igniter.create_new_file(
+            ".github/workflows/review.yml",
+            File.read!(fixture("review", version))
+          )
+          |> apply_igniter!()
+          |> Igniter.compose_task("ehos_app.install", [])
+
+        assert Enum.filter(igniter.notices, &(&1 =~ ".github/workflows/review.yml")) == [
+                 """
+                 .github/workflows/review.yml no longer reads the secrets EHOS_CI_APP_ID and
+                 EHOS_CI_APP_PRIVATE_KEY of a GitHub App: ehos_contract and ehos-tools are public. When no
+                 workflow of the repository names the two secrets, delete them.
+                 """
+               ]
+      end
+    end
+
     # Each as that version wrote it, copied from its tag: neither template takes assigns.
     for {name, versions} <- [{"ci", @earlier_workflows}, {"review", @earlier_review_workflows}],
         version <- versions do
@@ -1082,15 +1104,16 @@ defmodule Mix.Tasks.EhosApp.InstallTest.CI do
       end
     end
 
-    # A change to `ci.yml.eex`, or to `review.yml.eex`, leaves the workflow the last release wrote in projects that were
-    # never upgraded, and nothing else lists it: this fails in the pull request that makes the
-    # change until that workflow has its fixture above, and its hash in `@earlier_ci_workflows`
-    # or `@earlier_review_workflows`, which the tests above hold. Every release up to this version counts, since a project it
-    # made is upgraded by this version too, and `main` keeps the version last released, whose tag
-    # this branch's change to the workflow must also list; a later version, a pre-release or a
-    # tag that is no version does not. A patch to an older minor, released from a branch of its own, is held
-    # here once its tag is pushed: a change it made to the workflow fails every later branch's
-    # check until its fixture is brought there.
+    # A change to `ci.yml.eex` or `review.yml.eex` leaves the workflow the last release wrote in
+    # projects that were never upgraded, and nothing else lists it: this fails in the pull request
+    # that makes the change until that workflow has its fixture above, and its hash in
+    # `@earlier_ci_workflows` or `@earlier_review_workflows`, which the tests above hold. Every
+    # release up to this version counts, since a project it made is upgraded by this version too,
+    # and `main` keeps the version last released, whose tag this branch's change to the workflow
+    # must also list; a later version, a pre-release or a tag that is no version does not. A patch
+    # to an older minor, released from a branch of its own, is held here once its tag is pushed: a
+    # change it made to the workflow fails every later branch's check until its fixture is brought
+    # there.
     test "every workflow an earlier version wrote is one it replaces, or this version's" do
       current = Version.parse!(Mix.Project.config()[:version])
 
@@ -1109,16 +1132,20 @@ defmodule Mix.Tasks.EhosApp.InstallTest.CI do
       # The review workflow came with 0.15.0.
       reviewed = Enum.reject(earlier, &(Version.compare(&1, "0.15.0") == :lt))
 
-      assert unlisted("ci", @template, @earlier_workflows, earlier) == [],
-             "add the ci workflow each of these versions wrote to test/fixtures/ci_workflows/ as " <>
-               "<version>.yml, its version to @earlier_workflows here, and its SHA-256 to the " <>
-               "installer's @earlier_ci_workflows"
+      ci = unlisted("ci", @template, @earlier_workflows, earlier)
+      review = unlisted("review", @review_template, @earlier_review_workflows, reviewed)
 
-      assert unlisted("review", @review_template, @earlier_review_workflows, reviewed) == [],
-             "add the review workflow each of these versions wrote to " <>
-               "test/fixtures/review_workflows/ as <version>.yml, its version to " <>
-               "@earlier_review_workflows here, and its SHA-256 to the installer's " <>
-               "@earlier_review_workflows"
+      assert ci == [],
+             "the CI workflow ehos_app #{Enum.join(ci, ", ")} wrote is not one this version " <>
+               "replaces: add it to test/fixtures/ci_workflows/ as <version>.yml, its version " <>
+               "to @earlier_workflows here, and its SHA-256 to the installer's " <>
+               "@earlier_ci_workflows"
+
+      assert review == [],
+             "the review workflow ehos_app #{Enum.join(review, ", ")} wrote is not one this " <>
+               "version replaces: add it to test/fixtures/review_workflows/ as <version>.yml, " <>
+               "its version to @earlier_review_workflows here, and its SHA-256 to the " <>
+               "installer's @earlier_review_workflows"
     end
 
     # This version's workflow, with the lock check of the dependencies' fetch dropped and a step
