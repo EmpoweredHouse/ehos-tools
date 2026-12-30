@@ -29,6 +29,7 @@ defmodule Ehosctl.EiRecipientsTest do
     "clientId" => "recipient:#{@id}",
     "address" => "https://ei.ehos.example.com/",
     "pseudonymGeneration" => 1,
+    "lastEnd" => "2030-04-15T10:00:00Z",
     "keys" => [@key]
   }
   @key_file %{
@@ -118,6 +119,7 @@ defmodule Ehosctl.EiRecipientsTest do
                 Empowered Intelligence  nPzL5s0c7n0o2V4m1S8yqkq3vZ0b8uT6w1xR9dHfJkM  15 January 2030, 10:00 UTC  15 April 2030, 10:00 UTC
                 Quarterly report        <none>                                       <none>                      <none>
 
+                Quarterly report has no live key. Without an Enterprise license, a new key must end by 15 April 2030, 10:00 UTC.
                 The recipients read at https://ei.ehos.example.com/.
                 """, ""}
     end
@@ -129,6 +131,51 @@ defmodule Ehosctl.EiRecipientsTest do
 
       assert {0, json, ""} = ehosctl(~w(ei-recipients --json), opts)
       assert JSON.decode!(json) == %{"recipients" => [@recipient]}
+    end
+
+    # EHOS measures a new key by each key that the recipient had, also by one that is not listed any
+    # more. The shortest key lives a day.
+    test "says of a recipient with no live key how long a new one can live without a license",
+         %{provider: provider, opts: opts} do
+      ended = %{@older_key | "notAfter" => "2030-01-02T09:30:00Z"}
+      until = "Without an Enterprise license, a new key must end by "
+      licensed = "To add one, the installation needs an Enterprise license."
+
+      for {keys, last, said} <- [
+            {[], "2030-02-01T09:30:00Z", until <> "1 February 2030, 09:30 UTC."},
+            {[ended], "2030-01-21T08:00:00Z", until <> "21 January 2030, 08:00 UTC."},
+            {[ended], "2030-01-21T07:59:59Z", licensed},
+            {[ended], "2030-01-02T09:30:00Z", licensed}
+          ] do
+        listed(provider, [%{@recipient | "keys" => keys, "lastEnd" => last}])
+        assert {0, list, ""} = ehosctl(~w(ei-recipients), opts)
+
+        assert list =~
+                 "\n\nEmpowered Intelligence has no live key. #{said}\nThe recipients read at "
+      end
+
+      for recipient <- [
+            @recipient,
+            %{@recipient | "keys" => [], "lastEnd" => nil},
+            Map.delete(%{@recipient | "keys" => []}, "lastEnd"),
+            # The list, and the removal of a key, need no such time.
+            %{@recipient | "keys" => [], "lastEnd" => "soon"}
+          ] do
+        listed(provider, [recipient])
+        assert {0, list, ""} = ehosctl(~w(ei-recipients), opts)
+        refute list =~ "no live key"
+      end
+    end
+
+    # A line break in a name would otherwise print a line that EHOS did not give.
+    test "quotes what a terminal acts on in the name of a recipient",
+         %{provider: provider, opts: opts} do
+      listed(provider, [%{@recipient | "name" => "EI\nThe recipients read at", "keys" => []}])
+      assert {0, list, ""} = ehosctl(~w(ei-recipients), opts)
+
+      assert [_columns, row, "", line, _read_at, ""] = String.split(list, "\n")
+      assert row =~ ~S("EI\nThe recipients read at"  <none>)
+      assert line =~ ~S("EI\nThe recipients read at" has no live key. Without an Enterprise)
     end
 
     test "says how a recipient gets there when there is none", %{provider: provider, opts: opts} do

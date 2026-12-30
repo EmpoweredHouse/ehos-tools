@@ -19,6 +19,9 @@ defmodule Ehosctl.EiRecipients do
   and changes it by its id. One added again after a removal is another recipient, for which EHOS
   makes other pseudonyms, so `remove` says so before it asks. `--json` prints EHOS's answer, kept
   to the fields read, and for a new key its id, its end and the place of its file.
+
+  `pseudonym-key`, mounted here, is the key that EHOS makes their pseudonyms with
+  (`Ehosctl.EiPseudonymKey`).
   """
 
   @behaviour Ehosctl.Command
@@ -38,7 +41,7 @@ defmodule Ehosctl.EiRecipients do
 
   @path "/api/v1/ei-recipients"
   @look "ehosctl ei-recipients"
-  @fields ~w(id name clientId address pseudonymGeneration keys)
+  @fields ~w(id name clientId address pseudonymGeneration lastEnd keys)
   @key_fields ~w(kid notAfter addedAt)
   @most_days 365
 
@@ -56,6 +59,9 @@ defmodule Ehosctl.EiRecipients do
 
   @impl Ehosctl.Command
   def runs_bare?, do: true
+
+  @impl Ehosctl.Command
+  def mounted, do: [Ehosctl.EiPseudonymKey]
 
   @impl Ehosctl.Command
   def spec do
@@ -572,11 +578,11 @@ defmodule Ehosctl.EiRecipients do
 
   defp list([recipient | _] = recipients, installation),
     do:
-      Output.lines([
-        recipients |> Enum.flat_map(&rows/1) |> Output.table(@columns),
-        "",
-        read_at(recipient["address"], installation)
-      ])
+      Output.lines(
+        [recipients |> Enum.flat_map(&rows/1) |> Output.table(@columns), ""] ++
+          Enum.flat_map(recipients, &no_live_key/1) ++
+          [read_at(recipient["address"], installation)]
+      )
 
   defp rows(%{"name" => name, "keys" => []}),
     do: [row(name, Output.none(), Output.none(), Output.none())]
@@ -592,6 +598,25 @@ defmodule Ehosctl.EiRecipients do
         if(live?(key), do: ends, else: "ended " <> ends)
       )
     end
+  end
+
+  # Without a license, EHOS makes no key that ends later than each one the recipient ever had, also a
+  # removed one, which no row shows. The shortest key lives a day. A time that ehosctl cannot read
+  # leaves the line out alone: refused, it would keep a person from the removal of a key.
+  defp no_live_key(%{"keys" => keys, "lastEnd" => last} = recipient) do
+    if time?(last) and not Enum.any?(keys, &live?/1),
+      do: ["#{Refusal.shown(recipient["name"])} has no live key. #{another_until(last)}"],
+      else: []
+  end
+
+  defp no_live_key(_recipient), do: []
+
+  defp another_until(last) do
+    in_a_day = DateTime.add(Clock.current().now(), 1, :day)
+
+    if DateTime.before?(ends(%{"notAfter" => last}), in_a_day),
+      do: "To add one, the installation needs an Enterprise license.",
+      else: "Without an Enterprise license, a new key must end by #{Output.date(last)}."
   end
 
   defp row(name, kid, added, ends),

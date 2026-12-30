@@ -123,17 +123,94 @@ Empowered Intelligence  nPzL5s0c7n0o2V4m1S8yqkq3vZ0b8uT6w1xR9dHfJkM  15 January 
 The recipients read at https://ei.ehos.client.example/.
 ```
 
-A key that ended stays in the list as `ended`, until you remove it. If the installation does not run
-the role, the list says so.
+A key that ended stays in the list as `ended`, until you remove it. If a recipient has no live key, a
+line under the table says so. It also says when a new key must end without an Enterprise license, or
+that a new key needs one. If the installation does not run the role, the list says so.
+
+## See what applications export
+
+`ehosctl ei-exports` shows each application in production, with the views that leave and the names of
+the fields that leave. If a view or a field in the export document does not leave, the command gives
+the reason:
+
+```text
+planning in production
+Version          sha256:1a2b3c4d5e6f
+State            The views below and the business description leave to each recipient
+Leaves           orders: order_id, due_on
+Does not leave   drafts: the view has no table
+
+stock in production
+Version          sha256:2b3c4d5e6f70
+State            The deployment has no export document, so nothing of the application leaves
+```
+
+The export document of a deployment lists the views that the contracts of the application mark. The
+command does not show a view without a mark. For example, a deployment has no export document in
+these cases:
+
+- No contract of the application marks a view.
+- None of the marked views can leave: they have no table, or the check of the contracts refuses them.
+- The version came to EHOS without its bundle, or before EHOS took export documents. Then
+  [deploy](deploy.md) a new build with its bundle, and [promote](promotions.md) it.
+
+If EHOS refused the export document, no view and no business description leaves from that environment.
+The reasons say what to correct. Recipients see that the export is paused, but not the reasons.
+
+The command needs no license.
+
+## Show or replace the pseudonym key
+
+EHOS remembers the fingerprint of the key that it makes pseudonyms with, and refuses every read with
+another key. `ehosctl ei-recipients pseudonym-key` shows the fingerprint. It never shows the key.
+
+If EHOS refused the last read because of another key, the command shows that key as offered. What you
+do then depends on why the key changed:
+
+- **Nobody replaced the key on purpose.** Look for the key that EHOS takes in the recovery kit, and
+  in the Secret that the role used before. If you find it, restore it, and restart the role. The
+  [installation guide](https://github.com/EmpoweredHouse/eh-os/blob/main/docs/INSTALLING.md#back-up-the-pseudonym-key-of-the-role-ei)
+  says how. Nothing then changes for the recipients. If the role has that key again, do not accept the
+  offered one, also if another person restored the key. The command shows the offered key until a
+  recipient reads again.
+- **A person replaced the key on purpose, for example because it leaked, or the key that EHOS takes is
+  lost.** Run `ehosctl ei-recipients pseudonym-key accept FINGERPRINT`.
+
+**`accept` gives each recipient a new pseudonym for each person.** Each recipient must then read every
+view again from the start, so tell its owner. It cannot connect the new pseudonyms to the old ones.
+You cannot undo this, and EHOS does not take the replaced key again. `ehosctl` asks first. Give `--yes`
+to accept without a question.
+
+After `accept`, copy the new key to the recovery kit, from the Secret that the role uses now. The
+fingerprint is not the key. Then make sure that the copy has the fingerprint that EHOS takes. The
+Secret can have another key, for example because a person restored the replaced one. The
+[installation guide](https://github.com/EmpoweredHouse/eh-os/blob/main/docs/INSTALLING.md#back-up-the-pseudonym-key-of-the-role-ei)
+says how to print the fingerprint of a copy.
+
+EHOS does not take a key that it replaced before. If the role offers such a key:
+
+1. If the Secret of the role holds it, restore the key that EHOS takes.
+2. Restart the role. A pod can still run with the replaced key.
+3. If the key that EHOS takes is lost, give the role a new key, restart the role, and let a recipient
+   read. Then accept the new key.
+
+The command shows the offered key until a recipient reads again.
 
 ## JSON
 
 - `ehosctl ei-recipients --json` gives `recipients`, each as EHOS gives it: `id`, `name`,
-  `clientId`, `address`, `pseudonymGeneration` and `keys`. Each key has a `kid`, `notAfter` and
-  `addedAt`.
+  `clientId`, `address`, `pseudonymGeneration`, `lastEnd` and `keys`. Each key has a `kid`, `notAfter`
+  and `addedAt`. `lastEnd` is the latest end of each key that the recipient ever had.
 - `add --json` and `keys add --json` give the `recipient`, the `kid`, `notAfter` and `roleAddress`.
   `secrets` gives the place of the key file. No field gives the private key.
 - `remove --json` gives the recipient as it was, and `keys remove --json` gives the key.
+- `ehosctl ei-exports --json` gives `exports`, each with its `environment`, `application`,
+  `deployment`, `version`, `state`, `reasons`, `views` and `notExported`. If `state` is `exported`,
+  the business description of the application leaves too. No field names it.
+- `pseudonym-key --json` and `accept --json` give `pinned`, `pinnedAt`, `offered`, `offeredAt` and
+  `acceptable`. If the role offered another key, `pseudonym-key --json` also gives `warnings`, which say
+  what to do. Read them before a script accepts a key. The `warnings` of `accept --json` first say what
+  changes for the recipients, and then what to copy to the recovery kit.
 
 ## Next steps
 

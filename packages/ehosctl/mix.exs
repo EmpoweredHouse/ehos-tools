@@ -181,6 +181,8 @@ defmodule Ehosctl.MixProject do
           Ehosctl.Domains,
           Ehosctl.AssistantClients,
           Ehosctl.EiRecipients,
+          Ehosctl.EiPseudonymKey,
+          Ehosctl.EiExports,
           Ehosctl.Versions,
           Ehosctl.License,
           Ehosctl.SecondFactor,
