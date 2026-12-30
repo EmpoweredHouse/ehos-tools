@@ -67,7 +67,7 @@ defmodule Ehosctl.Local.Upgrade do
 
     with {:ok, _docker} <- Local.Docker.check(opts),
          :ok <- Local.server_free(opts),
-         :ok <- present(Local.presence(opts)),
+         :ok <- Local.present(opts),
          :ok <- Local.warn_definition(opts),
          {:ok, what} <- Start.what_runs(opts),
          {:ok, running} <- running(what.running),
@@ -78,17 +78,6 @@ defmodule Ehosctl.Local.Upgrade do
       upgrade(move, running, wanted, parsed, opts)
     end
   end
-
-  defp present(:present), do: :ok
-  defp present({:error, _kind, _message} = error), do: error
-
-  defp present(:absent),
-    do:
-      {:error, :failed,
-       Failure.new("There is no EHOS on this computer.",
-         advice: "Start one with:",
-         to_do: ["ehosctl local up"]
-       )}
 
   defp running(%{"version" => _version} = running), do: {:ok, running}
 
@@ -129,8 +118,7 @@ defmodule Ehosctl.Local.Upgrade do
           "is no version. ehosctl changed nothing."
       )
 
-  defp stopped?(%{status: status}), do: status in Start.stopped_statuses()
-  defp stopped?(_none), do: false
+  defp stopped?(last), do: EhosPlatform.Install.stopped?(last)
 
   defp earlier(from, to),
     do:

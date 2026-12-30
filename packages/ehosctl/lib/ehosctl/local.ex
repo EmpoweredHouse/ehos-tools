@@ -94,6 +94,24 @@ defmodule Ehosctl.Local do
   def install(opts), do: Keyword.get(opts, :install, EhosPlatform.Install)
 
   @doc """
+  `:ok` when the cluster is there, as `presence/1` says, for a command that needs it: none is
+  refused with `ehosctl local up`, and a cluster `presence/1` could not see is its refusal.
+  """
+  @spec present(keyword()) :: :ok | {:error, :failed | :invalid, Ehosctl.Failure.message()}
+  def present(opts), do: opts |> presence() |> present_of()
+
+  defp present_of(:present), do: :ok
+  defp present_of({:error, _kind, _message} = error), do: error
+
+  defp present_of(:absent),
+    do:
+      {:error, :failed,
+       Ehosctl.Failure.new("There is no EHOS on this computer.",
+         advice: "Start one with:",
+         to_do: ["ehosctl local up"]
+       )}
+
+  @doc """
   Whether k3d lists the cluster: `:present`, `:absent`, or why it could not say. Without mise or
   the pinned k3d, which only `ehosctl local up` installs, Docker says whether a container of the
   cluster is there: none is `:absent`, and one is refused with the command that installs k3d

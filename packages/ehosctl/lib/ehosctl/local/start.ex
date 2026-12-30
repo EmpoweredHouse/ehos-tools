@@ -53,24 +53,13 @@ defmodule Ehosctl.Local.Start do
 
     with {:ok, _docker} <- Docker.check(opts),
          :ok <- Local.server_free(opts),
-         :ok <- present(Local.presence(opts)),
+         :ok <- Local.present(opts),
          :ok <- Local.warn_definition(opts),
          {:ok, started} <- started(opts),
          {:ok, what} <- what_runs(opts) do
       what |> after_start(started, parsed, opts) |> result()
     end
   end
-
-  defp present(:present), do: :ok
-  defp present({:error, _kind, _message} = error), do: error
-
-  defp present(:absent),
-    do:
-      {:error, :failed,
-       Ehosctl.Failure.new("There is no EHOS on this computer.",
-         advice: "Start one with:",
-         to_do: ["ehosctl local up"]
-       )}
 
   defp after_start(%{running: %{}} = what, started, parsed, opts),
     do: finished(what, started, parsed, opts)
@@ -132,15 +121,6 @@ defmodule Ehosctl.Local.Start do
     end
   end
 
-  @stopped ["failed", "pending-install", "pending-upgrade", "pending-rollback"]
-
-  @doc """
-  The statuses of Helm's last revision that say a change stopped, or failed, after its EHOS may
-  have migrated the database.
-  """
-  @spec stopped_statuses() :: [String.t()]
-  def stopped_statuses, do: @stopped
-
   @doc """
   The outcome for `what`, as `what_runs/1` reads it, once the cluster `started`. Where Helm's last
   revision stopped or failed, as after an upgrade that was killed, its release is installed again,
@@ -162,14 +142,16 @@ defmodule Ehosctl.Local.Start do
          do: finished_with(stopped, what.running, started, {parsed, opts})
   end
 
-  defp stopped(%{status: status}, opts) when status in @stopped do
+  defp stopped(last, opts) do
+    if EhosPlatform.Install.stopped?(last), do: stopped_release(opts), else: {:ok, nil}
+  end
+
+  defp stopped_release(opts) do
     case Local.install(opts).stopped_release(Local.platform_options(opts)) do
       {:ok, stopped} -> {:ok, stopped}
       {:error, message} -> {:error, :failed, PlatformReport.failure(message)}
     end
   end
-
-  defp stopped(_none, _opts), do: {:ok, nil}
 
   defp finished_with(nil, running, started, {parsed, opts}),
     do: repaired_when_moved(running, started, parsed, opts)

@@ -2056,6 +2056,21 @@ defmodule EhosPlatform.Install do
     with {:ok, read} <- deployed(opts), do: stopped_of(read.last, read)
   end
 
+  @doc """
+  Whether a revision, as `t:what_runs/0`'s `:last` gives it, is one whose release
+  `stopped_release/1` reads: a pending or failed one. A caller asks it before that read.
+
+      iex> EhosPlatform.Install.stopped?(%{revision: 3, status: "pending-upgrade"})
+      true
+      iex> EhosPlatform.Install.stopped?(%{revision: 3, status: "deployed"})
+      false
+      iex> EhosPlatform.Install.stopped?(nil)
+      false
+  """
+  @spec stopped?(%{status: String.t()} | nil) :: boolean()
+  def stopped?(%{status: status}), do: status in ["failed" | @pending]
+  def stopped?(_none), do: false
+
   defp stopped_of(%{status: status, revision: revision}, read)
        when status in ["failed" | @pending] do
     with {:ok, values} <-

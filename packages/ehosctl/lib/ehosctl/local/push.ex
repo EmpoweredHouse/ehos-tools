@@ -66,7 +66,7 @@ defmodule Ehosctl.Local.Push do
 
     with {:ok, name} <- named(parsed.options[:name], image),
          {:ok, _docker} <- Local.Docker.check(opts),
-         :ok <- present(Local.presence(opts)),
+         :ok <- Local.present(opts),
          {:ok, pushed} <- pushed(name, image, opts) do
       {:ok,
        %{text: text(name, pushed), json: %{reference: pushed.reference, digest: pushed.digest}}}
@@ -114,17 +114,6 @@ defmodule Ehosctl.Local.Push do
            advice: "Give the name with --name, such as --name shop."
          )}
   end
-
-  defp present(:present), do: :ok
-  defp present({:error, _kind, _message} = error), do: error
-
-  defp present(:absent),
-    do:
-      {:error, :failed,
-       Failure.new("There is no EHOS on this computer.",
-         advice: "Start one with:",
-         to_do: ["ehosctl local up"]
-       )}
 
   defp pushed(name, image, opts) do
     case Local.k3d(opts).push(
