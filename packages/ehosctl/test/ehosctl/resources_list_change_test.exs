@@ -144,6 +144,20 @@ defmodule Ehosctl.ResourcesListChangeTest do
       refute_received {:server, _opts}
     end
 
+    # ehos-tools#1812: dropped, EHOS would start on the new, empty database its chart makes.
+    test "refuses a governance database of the installation's own, and writes nothing", %{
+      opts: opts
+    } do
+      runs([listed("audit"), listed("ledger")], ["governance.database.secretName"])
+
+      assert {2, "",
+              "ehosctl: The Helm release ehos sets up EHOS's database with values that " <> _} =
+               ehosctl(~w(resources mark-gone ledger --installation acme --yes), opts)
+
+      refute_received {:render, _opts}
+      refute_received {:server, _opts}
+    end
+
     test "asks before it writes, and writes nothing without a yes", %{opts: opts} do
       stub(Ehosctl.TerminalMock, :input_terminal?, fn -> true end)
       stub(Ehosctl.TerminalMock, :gets, fn _question -> "n\n" end)
@@ -327,7 +341,7 @@ defmodule Ehosctl.ResourcesListChangeTest do
   end
 
   # What runs on acme: EHOS 0.30.0 listing `external`.
-  defp runs(external),
+  defp runs(external, own_database \\ []),
     do:
       Process.put(
         {Platform, :installed},
@@ -349,6 +363,7 @@ defmodule Ehosctl.ResourcesListChangeTest do
            github_app_owner: nil,
            second_factor_key_secret: nil,
            own_secrets: %{},
+           own_database: own_database,
            warnings: [],
            failed_seal: nil,
            removed: nil,

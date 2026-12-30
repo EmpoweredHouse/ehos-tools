@@ -1,0 +1,8 @@
+project: ehos_platform
+kind: Added
+body: |-
+    `EhosPlatform.Install.installed/1` gives `:own_database`, the names of the chart's values by which the deployed revision has a governance database, or a Secret for one, of its own. `server/1` does not keep these values, so a caller refuses such an installation first.
+time: 2026-12-29T21:48:51.638373+01:00
+custom:
+    Breaking: "No"
+    Issue: EmpoweredHouse/ehos-tools#1812
