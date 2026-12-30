@@ -175,7 +175,7 @@ defmodule Review.EhOsTest do
       # Compiled first, so that the gate starts its program well before the timeout.
       :ok = Review.CheckoutImpl.gate(main, "pass")
 
-      assert Review.CheckoutImpl.gate(main, "hang", 3_000) == {:error, :timeout}
+      assert Review.CheckoutImpl.gate(main, "hang", 3_000, System.get_env()) == {:error, :timeout}
 
       child = main |> Path.join("child.pid") |> File.read!() |> String.trim()
       assert gone?(child)
@@ -186,7 +186,54 @@ defmodule Review.EhOsTest do
       :ok = Review.CheckoutImpl.gate(main, "pass")
 
       # A line every 100 ms: a wait that starts again with each message would never end.
-      assert Review.CheckoutImpl.gate(main, "trickle", 5_000) == {:error, :timeout}
+      assert Review.CheckoutImpl.gate(main, "trickle", 5_000, System.get_env()) ==
+               {:error, :timeout}
+    end
+
+    # What asdf leaves in a run it started: the versions it chose, then its shims.
+    test "runs the gate through the shims, not with the Elixir of this run", %{tmp_dir: tmp_dir} do
+      main = fake_eh_os!(tmp_dir)
+      shims = shims!(tmp_dir, "#!/bin/sh\nexit 7\n")
+      elixir = Path.expand("../../bin", :code.lib_dir(:elixir))
+      erlang = Path.join(:code.root_dir(), "bin")
+      path = Enum.join([erlang, elixir, shims, System.get_env("PATH")], ":")
+
+      assert Review.CheckoutImpl.gate(main, "pass", 30_000, %{"PATH" => path}) ==
+               {:error, {:exit, 7}}
+    end
+
+    test "takes the versions of this run out, and the homes asdf set in them", %{tmp_dir: tmp_dir} do
+      shims = shims!(tmp_dir, "")
+      # asdf's own plugin for Elixir has such a directory, whose `mix` cannot be run.
+      plugin = Path.join(tmp_dir, "plugin/shims")
+      File.mkdir_p!(plugin)
+      File.write!(Path.join(plugin, "mix"), "")
+
+      variables = %{
+        "PATH" => "/i/erlang/1/bin:/i/elixir/1/bin:#{plugin}:#{shims}:/i/elixir/10/bin:/usr/bin",
+        "MIX_HOME" => "/i/elixir/1/.mix",
+        "MIX_ARCHIVES" => "/home/me/archives"
+      }
+
+      assert Review.CheckoutImpl.toolchain(variables, ["/i/erlang/1", "/i/elixir/1"]) == [
+               "-u",
+               "MIX_HOME",
+               "PATH=#{plugin}:#{shims}:/i/elixir/10/bin:/usr/bin"
+             ]
+    end
+
+    test "leaves the environment as it is when no shim would choose the version", %{
+      tmp_dir: tmp_dir
+    } do
+      other = Path.join(tmp_dir, "bin")
+      File.mkdir_p!(other)
+      File.write!(Path.join(other, "mix"), "")
+      File.chmod!(Path.join(other, "mix"), 0o755)
+
+      for rest <- ["/nowhere", other] do
+        variables = %{"PATH" => "/i/elixir/1/bin:#{rest}", "MIX_HOME" => "/i/elixir/1/.mix"}
+        assert Review.CheckoutImpl.toolchain(variables, ["/i/elixir/1"]) == []
+      end
     end
 
     test "fails to run a gate in a directory that is not there", %{tmp_dir: tmp_dir} do
@@ -227,6 +274,15 @@ defmodule Review.EhOsTest do
     """)
 
     main
+  end
+
+  # A directory of shims, as asdf and mise have, whose `mix` is `script`.
+  defp shims!(tmp_dir, script) do
+    shims = Path.join(tmp_dir, "shims")
+    File.mkdir_p!(shims)
+    File.write!(Path.join(shims, "mix"), script)
+    File.chmod!(Path.join(shims, "mix"), 0o755)
+    shims
   end
 
   # Whether the process `pid` has exited, within a second: a killed child is an orphan until

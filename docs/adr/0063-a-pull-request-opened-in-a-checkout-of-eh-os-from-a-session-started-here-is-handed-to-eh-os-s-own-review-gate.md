@@ -67,7 +67,10 @@ checkout of ehos-tools, and every check of this gate still runs.
   (`git worktree list`), and requires its `origin` to be EmpoweredHouse/eh-os and
   `tools/ehos_dev/mix.exs` to be there. It then runs `mix ehos.review gate` from that tree's root,
   as eh-os's own hook does: the input goes in a file only the user reads, `MIX_*` is unset, and
-  it waits 60 seconds. Any other repository is refused.
+  it waits 60 seconds. Where asdf or mise starts `mix` through its shims, eh-os's gate runs with
+  the Elixir and Erlang that eh-os pins
+  ([#1964](https://github.com/EmpoweredHouse/ehos-tools/issues/1964)). Any other repository is
+  refused.
 - Only the verdict passes. eh-os's output is dropped, and a refusal says where to run
   `mix ehos.review check` and `mix ehos.review plugins` to see why.
 
