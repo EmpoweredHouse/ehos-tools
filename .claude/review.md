@@ -79,6 +79,10 @@ of one provider this machine can reach, as #1475 did on Oracle Cloud:
 A GitHub issue labelled `follow-up`, naming the pull request that found it. The
 `ehos-dev:triage-follow-ups` skill works through the open ones.
 
+A finding that may be a security one is never an issue, and the pull request does not name it: it
+goes through the private vulnerability report, as `SECURITY.md` says, and the session tells the
+user. In doubt, ask the user (`CONTRIBUTING.md`, "From an issue to `main`").
+
 ## The pull request
 
 The `ehos-dev:pull-request` skill writes the description and opens the pull request. This section
