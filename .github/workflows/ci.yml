@@ -623,13 +623,19 @@ jobs:
           # rate limit. On this step only, as `e2e` does for `init`.
           MISE_GITHUB_TOKEN: ${{ github.token }}
         run: ehosctl local up --yes --email ci@ehos-tools.invalid
+      # Every port a container of ehos-local publishes, the Kubernetes API's among them, and what
+      # listens on 443 and 5111.
       - name: The ports are bound to this computer alone
         run: |
-          sudo ss -ltnH '( sport = :443 or sport = :5111 )' | tee "$RUNNER_TEMP/ports"
+          docker ps --filter name=k3d-ehos-local --format '{{.Ports}}' | tr ',' '\n' | grep -- '->' | sed 's/^ *//' | tee "$RUNNER_TEMP/published"
+          grep --quiet -- '->6443/tcp' "$RUNNER_TEMP/published"
+          sudo ss -ltnH '( sport = :443 or sport = :5111 )' | awk '{print $4}' | tee "$RUNNER_TEMP/ports"
           test -s "$RUNNER_TEMP/ports"
-          if awk '{print $4}' "$RUNNER_TEMP/ports" | grep -vE '^(127\.0\.0\.1|\[::1\]):'; then
+          if grep -vE '^(127\.0\.0\.1|\[::1\]):' "$RUNNER_TEMP/published" "$RUNNER_TEMP/ports"; then
             echo "::error::A port of ehos-local is bound beyond this computer."; exit 1
           fi
+      - name: ~/.kube/config is as it was after up
+        run: sha256sum --check "$RUNNER_TEMP/kubeconfig.sha256"
       - name: EHOS answers at https://ehos.localhost
         run: curl --fail --silent --show-error --cacert ~/.ehos/local/ca.crt "$URL/.well-known/openid-configuration" > /dev/null
       # Read with the node's own kubectl, which k3s carries. A token hides in base64 twice in a
@@ -728,6 +734,12 @@ jobs:
             ls -la ~/.ehos/local; echo "::error::~/.ehos/local is left after down."; exit 1
           fi
           sha256sum --check "$RUNNER_TEMP/kubeconfig.sha256"
+      - name: What ran when a step failed
+        if: failure()
+        run: |
+          docker ps --all --filter name=k3d-ehos-local
+          docker exec k3d-ehos-local-server-0 kubectl get pods --all-namespaces || true
+          docker exec k3d-ehos-local-server-0 kubectl get deployments --all-namespaces || true
       # `down` names the images it leaves; each must be one Docker holds, or its command fails.
       - name: The images down names are Docker's
         run: |
