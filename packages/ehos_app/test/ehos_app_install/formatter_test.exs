@@ -42,6 +42,19 @@ defmodule Mix.Tasks.EhosApp.InstallTest.Formatter do
       assert notices_about(upgrade, "mix format") == [@notice]
     end
 
+    test "formats no other file of the developer's on that upgrade" do
+      unformatted = "defmodule Test.Own do\r\n  def own( a,b ), do: {a,b}\r\nend\r\n"
+
+      upgrade =
+        installed()
+        |> replace_file(@path, @own)
+        |> with_file("lib/test/own.ex", unformatted)
+        |> install_on()
+
+      assert :ehos_contract in formatter(upgrade)[:import_deps]
+      assert content(upgrade, "lib/test/own.ex") == unformatted
+    end
+
     test "changes nothing on a second run, and says nothing" do
       again = install_on(installed())
 

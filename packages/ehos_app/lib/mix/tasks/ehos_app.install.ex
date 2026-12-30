@@ -2405,8 +2405,22 @@ if Code.ensure_loaded?(Igniter) do
         do: contract_words(igniter),
         else:
           igniter
-          |> Igniter.Project.Formatter.import_dep(:ehos_contract)
+          |> import_contract()
           |> contract_words_imported(generated?)
+    end
+
+    # Igniter formats every file it has read when it changes `.formatter.exs`, the developer's
+    # included. So only that file, and a warning about it, are taken from what it answers.
+    defp import_contract(igniter) do
+      imported = Igniter.Project.Formatter.import_dep(igniter, :ehos_contract)
+      formatter = Rewrite.source!(imported.rewrite, ".formatter.exs")
+
+      rewrite =
+        if Rewrite.has_source?(igniter.rewrite, ".formatter.exs"),
+          do: Rewrite.update!(igniter.rewrite, formatter),
+          else: Rewrite.put!(igniter.rewrite, formatter)
+
+      %{igniter | rewrite: rewrite, warnings: imported.warnings}
     end
 
     # Igniter adds to a literal list alone. On any other form it leaves the file as it is and warns
