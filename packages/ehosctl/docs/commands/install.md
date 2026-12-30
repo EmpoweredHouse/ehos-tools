@@ -297,7 +297,7 @@ includes a value that a person set with Helm.
 
 A system outside the installation, such as Empowered Intelligence, can read what production
 applications export. Such a system is a recipient, and it reads through the role `ei` of EHOS. EHOS
-runs the role only after you turn it on. The role needs EHOS 0.51.0 or later, and adds 2 pods to the
+runs the role only after you turn it on. The role needs EHOS 0.52.0 or later, and adds 2 pods to the
 cluster.
 
 Production data then leaves the installation. Before you turn the role on, make sure that the data
@@ -539,7 +539,7 @@ release, in its last deployed revision.
 - If another version runs, `install` refuses. Run `ehosctl upgrade` to move to another version.
 - If the same version runs, but its release now names other digests, `install` refuses.
 - If EHOS has a GitHub App, `install` refuses an EHOS before 0.40.0, which cannot use it.
-- `install` refuses `--ei` and `--no-ei` for an EHOS before 0.51.0, which has no role `ei`.
+- `install` refuses `--ei` and `--no-ei` for an EHOS before 0.52.0, which has no role `ei`.
 - If EHOS was installed with `mix ehos.install`, `install` cannot read its version and refuses. Run
   `ehosctl upgrade` to move it to a release.
 - If a later revision is still pending, an install or upgrade runs or stopped before it ended.

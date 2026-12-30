@@ -496,14 +496,14 @@ defmodule Ehosctl.ResourcesAddDatabaseTest do
       argv: argv,
       github: github
     } do
-      FakeGitHub.releases(github, "EmpoweredHouse/eh-os", [release(@image, @chart, "0.51.0")])
+      FakeGitHub.releases(github, "EmpoweredHouse/eh-os", [release(@image, @chart, "0.52.0")])
 
       own = %{
         "ei.pseudonymKey.existingSecret" => "office-pseudonyms",
         "ei.cursorKey.existingSecret" => "office-cursors"
       }
 
-      runs(%{running: %{@running | "version" => "0.51.0"}, ei: true, own_secrets: own})
+      runs(%{running: %{@running | "version" => "0.52.0"}, ei: true, own_secrets: own})
 
       mock_secret_created()
 
@@ -518,17 +518,17 @@ defmodule Ehosctl.ResourcesAddDatabaseTest do
       argv: argv,
       github: github
     } do
-      FakeGitHub.releases(github, "EmpoweredHouse/eh-os", [release(@image, @chart, "0.51.0")])
+      FakeGitHub.releases(github, "EmpoweredHouse/eh-os", [release(@image, @chart, "0.52.0")])
       last = %{revision: 5, status: "failed", description: "context deadline exceeded"}
 
       for {version, command} <- [
-            {"0.51.0", "ehosctl install --installation acme --version 0.51.0 --no-ei"},
-            {nil, "ehosctl install --installation acme --version 0.51.0 --no-ei"},
+            {"0.52.0", "ehosctl install --installation acme --version 0.52.0 --no-ei"},
+            {nil, "ehosctl install --installation acme --version 0.52.0 --no-ei"},
             # An older EHOS can fail on a database that this one changed.
-            {"0.52.0", "ehosctl upgrade --installation acme --to 0.52.0 --no-ei"}
+            {"0.53.0", "ehosctl upgrade --installation acme --to 0.53.0 --no-ei"}
           ] do
         runs(%{
-          running: %{@running | "version" => "0.51.0"},
+          running: %{@running | "version" => "0.52.0"},
           revision: 4,
           ei: true,
           failed_ei: 5,
