@@ -1,6 +1,11 @@
 project: ehosctl
 kind: Changed
-body: 'The installation `local` is never the current installation: a command reaches it only through `--installation local`, `EHOSCTL_INSTALLATION` or the link of a project. `ehosctl login` proposes the name `local` only for `https://ehos.localhost`, and `localhost` for any other address on your computer. If `local` was your current installation, add `--installation local` to your commands, or run `ehosctl installations use` with another installation.'
+body: |-
+    The installation `local` is never the current installation: a command reaches it only through
+    `--installation local`, `EHOSCTL_INSTALLATION` or the link of a project. `ehosctl login`
+    proposes the name `local` only for `https://ehos.localhost`, and `localhost` for any other
+    address on your computer. If `local` was your current installation, add `--installation local`
+    to your commands, or run `ehosctl installations use` with another installation.
 time: 2026-12-30T08:06:24.9118+01:00
 custom:
     Breaking: "Yes"
