@@ -2,7 +2,7 @@ project: ehos_release
 kind: Fixed
 body: |-
     `ehos-release-tag.yml` opens the issue that says why a release was not tagged also when its `tag` job reaches its time limit. Before, the issue opened when the job failed, but not when the time limit ended it: the release could stay without a tag, and nothing said so.
-time: 2026-12-30T20:00:00.000000+01:00
+time: 2026-12-30T19:19:43.000000+01:00
 custom:
     Breaking: "No"
     Issue: EmpoweredHouse/ehos-tools#1966
