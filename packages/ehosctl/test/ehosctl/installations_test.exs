@@ -11,9 +11,9 @@ defmodule Ehosctl.InstallationsTest do
     :ok =
       Config.write(
         %Config{
-          current: "local",
+          current: "localhost",
           installations: %{
-            "local" => %{"url" => "http://ehos.localhost"},
+            "localhost" => %{"url" => "http://ehos.localhost"},
             "staging" => %{"url" => "https://ehos.staging.example.com", "ca" => "pem"}
           }
         },
@@ -26,9 +26,9 @@ defmodule Ehosctl.InstallationsTest do
       {0, stdout, ""} = ehosctl(["installations", "list"], config_dir: dir)
 
       assert stdout == """
-             CURRENT  NAME     URL                               CA
-             *        local    http://ehos.localhost             system
-                      staging  https://ehos.staging.example.com  own
+             CURRENT  NAME       URL                               CA
+             *        localhost  http://ehos.localhost             system
+                      staging    https://ehos.staging.example.com  own
              """
     end
 
@@ -36,10 +36,10 @@ defmodule Ehosctl.InstallationsTest do
       {0, stdout, ""} = ehosctl(["installations", "list", "--json"], config_dir: dir)
 
       assert JSON.decode!(stdout) == %{
-               "current" => "local",
+               "current" => "localhost",
                "installations" => [
                  %{
-                   "name" => "local",
+                   "name" => "localhost",
                    "url" => "http://ehos.localhost",
                    "current" => true,
                    "ca" => false
@@ -91,7 +91,7 @@ defmodule Ehosctl.InstallationsTest do
                 %Config{
                   current: "staging",
                   installations: %{
-                    "local" => %{"url" => "http://ehos.localhost"},
+                    "localhost" => %{"url" => "http://ehos.localhost"},
                     "staging" => %{"url" => "https://ehos.staging.example.com", "ca" => "pem"}
                   }
                 }}
@@ -126,9 +126,9 @@ defmodule Ehosctl.InstallationsTest do
 
       stub(Ehosctl.HereMock, :here, fn -> %{project: "github.com/acme/shop", application: nil} end)
 
-      assert ehosctl(["installations", "use", "local"], config_dir: dir) ==
+      assert ehosctl(["installations", "use", "localhost"], config_dir: dir) ==
                {0,
-                "✓ local is the current installation.\n  This project is linked to the " <>
+                "✓ localhost is the current installation.\n  This project is linked to the " <>
                   "installation staging, so commands here still use staging. To use the current " <>
                   "installation here, remove the link:\n\nNext:\n  ehosctl unlink\n", ""}
 
@@ -155,13 +155,13 @@ defmodule Ehosctl.InstallationsTest do
   describe "installations remove" do
     test "removes the links to it, and says which", %{tmp_dir: dir} do
       {:ok, config} = Config.read(dir)
-      {:ok, config} = Config.link(config, "github.com/acme/shop", "local")
+      {:ok, config} = Config.link(config, "github.com/acme/shop", "localhost")
       {:ok, config} = Config.link(config, "github.com/acme/notes", "staging")
       :ok = Config.write(config, dir)
 
-      assert ehosctl(["installations", "remove", "local"], config_dir: dir) ==
+      assert ehosctl(["installations", "remove", "localhost"], config_dir: dir) ==
                {0,
-                "✓ ehosctl forgot the installation local.\n  It also removed the link of the " <>
+                "✓ ehosctl forgot the installation localhost.\n  It also removed the link of the " <>
                   "project github.com/acme/shop to it. Commands there use the current " <>
                   "installation.\n", ""}
 
@@ -169,9 +169,14 @@ defmodule Ehosctl.InstallationsTest do
     end
 
     test "forgets one", %{tmp_dir: dir} do
-      {0, stdout, ""} = ehosctl(["installations", "remove", "local", "--json"], config_dir: dir)
+      {0, stdout, ""} =
+        ehosctl(["installations", "remove", "localhost", "--json"], config_dir: dir)
 
-      assert JSON.decode!(stdout) == %{"removed" => "local", "current" => nil, "unlinked" => []}
+      assert JSON.decode!(stdout) == %{
+               "removed" => "localhost",
+               "current" => nil,
+               "unlinked" => []
+             }
 
       assert Config.read(dir) ==
                {:ok,
@@ -186,8 +191,8 @@ defmodule Ehosctl.InstallationsTest do
     test "keeps an installation another command added while it waited", %{tmp_dir: dir} do
       holder = change_config_while_locked(dir, fn -> with_dev(dir) end)
 
-      assert ehosctl(["installations", "remove", "local"], config_dir: dir) ==
-               {0, "✓ ehosctl forgot the installation local.\n", ""}
+      assert ehosctl(["installations", "remove", "localhost"], config_dir: dir) ==
+               {0, "✓ ehosctl forgot the installation localhost.\n", ""}
 
       assert Task.await(holder) == :ok
       {:ok, config} = Config.read(dir)

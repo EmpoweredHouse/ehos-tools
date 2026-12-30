@@ -626,8 +626,8 @@ defmodule Ehosctl.RoleBindingsTest do
                    "refusal" =>
                      "#{provider.issuer} did not answer. EHOS possibly made the change. " <>
                        "See whether it did before you run the command again: " <>
-                       "`ehosctl role-bindings list --installation local`.",
-                   "what_to_do" => ["ehosctl role-bindings list --installation local"]
+                       "`ehosctl role-bindings list --installation localhost`.",
+                   "what_to_do" => ["ehosctl role-bindings list --installation localhost"]
                  }
                ],
                "not_asked" => []
@@ -1230,7 +1230,7 @@ defmodule Ehosctl.RoleBindingsTest do
 
   # At a terminal, which installation is said first.
   defp installation(provider),
-    do: "Installation: local (#{provider.issuer}), the current installation\n\n"
+    do: "Installation: localhost (#{provider.issuer}), the current installation\n\n"
 
   defp asked(role),
     do:
@@ -1267,7 +1267,7 @@ defmodule Ehosctl.RoleBindingsTest do
     do:
       {1, "",
        "ehosctl: #{provider.issuer} answered with something ehosctl cannot read. It answered " <>
-         "that something was done, but not as what was asked.\nWhat to do:\n  See what was done:\n  ehosctl role-bindings list --installation local\n"}
+         "that something was done, but not as what was asked.\nWhat to do:\n  See what was done:\n  ehosctl role-bindings list --installation localhost\n"}
 
   # What `bind` says of a role binding `what`, with its id.
   defp bound_said(what), do: "✓ Bound #{what}.\n  Role binding   #{@binding}\n"

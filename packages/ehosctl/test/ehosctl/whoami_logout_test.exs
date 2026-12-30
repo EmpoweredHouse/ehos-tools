@@ -13,14 +13,14 @@ defmodule Ehosctl.WhoamiLogoutTest do
 
       assert ehosctl(["whoami"], opts) ==
                {0,
-                "✓ You are grace@example.com, signed in to local.\n" <>
+                "✓ You are grace@example.com, signed in to localhost.\n" <>
                   "  Address   #{provider.issuer}\n  Until     31 October 2026, 12:00 UTC\n", ""}
 
       {0, stdout, ""} = ehosctl(["whoami", "--json"], opts)
 
       # Three days unrenewed comes before seven days from the sign-in.
       assert JSON.decode!(stdout) == %{
-               "installation" => "local",
+               "installation" => "localhost",
                "url" => provider.issuer,
                "subject" => "0b9f6c1e-person",
                "email" => "grace@example.com",
@@ -36,7 +36,7 @@ defmodule Ehosctl.WhoamiLogoutTest do
 
       assert ehosctl(["whoami"], opts) ==
                {0,
-                "✓ You are 0b9f6c1e-person, signed in to local.\n" <>
+                "✓ You are 0b9f6c1e-person, signed in to localhost.\n" <>
                   "  Address   #{provider.issuer}\n  Until     31 October 2026, 12:00 UTC\n", ""}
     end
 
@@ -47,34 +47,34 @@ defmodule Ehosctl.WhoamiLogoutTest do
 
       assert ehosctl(["whoami"], opts) ==
                {4, "",
-                "ehosctl: Your sign-in to local has expired.\nWhat to do:\n  ehosctl login --installation local\n"}
+                "ehosctl: Your sign-in to localhost has expired.\nWhat to do:\n  ehosctl login --installation localhost\n"}
     end
 
     test "a sign-in unrenewed for three days has expired", %{provider: provider, opts: opts} do
       stub_now(@now)
       login!(provider, opts)
-      {:ok, session} = TokenStore.read(opts[:state_dir], "local")
+      {:ok, session} = TokenStore.read(opts[:state_dir], "localhost")
       renewed_at = DateTime.add(@now, -3 * 86_400 - 1)
-      :ok = TokenStore.write(opts[:state_dir], "local", %{session | renewed_at: renewed_at})
+      :ok = TokenStore.write(opts[:state_dir], "localhost", %{session | renewed_at: renewed_at})
 
       assert ehosctl(["whoami"], opts) ==
                {4, "",
-                "ehosctl: Your sign-in to local has expired.\nWhat to do:\n  ehosctl login --installation local\n"}
+                "ehosctl: Your sign-in to localhost has expired.\nWhat to do:\n  ehosctl login --installation localhost\n"}
     end
 
     test "with no sign-in, says to sign in", %{opts: opts} do
       :ok =
         Config.write(
           %Config{
-            current: "local",
-            installations: %{"local" => %{"url" => "https://localhost:1"}}
+            current: "localhost",
+            installations: %{"localhost" => %{"url" => "https://localhost:1"}}
           },
           opts[:config_dir]
         )
 
       assert ehosctl(["whoami"], opts) ==
                {4, "",
-                "ehosctl: You are not signed in to local.\nWhat to do:\n  ehosctl login --installation local\n"}
+                "ehosctl: You are not signed in to localhost.\nWhat to do:\n  ehosctl login --installation localhost\n"}
     end
   end
 
@@ -87,7 +87,7 @@ defmodule Ehosctl.WhoamiLogoutTest do
       [{_name, _url, refresh_token}] = FakeKeychain.items(opts[:state_dir])
 
       assert ehosctl(["logout"], opts) ==
-               {0, "✓ Signed out of local.\n  Address   #{provider.issuer}\n", ""}
+               {0, "✓ Signed out of localhost.\n  Address   #{provider.issuer}\n", ""}
 
       assert FakeProvider.calls(provider, :revoke) == [
                %{endpoint: provider.issuer <> "/oauth/revoke", token: refresh_token}
@@ -101,13 +101,13 @@ defmodule Ehosctl.WhoamiLogoutTest do
       assert Config.read(opts[:config_dir]) ==
                {:ok,
                 %Config{
-                  current: "local",
-                  installations: %{"local" => %{"url" => provider.issuer}}
+                  current: "localhost",
+                  installations: %{"localhost" => %{"url" => provider.issuer}}
                 }}
 
       assert ehosctl(["whoami"], opts) ==
                {4, "",
-                "ehosctl: You are not signed in to local.\nWhat to do:\n  ehosctl login --installation local\n"}
+                "ehosctl: You are not signed in to localhost.\nWhat to do:\n  ehosctl login --installation localhost\n"}
     end
 
     test "--json says whether EHOS was told", %{provider: provider, opts: opts} do
@@ -116,7 +116,7 @@ defmodule Ehosctl.WhoamiLogoutTest do
       {0, stdout, ""} = ehosctl(["logout", "--json"], opts)
 
       assert JSON.decode!(stdout) == %{
-               "installation" => "local",
+               "installation" => "localhost",
                "signed_out" => true,
                "revoked" => true
              }
@@ -131,13 +131,16 @@ defmodule Ehosctl.WhoamiLogoutTest do
       # As a login cut short between the sign-in's file and config.json leaves it.
       moved =
         config
-        |> Config.put("local", "https://ehos.example.com")
-        |> Config.put_sign_in("local", nil)
+        |> Config.put("localhost", "https://ehos.example.com")
+        |> Config.put_sign_in("localhost", nil)
 
       :ok = Config.write(moved, opts[:config_dir])
 
       assert ehosctl(["logout"], opts) ==
-               partly_signed_out("https://ehos.example.com", "You are not signed in to local.")
+               partly_signed_out(
+                 "https://ehos.example.com",
+                 "You are not signed in to localhost."
+               )
 
       assert FakeKeychain.items(opts[:state_dir]) == []
       assert File.ls!(opts[:state_dir]) == []
@@ -159,7 +162,7 @@ defmodule Ehosctl.WhoamiLogoutTest do
       {0, stdout, ""} = ehosctl(["logout", "--json"], opts)
 
       assert JSON.decode!(stdout) == %{
-               "installation" => "local",
+               "installation" => "localhost",
                "signed_out" => false,
                "revoked" => false
              }
@@ -202,7 +205,7 @@ defmodule Ehosctl.WhoamiLogoutTest do
   defp partly_signed_out(url, reason),
     do:
       {0,
-       "! Signed out of local on this computer only.\n" <>
+       "! Signed out of localhost on this computer only.\n" <>
          values([{"Address", url}, {"Reason", reason}]) <>
          "  EHOS did not receive the sign-out. EHOS ends the sign-in itself, at the latest 3 " <>
          "days after its last use.\n", ""}

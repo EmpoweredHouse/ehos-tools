@@ -241,7 +241,7 @@ defmodule Ehosctl.PeopleTest do
                {1, "",
                 "ehosctl: No invited or joined person has the email grace@example.com. To show a " <>
                   "disabled person, give their id.\nWhat to do:\n  To see the ids, run:\n" <>
-                  "  ehosctl people list --state disabled --installation local\n"}
+                  "  ehosctl people list --state disabled --installation localhost\n"}
     end
 
     test "an id that is no person's is EHOS's not_found", %{provider: provider, opts: opts} do
@@ -643,7 +643,7 @@ defmodule Ehosctl.PeopleTest do
                   "said that it made the change.\n" <>
                   "What to do:\n" <>
                   "  See the change:\n" <>
-                  "  ehosctl people show 6f1c-ada --installation local\n"}
+                  "  ehosctl people show 6f1c-ada --installation localhost\n"}
     end
 
     test "a gateway's 5xx after a write says it may have been done",
@@ -656,7 +656,7 @@ defmodule Ehosctl.PeopleTest do
                   "possibly made the change.\n" <>
                   "What to do:\n" <>
                   "  See whether it did:\n" <>
-                  "  ehosctl people show 6f1c-ada --installation local\n"}
+                  "  ehosctl people show 6f1c-ada --installation localhost\n"}
 
       # By id, since `people show` finds no disabled person by email.
       FakeProvider.stub_api(provider, "POST", "/api/v1/people/:id/disable", fn _ ->
@@ -669,7 +669,7 @@ defmodule Ehosctl.PeopleTest do
                   "possibly made the change.\n" <>
                   "What to do:\n" <>
                   "  See whether it did:\n" <>
-                  "  ehosctl people show 6f1c-ada --installation local\n"}
+                  "  ehosctl people show 6f1c-ada --installation localhost\n"}
     end
 
     test "an email nobody has is not found", %{opts: opts} do
@@ -677,7 +677,7 @@ defmodule Ehosctl.PeopleTest do
                {1, "",
                 "ehosctl: No person has the email nobody@example.com.\nWhat to do:\n" <>
                   "  Check the email. To see the people, run:\n" <>
-                  "  ehosctl people list --state invited,joined,disabled --installation local\n"}
+                  "  ehosctl people list --state invited,joined,disabled --installation localhost\n"}
     end
 
     test "each refusal exits with its kind's code", %{provider: provider, opts: opts} do
@@ -895,7 +895,7 @@ defmodule Ehosctl.PeopleTest do
                {1, "",
                 "ehosctl: No person has the email nobody@example.com.\nWhat to do:\n" <>
                   "  Check the email. To see the people, run:\n" <>
-                  "  ehosctl people list --state invited,joined,disabled --installation local\n"}
+                  "  ehosctl people list --state invited,joined,disabled --installation localhost\n"}
 
       assert ehosctl(["people", "sign-out", ".."], opts) ==
                {2, "", "ehosctl: .. is not an id. Give the id or the email of the person.\n"}
@@ -1032,7 +1032,7 @@ defmodule Ehosctl.PeopleTest do
                 "✓ Removed the second factors of Ada Lovelace <ada@example.com>.\n" <>
                   "  EHOS signed them out everywhere. They set a new password before they sign " <>
                   "in again. Where EHOS sends no mail, give them a code: `ehosctl people " <>
-                  "mailbox-code 6f1c-ada --for second-factor --installation local`.\n", ""}
+                  "mailbox-code 6f1c-ada --for second-factor --installation localhost`.\n", ""}
 
       assert requests(provider, "DELETE /api/v1/people/6f1c-ada/second-factors") == [
                %{

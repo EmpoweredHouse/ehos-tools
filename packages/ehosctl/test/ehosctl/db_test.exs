@@ -3,10 +3,10 @@ defmodule Ehosctl.DbTest do
 
   alias Ehosctl.TestCA
 
-  @changed_gateway "! local gives a gateway CA with another key than the one ehosctl keeps.\n" <>
+  @changed_gateway "! localhost gives a gateway CA with another key than the one ehosctl keeps.\n" <>
                      "  ehosctl does not trust it, and refuses data sessions that use it. If " <>
                      "your installation's administrator told you that the key changed, and gave " <>
-                     "you its fingerprint, run `ehosctl db trust-ca FINGERPRINT --installation local` with " <>
+                     "you its fingerprint, run `ehosctl db trust-ca FINGERPRINT --installation localhost` with " <>
                      "it.\n"
 
   @now ~U[2026-10-28 12:00:00Z]
@@ -84,7 +84,8 @@ defmodule Ehosctl.DbTest do
 
       {:ok, _read, _written} =
         Config.update(opts[:config_dir], fn config ->
-          {:ok, put_in(config.installations["local"]["data_ca"], %{"certificate" => "not a CA"})}
+          {:ok,
+           put_in(config.installations["localhost"]["data_ca"], %{"certificate" => "not a CA"})}
         end)
 
       {code, stdout, stderr} = ehosctl(["login"], opts)
@@ -93,10 +94,10 @@ defmodule Ehosctl.DbTest do
 
       assert String.ends_with?(
                stderr,
-               "! ehosctl could not read the data CA and the gateway CA of local.\n" <>
+               "! ehosctl could not read the data CA and the gateway CA of localhost.\n" <>
                  "  A data session needs them. Reading them failed: The data CA that ehosctl " <>
-                 "keeps for local in config.json is not a CA it can read. Remove \"data_ca\" " <>
-                 "from it, then sign in again: `ehosctl login --installation local`.\n"
+                 "keeps for localhost in config.json is not a CA it can read. Remove \"data_ca\" " <>
+                 "from it, then sign in again: `ehosctl login --installation localhost`.\n"
              )
     end
 
@@ -122,10 +123,10 @@ defmodule Ehosctl.DbTest do
 
       assert String.ends_with?(
                stderr,
-               "! ehosctl read the data CA and the gateway CA of local, but could not keep them.\n" <>
+               "! ehosctl read the data CA and the gateway CA of localhost, but could not keep them.\n" <>
                  "  A data session needs them. Keeping them in config.json failed: " <>
                  "#{dir}/config.json.lock: ehosctl cannot create it (permission denied). Run " <>
-                 "`ehosctl login --installation local` again before you open one.\n"
+                 "`ehosctl login --installation localhost` again before you open one.\n"
              )
 
       assert kept_cas(opts) == %{data: nil, gateway: nil}
@@ -143,10 +144,10 @@ defmodule Ehosctl.DbTest do
       # The JSON says it, for a script and for the person who signed in at the browser.
       assert JSON.decode!(json)["warnings"] == [
                %{
-                 "head" => "ehosctl could not read the data CA and the gateway CA of local.",
+                 "head" => "ehosctl could not read the data CA and the gateway CA of localhost.",
                  "explanation" =>
                    "A data session needs them. Reading them failed: EHOS cannot answer now. " <>
-                     "Try again later. Run `ehosctl login --installation local` again before " <>
+                     "Try again later. Run `ehosctl login --installation localhost` again before " <>
                      "you open one."
                }
              ]
@@ -167,10 +168,10 @@ defmodule Ehosctl.DbTest do
 
       assert String.ends_with?(
                stderr,
-               "! ehosctl could not read the data CA and the gateway CA of local.\n" <>
+               "! ehosctl could not read the data CA and the gateway CA of localhost.\n" <>
                  "  A data session needs them. Reading them failed: EHOS cannot answer now. Try " <>
                  "again later. Run " <>
-                 "`ehosctl login --installation local` again before you open one.\n"
+                 "`ehosctl login --installation localhost` again before you open one.\n"
              )
 
       assert kept_cas(opts) == %{data: nil, gateway: nil}
@@ -183,13 +184,13 @@ defmodule Ehosctl.DbTest do
     } do
       login!(provider, opts)
       answer_cas(provider, ca("Data CA", keys.data), ca("Gateway CA", keys.gateway))
-      selected = {"local", %{"url" => provider.issuer}}
+      selected = {"localhost", %{"url" => provider.issuer}}
 
-      # Another sign-in moves `local` to another address while this one reads the CAs.
+      # Another sign-in moves `localhost` to another address while this one reads the CAs.
       FakeProvider.stub_api(provider, "GET", "/api/v1/data-ca", fn _request ->
         {:ok, _read, _written} =
           Config.update(opts[:config_dir], fn config ->
-            {:ok, Config.put(config, "local", "https://ehos.elsewhere.example.com")}
+            {:ok, Config.put(config, "localhost", "https://ehos.elsewhere.example.com")}
           end)
 
         {200,
@@ -215,7 +216,7 @@ defmodule Ehosctl.DbTest do
       {code, _stdout, stderr} = ehosctl(["login", provider.issuer], opts)
 
       assert code == 0
-      assert stderr =~ "local gave a gateway CA that is not one certificate with its own"
+      assert stderr =~ "localhost gave a gateway CA that is not one certificate with its own"
       assert kept_cas(opts) == %{data: nil, gateway: nil}
     end
   end
@@ -239,18 +240,20 @@ defmodule Ehosctl.DbTest do
       new_gateway: new_gateway
     } do
       assert ehosctl(["db", "trust-ca", new_gateway.key_sha256], opts) ==
-               {0, "✓ ehosctl now trusts the gateway CA of local with this fingerprint.\n", ""}
+               {0, "✓ ehosctl now trusts the gateway CA of localhost with this fingerprint.\n",
+                ""}
 
       assert kept_cas(opts) == %{data: stored(data), gateway: stored(new_gateway)}
 
       assert ehosctl(["db", "trust-ca", new_gateway.key_sha256], opts) ==
-               {0, "· ehosctl already trusts the gateway CA of local with this fingerprint.\n",
+               {0,
+                "· ehosctl already trusts the gateway CA of localhost with this fingerprint.\n",
                 ""}
 
       {0, stdout, ""} = ehosctl(["db", "trust-ca", new_gateway.key_sha256, "--json"], opts)
 
       assert JSON.decode!(stdout) == %{
-               "installation" => "local",
+               "installation" => "localhost",
                "ca" => "gateway",
                "key_sha256" => new_gateway.key_sha256,
                "changed" => false
@@ -282,7 +285,7 @@ defmodule Ehosctl.DbTest do
 
       assert ehosctl(["db", "trust-ca", typed], opts) ==
                {1, "",
-                "ehosctl: Neither the data CA nor the gateway CA that local gives has the " <>
+                "ehosctl: Neither the data CA nor the gateway CA that localhost gives has the " <>
                   "fingerprint #{typed}. ehosctl keeps the CAs it trusted before.\n" <>
                   "What to do:\n  Check the fingerprint with the administrator of the " <>
                   "installation.\n"}
@@ -355,8 +358,8 @@ defmodule Ehosctl.DbTest do
         "ehosctl: The command does not say whose data sessions to list.\n" <>
           "What to do:\n" <>
           "  List the data sessions of an application in an environment, or your own:\n" <>
-          "  ehosctl db sessions APPLICATION --env ENVIRONMENT --installation local\n" <>
-          "  ehosctl db sessions --mine --installation local\n"
+          "  ehosctl db sessions APPLICATION --env ENVIRONMENT --installation localhost\n" <>
+          "  ehosctl db sessions --mine --installation localhost\n"
 
       assert ehosctl(["db", "sessions"], opts) == {2, "", both}
       assert ehosctl(["db", "sessions", "ledger"], opts) == {2, "", both}
@@ -417,7 +420,7 @@ defmodule Ehosctl.DbTest do
                 "ehosctl: ../me is not the ID of a data session.\n" <>
                   "What to do:\n" <>
                   "  See the IDs of your data sessions:\n" <>
-                  "  ehosctl db sessions --mine --installation local\n"}
+                  "  ehosctl db sessions --mine --installation localhost\n"}
 
       assert FakeProvider.requests(provider, "DELETE /api/v1/sessions/../me") == []
     end
@@ -458,12 +461,12 @@ defmodule Ehosctl.DbTest do
 
   defp kept_cas(opts) do
     {:ok, config} = Config.read(opts[:config_dir])
-    installation = config.installations["local"]
+    installation = config.installations["localhost"]
     %{data: installation["data_ca"], gateway: installation["gateway_ca"]}
   end
 
   defp signed_in(provider),
     do:
-      "✓ Signed in to local as grace@example.com.\n  Address   #{provider.issuer}\n" <>
+      "✓ Signed in to localhost as grace@example.com.\n  Address   #{provider.issuer}\n" <>
         "  Until     31 October 2026, 12:00 UTC\n  Sign-in   the system keychain\n"
 end

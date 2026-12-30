@@ -22,7 +22,7 @@ defmodule Ehosctl.EnvTemplatesTest do
     }
   ]
   @done_otherwise "It answered that something was done, but not as what was asked.\n" <>
-                    "What to do:\n  See what was done:\n  ehosctl env template list --installation local"
+                    "What to do:\n  See what was done:\n  ehosctl env template list --installation localhost"
 
   setup %{provider: provider, opts: opts} do
     login!(provider, opts)
@@ -134,7 +134,7 @@ defmodule Ehosctl.EnvTemplatesTest do
                 No resources. An environment made from it gets no resource until you bind one.
 
                 Next:
-                  ehosctl env template bind bare RESOURCE --installation local
+                  ehosctl env template bind bare RESOURCE --installation localhost
                 """, ""}
     end
 
@@ -284,7 +284,7 @@ defmodule Ehosctl.EnvTemplatesTest do
       assert ehosctl(argv, opts) ==
                {0,
                 "✓ Created the environment template sandbox, the default of the installation.\n" <>
-                  "\nNext:\n  ehosctl env template bind sandbox RESOURCE --installation local\n",
+                  "\nNext:\n  ehosctl env template bind sandbox RESOURCE --installation localhost\n",
                 ""}
 
       assert json_requests(provider, "POST " <> @path) == [
@@ -317,7 +317,7 @@ defmodule Ehosctl.EnvTemplatesTest do
       assert ehosctl(["env", "template", "create", "x$(id)'y"], opts) ==
                {0,
                 "✓ Created the environment template x$(id)'y.\n\nNext:\n" <>
-                  "  ehosctl env template bind 'x$(id)'\\''y' RESOURCE --installation local\n",
+                  "  ehosctl env template bind 'x$(id)'\\''y' RESOURCE --installation localhost\n",
                 ""}
     end
 
@@ -496,7 +496,7 @@ defmodule Ehosctl.EnvTemplatesTest do
                {1, "",
                 "ehosctl: The template holds an application's secret as a default; delete " <>
                   "those first.\nWhat to do:\n  To see the applications that keep them, run:\n" <>
-                  "  ehosctl env template show small --installation local\n"}
+                  "  ehosctl env template show small --installation localhost\n"}
     end
 
     test "leaves out the command to see the applications that keep secrets when the template's name holds a character a terminal acts on",
@@ -588,7 +588,7 @@ defmodule Ehosctl.EnvTemplatesTest do
                 No resource bindings.
 
                 Next:
-                  ehosctl env bind ledger-pr-1 RESOURCE --installation local
+                  ehosctl env bind ledger-pr-1 RESOURCE --installation localhost
                 """, ""}
 
       {0, json, ""} = ehosctl(["env", "show", "ledger-pr-1", "--json"], opts)
@@ -626,7 +626,7 @@ defmodule Ehosctl.EnvTemplatesTest do
                 No resource bindings.
 
                 Next:
-                  ehosctl env bind ledger-pr-1 RESOURCE --installation local
+                  ehosctl env bind ledger-pr-1 RESOURCE --installation localhost
                 """, ""}
 
       {0, json, ""} = ehosctl(["env", "show", "ledger-pr-1", "--json"], opts)

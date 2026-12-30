@@ -115,7 +115,7 @@ defmodule Ehosctl.RolesAppsTest do
 
       assert ehosctl(["roles", "--app", "nothing"], opts) ==
                {0,
-                "· You and your agents hold no roles in local that match.\n" <>
+                "· You and your agents hold no roles in localhost that match.\n" <>
                   "  A role shows here after someone binds it to you or to one of your agents.\n",
                 ""}
     end
@@ -243,7 +243,7 @@ defmodule Ehosctl.RolesAppsTest do
     test "says when no role is bound in an application", %{opts: opts} do
       assert ehosctl(["apps"], opts) ==
                {0,
-                "· No applications in local.\n  An application shows here when you have a role " <>
+                "· No applications in localhost.\n  An application shows here when you have a role " <>
                   "binding to one of its roles.\n", ""}
     end
 

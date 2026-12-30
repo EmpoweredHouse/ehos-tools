@@ -242,7 +242,7 @@ defmodule Ehosctl.AuditAgentsTest do
                 · You have no agents.
 
                 Next:
-                  ehosctl agents create NAME --installation local
+                  ehosctl agents create NAME --installation localhost
                 """, ""}
     end
 
@@ -270,7 +270,7 @@ defmodule Ehosctl.AuditAgentsTest do
                   Roles   none yet
 
                 Next:
-                  ehosctl role-bindings bind ROLE --to #{@agent_id} --installation local
+                  ehosctl role-bindings bind ROLE --to #{@agent_id} --installation localhost
                 """, ""}
 
       assert FakeProvider.requests(provider, "POST /api/v1/me/agents") == [
@@ -312,7 +312,7 @@ defmodule Ehosctl.AuditAgentsTest do
                  {0,
                   "✓ Created the agent #{shown}.\n  ID      #{@agent_id}\n  Roles   none yet\n\n" <>
                     "Next:\n  ehosctl role-bindings bind ROLE --to #{@agent_id} --installation " <>
-                    "local\n", ""}
+                    "localhost\n", ""}
       end
     end
 
@@ -330,7 +330,7 @@ defmodule Ehosctl.AuditAgentsTest do
                  {1, "",
                   "ehosctl: #{provider.issuer} answered with something ehosctl cannot read. It " <>
                     "answered that something was done, but not as what was asked.\nWhat to do:\n" <>
-                    "  See what was done:\n  ehosctl agents list --installation local\n"}
+                    "  See what was done:\n  ehosctl agents list --installation localhost\n"}
       end
     end
 

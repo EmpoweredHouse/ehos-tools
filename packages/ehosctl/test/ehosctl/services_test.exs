@@ -411,7 +411,7 @@ defmodule Ehosctl.ServicesTest do
            "service agreements need no agreement of the application.", "", 1},
         {"POST", agree, 409, "hosts_changed", changed,
          "\nWhat to do:\n  To list them, run:\n" <>
-           "  ehosctl services list office --env production --installation local", 1},
+           "  ehosctl services list office --env production --installation localhost", 1},
         {"DELETE", withdraw, 403, "forbidden",
          "You cannot agree for office in production. Ask a person who manages role bindings " <>
            "for a role that grants ehos.release.approve for office there.", "", 3},
@@ -511,7 +511,7 @@ defmodule Ehosctl.ServicesTest do
     do:
       {1, "",
        "ehosctl: #{provider.issuer} answered with something ehosctl cannot read. It answered " <>
-         "that something was done, but not as what was asked.\nWhat to do:\n  See what was done:\n  ehosctl #{command} --installation local\n"}
+         "that something was done, but not as what was asked.\nWhat to do:\n  See what was done:\n  ehosctl #{command} --installation localhost\n"}
 
   defp names_nothing(name),
     do:

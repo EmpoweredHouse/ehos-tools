@@ -179,7 +179,7 @@ defmodule Ehosctl.GitHubAccountsTest do
       assert String.ends_with?(
                stderr,
                "ehosctl: You did not finish the link in the browser in time.\n" <>
-                 "What to do:\n  ehosctl github link --installation local\n"
+                 "What to do:\n  ehosctl github link --installation localhost\n"
              ),
              stderr
 
@@ -226,7 +226,7 @@ defmodule Ehosctl.GitHubAccountsTest do
       assert stdout ==
                "✓ EHOS linked your GitHub account.\n" <>
                  "  A GitHub Actions job that it starts deploys on your behalf.\n\n" <>
-                 "Next:\n  ehosctl github list --installation local\n"
+                 "Next:\n  ehosctl github list --installation localhost\n"
 
       assert stderr =~ "! ehosctl could not list your GitHub accounts.\n"
     end
@@ -304,7 +304,7 @@ defmodule Ehosctl.GitHubAccountsTest do
                {0,
                 "· You have no GitHub account.\n" <>
                   "  EHOS refuses a GitHub Actions job that an account not linked starts.\n\n" <>
-                  "Next:\n  ehosctl github link --installation local\n", ""}
+                  "Next:\n  ehosctl github link --installation localhost\n", ""}
     end
 
     test "refuses an account it cannot read", %{provider: provider, opts: opts} do
@@ -336,14 +336,14 @@ defmodule Ehosctl.GitHubAccountsTest do
                 "ehosctl: .. is not the id of an account.\n" <>
                   "What to do:\n" <>
                   "  See the ids:\n" <>
-                  "  ehosctl github list --installation local\n"}
+                  "  ehosctl github list --installation localhost\n"}
 
       assert ehosctl(["people", "github", "remove", "."], opts) ==
                {2, "",
                 "ehosctl: . is not the id of an account.\n" <>
                   "What to do:\n" <>
                   "  See the ids:\n" <>
-                  "  ehosctl people github list --installation local\n"}
+                  "  ehosctl people github list --installation localhost\n"}
     end
 
     test "has no claim any more", %{opts: opts} do
@@ -369,7 +369,7 @@ defmodule Ehosctl.GitHubAccountsTest do
                {0,
                 "· No person has a GitHub account linked.\n" <>
                   "  An account shows here after its person runs " <>
-                  "`ehosctl github link --installation local`.\n", ""}
+                  "`ehosctl github link --installation localhost`.\n", ""}
     end
 
     test "prints EHOS's refusal to a person who does not manage people",

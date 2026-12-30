@@ -191,7 +191,7 @@ defmodule Ehosctl.ApiV1Test do
     end
   end
 
-  defp installation(provider), do: {"local", %{"url" => provider.issuer}}
+  defp installation(provider), do: {"localhost", %{"url" => provider.issuer}}
 
   # Phoenix's router answers a route it lacks with a 404 and no code of EHOS's.
   defp no_route(provider, method, path),

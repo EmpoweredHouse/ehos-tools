@@ -12,7 +12,7 @@ defmodule Ehosctl.CredentialsTest do
   setup %{provider: provider, opts: opts} do
     login!(provider, opts)
     {:ok, config} = Config.read(opts[:config_dir])
-    %{installation: {"local", config.installations["local"]}}
+    %{installation: {"localhost", config.installations["localhost"]}}
   end
 
   describe "fetch/3" do
@@ -35,7 +35,7 @@ defmodule Ehosctl.CredentialsTest do
 
       rotated = refresh_token(provider)
       assert rotated != before
-      assert FakeKeychain.items(opts[:state_dir]) == [{"local", provider.issuer, rotated}]
+      assert FakeKeychain.items(opts[:state_dir]) == [{"localhost", provider.issuer, rotated}]
       assert cached(opts, provider.issuer) == credential
 
       # Cached now: the next fetch does not renew.
@@ -59,7 +59,7 @@ defmodule Ehosctl.CredentialsTest do
                {:error, :failed,
                 Failure.new("The answer of EHOS has no credential or no refresh token.",
                   advice: "Sign in again:",
-                  to_do: ["ehosctl login --installation local"]
+                  to_do: ["ehosctl login --installation localhost"]
                 )}
     end
 
@@ -74,7 +74,7 @@ defmodule Ehosctl.CredentialsTest do
       )
 
       assert Credentials.fetch(ctx.installation, :ehos, ctx.opts) == {:ok, "c"}
-      {:ok, session} = TokenStore.read(ctx.opts[:state_dir], "local")
+      {:ok, session} = TokenStore.read(ctx.opts[:state_dir], "localhost")
 
       assert session.credentials == %{
                ctx.provider.issuer => %{token: "c", expires_at: DateTime.add(now, 600)}
@@ -125,12 +125,12 @@ defmodule Ehosctl.CredentialsTest do
       FakeProvider.answer_renewal(provider, {:error, :not_signed_in, @expired})
 
       assert Credentials.fetch(ctx.installation, :ehos, opts) ==
-               Credentials.expired("local")
+               Credentials.expired("localhost")
 
       assert FakeKeychain.items(opts[:state_dir]) == []
-      assert TokenStore.read(opts[:state_dir], "local") == :none
+      assert TokenStore.read(opts[:state_dir], "localhost") == :none
       {:ok, config} = Config.read(opts[:config_dir])
-      assert config.installations["local"] == %{"url" => ctx.provider.issuer}
+      assert config.installations["localhost"] == %{"url" => ctx.provider.issuer}
     end
 
     test "an application where no role is bound is refused, and the token kept", ctx do
@@ -140,7 +140,7 @@ defmodule Ehosctl.CredentialsTest do
       FakeProvider.answer_renewal(provider, refused)
 
       assert Credentials.fetch(ctx.installation, "https://other.example.com", opts) == refused
-      assert FakeKeychain.items(opts[:state_dir]) == [{"local", provider.issuer, token}]
+      assert FakeKeychain.items(opts[:state_dir]) == [{"localhost", provider.issuer, token}]
     end
 
     test "a renewal refused with any other code fails, and keeps the sign-in", ctx do
@@ -152,7 +152,7 @@ defmodule Ehosctl.CredentialsTest do
       FakeProvider.answer_renewal(provider, refused)
 
       assert Credentials.fetch(ctx.installation, :ehos, opts) == refused
-      assert FakeKeychain.items(opts[:state_dir]) == [{"local", provider.issuer, token}]
+      assert FakeKeychain.items(opts[:state_dir]) == [{"localhost", provider.issuer, token}]
     end
 
     test "EHOS not answering is a reason to try again later", ctx do
@@ -164,7 +164,7 @@ defmodule Ehosctl.CredentialsTest do
                HTTP.unreachable(ctx.provider.issuer)
 
       assert FakeKeychain.items(ctx.opts[:state_dir]) == [
-               {"local", ctx.provider.issuer, token}
+               {"localhost", ctx.provider.issuer, token}
              ]
     end
 
@@ -197,14 +197,14 @@ defmodule Ehosctl.CredentialsTest do
     end
 
     test "a renewal waits for one in progress, and gives up after two minutes", ctx do
-      lock = TokenStore.path(ctx.opts[:state_dir], "local", "lock")
+      lock = TokenStore.path(ctx.opts[:state_dir], "localhost", "lock")
       File.write!(lock, System.pid() <> " another-command")
       expire_cache(ctx.opts)
       stub_virtual_clock()
       # The process holding it runs: no `kill` is forked to ask.
       stub(Ehosctl.OSMock, :alive?, fn _pid -> true end)
 
-      assert TokenStore.with_lock(ctx.opts[:state_dir], "local", fn -> :ran end) ==
+      assert TokenStore.with_lock(ctx.opts[:state_dir], "localhost", fn -> :ran end) ==
                {:error, :failed,
                 "Another ehosctl is renewing this sign-in. If no other ehosctl runs, remove " <>
                   "#{lock} and #{lock}.break."}
@@ -221,9 +221,9 @@ defmodule Ehosctl.CredentialsTest do
       File.write!(Config.path(dir), "{")
       holder = change_config_while_locked(dir, fn -> config end)
 
-      assert Credentials.forget("local", ctx.opts) == :ok
+      assert Credentials.forget("localhost", ctx.opts) == :ok
       assert Task.await(holder) == :ok
-      assert Config.read(dir) == {:ok, Config.put_sign_in(config, "local", nil)}
+      assert Config.read(dir) == {:ok, Config.put_sign_in(config, "localhost", nil)}
     end
 
     test "forgetting an installation config.json does not hold creates nothing there", ctx do
@@ -239,7 +239,7 @@ defmodule Ehosctl.CredentialsTest do
       %{provider: provider, opts: opts} = ctx
       dir = opts[:config_dir]
       {:ok, config} = Config.read(dir)
-      {:ok, session} = TokenStore.read(opts[:state_dir], "local")
+      {:ok, session} = TokenStore.read(opts[:state_dir], "localhost")
       endpoints = %{token: session.endpoints["token"], revocation: nil}
       # Half of a file, as a write through a link leaves it for a moment.
       File.write!(Config.path(dir), "{")
@@ -265,7 +265,7 @@ defmodule Ehosctl.CredentialsTest do
     # wrote it as it read it, without the first's installation.
     test "two sign-ins to different installations at once both stay in config.json", ctx do
       %{provider: provider, opts: opts} = ctx
-      {:ok, session} = TokenStore.read(opts[:state_dir], "local")
+      {:ok, session} = TokenStore.read(opts[:state_dir], "localhost")
       endpoints = %{token: session.endpoints["token"], revocation: nil}
       mock_now_once_both_ask(~U[2026-11-01 12:00:00Z])
 
@@ -296,7 +296,7 @@ defmodule Ehosctl.CredentialsTest do
       assert Map.new(config.installations, fn {name, installation} ->
                {name, installation["sign_in"]}
              end) == %{
-               "local" => config.installations["local"]["sign_in"],
+               "localhost" => config.installations["localhost"]["sign_in"],
                "one" => sign_in(),
                "two" => sign_in()
              }
@@ -305,7 +305,7 @@ defmodule Ehosctl.CredentialsTest do
     test "stops at a config.json it cannot write back, before anything is kept", ctx do
       %{provider: provider, opts: opts} = ctx
       dir = opts[:config_dir]
-      {:ok, session} = TokenStore.read(opts[:state_dir], "local")
+      {:ok, session} = TokenStore.read(opts[:state_dir], "localhost")
       endpoints = %{token: session.endpoints["token"], revocation: nil}
       File.write!(Config.path(dir), ~s({"version":3,"installations":{}}))
 
@@ -317,7 +317,7 @@ defmodule Ehosctl.CredentialsTest do
       assert TokenStore.read(opts[:state_dir], "one") == :none
 
       assert FakeKeychain.items(opts[:state_dir]) == [
-               {"local", provider.issuer, refresh_token(provider)}
+               {"localhost", provider.issuer, refresh_token(provider)}
              ]
     end
   end
@@ -387,7 +387,7 @@ defmodule Ehosctl.CredentialsTest do
       assert renewals(ctx.provider) == [renewal(ctx.provider, token, ctx.provider.issuer)]
 
       assert FakeKeychain.items(ctx.opts[:state_dir]) == [
-               {"local", ctx.provider.issuer, refresh_token(ctx.provider)}
+               {"localhost", ctx.provider.issuer, refresh_token(ctx.provider)}
              ]
     end
 
@@ -444,7 +444,7 @@ defmodule Ehosctl.CredentialsTest do
       expire_cache(ctx.opts)
 
       assert Credentials.fetch(ctx.installation, :ehos, ctx.opts) ==
-               Credentials.expired("local")
+               Credentials.expired("localhost")
 
       assert FakeKeychain.items(ctx.opts[:state_dir]) == []
     end
@@ -474,7 +474,7 @@ defmodule Ehosctl.CredentialsTest do
       expire_cache(ctx.opts)
 
       assert Credentials.fetch(ctx.installation, :ehos, ctx.opts) ==
-               Credentials.expired("local")
+               Credentials.expired("localhost")
 
       assert posted(ctx.provider, "/oauth/stale") == [
                %{endpoint: stale, refresh_token: token, resource: ctx.provider.issuer}
@@ -497,7 +497,9 @@ defmodule Ehosctl.CredentialsTest do
                %{endpoint: gone, refresh_token: token, resource: ctx.provider.issuer}
              ]
 
-      assert FakeKeychain.items(ctx.opts[:state_dir]) == [{"local", ctx.provider.issuer, token}]
+      assert FakeKeychain.items(ctx.opts[:state_dir]) == [
+               {"localhost", ctx.provider.issuer, token}
+             ]
     end
 
     test "logout posts to them too", ctx do
@@ -561,17 +563,17 @@ defmodule Ehosctl.CredentialsTest do
 
   # As if the credential login cached had expired, so the next fetch renews.
   defp expire_cache(opts) do
-    {:ok, session} = TokenStore.read(opts[:state_dir], "local")
-    :ok = TokenStore.write(opts[:state_dir], "local", %{session | credentials: %{}})
+    {:ok, session} = TokenStore.read(opts[:state_dir], "localhost")
+    :ok = TokenStore.write(opts[:state_dir], "localhost", %{session | credentials: %{}})
   end
 
   defp keep_endpoints(opts, endpoints) do
-    {:ok, session} = TokenStore.read(opts[:state_dir], "local")
-    :ok = TokenStore.write(opts[:state_dir], "local", %{session | endpoints: endpoints})
+    {:ok, session} = TokenStore.read(opts[:state_dir], "localhost")
+    :ok = TokenStore.write(opts[:state_dir], "localhost", %{session | endpoints: endpoints})
   end
 
   defp kept_endpoints(opts) do
-    {:ok, session} = TokenStore.read(opts[:state_dir], "local")
+    {:ok, session} = TokenStore.read(opts[:state_dir], "localhost")
     session.endpoints
   end
 
@@ -583,11 +585,11 @@ defmodule Ehosctl.CredentialsTest do
     }
 
   # What logout says when EHOS was told the sign-in ended.
-  defp signed_out(provider), do: "✓ Signed out of local.\n  Address   #{provider.issuer}\n"
+  defp signed_out(provider), do: "✓ Signed out of localhost.\n  Address   #{provider.issuer}\n"
 
   # The credential the sign-in caches for `resource`.
   defp cached(opts, resource) do
-    {:ok, session} = TokenStore.read(opts[:state_dir], "local")
+    {:ok, session} = TokenStore.read(opts[:state_dir], "localhost")
     session.credentials[resource].token
   end
 
@@ -675,7 +677,7 @@ defmodule Ehosctl.CredentialsTest do
   defp partly_signed_out(url, reason),
     do:
       {0,
-       "! Signed out of local on this computer only.\n" <>
+       "! Signed out of localhost on this computer only.\n" <>
          values([{"Address", url}, {"Reason", reason}]) <>
          "  EHOS did not receive the sign-out. EHOS ends the sign-in itself, at the latest 3 " <>
          "days after its last use.\n", ""}

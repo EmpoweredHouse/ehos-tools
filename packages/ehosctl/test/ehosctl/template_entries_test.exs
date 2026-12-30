@@ -40,7 +40,7 @@ defmodule Ehosctl.TemplateEntriesTest do
 
   @done_otherwise "It answered that something was done, but not as what was asked.\n" <>
                     "What to do:\n  See what was done:\n" <>
-                    "  ehosctl env template role-entry list sandbox --app office --installation local"
+                    "  ehosctl env template role-entry list sandbox --app office --installation localhost"
 
   setup %{provider: provider, opts: opts} do
     login!(provider, opts)
@@ -434,7 +434,7 @@ defmodule Ehosctl.TemplateEntriesTest do
       assert ehosctl(~w(env template people agree sandbox --app office), opts) ==
                {1, "",
                 "ehosctl: #{provider.issuer} answered with something ehosctl cannot read. It " <>
-                  "answered that something was done, but not as what was asked.\nWhat to do:\n  See what was done:\n  ehosctl env template people show sandbox --app office --installation local\n"}
+                  "answered that something was done, but not as what was asked.\nWhat to do:\n  See what was done:\n  ehosctl env template people show sandbox --app office --installation localhost\n"}
     end
 
     test "leaves out the command to see the people agreement when a name in it holds a character a terminal acts on",
