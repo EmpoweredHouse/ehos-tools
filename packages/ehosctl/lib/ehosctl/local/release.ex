@@ -38,7 +38,7 @@ defmodule Ehosctl.Local.Release do
          {:ok, release} <- EhosRelease.chosen(releases, version),
          {:ok, described} <- GitHub.release_json(release, opts),
          {:ok, wanted} <- EhosRelease.installable(release, described),
-         {:ok, oldest} <- oldest(described, release, releases, opts),
+         {:ok, oldest} <- oldest(described, release, releases),
          :ok <- pinned_fits(wanted["version"], oldest) do
       {:ok, Map.put(wanted, "oldest_kubernetes", oldest)}
     end
@@ -105,10 +105,10 @@ defmodule Ehosctl.Local.Release do
 
   defp said({major, minor}), do: "#{major}.#{minor}"
 
-  defp oldest(described, release, releases, opts) do
+  defp oldest(described, release, releases) do
     case oldest_kubernetes(described) do
       {:ok, oldest} -> {:ok, oldest}
-      :error -> {:error, :invalid, before_local(release, oldest_with(releases, opts))}
+      :error -> {:error, :invalid, before_local(release, oldest_with(releases))}
     end
   end
 
@@ -117,7 +117,7 @@ defmodule Ehosctl.Local.Release do
   # spend the hourly requests GitHub allows without a token.
   @first_named Version.parse!("0.51.0")
 
-  defp oldest_with(releases, _opts) do
+  defp oldest_with(releases) do
     releases
     |> Enum.filter(&named?/1)
     |> Enum.min_by(&Version.parse!(&1.version), Version, fn -> nil end)
