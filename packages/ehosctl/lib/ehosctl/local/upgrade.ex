@@ -6,7 +6,8 @@ defmodule Ehosctl.Local.Upgrade do
 
   Before anything changes, it refuses:
 
-    * an earlier release than the one that runs: migrations do not run backwards;
+    * an earlier release than the one that runs, or than that of a later move that stopped
+      before it ended: migrations do not run backwards;
     * a release that names no oldest Kubernetes, or one that needs a newer Kubernetes than the k3s
       this `ehosctl` pins, which says to update `ehosctl` (`Ehosctl.Local.Release`);
     * a cluster whose Kubernetes is older than the release names, which says to make the cluster
@@ -14,7 +15,8 @@ defmodule Ehosctl.Local.Upgrade do
 
   It warns about a cluster made with an older definition than this `ehosctl`'s, and refuses
   nothing for it. The release that runs already changes nothing. An upgrade that stopped is
-  ended by the install, with a rollback to the revision Helm left, never to an older one.
+  ended by the install of its release or a later one, with a rollback to the revision Helm left,
+  never to an older one.
   """
 
   @behaviour Ehosctl.Command

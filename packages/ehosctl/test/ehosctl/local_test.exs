@@ -519,9 +519,14 @@ defmodule Ehosctl.LocalTest do
 
       assert stderr =~
                "! An earlier change to EHOS on this computer stopped before it ended, and " <>
-                 "`ehosctl local up` ends it."
+                 "`ehosctl local up` ends it, with EHOS 0.52.0."
 
       assert stderr =~ "It does not install 0.51.0."
+
+      {0, _stdout, stderr} = ehosctl(~w(local up --version 0.52.0 --yes), opts)
+      assert_received {:server, again}
+      assert again[:installed] == newer
+      refute stderr =~ "!"
     end
 
     test "on a cluster whose node moved, installs the release that ran again", %{opts: opts} do

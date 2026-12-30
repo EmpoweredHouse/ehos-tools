@@ -139,8 +139,24 @@ defmodule Ehosctl.Local.Start do
           | {:error, Output.kind(), Ehosctl.Failure.message()}
   def finished(what, started, parsed, opts) do
     with {:ok, stopped} <- stopped(what.last, opts),
-         do: finished_with(stopped, what.running, started, {parsed, opts})
+         do: ended(stopped, what, started, parsed, opts)
   end
+
+  @doc """
+  `finished/4` once `stopped/2` read `stopped`, for a caller that says something of it first.
+  """
+  @spec ended(
+          EhosPlatform.Install.stopped() | nil,
+          EhosPlatform.Install.what_runs(),
+          :current | {:moved, [String.t()]},
+          Optimus.ParseResult.t(),
+          keyword()
+        ) ::
+          {:ok, Output.text()}
+          | :not_confirmed
+          | {:error, Output.kind(), Ehosctl.Failure.message()}
+  def ended(stopped, what, started, parsed, opts),
+    do: finished_with(stopped, what.running, started, {parsed, opts})
 
   @doc """
   The release of `last`, Helm's last revision as `what_runs/1` reads it, where that revision is
