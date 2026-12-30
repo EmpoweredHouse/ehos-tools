@@ -720,22 +720,25 @@ jobs:
           if [ "$running" -ne 0 ]; then
             echo "::error::$running containers of ehos-local still run after stop."; exit 1
           fi
-      # Another container takes the node's address while the cluster is stopped, as after a
-      # restart of the computer, so the node comes back at another one.
+      # k3d gives the node a fixed address in the cluster's network, so Docker never moves it by
+      # itself: the stopped node is given another one, as a network made again would.
       - name: A node at another address is repaired by start
+        shell: bash
         run: |
           node=k3d-ehos-local-server-0
-          before=$(docker inspect "$node" --format '{{(index .NetworkSettings.Networks "k3d-ehos-local").IPAddress}}')
-          # registry:2, which the cluster's registry already pulled, holds a `sleep`.
-          docker run --detach --name ehos-local-squatter --network k3d-ehos-local --ip "$before" --entrypoint sleep registry:2 3600
-          ehosctl local start --yes
-          after=$(docker inspect "$node" --format '{{(index .NetworkSettings.Networks "k3d-ehos-local").IPAddress}}')
+          network=k3d-ehos-local
+          before=$(docker inspect "$node" --format "{{(index .NetworkSettings.Networks \"$network\").IPAMConfig.IPv4Address}}")
+          moved=10.249.0.200
+          test -n "$before"
+          test "$before" != "$moved"
+          docker network disconnect "$network" "$node"
+          docker network connect --ip "$moved" "$network" "$node"
+          ehosctl local start --yes 2>&1 | tee "$RUNNER_TEMP/start"
+          grep --quiet -E "Installing EHOS [0-9.]+ again" "$RUNNER_TEMP/start"
+          after=$(docker inspect "$node" --format "{{(index .NetworkSettings.Networks \"$network\").IPAddress}}")
           echo "The node moved from $before to $after." | tee -a "$GITHUB_STEP_SUMMARY"
-          if [ "$before" = "$after" ]; then
-            echo "::error::The node kept its address: the repair was not tried."; exit 1
-          fi
+          test "$after" = "$moved"
           curl --fail --silent --show-error --cacert ~/.ehos/local/ca.crt "$URL/.well-known/openid-configuration" > /dev/null
-          docker rm --force ehos-local-squatter
       - name: ehosctl local down
         run: |
           ehosctl local down --yes | tee "$RUNNER_TEMP/down"
