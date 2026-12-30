@@ -190,9 +190,9 @@ Read the values that have a mark first:
 | This identifier | The contract does not say what it names. If it leaves as it is, it can identify a person. |
 
 Then read the values that start to leave as they are with no mark. The review counts them for each
-view. The count does not include a value that takes the place of another value: the line of that value
-says so. EHOS marks only what the contracts say of a value, so a value with no mark can still tell
-something about a person.
+view. The count leaves out 2 kinds of value: one that takes the place of another value, and an
+identifier that recipients know as a pseudonym. The line of each one says so. EHOS marks only what the
+contracts say of a value, so a value with no mark can still tell something about a person.
 
 The review also names a value that leaves as before, when the contract now marks it as personal
 data, or no longer does.
@@ -219,8 +219,8 @@ EHOS looks for the pseudonym in every view of these versions of the application:
 - each version that people deployed to production after it, also one that failed.
 
 EHOS does not look in earlier versions. It knows the identifier again by the person or thing that it
-names, or by the same field of the same view. In these cases, EHOS does not know it again, and the
-review shows it as a value that starts to leave:
+names, or by the same field of the same view. In these cases, EHOS does not know it again. The review
+then shows it as a value that starts to leave, and says nothing of a pseudonym:
 
 - The identifier leaves from another field or view, and none of these versions let out one of the same
   person or thing. For example, that person or thing has another name in the contract now.
@@ -287,7 +287,7 @@ For some of these changes, the person who approves the promotion must hold both
 value that is a reason:
 
 - personal data that starts to leave;
-- an identifier that leaves as it is, when recipients knew it as a pseudonym until now.
+- an identifier that leaves as it is, when recipients knew it as a pseudonym.
 
 The business description of the application leaves only with a view. It starts to leave with the first
 view that leaves, and stops with the last one. The review says when it starts and when it stops:
