@@ -697,9 +697,10 @@ jobs:
             echo "### The room ehos-local takes"
             echo '```'
             docker system df
+            docker system df --verbose | sed -n '/^Local Volumes/,/^$/p'
             docker ps --all --size --filter name=k3d-ehos-local --format 'table {{.Names}}\t{{.Size}}'
             echo '```'
-          } >> "$GITHUB_STEP_SUMMARY"
+          } | tee -a "$GITHUB_STEP_SUMMARY"
       - name: After a restart of Docker, the cluster waits for start
         run: |
           sudo systemctl restart docker
