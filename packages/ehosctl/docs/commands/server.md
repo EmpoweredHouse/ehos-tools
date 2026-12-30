@@ -88,7 +88,7 @@ machine is ready without it. `up` needs one cloud account: if doctor finds none,
 - The cloud accounts that it can see, one line for each provider.
 - The GitHub token that `up` reads the releases of EHOS with: `MISE_GITHUB_TOKEN`, else
   `GITHUB_TOKEN`. `doctor` recommends one, and does not count it in its exit code. Without a token,
-  GitHub shows no private repository, and allows 60 requests an hour from one address.
+  GitHub allows 60 requests an hour from one address.
 - `GHCR_TOKEN`, which `ehosctl install` needs later if a package is private. `doctor` does not count
   it in its exit code.
 - `psql`, version 16 or later, which `ehosctl db connect` starts. `doctor` does not count it in its

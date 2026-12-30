@@ -277,9 +277,8 @@ defmodule Ehosctl.VersionsCommandTest do
              """
     end
 
-    test "without a GitHub token, shows the installation and says the token is missing",
+    test "when GitHub refuses eh-os, shows the installation and says GitHub's status",
          %{github: github, provider: provider, opts: opts} do
-      # eh-os is the one repository of releases that may be private.
       FakeGitHub.refuse(github, "EmpoweredHouse/eh-os", 404)
 
       stub_env(%{})
@@ -290,7 +289,7 @@ defmodule Ehosctl.VersionsCommandTest do
                Installation   local (#{provider.issuer})
                EHOS           0.5.0-dev (1a000cc)
 
-               ! ehosctl could not read GitHub: GitHub does not show the releases in EmpoweredHouse/eh-os without a token. The repository is private, or does not exist. Set MISE_GITHUB_TOKEN or GITHUB_TOKEN to a token that can read it, for example to the output of `gh auth token`.
+               ! ehosctl could not read GitHub: GitHub answered HTTP 404 about EmpoweredHouse/eh-os.
 
                """ <>
                  table([
