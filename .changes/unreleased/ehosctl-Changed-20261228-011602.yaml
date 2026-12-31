@@ -1,0 +1,8 @@
+project: ehosctl
+kind: Changed
+body: |-
+    `ehosctl people agree` prints what the application can do now, as EHOS answers it. Before, it always printed that the application can read the people.
+time: 2026-12-28T01:16:02.430559+01:00
+custom:
+    Breaking: "No"
+    Issue: EmpoweredHouse/ehos-tools#1800

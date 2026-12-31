@@ -1,0 +1,8 @@
+project: ehosctl
+kind: Added
+body: |-
+    `ehosctl deploy --preview` says which people a deployment asks to list, whether it asks to check what they may do, and which of these is new in the environment.
+time: 2026-12-28T01:16:01.410577+01:00
+custom:
+    Breaking: "No"
+    Issue: EmpoweredHouse/ehos-tools#1800
