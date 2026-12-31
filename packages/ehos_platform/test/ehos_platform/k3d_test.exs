@@ -815,6 +815,76 @@ defmodule EhosPlatform.K3dTest do
                 }}
     end
 
+    test "names the three containers that stopped while k3d started the cluster", %{local: local} do
+      mock_docker(
+        clusters: [%{name: "ehos-local"}],
+        started: {"FATA failed\n", 1},
+        ready: [{"refused\n", 1}],
+        exited: [
+          {"k3d-ehos-local-server-0", 0},
+          {"k3d-ehos-local-serverlb", 1},
+          {"k3d-ehos-local-registry.localhost", 2}
+        ]
+      )
+
+      assert K3d.start(local, runner: CommandRunnerMock, loopback: LoopbackMock, clock: ClockMock) ==
+               {:error,
+                %EhosPlatform.Failure{
+                  said:
+                    "k3d could not start the cluster ehos-local: the containers " <>
+                      "k3d-ehos-local-server-0 (exit status 0), k3d-ehos-local-serverlb " <>
+                      "(exit status 1) and k3d-ehos-local-registry.localhost (exit status 2) " <>
+                      "stopped while k3d started the cluster. Start it again with " <>
+                      "`ehosctl local start`.",
+                  tool_output: [{"k3d", "FATA failed\n"}]
+                }}
+    end
+
+    test "waits for the API server while the containers k3d did not reach stay stopped from before",
+         %{local: local} do
+      stub(ClockMock, :sleep, fn 2_000 -> :ok end)
+
+      mock_docker(
+        clusters: [%{name: "ehos-local"}],
+        started: {"FATA failed to read a log line\n", 1},
+        ready: [{"refused\n", 1}],
+        stopped: ["k3d-ehos-local-serverlb", "k3d-ehos-local-registry.localhost"]
+      )
+
+      assert K3d.start(local, runner: CommandRunnerMock, loopback: LoopbackMock, clock: ClockMock) ==
+               {:error,
+                "k3d could not start every container of the cluster ehos-local. k3d said:\n" <>
+                  "FATA failed to read a log line\n"}
+    end
+
+    test "waits for the API server when k3d started the cluster, or Docker starts its containers again",
+         %{local: local, ehos: ehos} do
+      stub(ClockMock, :sleep, fn 2_000 -> :ok end)
+
+      mock_docker(
+        clusters: [%{name: "ehos-local"}],
+        ready: [{"refused\n", 1}],
+        exited: [{"k3d-ehos-local-serverlb", 1}]
+      )
+
+      assert K3d.start(local, runner: CommandRunnerMock, loopback: LoopbackMock, clock: ClockMock) ==
+               {:ok, :current}
+
+      mock_docker(
+        clusters: [%{name: "ehos"}],
+        started: {"FATA failed\n", 1},
+        ready: [{"refused\n", 1}],
+        exited: [{"k3d-ehos-serverlb", 1}]
+      )
+
+      assert {:error, "k3d could not start every container of the cluster ehos. k3d said:\n" <> _} =
+               K3d.start(ehos,
+                 runner: CommandRunnerMock,
+                 loopback: LoopbackMock,
+                 clock: ClockMock
+               )
+    end
+
     test "refuses a start k3d failed while a container of the cluster stays stopped", %{
       local: local
     } do
@@ -1105,6 +1175,13 @@ defmodule EhosPlatform.K3dTest do
 
     stub(CommandRunnerMock, :run, fn program, args -> answer(agent, program, args, nil) end)
 
+    stub(CommandRunnerMock, :run_bounded, fn program, args, 10_000 ->
+      answer(agent, program, args, nil)
+    end)
+
+    # The start begins at this time; a container a test names in `:exited` started after it.
+    stub(ClockMock, :utc_now, fn -> ~U[2026-12-31 01:33:12.000000Z] end)
+
     stub(CommandRunnerMock, :run_env, fn program, args, env ->
       answer(agent, program, args, env)
     end)
@@ -1230,34 +1307,50 @@ defmodule EhosPlatform.K3dTest do
 
   # Whether each container of the cluster runs; `:stopped` names those that do not.
   defp fake("docker", ["inspect", "--format", "{{.State.Running}}" | containers], _env, state) do
-    stopped = Keyword.get(state.opts, :stopped, [])
+    stopped =
+      Keyword.get(state.opts, :stopped, []) ++
+        Enum.map(Keyword.get(state.opts, :exited, []), &elem(&1, 0))
+
     running = for container <- containers, do: "#{container not in stopped}\n"
     {{"WARNING: a line Docker prints\n" <> Enum.join(running), 0}, state}
   end
 
-  # The state of each container of the cluster; `:exited` names those that exited, with their
-  # exit status.
+  # The state of each container of the cluster, as `{{.State.Running}}` above has it: `:exited`
+  # names those that exited after the start began, with their exit status, and `:stopped` those
+  # that exited, with 0, before it.
   defp fake(
          "docker",
-         ["inspect", "--format", "{{.Name}} {{.State.Status}} {{.State.ExitCode}}" | containers],
+         [
+           "inspect",
+           "--format",
+           "{{.Name}} {{.State.Status}} {{.State.ExitCode}} {{.State.StartedAt}}" | containers
+         ],
          _env,
          state
        ) do
     exited = Map.new(Keyword.get(state.opts, :exited, []))
+    stopped = Keyword.get(state.opts, :stopped, [])
 
     states =
       for container <- containers do
-        case Map.fetch(exited, container) do
-          {:ok, code} -> "/#{container} exited #{code}\n"
-          :error -> "/#{container} running 0\n"
+        cond do
+          Map.has_key?(exited, container) ->
+            "/#{container} exited #{exited[container]} 2026-12-31T01:33:16.281106568Z\n"
+
+          container in stopped ->
+            "/#{container} exited 0 2026-12-31T01:20:02.5Z\n"
+
+          true ->
+            "/#{container} running 0 2026-12-31T01:33:12.4Z\n"
         end
       end
 
     {{"WARNING: a line Docker prints\n" <> Enum.join(states), 0}, state}
   end
 
-  # A container's log, which `:logs` gives; none for the others.
-  defp fake("docker", ["logs", "--tail", "20", container], _env, state),
+  # A container's log since a second before the start began, which `:logs` gives; none for the
+  # others.
+  defp fake("docker", ["logs", "--since", "1798680791", "--tail", "20", container], _env, state),
     do: {{Map.get(Keyword.get(state.opts, :logs, %{}), container, ""), 0}, state}
 
   # The node's fixed address, none unless a test gives one.

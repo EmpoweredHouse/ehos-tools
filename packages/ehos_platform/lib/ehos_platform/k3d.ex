@@ -494,8 +494,10 @@ defmodule EhosPlatform.K3d do
          :ok <- no_other_holder(cluster, holders),
          :ok <- own_containers_off(runner, holders, progress(opts)),
          :ok <- first_started(cluster, runner, holders),
+         since = clock.utc_now(),
          started = k3d(cluster, runner, ["cluster", "start", cluster.name]),
-         :ok <- api_ready(cluster, runner, clock, started, @api_attempts),
+         :ok <-
+           api_ready(cluster, {runner, clock}, %{started: started, since: since}, @api_attempts),
          :ok <- running(cluster, runner, started),
          {:ok, node} <- node_addresses(cluster, runner),
          {:ok, api} <- settled(cluster, runner, clock, node, @api_attempts),
@@ -631,9 +633,9 @@ defmodule EhosPlatform.K3d do
   end
 
   # k3d can say it failed while the node still comes up, so the API server decides, unless a
-  # container of the cluster stopped: with the restart policy `no`, nothing starts it again
-  # (ehos-tools#2008).
-  defp api_ready(cluster, runner, clock, started, attempts) do
+  # container of the cluster stopped after k3d started it: with the restart policy `no`, nothing
+  # starts it again (ehos-tools#2008).
+  defp api_ready(cluster, {runner, _clock} = tools, run, attempts) do
     args = kubectl_args(cluster, ["--request-timeout=5s", "get", "--raw", "/readyz"])
 
     case runner.run("kubectl", args) do
@@ -641,51 +643,74 @@ defmodule EhosPlatform.K3d do
         :ok
 
       _not_yet when attempts > 1 ->
-        not_stopped(cluster, runner, started, fn ->
-          :ok = clock.sleep(@api_wait)
-          api_ready(cluster, runner, clock, started, attempts - 1)
-        end)
+        waited(cluster, tools, run, attempts, stopped_by_start(cluster, runner, run))
 
       _never ->
         {:error,
          "The API server of #{cluster.name} did not answer after #{@api_attempts} attempts. " <>
-           "k3d said:\n" <> said(started)}
+           "k3d said:\n" <> said(run.started)}
     end
   end
 
-  defp not_stopped(%Cluster{restart: false} = cluster, runner, {output, status}, waited)
+  defp waited(cluster, {_runner, clock} = tools, run, attempts, []) do
+    :ok = clock.sleep(@api_wait)
+    api_ready(cluster, tools, run, attempts - 1)
+  end
+
+  defp waited(cluster, {runner, _clock}, run, _attempts, stopped),
+    do: {:error, stopped_failure(cluster, runner, run, stopped)}
+
+  # Docker answers within this, or the wait goes on as if no container had stopped.
+  @docker_timeout 10_000
+
+  # Each container of the cluster that exited after this start began, with its exit status: one
+  # that k3d never reached, as when it failed on the node, exited before, and its log is an old
+  # run's. Docker's clock is this computer's, or its virtual machine's, so a second's skew is
+  # allowed. Docker's warnings share the output, so only its answers count.
+  defp stopped_by_start(%Cluster{restart: false} = cluster, runner, %{
+         started: {output, status},
+         since: since
+       })
        when is_binary(output) and status != 0 do
-    case stopped_containers(cluster, runner) do
-      [] -> waited.()
-      stopped -> {:error, stopped_failure(cluster, runner, output, stopped)}
-    end
-  end
+    format = "{{.Name}} {{.State.Status}} {{.State.ExitCode}} {{.State.StartedAt}}"
+    containers = Cluster.containers(cluster)
+    from = DateTime.add(since, -1, :second)
 
-  defp not_stopped(_cluster, _runner, _started, waited), do: waited.()
-
-  # Each container of the cluster that exited, with its exit status. Docker's warnings share the
-  # output, so only its answers count.
-  defp stopped_containers(cluster, runner) do
-    args = ["inspect", "--format", "{{.Name}} {{.State.Status}} {{.State.ExitCode}}"]
-
-    case runner.run("docker", args ++ Cluster.containers(cluster)) do
-      {output, _status} when is_binary(output) ->
-        for line <- String.split(output, "\n", trim: true),
-            ["/" <> name, "exited", code] <- [String.split(line)],
-            name in Cluster.containers(cluster),
+    case runner.run_bounded(
+           "docker",
+           ["inspect", "--format", format | containers],
+           @docker_timeout
+         ) do
+      {answer, _status} when is_binary(answer) ->
+        for line <- String.split(answer, "\n", trim: true),
+            ["/" <> name, "exited", code, started_at] <- [String.split(line)],
+            name in containers,
+            {:ok, started, _offset} <- [DateTime.from_iso8601(started_at)],
+            DateTime.compare(started, from) != :lt,
             do: {name, code}
 
-      {:error, :not_found} ->
+      _no_answer ->
         []
     end
   end
 
-  # A container that stopped while k3d started it says why in its own log, as k3d's load
-  # balancer does when nginx does not start.
-  defp stopped_failure(cluster, runner, k3d_output, stopped) do
+  defp stopped_by_start(_cluster, _runner, _run), do: []
+
+  # A container that stopped while k3d started it says why in its own log since then, as k3d's
+  # load balancer does when nginx does not start.
+  defp stopped_failure(cluster, runner, %{started: {k3d_output, _status}, since: since}, stopped) do
+    logs_since = since |> DateTime.add(-1, :second) |> DateTime.to_unix() |> Integer.to_string()
+
     logs =
       for {name, _code} <- stopped,
-          {log, 0} <- [runner.run("docker", ["logs", "--tail", "20", name])],
+          {log, 0} <-
+            [
+              runner.run_bounded(
+                "docker",
+                ["logs", "--since", logs_since, "--tail", "20", name],
+                @docker_timeout
+              )
+            ],
           String.trim(log) != "",
           do: {name, log}
 

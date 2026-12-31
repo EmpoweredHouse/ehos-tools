@@ -1168,7 +1168,9 @@ jobs:
         run: |
           # A container of the cluster that stopped: Docker's events say whether a client stopped
           # it (`kill` with its signal, then `die`) or it exited by itself (`die` alone), and the
-          # load balancer's log says why nginx did not start (ehos-tools#2008).
+          # load balancer's log says why nginx did not start (ehos-tools#2008). The events are the
+          # restarted daemon's, as far as its buffer of recent ones holds them; the journal holds
+          # the restart itself.
           docker inspect k3d-ehos-local-serverlb --format '{{json .State}}' || true
           docker logs --tail 40 k3d-ehos-local-serverlb 2>&1 || true
           docker logs k3d-ehos-local-server-0 2>&1 |
@@ -1176,7 +1178,7 @@ jobs:
           if [ -f "$RUNNER_TEMP/docker-restarted" ]; then
             since=$(cat "$RUNNER_TEMP/docker-restarted")
             docker events --since "$since" --until "$(date --utc +%s)" --filter type=container \
-              --format '{{.TimeNano}} {{.Action}} {{.Actor.Attributes.name}} {{.Actor.Attributes.signal}} {{.Actor.Attributes.exitCode}}' |
+              --format '{{.TimeNano}} {{.Action}} {{.Actor.Attributes.name}} {{index .Actor.Attributes "signal"}} {{index .Actor.Attributes "exitCode"}}' |
               grep -E ' k3d-ehos-local' || true
             sudo journalctl --unit docker --unit containerd --since "@$since" --no-pager | tail -150 || true
           fi
