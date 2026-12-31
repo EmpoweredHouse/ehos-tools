@@ -366,17 +366,41 @@ jobs:
               || refuse "The patch changes $path beyond its version lines, or to a version not above the one it held"
           done < <(jq -er --arg c "$COMPONENT" '[.components[$c].version_files[].path] | unique[]' "$config")
 
-      - name: The release branch does not exist yet
+      # ehos-tools#1996: a release merged and not tagged leaves its branch, and a revert of it then
+      # brings the same version back to open. The push takes such a branch over, at the head read
+      # here alone: no pull request of the branch is open, and a merged pull request into main from
+      # this repository holds that head, so the branch holds nothing that main did not get. Any
+      # other branch is refused: one with an open pull request, one with a commit after the merge,
+      # and one with no merged pull request, such as a run that stopped before it opened one,
+      # whose commits nobody reviewed.
+      - name: The release branch is new, or its merged pull request's
         if: ${{ !inputs.refresh }}
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          if answer=$(gh api "repos/$GITHUB_REPOSITORY/branches/$BRANCH" 2>&1); then
-            echo "::error::$BRANCH exists already: close its pull request and delete it first"; exit 1
-          elif ! grep -q "HTTP 404" <<< "$answer"; then
-            echo "::error::Whether $BRANCH exists cannot be read"; exit 1
+          refuse() { echo "::error::$1"; exit 1; }
+          if ! answer=$(gh api "repos/$GITHUB_REPOSITORY/branches/$BRANCH" 2>&1); then
+            grep -q "HTTP 404" <<< "$answer" || refuse "Whether $BRANCH exists cannot be read"
+            echo "LEASE=" >> "$GITHUB_ENV"
+            exit 0
           fi
+          head=$(jq -r '.commit.sha' <<< "$answer")
+          [[ "$head" =~ ^[0-9a-f]{40}$ ]] || refuse "The head of $BRANCH cannot be read"
+          # --paginate prints one array a page: jq -s joins them.
+          pulls=$(gh api --paginate "repos/$GITHUB_REPOSITORY/pulls?state=all&head=${GITHUB_REPOSITORY_OWNER}:$BRANCH&per_page=100") \
+            || refuse "The pull requests of $BRANCH cannot be read"
+          pulls=$(jq -sc --arg repo "$GITHUB_REPOSITORY" --arg branch "$BRANCH" \
+            '[.[][] | select(.head.repo.full_name == $repo and .head.ref == $branch)]' <<< "$pulls")
+          if jq -e 'any(.[]; .state == "open")' <<< "$pulls" > /dev/null; then
+            refuse "$BRANCH exists already and has an open pull request: close it and delete the branch first"
+          fi
+          if ! jq -e --arg head "$head" \
+            'any(.[]; .merged_at != null and .base.ref == "main" and .head.sha == $head)' <<< "$pulls" > /dev/null; then
+            refuse "$BRANCH exists already, and no merged pull request into main holds its head $head: delete it first"
+          fi
+          echo "LEASE=$head" >> "$GITHUB_ENV"
+          echo "::notice::$BRANCH is the branch of a merged pull request at $head: this release replaces it"
 
       # T-50: the one open pull request into main from the release's branch in this repository, and
       # its head, which the force-push may replace alone. The head is one commit on a main that this
@@ -420,7 +444,8 @@ jobs:
           permission-pull-requests: write
 
       # Pushed as the App, so the pull request's checks run; the token reaches git as a header
-      # through GIT_CONFIG_*, never on a command line.
+      # through GIT_CONFIG_*, never on a command line. The lease is the head the check above read:
+      # empty or unset, the branch must not exist; a commit, the branch must still be at it (ehos-tools#1996).
       - name: Push the release branch and open its pull request
         if: ${{ !inputs.refresh }}
         working-directory: caller
@@ -436,7 +461,7 @@ jobs:
           echo "::add-mask::$basic"
           GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=http.https://github.com/.extraheader \
             GIT_CONFIG_VALUE_0="AUTHORIZATION: basic $basic" \
-            git push origin "HEAD:refs/heads/$BRANCH"
+            git push --force-with-lease="refs/heads/$BRANCH:${LEASE:-}" origin "HEAD:refs/heads/$BRANCH"
           gh pr create --repo "$GITHUB_REPOSITORY" --base main --head "$BRANCH" \
             --title "Release $COMPONENT $VERSION" --body-file "$RUNNER_TEMP/release/description.md"
 

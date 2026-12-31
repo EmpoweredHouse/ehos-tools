@@ -465,13 +465,13 @@ defmodule ReleaseWorkflowTest do
     moded = for step <- steps_before_token("open"), step["if"] != nil, do: step["name"]
 
     assert moded == [
-             "The release branch does not exist yet",
+             "The release branch is new, or its merged pull request's",
              "The release branch has one open pull request to refresh"
            ]
 
     assert Enum.map(
              [
-               "The release branch does not exist yet",
+               "The release branch is new, or its merged pull request's",
                "The release branch has one open pull request to refresh",
                "Push the release branch and open its pull request",
                "Force-push the release branch and update its pull request"
@@ -491,7 +491,15 @@ defmodule ReleaseWorkflowTest do
           run != nil and forced_push?(run),
           do: {name, step["name"]}
 
-    assert forced == [{"open", "Force-push the release branch and update its pull request"}]
+    # ehos-tools#1996: the push of a new release replaces a branch only at the head the check
+    # before the token read, and creates one only where none exists.
+    assert forced == [
+             {"open", "Push the release branch and open its pull request"},
+             {"open", "Force-push the release branch and update its pull request"}
+           ]
+
+    assert by_name["Push the release branch and open its pull request"]["run"] =~
+             ~S(git push --force-with-lease="refs/heads/$BRANCH:${LEASE:-}" origin "HEAD:refs/heads/$BRANCH")
 
     assert by_name["Force-push the release branch and update its pull request"]["run"] =~
              ~S(git push --force-with-lease="refs/heads/$BRANCH:$HEAD_SHA" origin "HEAD:refs/heads/$BRANCH")
@@ -672,6 +680,201 @@ defmodule ReleaseWorkflowTest do
                tagged,
                released_and(&write!(&1, ".changes/other/1.0.0.md"))
              ) == :refused
+    end
+  end
+
+  @head String.duplicate("a", 40)
+  @other String.duplicate("b", 40)
+
+  describe "the open job's check of a release branch that exists, run with a stand-in gh" do
+    # ehos-tools#1996: a release merged and not tagged leaves its branch, and the next open of the
+    # same version takes it over. Only a branch whose head a merged pull request into main from
+    # this repository holds, with no open pull request, is taken over.
+    @tag :tmp_dir
+    test "creates a branch that does not exist, and replaces one whose head a merged pull " <>
+           "request holds",
+         %{tmp_dir: dir} do
+      assert branch_check(dir, "new", nil, []) == {:pass, ""}
+
+      assert branch_check(dir, "merged", @head, [pull("closed", @head, merged: true)]) ==
+               {:pass, @head}
+
+      # A pull request closed before, then one merged from the same branch.
+      assert branch_check(dir, "closed_then_merged", @head, [
+               pull("closed", @other),
+               pull("closed", @head, merged: true)
+             ]) == {:pass, @head}
+    end
+
+    @tag :tmp_dir
+    test "refuses a branch with an open pull request, with a commit the merged pull request did " <>
+           "not have, or with no merged pull request of this repository into main",
+         %{tmp_dir: dir} do
+      for {name, pulls} <- [
+            open: [pull("open", @head)],
+            open_after_merged: [pull("closed", @head, merged: true), pull("open", @head)],
+            commit_after_merge: [pull("closed", @other, merged: true)],
+            no_pull_request: [],
+            closed_unmerged: [pull("closed", @head)],
+            from_a_fork: [pull("closed", @head, merged: true, repo: "someone/ehos-tools")],
+            into_another_base: [pull("closed", @head, merged: true, base: "next")]
+          ] do
+        assert {:refused, _output} = branch_check(dir, Atom.to_string(name), @head, pulls),
+               "#{name}"
+      end
+
+      assert {:refused, output} = branch_check(dir, "unreadable_branch", :unreadable, [])
+      assert output =~ "cannot be read"
+
+      assert {:refused, output} = branch_check(dir, "unreadable_pulls", @head, :unreadable)
+      assert output =~ "cannot be read"
+    end
+
+    @tag :tmp_dir
+    test "the push creates the branch only where none exists, and replaces it only at the head " <>
+           "the check read",
+         %{tmp_dir: dir} do
+      origin = Path.join(dir, "origin.git")
+      work = Path.join(dir, "work")
+      git!(dir, ["init", "--quiet", "--bare", origin])
+      git!(dir, ["clone", "--quiet", origin, work])
+
+      git!(
+        work,
+        ~w(-c user.name=Test -c user.email=test@example.com commit --quiet --allow-empty -m one)
+      )
+
+      git!(work, ["push", "--quiet", "origin", "HEAD:refs/heads/release/shop-0.5.0"])
+      left = git!(work, ["rev-parse", "HEAD"])
+
+      git!(
+        work,
+        ~w(-c user.name=Test -c user.email=test@example.com commit --quiet --allow-empty -m two)
+      )
+
+      assert push(work, "") == :refused
+      assert push(work, String.duplicate("0", 40)) == :refused
+      assert push(work, left) == :pass
+
+      # A lease read before another push moved the branch.
+      git!(
+        work,
+        ~w(-c user.name=Test -c user.email=test@example.com commit --quiet --allow-empty -m three)
+      )
+
+      assert push(work, left) == :refused
+      assert git!(work, ["ls-remote", "origin", "refs/heads/release/shop-0.6.0"]) == ""
+      assert push(work, "", "release/shop-0.6.0") == :pass
+    end
+  end
+
+  defp pull(state, sha, opts \\ []) do
+    %{
+      "state" => state,
+      "merged_at" => if(opts[:merged], do: "2026-12-31T10:00:00Z"),
+      "base" => %{"ref" => Keyword.get(opts, :base, "main")},
+      "head" => %{
+        "ref" => "release/shop-0.5.0",
+        "sha" => sha,
+        "repo" => %{"full_name" => Keyword.get(opts, :repo, "EmpoweredHouse/ehos-tools")}
+      }
+    }
+  end
+
+  # The open job's step that reads the release branch, run as the workflow holds it, with a gh
+  # that answers the branch's head (`nil` when it does not exist) and its pull requests, split
+  # over two pages as `--paginate` gives them. `{:pass, lease}` gives the head the push may
+  # replace, "" when the branch must not exist.
+  defp branch_check(dir, name, head, pulls) do
+    root = Path.join(dir, name)
+    bin = Path.join(root, "bin")
+    File.mkdir_p!(bin)
+    File.write!(Path.join(root, "branch"), branch_answer(head))
+    File.write!(Path.join(root, "pulls"), pulls_answer(pulls))
+    File.write!(Path.join(root, "github_env"), "")
+    gh = Path.join(bin, "gh")
+
+    File.write!(gh, """
+    #!/bin/bash
+    for arg in "$@"; do
+      case "$arg" in
+        */branches/*) answer="$FAKE/branch" ;;
+        */pulls\?*) answer="$FAKE/pulls" ;;
+      esac
+    done
+    read -r first < "$answer"
+    if [ "$first" = "fail" ]; then tail -n +2 "$answer" >&2; exit 1; fi
+    cat "$answer"
+    """)
+
+    File.chmod!(gh, 0o755)
+
+    step =
+      Enum.find(
+        release_jobs()["open"]["steps"],
+        &(&1["name"] == "The release branch is new, or its merged pull request's")
+      )
+
+    case System.cmd("bash", ["--noprofile", "--norc", "-c", step["run"]],
+           env: [
+             {"BASH_ENV", nil},
+             {"PATH", bin <> ":" <> System.get_env("PATH")},
+             {"FAKE", root},
+             {"GITHUB_ENV", Path.join(root, "github_env")},
+             {"GITHUB_REPOSITORY", "EmpoweredHouse/ehos-tools"},
+             {"GITHUB_REPOSITORY_OWNER", "EmpoweredHouse"},
+             {"BRANCH", "release/shop-0.5.0"}
+           ],
+           stderr_to_stdout: true
+         ) do
+      {_output, 0} ->
+        ["LEASE=" <> lease] =
+          root |> Path.join("github_env") |> File.read!() |> String.split("\n", trim: true)
+
+        {:pass, lease}
+
+      {output, 1} ->
+        assert output =~ "::error::", output
+        {:refused, output}
+
+      {output, status} ->
+        flunk("the step exited with #{status}: #{output}")
+    end
+  end
+
+  defp branch_answer(nil), do: "fail\ngh: Not Found (HTTP 404)\n"
+  defp branch_answer(:unreadable), do: "fail\ngh: Server Error (HTTP 500)\n"
+  defp branch_answer(head), do: JSON.encode!(%{"commit" => %{"sha" => head}})
+
+  defp pulls_answer(:unreadable), do: "fail\ngh: Server Error (HTTP 502)\n"
+
+  defp pulls_answer(pulls) do
+    {first, second} = Enum.split(pulls, 1)
+    JSON.encode!(first) <> JSON.encode!(second)
+  end
+
+  # The open job's push, as the workflow holds it, of `work`'s HEAD to `branch` in its origin.
+  defp push(work, lease, branch \\ "release/shop-0.5.0") do
+    [line] =
+      Regex.run(
+        ~r/^\s*git push --force-with-lease=.*$/m,
+        Enum.find(
+          release_jobs()["open"]["steps"],
+          &(&1["name"] == "Push the release branch and open its pull request")
+        )["run"]
+      )
+
+    case System.cmd("bash", ["--noprofile", "--norc", "-c", "set -euo pipefail; " <> line],
+           cd: work,
+           env: [{"BASH_ENV", nil}, {"BRANCH", branch}, {"LEASE", lease}],
+           stderr_to_stdout: true
+         ) do
+      {_output, 0} ->
+        :pass
+
+      {output, _status} ->
+        assert output =~ "stale info", output
+        :refused
     end
   end
 

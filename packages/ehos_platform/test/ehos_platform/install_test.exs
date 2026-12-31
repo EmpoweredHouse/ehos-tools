@@ -11701,4 +11701,174 @@ defmodule EhosPlatform.InstallTest do
       "the removal of the restart's marks, so the next install restarts the governance plane again"
 
   defp left_after_helm(_before_helm), do: nil
+
+  # T-69: where EHOS reads the keys of a recovery kit once it runs again.
+  @next_chart %{
+    seal: "ehos-openbao-seal",
+    current_id: "ehos-1",
+    previous_id: nil,
+    second_factor: "ehos-governance-second-factor-key"
+  }
+
+  @next_own %{
+    seal: "own-seal",
+    current_id: "key-2",
+    previous_id: "key-1",
+    second_factor: "own-factors"
+  }
+
+  @next_chart_values %{"secrets" => %{"seal" => %{"currentKeyId" => "ehos-1"}}}
+
+  @next_own_values %{
+    "secrets" => %{
+      "seal" => %{
+        "existingSecret" => "own-seal",
+        "currentKeyId" => "key-2",
+        "previousKeyId" => "key-1"
+      }
+    },
+    "governance" => %{"secondFactorKey" => %{"existingSecret" => "own-factors"}}
+  }
+
+  describe "next_key_secrets/1" do
+    setup %{tmp_dir: tmp_dir} do
+      home = Path.join(tmp_dir, "ehos")
+      File.mkdir_p!(Path.join(home, "acme"))
+      File.write!(Path.join([home, "acme", "kubeconfig"]), "{}")
+
+      %{
+        opts: [
+          server_command: "ehosctl server",
+          name_option: "--name",
+          runner: CommandRunnerMock,
+          home: home,
+          name: "acme"
+        ]
+      }
+    end
+
+    test "where a revision is deployed, gives what recovery_key_secrets/1 gives", %{opts: opts} do
+      mock_history([{1, "deployed", @next_own_values}])
+
+      assert Install.next_key_secrets(opts) == {:ok, @next_own, :deployed}
+      assert Install.recovery_key_secrets(opts) == {:ok, @next_own}
+    end
+
+    test "with no release, gives the chart's names to ehosctl install", %{opts: opts} do
+      mock_history([])
+
+      assert Install.next_key_secrets(opts) == {:ok, @next_chart, :install}
+
+      assert Install.recovery_key_secrets(opts) ==
+               {:error, "EHOS is not installed there: Helm deployed no revision"}
+    end
+
+    test "after an uninstall that kept the history, gives that revision's names, and a rollback " <>
+           "where they are not the chart's",
+         %{opts: opts} do
+      mock_history([{1, "superseded", @next_chart_values}, {2, "uninstalled", @next_own_values}])
+      assert Install.next_key_secrets(opts) == {:ok, @next_own, {:rollback, 2}}
+
+      mock_history([{1, "superseded", @next_own_values}, {2, "uninstalled", @next_chart_values}])
+      assert Install.next_key_secrets(opts) == {:ok, @next_chart, :install}
+    end
+
+    test "after an uninstall that did not end, gives that revision's names, read once it ends",
+         %{opts: opts} do
+      mock_history([{1, "uninstalling", @next_own_values}])
+
+      assert Install.next_key_secrets(opts) == {:ok, @next_own, {:uninstall, 1}}
+    end
+
+    test "after a first install that did not succeed, gives the chart's names, as ehosctl " <>
+           "install does",
+         %{opts: opts} do
+      mock_history([{1, "failed", @next_own_values}])
+
+      assert Install.next_key_secrets(opts) == {:ok, @next_chart, :install}
+    end
+
+    test "after a change that failed after an uninstall, gives the chart's names only where " <>
+           "that change has them, and refuses its own",
+         %{opts: opts} do
+      mock_history([{1, "uninstalled", @next_own_values}, {2, "failed", @next_chart_values}])
+      assert Install.next_key_secrets(opts) == {:ok, @next_chart, :install}
+
+      mock_history([
+        {1, "uninstalled", @next_own_values},
+        {2, "pending-rollback", @next_own_values}
+      ])
+
+      assert Install.next_key_secrets(opts) ==
+               {:error,
+                "The last change to EHOS, revision 2 of Helm, did not end (pending-rollback), and " <>
+                  "names other Secrets or ids of keys than `ehosctl install` gives. Run " <>
+                  "`ehosctl install`, which says what to do with that change, and run this " <>
+                  "command again."}
+
+      mock_history([{1, "uninstalled", @next_own_values}, {2, "failed", @next_own_values}])
+
+      assert {:error, "The last change to EHOS, revision 2 of Helm, failed, and names" <> _rest} =
+               Install.next_key_secrets(opts)
+    end
+
+    test "after a first install that did not end, refuses names that are not the chart's", %{
+      opts: opts
+    } do
+      mock_history([{1, "pending-install", @next_own_values}])
+
+      assert {:error,
+              "The last change to EHOS, revision 1 of Helm, did not end (pending-install), and " <>
+                _rest} = Install.next_key_secrets(opts)
+
+      named = [name_in_commands: true, name_option: "--installation"]
+      assert {:error, message} = Install.next_key_secrets(named ++ opts)
+
+      assert message =~
+               "Run `ehosctl install --installation acme`, which says what to do with that change"
+
+      mock_history([{1, "pending-install", @next_chart_values}])
+      assert Install.next_key_secrets(opts) == {:ok, @next_chart, :install}
+    end
+
+    test "refuses names that the chart could not have read", %{opts: opts} do
+      values = put_in(@next_own_values, ["secrets", "seal", "existingSecret"], "Not A Name")
+      mock_history([{1, "uninstalled", values}])
+
+      assert {:error, message} = Install.next_key_secrets(opts)
+      assert message =~ "cannot be read exactly from the Helm release ehos"
+    end
+  end
+
+  # Helm with the release's `revisions`, each its number, status and values.
+  defp mock_history(revisions) do
+    stub(CommandRunnerMock, :run_bounded, fn "helm", args, 60_000 ->
+      history_helm(args, revisions)
+    end)
+  end
+
+  defp history_helm(["history" | _args], []), do: {"Error: release: not found\n", 1}
+
+  defp history_helm(["history" | _args], revisions) do
+    listed =
+      for {revision, status, _values} <- revisions,
+          do: %{
+            "revision" => revision,
+            "status" => status,
+            "updated" => "2026-12-01T10:00:00Z",
+            "description" => ""
+          }
+
+    {Jason.encode!(listed), 0}
+  end
+
+  defp history_helm(["get", "values" | args], revisions) do
+    assert "--all" in args
+    revision = args |> Enum.at(Enum.find_index(args, &(&1 == "--revision")) + 1)
+
+    {_revision, _status, values} =
+      Enum.find(revisions, &(Integer.to_string(elem(&1, 0)) == revision))
+
+    {Jason.encode!(values), 0}
+  end
 end

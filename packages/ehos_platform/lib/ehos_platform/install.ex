@@ -2161,9 +2161,98 @@ defmodule EhosPlatform.Install do
           {:ok, recovery_key_secrets()} | {:error, Failure.message()}
   def recovery_key_secrets(opts) do
     with {:ok, target} <- tunnel_target(opts),
-         on_release = on_release(target) ++ ["--all"],
          {:ok, revisions} <- history(target.runner, on_release(target), opts),
-         {:ok, deployed} <- key_revision(deployed_of(revisions)),
+         do: deployed_key_secrets(target, revisions, opts)
+  end
+
+  @typedoc """
+  Who reads the keys next (ehos-tools T-69): `:deployed`, the revision that runs; `:install`,
+  `ehosctl install`, with no deployed revision; `{:rollback, revision}`, a rollback to that
+  uninstalled revision, which names other Secrets or ids than `ehosctl install` would give; and
+  `{:uninstall, revision}`, an install once that uninstall, which did not end, has.
+  """
+  @type key_readers :: :deployed | :install | {:rollback | :uninstall, pos_integer()}
+
+  @doc """
+  Where EHOS reads the keys of a recovery kit once it runs again, and who reads them
+  (`t:key_readers/0`): as `recovery_key_secrets/1` where a revision is deployed. With none, the
+  names and ids of the last revision when it is an uninstall, ended or stopped, since
+  `ehosctl install` gives no others there; else the chart's own, which `ehosctl install` gives.
+  A change that did not end, or that failed after an uninstall, such as a rollback, gives the
+  chart's names where it has them, and is refused where it has others: what ends it reads those. Options as
+  `recovery_key_secrets/1`'s.
+  """
+  @spec next_key_secrets(keyword()) ::
+          {:ok, recovery_key_secrets(), key_readers()} | {:error, Failure.message()}
+  def next_key_secrets(opts) do
+    with {:ok, target} <- tunnel_target(opts),
+         {:ok, revisions} <- history(target.runner, on_release(target), opts),
+         do: next_key_secrets(target, revisions, opts)
+  end
+
+  defp next_key_secrets(target, revisions, opts) do
+    case deployed_of(revisions) do
+      nil -> removed_key_secrets(target, List.last(revisions), revisions, opts)
+      _deployed -> target |> deployed_key_secrets(revisions, opts) |> read_by(:deployed)
+    end
+  end
+
+  defp removed_key_secrets(target, %{status: status, revision: revision}, _revisions, opts)
+       when status in ["uninstalled", "uninstalling"] do
+    on_release = on_release(target) ++ ["--all"]
+
+    with {:ok, values} <- values(target.runner, on_release, revision, opts),
+         {:ok, named} <- key_secrets(values),
+         do: {:ok, named, removed_readers(status, revision, named)}
+  end
+
+  # A change that did not end, or failed after an uninstall, such as a rollback: what ends it can
+  # read its names, which `ehosctl install` gives only when they are the chart's.
+  defp removed_key_secrets(target, %{status: status, revision: revision}, revisions, opts)
+       when status not in ["uninstalled", "uninstalling"] do
+    if status in @pending or
+         Enum.any?(revisions, &(&1.status in ["uninstalled", "uninstalling"])),
+       do: unended_key_secrets(target, status, revision, opts),
+       else: first_key_secrets()
+  end
+
+  defp removed_key_secrets(_target, nil, _revisions, _opts), do: first_key_secrets()
+
+  # No history, or a first install that did not succeed: `installed/1` starts from nothing then.
+  defp first_key_secrets, do: %{} |> key_secrets() |> read_by(:install)
+
+  defp unended_key_secrets(target, status, revision, opts) do
+    on_release = on_release(target) ++ ["--all"]
+
+    with {:ok, values} <- values(target.runner, on_release, revision, opts),
+         {:ok, named} <- key_secrets(values) do
+      if {:ok, named} == key_secrets(%{}),
+        do: {:ok, named, :install},
+        else:
+          {:error,
+           "The last change to EHOS, revision #{revision} of Helm, #{unended(status)}, and names " <>
+             "other Secrets or ids of keys than `ehosctl install` gives. Run " <>
+             "`ehosctl install#{named(opts)}`, which says what to do with that change, and run " <>
+             "this command again."}
+    end
+  end
+
+  defp unended("failed"), do: "failed"
+  defp unended(status), do: "did not end (#{status})"
+
+  defp removed_readers("uninstalling", revision, _named), do: {:uninstall, revision}
+
+  defp removed_readers("uninstalled", revision, named) do
+    if {:ok, named} == key_secrets(%{}), do: :install, else: {:rollback, revision}
+  end
+
+  defp read_by({:ok, named}, readers), do: {:ok, named, readers}
+  defp read_by(error, _readers), do: error
+
+  defp deployed_key_secrets(target, revisions, opts) do
+    on_release = on_release(target) ++ ["--all"]
+
+    with {:ok, deployed} <- key_revision(deployed_of(revisions)),
          {:ok, values} <- values(target.runner, on_release, deployed, opts),
          {:ok, named} <- key_secrets(values),
          {:ok, later} <- later_revisions(revisions, deployed),

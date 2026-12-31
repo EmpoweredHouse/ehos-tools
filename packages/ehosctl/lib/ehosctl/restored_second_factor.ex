@@ -1,11 +1,13 @@
 defmodule Ehosctl.RestoredSecondFactor do
   @moduledoc """
   Puts the 2FA key of a recovery kit back into its Secret, for `ehosctl server
-  restore-keys` (T-66), and restarts governance, which reads the key when it starts.
+  restore-keys` (T-69), and restarts governance, which reads the key when it starts. Where no
+  revision of EHOS is deployed, it restarts nothing: governance reads the key once EHOS is
+  installed again.
 
   governance says whether its key is right before anything is asked: it tries the key on the phone
   that was added last. When the key is right and is not the kit's, `run/1` refuses, since the key of
-  the kit would then refuse the codes of the phones. After the restart it asks governance again.
+  the kit would then refuse the codes of the authenticator apps. After the restart it asks governance again.
   A key that is replaced stays in the cluster under a name of its own. So does the key that
   governance runs with, when its Secret is gone or holds another: a restart would lose the last copy.
   """
@@ -30,7 +32,8 @@ defmodule Ehosctl.RestoredSecondFactor do
   @doc "Puts the key back, as the moduledoc says. An error names what ehosctl did before it."
   @spec run(RestoredKey.run()) :: RestoredKey.outcome()
   def run(run) do
-    with {:ok, seen} <- seen(run), do: done(change(seen, key(run)), run, seen)
+    with {:ok, seen} <- seen(run),
+         do: done(seen |> change(key(run)) |> uninstalled(run, seen), run, seen)
   end
 
   # The kit holds the text that the Secret does, Base64 already.
@@ -102,6 +105,49 @@ defmodule Ehosctl.RestoredSecondFactor do
   defp change(_unproven, true, true), do: :none
   defp change(_not_right, true, _runs?), do: :restart
   defp change(_not_right, false, _runs?), do: :write_and_restart
+
+  # T-69: the chart's workloads can be gone, so nothing is restarted. A governance that still runs
+  # answers as where EHOS is installed, and the key it runs with is kept before the uninstall ends.
+  defp uninstalled(change, run, seen) do
+    case {RestoredKey.installed?(run), change, running_key(seen)} do
+      {false, :restart, :only_copy} -> :keep_running
+      {false, change, :unread} when change in [:restart, :write_and_restart] -> :unread_running
+      {false, :unread, _running} -> :unread_running
+      {false, :restart, _running} -> :in_place
+      {false, :write_and_restart, _running} -> :write_only
+      {_installed?, change, _running} -> change
+    end
+  end
+
+  # What is known of the key that a governance still running has.
+  defp running_key(%{pod: nil}), do: :none
+  defp running_key(%{running: nil}), do: :unread
+
+  defp running_key(seen) do
+    if only_copy?(seen), do: :only_copy, else: :in_secret
+  end
+
+  # The step that installs EHOS again removes the pod: its key can be the last copy. So the part
+  # holds the command's next step back.
+  defp done(:unread_running, run, _seen),
+    do:
+      {:ok,
+       run
+       |> part(:refused, [], [
+         "governance still runs, but ehosctl could not read the 2FA key that it " <>
+           "runs with. That key can be its last copy, and removing the pod of governance, as " <>
+           "the end of an uninstall or an install does, loses it. ehosctl did not change the " <>
+           "key. Do not remove the pod before you know that key. Run this command again."
+       ])
+       |> Map.put(:holds_next_step, true)}
+
+  defp done(:in_place, run, _seen),
+    do:
+      {:ok,
+       part(run, :unchanged, [], [
+         "The Secret #{place(run)} holds the kit's 2FA key already. governance " <>
+           "reads it when it starts, once EHOS is installed again."
+       ])}
 
   defp done(:none, run, seen),
     do:
@@ -215,6 +261,9 @@ defmodule Ehosctl.RestoredSecondFactor do
       "The Secret #{place(run)} holds the key of the kit already, but governance did not start " <>
         "with it."
 
+  defp secret_state(:keep_running, run, _seen),
+    do: "The Secret #{place(run)} holds the key of the kit already."
+
   defp secret_state(_write, run, %{secret: nil}),
     do: "The Secret #{place(run)} is not in the cluster."
 
@@ -244,13 +293,26 @@ defmodule Ehosctl.RestoredSecondFactor do
 
   defp then(:write), do: "ehosctl does not restart governance."
 
+  defp then(:write_only),
+    do:
+      "EHOS is not installed, so ehosctl restarts nothing. governance reads the key when it " <>
+        "starts, once EHOS is installed again."
+
+  defp then(:keep_running),
+    do:
+      "EHOS is not installed, so ehosctl writes no key and restarts nothing. governance reads the " <>
+        "key of the kit when it starts, once EHOS is installed again."
+
   defp then(_restart),
     do:
       "ehosctl then restarts governance, and asks it again. The console does not answer for a " <>
         "short time."
 
   defp question(:restart), do: "Restart governance?"
-  defp question(:write), do: "Write the kit's 2FA key?"
+  defp question(:keep_running), do: "Keep the key that governance runs with?"
+
+  defp question(write) when write in [:write, :write_only],
+    do: "Write the kit's 2FA key?"
 
   defp question(:write_and_restart),
     do: "Write the kit's 2FA key, and restart governance?"
@@ -284,7 +346,8 @@ defmodule Ehosctl.RestoredSecondFactor do
          do: {:ok, kept ++ running}
   end
 
-  defp kept_secret(change, run, %{data: data}) when change != :restart and data != %{} do
+  defp kept_secret(change, run, %{data: data})
+       when change not in [:restart, :keep_running] and data != %{} do
     with {:ok, name} <- KeySecret.keep(run.target, run.names.second_factor, data),
          do: {:ok, [name]}
   end
@@ -316,7 +379,8 @@ defmodule Ehosctl.RestoredSecondFactor do
     end
   end
 
-  defp write(:restart, _run, _seen, _lease), do: {:ok, :none}
+  defp write(change, _run, _seen, _lease) when change in [:restart, :keep_running],
+    do: {:ok, :none}
 
   defp write(_change, run, seen, lease) do
     with :ok <- RestoredKey.still_held(lease),
@@ -330,6 +394,8 @@ defmodule Ehosctl.RestoredSecondFactor do
   defp put(run, secret, fields), do: KeySecret.replace(run.target, secret, fields)
 
   defp restarted(:write, _run, %{answer: answer}, _lease), do: proven(answer)
+  defp restarted(:write_only, _run, _seen, _lease), do: {:written, nil}
+  defp restarted(:keep_running, _run, _seen, _lease), do: {:unchanged, nil}
 
   defp restarted(_restart, run, seen, lease) do
     with :ok <- RestoredKey.still_held(lease),
@@ -375,6 +441,18 @@ defmodule Ehosctl.RestoredSecondFactor do
 
   defp said(:restored, _answer, run),
     do: ["The Secret #{place(run)} holds the kit's 2FA key.", proof(:right)]
+
+  defp said(:unchanged, _answer, run),
+    do: [
+      "The Secret #{place(run)} holds the kit's 2FA key already. governance reads " <>
+        "it when it starts, once EHOS is installed again."
+    ]
+
+  defp said(:written, _answer, run),
+    do: [
+      "The Secret #{place(run)} holds the kit's 2FA key. governance reads it when " <>
+        "it starts, once EHOS is installed again, and only that tests it."
+    ]
 
   defp said(:wrong, _answer, run),
     do: [

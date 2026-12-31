@@ -43,4 +43,5 @@ disagree, the repository is right and this skill is fixed.
 6. **Never edit a `CHANGELOG.md`, a file in `.changes/<package>/` or a version.** Only the release's
    pull request does. The Changelog check fails any other pull request that changes released
    notes, and in eh-os and ehos_contract one that changes a version too. To correct a line before
-   its release, edit its fragment.
+   its release, edit its fragment. The one exception is the revert of a release that no tag
+   names, where the repository allows it: `ehos-dev:release`, "When the workflow does not tag".
