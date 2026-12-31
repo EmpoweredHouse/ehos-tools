@@ -3568,6 +3568,19 @@ defmodule EhosPlatform.InstallTest do
                  _call -> false
                end)
       end
+
+      # After an uninstall, the Deployments are not even read.
+      calls = stopped_calls([{1, "pending-install"}], values, [])
+      assert {:ok, _report} = Install.server(opts)
+      calls = calls.()
+      uninstall = index(calls, &match?({"helm", ["uninstall" | _]}, &1))
+
+      refute calls
+             |> Enum.drop(uninstall)
+             |> Enum.any?(fn
+               {"kubectl", args} -> match?(["get", "deployments" | _], step(args))
+               _call -> false
+             end)
     end
 
     test "rolls back a stopped first install where a Deployment runs another image, and where a revision ran before",
@@ -3951,6 +3964,36 @@ defmodule EhosPlatform.InstallTest do
                   "change; what came before it stays."}
 
       refute Enum.any?(calls.(), &changes?/1)
+    end
+
+    test "restarts nothing once it lost the Lease after the rollback", %{opts: opts, dir: dir} do
+      past =
+        deployment([@pending_digest], "ehos-openbao", progressing("ProgressDeadlineExceeded"))
+
+      calls =
+        stopped_calls([{1, "pending-install"}], %{1 => local_values("0.50.0", @pending_digest)}, [
+          past
+        ])
+
+      # The pull credential's step and the end of the stopped change ask first.
+      Process.put(:asked, 0)
+
+      lost =
+        Keyword.put(opts, :held, fn ->
+          asked = Process.put(:asked, Process.get(:asked) + 1)
+          if asked < 2, do: :ok, else: {:error, "The Lease of local is lost."}
+        end)
+
+      assert Install.server(lost) ==
+               {:error,
+                "The Lease of local is lost. The install stopped before the restart of what " <>
+                  "waited for the stopped change; what came before it stays."}
+
+      assert Enum.filter(calls.(), &changes?/1) == [
+               {"helm",
+                ["rollback", "ehos", "1", "--namespace", "ehos-system"] ++
+                  local_cluster(dir)}
+             ]
     end
   end
 

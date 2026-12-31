@@ -1129,7 +1129,7 @@ jobs:
               { echo "::error::The last local up did not end the killed Helm's revision." >&2; exit 1; })
             # Helm applies the Certificates after the Deployments: a kill between the two leaves
             # Deployments that wait past their deadline, and a later kill none.
-            restarted=$(grep -m 1 -E '^==> Restarting deployment/' "$RUNNER_TEMP/up-last" || echo "no Deployment was past its deadline")
+            restarted=$(grep -m 1 -E '^==> Restarting what passed its progress deadline' "$RUNNER_TEMP/up-last" || echo "no Deployment was past its deadline")
             echo "The last local up: $ended; $restarted." | tee -a "$GITHUB_STEP_SUMMARY"
           fi
           curl --fail --silent --show-error --cacert ~/.ehos/local/ca.crt "$URL/.well-known/openid-configuration" > /dev/null

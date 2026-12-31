@@ -391,7 +391,7 @@ defmodule EhosPlatform.Install do
     * `:held` — a function that answers `:ok` while the caller still holds the installation's
       Lease (`EhosPlatform.InstallLease`, ehos-tools T-58), or `{:error, message}` once it lost
       it. It is asked before each step that changes the cluster: the pull credential, for
-      `local` the end of a change that stopped, the removal
+      `local` the end of a change that stopped and the restart of what waited for it, the removal
       of an earlier Service, the Traefik switch, the prerequisites, the installation's authority,
       the public certificates' accounts, the Secrets' write, the cluster's name, the console's
       certificate, Helm, the removal of the installation's CA, and the restarts, again before each
@@ -2480,10 +2480,10 @@ defmodule EhosPlatform.Install do
 
   # ehos-tools#1981: a Deployment whose pods waited past its progress deadline for what the stopped
   # revision had not yet applied, such as a certificate's Secret, keeps the condition
-  # `ProgressDeadlineExceeded` until a new rollout, also once the rollback applied what it waited
-  # for. Helm's wait reads that condition as a failure, so the install fails while those pods start.
-  # A restart begins a new rollout, which Helm then waits for. A Deployment within its deadline is
-  # left running.
+  # `ProgressDeadlineExceeded` until its pods progress. They start to only once the rollback has
+  # applied what they waited for, and the install's wait, which starts at once, reads the condition
+  # as a failure while they start. A restart begins a new rollout, which Helm then waits for. A
+  # Deployment within its deadline is left running.
   @past_deadline "ProgressDeadlineExceeded"
 
   defp restart_past_deadline(_target, :uninstall, _opts), do: :ok
@@ -2518,18 +2518,18 @@ defmodule EhosPlatform.Install do
   defp restart_deployments(_target, [], _opts), do: :ok
 
   defp restart_deployments(target, deployments, opts) do
-    target.progress.(
-      {:step,
-       "Restarting #{Enum.join(deployments, ", ")}, which waited past their deadline for the " <>
-         "stopped change"}
-    )
+    with :ok <- held(opts, "the restart of what waited for the stopped change") do
+      target.progress.(
+        {:step,
+         "Restarting what passed its progress deadline while the change was stopped: " <>
+           Enum.join(deployments, ", ")}
+      )
 
-    with :ok <- held(opts, "the restart of what waited for the stopped change"),
-         do:
-           kubectl(
-             target,
-             ["rollout", "restart" | deployments] ++ ["-n", @namespace, @request_timeout]
-           )
+      kubectl(
+        target,
+        ["rollout", "restart" | deployments] ++ ["-n", @namespace, @request_timeout]
+      )
+    end
   end
 
   defp ending_step(:rollback, revision),
