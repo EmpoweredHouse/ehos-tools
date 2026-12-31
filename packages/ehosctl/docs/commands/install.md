@@ -437,7 +437,7 @@ tunnel open, run the command in bash or zsh. Replace `acme` with the name of you
 (
   unset key; set +ax
   printf 'The key of second factors: ' >&2
-  IFS= read -rs key; echo >&2
+  read -rs key; echo >&2
   [ -n "$key" ] && printf '%s' "$key" |
     kubectl --kubeconfig ~/.ehos/acme/kubeconfig --context ehos-acme -n ehos-system \
       create secret generic ehos-second-factor-key-restored \

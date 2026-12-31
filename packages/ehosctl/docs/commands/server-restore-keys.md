@@ -150,13 +150,12 @@ late:
 
 Do not remove a replaced key before EHOS shows that the new key is right:
 
-- **OpenBao's key.** OpenBao restarted after ehosctl wrote the key, and is unsealed. If ehosctl did not
-  restart OpenBao, first make sure that the Secret of the replaced key is in the cluster. Then restart
-  OpenBao ([Put the keys back](#put-the-keys-back)), and run `ehosctl server restore-keys` again. It
-  says whether OpenBao is unsealed. If OpenBao stays sealed, the replaced key can be the right one.
+- **OpenBao's key.** OpenBao restarted after ehosctl wrote the key, and is unsealed. ehosctl says so
+  when it restarts OpenBao itself. If it did not restart OpenBao,
+  [test the key with a restart](#test-openbaos-key-with-a-restart).
 - **The key of second factors.** Run `ehosctl server restore-keys` again. It asks governance, and
-  says "The key is right" when the key reads the phone that was added last. If it says that nothing
-  proves the key, keep the replaced key.
+  says "The key is right" when the key reads the phone that was added last. If it says anything
+  else, keep the replaced key.
 
 A replaced key also opens the snapshots of OpenBao and the copies of the governance database from its
 time. When EHOS shows that the new key is right, and the company keeps none of them, the installation
@@ -165,6 +164,33 @@ administrator removes the Secret:
 ```sh
 kubectl --kubeconfig ~/.ehos/office/kubeconfig --context ehos-office -n ehos-system delete secret NAME
 ```
+
+### Test OpenBao's key with a restart
+
+A restart stops OpenBao for a short time. If the new key is wrong, OpenBao stays sealed until you put
+the right key back.
+
+1. Make sure that the Secret of the replaced key is in the cluster. ehosctl named it when it replaced
+   the key. If there is no such Secret, do not restart OpenBao, and keep the kit. The right key can
+   then be only in the memory of OpenBao.
+2. Restart OpenBao:
+
+   ```sh
+   kubectl --kubeconfig ~/.ehos/office/kubeconfig --context ehos-office -n ehos-system rollout restart deployment/ehos-openbao
+   ```
+
+3. Run `ehosctl server restore-keys` again. If it says that OpenBao is unsealed, the new key is right.
+   It also says that only a restart tests the key, because it cannot see your restart.
+4. If OpenBao stays sealed, the replaced key can be the right one. Put it back in the Secret of
+   OpenBao's key with the command below. Then restart OpenBao again.
+
+```sh
+{ printf '[{"op":"replace","path":"/data","value":'; kubectl --kubeconfig ~/.ehos/office/kubeconfig --context ehos-office -n ehos-system get secret NAME -o jsonpath='{.data}'; printf '}]'; } | kubectl --kubeconfig ~/.ehos/office/kubeconfig --context ehos-office -n ehos-system patch secret ehos-openbao-seal --type json --patch-file /dev/stdin
+```
+
+Replace `NAME` with the name of the replaced Secret. If EHOS reads OpenBao's key from another Secret,
+replace `ehos-openbao-seal` with its name. The command writes no key to a file. If kubectl cannot read
+the replaced Secret, the command changes nothing.
 
 ## If a key is in a Secret of your own
 
