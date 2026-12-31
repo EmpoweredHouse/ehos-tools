@@ -1075,10 +1075,14 @@ jobs:
           said() { grep --quiet -- "$1" "$out"; }
           made() { said 'Installing CloudNativePG'; }
           helming() { said 'Installing EHOS and waiting until it is ready' && releases | grep --quiet pending-install; }
+          # A standard input that stays open, as a terminal's does: OTP's break menu, if it came,
+          # would wait there, and keep the VM alive for the check below to find.
+          exec 3< <(sleep 7200)
+          keeper=$!
           for point in made helming; do
             out="$RUNNER_TEMP/up-$point"
             # bash starts a command in the background with SIGINT ignored, which ehosctl keeps.
-            setsid env --default-signal=INT ehosctl local up --yes --email "$EMAIL" > "$out" 2>&1 &
+            setsid env --default-signal=INT ehosctl local up --yes --email "$EMAIL" <&3 > "$out" 2>&1 &
             up=$!
             reached=false
             deadline=$((SECONDS + 1200))
@@ -1094,14 +1098,19 @@ jobs:
               kill -KILL -- "-$up"
               wait "$up" || true
             else
-              # As Ctrl-C: SIGINT to the group. It ends ehosctl with 130 and no break menu, after
-              # it said how to go on, and reaches no Helm, which runs in a session of its own.
+              # As Ctrl-C: SIGINT to the group, the launcher and the VM. The launcher ends with 130
+              # whatever the VM does, so the VM itself must end too, with no break menu, after it
+              # said how to go on. Helm runs in a session of its own, which SIGINT does not reach.
               said 'run the same command again to finish it' ||
                 { cat "$out"; echo "::error::local up did not say what to do after Ctrl-C."; exit 1; }
+              vm=$(pgrep -s "$up" -x beam.smp) ||
+                { cat "$out"; echo "::error::No VM of local up found in its session."; exit 1; }
               kill -INT -- "-$up"
               status=0; wait "$up" || status=$?
-              if [ "$status" != 130 ] || said 'BREAK:'; then
-                cat "$out"; echo "::error::After SIGINT, local up exited with $status, not 130, or opened the break menu."; exit 1
+              ended=$((SECONDS + 10))
+              while kill -0 "$vm" 2>/dev/null && (( SECONDS < ended )); do sleep 0.2; done
+              if [ "$status" != 130 ] || kill -0 "$vm" 2>/dev/null || said 'BREAK:'; then
+                cat "$out"; echo "::error::After SIGINT, local up exited with $status, not 130, or its VM ran on, or it opened the break menu."; exit 1
               fi
             fi
             killed=$SECONDS
@@ -1113,6 +1122,8 @@ jobs:
             (( SECONDS - killed >= 125 )) || sleep $((125 - (SECONDS - killed)))
             echo "Killed local up at the point $point. Helm's revisions of EHOS once its Helm ended: $(releases)" | tee -a "$GITHUB_STEP_SUMMARY"
           done
+          exec 3<&-
+          kill "$keeper" 2>/dev/null || true
           pending=false
           case " $(releases) " in
             *" deployed "*) echo "Helm outlived the kill and deployed EHOS." | tee -a "$GITHUB_STEP_SUMMARY" ;;
