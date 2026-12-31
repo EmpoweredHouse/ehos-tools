@@ -301,9 +301,9 @@ defmodule Ehosctl.InstallationCopy do
         names
         |> Enum.sort()
         |> Enum.map(&(Path.join(under, &1) |> String.trim_leading("/")))
-        # What `unpack/1` drops with no word stays out too, in any case of its letters: `opens/1`
-        # does not find it.
-        |> Enum.reject(&(left_out?(&1) or dropped?(String.downcase(&1))))
+        # What `unpack/1` drops with no word stays out too, in any letters that name it:
+        # `opens/1` does not find it.
+        |> Enum.reject(&(left_out?(&1) or dropped?(folded(&1))))
         |> Enum.reduce_while({:ok, found}, &add(dir, &1, &2))
 
       {:error, reason} ->
@@ -619,7 +619,7 @@ defmodule Ehosctl.InstallationCopy do
     entries =
       files
       |> Enum.map(fn {path, contents} -> {String.replace_prefix(path, prefix, ""), contents} end)
-      |> Enum.reject(fn {path, _contents} -> path |> String.downcase() |> dropped?() end)
+      |> Enum.reject(fn {path, _contents} -> path |> folded() |> dropped?() end)
 
     cond do
       not inside ->
@@ -628,7 +628,7 @@ defmodule Ehosctl.InstallationCopy do
            "imports nothing from it."}
 
       # macOS's file system ignores case: `KUBECONFIG` there is the file `kubeconfig` opens.
-      Enum.any?(entries, fn {path, _contents} -> path |> String.downcase() |> left_out?() end) ->
+      Enum.any?(entries, fn {path, _contents} -> path |> folded() |> left_out?() end) ->
         {:error,
          "The copy holds a kubeconfig, a file of the tunnel or of OpenTofu, which " <>
            "`ehosctl server export` leaves out. ehosctl imports nothing from it."}
@@ -658,8 +658,19 @@ defmodule Ehosctl.InstallationCopy do
   defp dropped?(_path), do: false
 
   defp respelled?(path) do
-    lower = String.downcase(path)
-    lower != path and lower in ~w(installation.json server.tfvars.json terraform.tfstate)
+    folded = folded(path)
+    folded != path and folded in ~w(installation.json server.tfvars.json terraform.tfstate)
+  end
+
+  # The one spelling of all the names that a file system of macOS takes for the same file, where that
+  # spelling is ASCII, as each name that ehosctl looks for is. APFS folds the case as Unicode does in
+  # full, so `ſ` is `s` and `ﬁ` is `fi`, which `String.downcase/1` leaves. HFS+ takes no account of
+  # the characters of no width that are removed here. Both were found with every character of
+  # Unicode, on macOS.
+  defp folded(path) do
+    ~r/[\x{200C}-\x{200F}\x{202A}-\x{202E}\x{206A}-\x{206F}\x{FEFF}]/u
+    |> Regex.replace(path, "")
+    |> :string.casefold()
   end
 
   # A path that leaves the directory, through `..` or from `/`, is not inside it. `.` and an empty

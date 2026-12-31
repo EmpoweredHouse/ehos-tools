@@ -1,0 +1,8 @@
+project: ehosctl
+kind: Security
+body: |-
+    `ehosctl server import` compares the names of the files in a copy as the file systems of macOS do. It refuses a name such as `inſtallation.json`, which macOS opens as `installation.json`. Before, the import wrote that file and did not mark the record as a copy.
+time: 2026-12-31T02:47:09.485472+01:00
+custom:
+    Breaking: "No"
+    Issue: EmpoweredHouse/ehos-tools#1105
