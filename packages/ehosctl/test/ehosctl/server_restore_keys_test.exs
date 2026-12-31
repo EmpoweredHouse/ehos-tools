@@ -891,6 +891,27 @@ defmodule Ehosctl.ServerRestoreKeysTest do
     refute stdout =~ "(unset"
   end
 
+  test "a Secret of the company's own with the kit's bytes is refused while the ids differ", %{
+    sealed: file
+  } do
+    values =
+      ~s({"secrets":{"seal":{"currentKeyId":"ehos-2","existingSecret":"our-seal"}},) <>
+        ~s("governance":{"secondFactorKey":{"existingSecret":"our-factor"}}})
+
+    secrets = %{
+      "our-seal" => %{"current" => @openbao_key},
+      "our-factor" => factor(@factor_key)
+    }
+
+    cluster = cluster(%{values: values, secrets: secrets})
+    {1, _stdout, stderr} = restore(file)
+
+    assert stderr =~
+             "The ids of OpenBao's keys in the recovery kit are not the ids that EHOS reads"
+
+    assert FakeKeyCluster.changes(cluster) == []
+  end
+
   test "Helm that does not answer while the Lease is held stops before the key is written", %{
     sealed: file,
     lease: lease

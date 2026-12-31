@@ -331,8 +331,10 @@ defmodule Ehosctl.ServerRestoreKeys do
 
   defp part(key, run) do
     cond do
-      own?(key, run.names) -> own(key, run)
+      # The ids are read from the values whoever holds the Secret: the kit's bytes under another id
+      # do not open OpenBao's data.
       key == :openbao and not same_ids?(run) -> other_ids(run)
+      own?(key, run.names) -> own(key, run)
       RestoredKey.installed?(run) -> module(key).run(run)
       true -> recorded(key, run)
     end
