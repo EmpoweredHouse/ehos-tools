@@ -3530,32 +3530,6 @@ defmodule EhosPlatform.InstallTest do
       refute Enum.any?(calls, &match?({"helm", ["uninstall" | _]}, &1))
     end
 
-    # ehos-tools#2005: the history the caller read under the Lease it holds for this run.
-    test "reads no history again where the caller gives the one it read under the Lease", %{
-      opts: opts,
-      dir: dir
-    } do
-      revisions = [{4, "deployed"}, {5, "pending-upgrade"}]
-
-      calls =
-        stopped_calls(
-          revisions,
-          %{4 => local_values("0.50.0", @digest), 5 => local_values("0.50.0", @pending_digest)},
-          [deployment([@pending_digest])]
-        )
-
-      assert {:ok, _report} =
-               Install.server(Keyword.put(opts, :history, read_history(revisions)))
-
-      calls = calls.()
-      refute Enum.any?(calls, &match?({"helm", ["history" | _]}, &1))
-
-      rollback =
-        {"helm", ["rollback", "ehos", "5", "--namespace", "ehos-system"] ++ local_cluster(dir)}
-
-      assert index(calls, &(&1 == rollback)) < index(calls, &upgrade?/1)
-    end
-
     test "ends a stopped first install by a rollback where a Deployment of EHOS is there, and uninstalls it where none is",
          %{opts: opts, dir: dir} do
       values = %{1 => local_values("0.50.0", @pending_digest)}
@@ -3663,6 +3637,32 @@ defmodule EhosPlatform.InstallTest do
       calls = calls.()
       assert index(calls, &(&1 == restart_call(dir))) < index(calls, &upgrade?/1)
       refute Enum.any?(calls, &match?({"helm", ["rollback" | _]}, &1))
+    end
+
+    # ehos-tools#2005: the history the caller read under the Lease it holds for this run.
+    test "reads no history again where the caller gives the one it read under the Lease", %{
+      opts: opts,
+      dir: dir
+    } do
+      revisions = [{4, "deployed"}, {5, "pending-upgrade"}]
+
+      calls =
+        stopped_calls(
+          revisions,
+          %{4 => local_values("0.50.0", @digest), 5 => local_values("0.50.0", @pending_digest)},
+          [deployment([@pending_digest])]
+        )
+
+      assert {:ok, _report} =
+               Install.server(Keyword.put(opts, :history, read_history(revisions)))
+
+      calls = calls.()
+      refute Enum.any?(calls, &match?({"helm", ["history" | _]}, &1))
+
+      rollback =
+        {"helm", ["rollback", "ehos", "5", "--namespace", "ehos-system"] ++ local_cluster(dir)}
+
+      assert index(calls, &(&1 == rollback)) < index(calls, &upgrade?/1)
     end
 
     test "rolls back a stopped first install where a Deployment runs another image, and where a revision ran before",
