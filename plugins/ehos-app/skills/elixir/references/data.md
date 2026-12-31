@@ -124,7 +124,9 @@ end
   value from outside, the row goes through `Repo.insert/2`, with the constraint in the changeset.
 - PostgreSQL takes 65,535 parameters in one statement, and each field of each row is one. The rows
   above have four fields, so 16,383 rows at most, and fewer where Ecto adds a `binary_id`. More go
-  through `Enum.chunk_every/2`.
+  through `Enum.chunk_every/2`, all in one `Repo.transact/2`. Without it, a row refused in the third
+  chunk leaves the first two written, and a job that tries again writes them twice where no
+  `on_conflict:` finds them. A transaction that can last more than 15 seconds gets a `timeout:`.
 
 A row whose refusal by the database is an answer to its caller, such as a form's, stays with
 `Repo.insert/2`. So does a row that starts work of its own, with its job in the same transaction.
