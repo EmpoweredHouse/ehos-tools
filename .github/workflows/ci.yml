@@ -911,8 +911,8 @@ jobs:
           ehosctl apps show shop --installation local | tee -a "$GITHUB_STEP_SUMMARY"
           # The link the step between the two clusters reads, which `down` keeps.
           ehosctl link --installation local
-      # eh-os D-268: `upgrade` moves the release before to the newest, with the sign-in, the
-      # deployment of shop and its data kept; a second `upgrade` changes nothing.
+      # eh-os D-268: `upgrade` moves the release before to the newest, and the sign-in and the
+      # deployment of shop still work after it; a second `upgrade` changes nothing.
       - name: ehosctl local upgrade, from the release before to the newest
         env:
           # `upgrade` reads EHOS's newest release from GitHub, whose limit without a token the
