@@ -187,30 +187,33 @@ the right key back.
    ```
 
    If kubectl says that the deployment rolled out, OpenBao is unsealed, and the new key is right.
-4. If kubectl stops after 3 minutes, find the cause before you change a Secret. Ask OpenBao whether it
-   is sealed:
+4. If kubectl stops after 3 minutes, find the cause before you change a Secret. Wait until the pod
+   of OpenBao has run for 30 seconds or more. Then ask OpenBao whether it is sealed:
 
    ```sh
    kubectl --kubeconfig ~/.ehos/office/kubeconfig --context ehos-office -n ehos-system exec deployment/ehos-openbao -c openbao -- bao status -format=json
    ```
 
-   If it prints `"sealed": true`, OpenBao started and cannot open its data with the new key.
-5. Only in that case, the replaced key can be the right one. Put it back in the Secret of OpenBao's
-   key with the command below. Then do steps 2 and 3 again. Do not put the key of this kit back
-   after that: it is the wrong key.
+   If OpenBao is sealed, kubectl also says `command terminated with exit code 2`. Read the JSON
+   above that line. Ask again after 30 seconds.
+   - If both answers have `"initialized": true` and `"sealed": true`, OpenBao started and cannot
+     open its data with the new key. Go to step 5.
+   - If not, nothing shows that the new key is wrong. Do not change the Secret.
+     `kubectl describe pod` and the log of OpenBao say why it does not start.
+5. Put the replaced key back in the Secret of OpenBao's key:
 
-If kubectl cannot reach OpenBao, or OpenBao is not sealed, the key is not the cause. Do not change the
-Secret. `kubectl describe pod` says why the pod does not start.
+   ```sh
+   (
+     unset data; set +ax
+     data=$(kubectl --kubeconfig ~/.ehos/office/kubeconfig --context ehos-office -n ehos-system get secret NAME -o jsonpath='{.data}') &&
+       [ -n "$data" ] && printf '[{"op":"replace","path":"/data","value":%s}]' "$data" |
+       kubectl --kubeconfig ~/.ehos/office/kubeconfig --context ehos-office -n ehos-system \
+         patch secret ehos-openbao-seal --type json --patch-file /dev/stdin
+   )
+   ```
 
-```sh
-(
-  unset data; set +ax
-  data=$(kubectl --kubeconfig ~/.ehos/office/kubeconfig --context ehos-office -n ehos-system get secret NAME -o jsonpath='{.data}') &&
-    [ -n "$data" ] && printf '[{"op":"replace","path":"/data","value":%s}]' "$data" |
-    kubectl --kubeconfig ~/.ehos/office/kubeconfig --context ehos-office -n ehos-system \
-      patch secret ehos-openbao-seal --type json --patch-file /dev/stdin
-)
-```
+   Then do steps 2 and 3 again. If OpenBao is unsealed then, the replaced key is the right one. Keep
+   the kit, and do not put its key of OpenBao back.
 
 Replace `NAME` with the name of the replaced Secret. If there are several, use the one that ehosctl
 named when it wrote the key of this kit. This command lists them with their age:

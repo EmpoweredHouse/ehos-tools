@@ -446,7 +446,8 @@ tunnel open, run the command in bash or zsh. Replace `acme` with the name of you
 ```
 
 The terminal does not show the key, and the command writes it to no file. If you type no key, or
-the input ends before you press Enter, the command creates no Secret. The parentheses keep the key out of your shell.
+the input ends before you press Enter, the command creates no Secret. The parentheses keep the key
+out of your shell.
 
 kubectl says that it created the Secret. Make sure that the recovery kit of the company that owns the
 installation also holds the key: if you lose the server, that copy is the only one. Do not keep the
