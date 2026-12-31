@@ -176,7 +176,8 @@ terminal, have the same result:
 - `ehosctl` is in a pipeline. `$!` is the last program of the pipeline.
 - The script starts another program in the background after `ehosctl`.
 
-Start `ehosctl` with `exec`, write its values to a file, and keep its process id. Stop it after it
+Start `ehosctl` with `exec`, write its values to a file, and keep its process id. `exec` starts a
+program, not a shell function, so `ehosctl` must be a program on `PATH`. Stop `ehosctl` after it
 prints the values. A stop while `ehosctl` starts, before it asks EHOS for the data session, can go
 unseen.
 
@@ -184,13 +185,16 @@ unseen.
 values=$(mktemp)
 (exec ehosctl db tunnel ledger --env staging --json > "$values") &
 tunnel=$!
+trap 'kill "$tunnel" 2>/dev/null; rm -f "$values"' EXIT
 while [ ! -s "$values" ] && kill -0 "$tunnel" 2>/dev/null; do sleep 1; done
+[ -s "$values" ] || exit 1
 # ... use the tunnel ...
-kill "$tunnel"
-rm -f "$values"
 ```
 
-If `ehosctl` fails before it prints the values, the loop ends, and the file stays empty.
+- If `ehosctl` fails before it prints the values, the loop ends, and the script exits with 1.
+  `ehosctl` says on stderr why it failed.
+- When the script exits, the trap stops `ehosctl` and removes the file. This also occurs when a
+  command fails in a script with `set -e`.
 
 The shell sees the stop at once, before the cleanup. `ehosctl` cleans up about 1 second later, or
 later if EHOS answers slowly. To know that the data session ended, run `ehosctl db sessions --mine`.
