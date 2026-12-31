@@ -281,11 +281,13 @@ Oban writes the reason in `oban_jobs`: an atom, never a person's data or an outs
 | One job | Options |
 | --- | --- |
 | for each order | `unique: [keys: [:order_id], period: :infinity]` |
-| for many changes close together, on a job inserted with `schedule_in:` | `unique: [keys: [:order_id], period: {10, :minutes}, states: :scheduled]` |
+| for many changes close together, on a job inserted with `schedule_in:` | `unique: [keys: [:order_id], period: :infinity, states: :scheduled]` |
 | of a cron line at a time | `unique: [period: :infinity, states: :incomplete]` |
 
 - The first holds while Oban keeps the row: its pruner removes a completed one, and one that was
   cancelled or discarded does not count. Work that must never run twice has a mark of its own.
+- The second holds while the job waits. A `period:` shorter than its `schedule_in:` ends before that,
+  and the next change enqueues a second job.
 - A job is not unique where the one that waits can run before the change that enqueues the second
   commits: it would miss that change. A comment says so.
 
