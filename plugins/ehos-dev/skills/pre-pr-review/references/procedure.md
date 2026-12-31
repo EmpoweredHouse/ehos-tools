@@ -115,7 +115,7 @@ If the user decides to go on without the fix of a defect that only this change h
 can open, and the defect is kept private from then on: draft its private report before the pull
 request opens, and tell the user that whoever merges must know of it outside the pull request. In a
 private repository, name it in the pull request and file it as a skipped finding instead. A copied or
-worsened defect has only the two ways above.
+worsened defect that is kept private has only the two ways above.
 
 Whether a defect is a security one, or is only this change's, is not the assistant's call alone: in
 doubt, ask the user, and keep it private until they answer.
