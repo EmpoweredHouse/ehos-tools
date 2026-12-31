@@ -1,9 +1,0 @@
-project: ehosctl
-kind: Added
-body: |-
-    `ehosctl local invite` and `ehosctl local up` say, after the link, to set a password in your
-    account in EHOS within 10 minutes, since the link sets none and `ehosctl login` asks for one.
-time: 2026-12-30T18:54:06.468123+01:00
-custom:
-    Breaking: "No"
-    Issue: EmpoweredHouse/eh-os#3045
