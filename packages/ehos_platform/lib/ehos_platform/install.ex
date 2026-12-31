@@ -424,7 +424,8 @@ defmodule EhosPlatform.Install do
 
   It may also take `:unchecked`, refused for every other name, as a failed revision below says,
   and `:history`, refused for every other name too: the release's history as `what_runs/1` gave
-  it under the Lease the caller holds for this run, which is then not read again.
+  it under the Lease the caller holds for this run, which is then not read again. The caller
+  gives none read before it held the Lease: `server/1` cannot tell one from the other.
 
   It also needs `:held`, since it ends a change that stopped, and `:installed`, with the version
   of the release. It takes none of `:host`, `:token`, `:username`, `:allowed_image_prefixes`,
@@ -2053,7 +2054,9 @@ defmodule EhosPlatform.Install do
   What runs, and nothing of its settings: `installed/1`'s `:running` and `:digest`, and in `:last`
   the last revision when it is not the one that runs, without `:applied`. For a caller that
   installs nothing, such as a backup: it reads no revision after the deployed one, so it answers
-  also when `installed/1` cannot read one that failed. Options as `installed/1`'s.
+  also when `installed/1` cannot read one that failed. In `:history`, the release's history
+  (`t:history/0`), which a later call in the same run takes back as the option `:history`, and
+  then does not read again. Options as `installed/1`'s.
   """
   @spec what_runs(keyword()) :: {:ok, what_runs()} | {:error, Failure.message()}
   def what_runs(opts) do
@@ -2872,9 +2875,9 @@ defmodule EhosPlatform.Install do
 
   # ehos-tools#2005: a history an earlier call of this run read, given back as `:history`.
   defp given_history(runner, on_release, opts) do
-    case Keyword.fetch(opts, :history) do
-      {:ok, revisions} -> {:ok, revisions}
-      :error -> history(runner, on_release, opts)
+    case Keyword.get(opts, :history) do
+      revisions when is_list(revisions) -> {:ok, revisions}
+      nil -> history(runner, on_release, opts)
     end
   end
 

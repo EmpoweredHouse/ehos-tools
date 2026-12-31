@@ -10254,7 +10254,6 @@ defmodule EhosPlatform.InstallTest do
     {String.replace(output, "2026-10-12T12:40:00+00:00", updated), 0}
   end
 
-  # The mark installed/1 and mark/1 read from history/1's revision.
   # The history as the platform reads it from `history/1`'s answer.
   defp read_history(revisions) do
     for {revision, status} <- revisions,
@@ -10266,6 +10265,7 @@ defmodule EhosPlatform.InstallTest do
         }
   end
 
+  # The mark installed/1 and mark/1 read from history/1's revision.
   defp mark(revision, status),
     do: %{revision: revision, status: status, updated: "2026-10-12T12:40:00+00:00"}
 

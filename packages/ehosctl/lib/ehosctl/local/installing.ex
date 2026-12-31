@@ -29,7 +29,8 @@ defmodule Ehosctl.Local.Installing do
   keeps `local` in `config.json` for `login` (`Ehosctl.Local.keep/1`). `parsed`'s `--yes` answers
   the question about revisions that could not be read. `opts`' `:history`, where given, is the
   history of Helm the caller read in this run before the Lease (`t:EhosPlatform.Install.history/0`),
-  which is then not read again before it. `opts`' `:before_install`, where given, runs once the
+  and `EhosPlatform.Install.installed/1` then reads none of its own before the Lease. It never
+  goes to `EhosPlatform.Install.server/1`. `opts`' `:before_install`, where given, runs once the
   Lease is held and before anything changes, and its refusal stops the install; where it gives
   `{:ok, history}`, the history it read under the Lease, the install reads none again.
   Then it says what to do after Ctrl-C, which stops the command with no word after it. Returns
@@ -93,7 +94,7 @@ defmodule Ehosctl.Local.Installing do
 
   defp server(wanted, unchecked, {lease, history}, opts) do
     held = fn -> InstallLease.check(lease) end
-    options = wanted |> server_options(unchecked, held, opts) |> with_history(history)
+    options = wanted |> server_options(unchecked, held, opts) |> maybe_put(:history, history)
 
     case Local.install(opts).server(options) do
       {:ok, report} -> kept(report, opts)
@@ -101,8 +102,8 @@ defmodule Ehosctl.Local.Installing do
     end
   end
 
-  defp with_history(options, nil), do: options
-  defp with_history(options, history), do: options ++ [history: history]
+  defp maybe_put(options, _key, nil), do: options
+  defp maybe_put(options, key, value), do: Keyword.put(options, key, value)
 
   @doc """
   Keeps the installation `local`, its address and the CA in `~/.ehos/local`, in the configuration
