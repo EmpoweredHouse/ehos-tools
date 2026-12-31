@@ -621,6 +621,29 @@ defmodule Ehosctl.ServerRestoreKeysTest do
     end
   end
 
+  describe "after an uninstall that did not end, with governance's key unread" do
+    test "refuses to call the key in place while governance may have the last copy", %{
+      sealed: file
+    } do
+      cluster =
+        cluster(
+          uninstalled(%{
+            history: [{1, "uninstalling"}],
+            secrets: %{@factor => factor(@factor_key)},
+            governance: %{key: @other_factor_key, running?: true},
+            fail: %{"exec" => {"error: unable to upgrade connection\n", 1}}
+          })
+        )
+
+      answer(["y"])
+      {1, _stdout, stderr} = restore(file)
+
+      assert stderr =~ "ehosctl could not read the key that it runs with."
+      assert stderr =~ "Do not end the uninstall before you know that key."
+      assert FakeKeyCluster.secrets(cluster)[@factor] == factor(@factor_key)
+    end
+  end
+
   describe "the key of second factors" do
     test "stays when governance runs with another that is right", %{sealed: file} do
       cluster = cluster(unsealed(%{check: fn _key -> {"second_factor_key: right\n", 0} end}))

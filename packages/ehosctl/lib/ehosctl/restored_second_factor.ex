@@ -109,13 +109,33 @@ defmodule Ehosctl.RestoredSecondFactor do
   # T-69: the chart's workloads can be gone, so nothing is restarted. A governance that still runs
   # answers as where EHOS is installed, and the key it runs with is kept before the uninstall ends.
   defp uninstalled(change, run, seen) do
-    case {RestoredKey.installed?(run), change, only_copy?(seen)} do
-      {false, :restart, true} -> :keep_running
-      {false, :restart, false} -> :in_place
-      {false, :write_and_restart, _only_copy?} -> :write_only
-      {_installed?, change, _only_copy?} -> change
+    case {RestoredKey.installed?(run), change, running(seen)} do
+      {false, :restart, :only_copy} -> :keep_running
+      {false, :restart, :unread} -> :unread_running
+      {false, :restart, _running} -> :in_place
+      {false, :write_and_restart, _running} -> :write_only
+      {_installed?, change, _running} -> change
     end
   end
+
+  # What is known of the key that a governance still running has.
+  defp running(%{pod: nil}), do: :none
+  defp running(%{running: nil}), do: :unread
+
+  defp running(seen) do
+    if only_copy?(seen), do: :only_copy, else: :in_secret
+  end
+
+  # The step after this one, the end of the uninstall, removes the pod: its key can be the last copy.
+  defp done(:unread_running, run, _seen),
+    do:
+      {:ok,
+       part(run, :refused, [], [
+         "The Secret #{place(run)} holds the kit's key of second factors already, and governance " <>
+           "still runs, but ehosctl could not read the key that it runs with. That key can be " <>
+           "its last copy, and the end of the uninstall removes it. Do not end the uninstall " <>
+           "before you know that key. Run this command again."
+       ])}
 
   defp done(:in_place, run, _seen),
     do:
