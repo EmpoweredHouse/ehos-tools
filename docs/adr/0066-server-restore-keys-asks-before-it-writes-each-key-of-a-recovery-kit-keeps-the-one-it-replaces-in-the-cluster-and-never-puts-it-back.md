@@ -1,11 +1,13 @@
 ---
-status: accepted
+status: superseded by T-69
 date: 2026-12-28
 decision-makers: [Emil Wojtaszek]
 consulted: [EmpoweredHouse/ehos-tools#1820]
 ---
 
 # T-66 · `ehosctl server restore-keys` asks before it writes each key of a recovery kit, keeps the key that it replaces in the cluster, and never puts it back
+
+Superseded by [T-69](0069-server-restore-keys-also-puts-keys-back-where-ehos-is-not-installed-and-the-key-of-second-factors-when-openbao-s-ids-differ.md).
 
 ## In short
 
