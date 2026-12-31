@@ -65,8 +65,8 @@ it acts only on the local cluster.
 3. Open the link within 15 minutes. It signs you in one time. The browser warns about the
    certificate: add an exception for this site only.
 
-4. Right after you open the link, set a password on **Account settings**,
-   `https://ehos.localhost/people/settings`. `ehosctl login` asks for it, and the cluster sends no
+4. Right after you open the link, set a password on the **Profile** page of your account,
+   `https://ehos.localhost/account/profile`. `ehosctl login` asks for it, and the cluster sends no
    mail to reset it.
 
 The administrator holds each capability of EHOS. The local EHOS thus refuses you nothing that a

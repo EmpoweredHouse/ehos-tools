@@ -40,7 +40,9 @@ names the page of every command, also the commands that the list does not name.
 1. Install `ehosctl`: the
    [README of `ehosctl`](https://github.com/EmpoweredHouse/ehos-tools/blob/main/packages/ehosctl/README.md).
 2. Generate the application: `init.md`.
-3. The database and the gates: the generated `DEVELOPMENT.md`, and `verify.md`.
+3. Set it up, open it, and run the gates: the generated `DEVELOPMENT.md`. In this step the person
+   makes the database, starts the application on their computer, and signs in to it with its
+   development sign-in, before `mix precommit` runs the gates.
 4. The repository and CI: `github-actions.md`, `builds.md`.
 5. Sign in: `login.md`.
 6. Have EHOS check the application: `verify.md`.
