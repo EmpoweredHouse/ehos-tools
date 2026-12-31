@@ -572,11 +572,12 @@ jobs:
   # `GHCR_TOKEN` in the environment that reaches nothing in the cluster, a restart of Docker that
   # leaves the cluster stopped until `start`, and the node's address taken: by the cluster's own
   # load balancer, which `start` stops, and by another container, which `start` refuses and
-  # names. `~/.kube/config` is the same before and after. After `down`, a project linked to
-  # local reaches no other installation, and a second cluster is made with `up` killed twice on
-  # the way, then signed in to, deployed to and reached with `ehosctl db connect`. It waits for a release of ehosctl or
-  # a run started by hand, as `e2e` does, and needs a release of EHOS that names the oldest
-  # Kubernetes it runs on.
+  # names. `~/.kube/config` is the same before and after. After `down`, a project linked to local
+  # reaches no other installation, and a second cluster is made with `up` killed twice on the way,
+  # then signed in to, deployed to and reached with `ehosctl db connect`. Where the killed Helm left
+  # its revision pending, that cluster is made again from nothing first (#1981). It waits for a
+  # release of ehosctl or a run started by hand, as `e2e` does, and needs a release of EHOS that
+  # names the oldest Kubernetes it runs on.
   e2e-local:
     # Not `e2e (…)`: release-ehosctl.yml counts the four jobs of that name. `CI passed` holds a
     # release to this one.
@@ -584,8 +585,9 @@ jobs:
     needs: build
     if: (inputs.release && inputs.component == 'ehosctl') || (!inputs.release && github.event_name == 'workflow_dispatch')
     runs-on: ubuntu-24.04
-    # With the application that `ehosctl init` makes and Docker builds, which take about 20
-    # minutes of their own, and the wait for a killed Helm, up to 35.
+    # With the application that `ehosctl init` makes and Docker builds, which take about 20 minutes
+    # of their own, and the second cluster, made after up to two kills that each wait up to 15
+    # minutes for Helm to end.
     timeout-minutes: 120
     env:
       # A value no registry takes, that `ehosctl local` must not read: it is looked for below in
@@ -1049,13 +1051,14 @@ jobs:
             echo "::error::A command in a project linked to local reached the current installation."; exit 1
           fi
       # eh-os D-268: `up` killed once the cluster is made, and during EHOS's Helm, with nobody
-      # invited. A later `up` finishes the work, with local and its CA kept for `login`. Each point is a line of ehos_platform's progress that `up` prints on stderr as it
+      # invited. Each point is a line of ehos_platform's progress that `up` prints on stderr as it
       # goes. The run waits for any Helm left to end, at most 15 minutes, which this chart needs,
-      # and for the Lease of the killed run, which ends 120 seconds after its last renewal.
-      # Helm may outlive the kill and deploy EHOS: the next `up` then finds EHOS running. Or it dies
-      # with `up` (run 52831025210), and its revision stays pending: no Helm can then be told to
-      # have stopped, so the next `up` refuses until Helm's longest run has passed, and names the
-      # time. The run waits until then, and the last `up` ends the change.
+      # and for the Lease of the killed run, which ends 120 seconds after its last renewal. Helm may
+      # outlive the kill and deploy EHOS: the last `up` then finds EHOS running, and keeps local and
+      # its CA for `login`. Or it dies with `up` (run 52831025210), and its revision stays pending:
+      # no Helm can then be told to have stopped, so the next `up` refuses until Helm's longest run
+      # has passed, and names the time. The end of that change fails (#1981), so the run proves the
+      # refusal, then `down` and the last `up` make the cluster from nothing.
       - name: A second cluster, with ehosctl local up killed twice
         timeout-minutes: 60
         env:
@@ -1104,8 +1107,12 @@ jobs:
                 cat "$RUNNER_TEMP/up-early"; echo "::error::local up went on while the killed Helm's revision was pending."; exit 1
               fi
               cat "$RUNNER_TEMP/up-early"
-              grep --quiet -E 'may still run until [0-9]{2}:[0-9]{2} UTC on [0-9]+ [A-Za-z]+ [0-9]{4}' "$RUNNER_TEMP/up-early" ||
-                { echo "::error::local up did not say until when the killed Helm may run."; exit 1; }
+              until=$(grep -oE 'may still run until [0-9]{2}:[0-9]{2} UTC on [0-9]+ [A-Za-z]+ [0-9]{4}' "$RUNNER_TEMP/up-early" |
+                sed -E 's/may still run until ([0-9:]+) UTC on (.*)/\2 \1 UTC/' || true)
+              test -n "$until" || { echo "::error::local up did not say until when the killed Helm may run."; exit 1; }
+              end=$(date -d "$until" +%s)
+              ahead=$(( end - $(date +%s) ))
+              (( ahead > 0 && ahead <= 2100 )) || { echo "::error::local up names $until, not within the next 35 minutes."; exit 1; }
               [ "$(releases)" = "$before" ] || { echo "::error::The refused local up changed Helm's revisions: $before, now $(releases)"; exit 1; }
               echo "Helm died with local up; a later local up refuses while its revision is pending." | tee -a "$GITHUB_STEP_SUMMARY"
               # After that time, ending the pending revision leaves OpenBao's Deployment without the
