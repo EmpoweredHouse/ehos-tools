@@ -92,8 +92,8 @@ defmodule EhosPlatform.K3d do
 
   A new cluster is made once every port it publishes is free, or refused with what holds each
   (`EhosPlatform.K3d.Ports`), and once no other Docker network holds a part of its subnet, or
-  refused with the networks that do (`EhosPlatform.K3d.Subnet`). Its configuration is written to the cluster's `:config_file`
-  first. A cluster that exists is kept when it publishes EHOS's port; one made before that is
+  refused with the networks that do (`EhosPlatform.K3d.Subnet`). Its configuration is written to
+  the cluster's `:config_file` first. A cluster that exists is kept when it publishes EHOS's port; one made before that is
   refused, since k3d cannot add a port to a cluster. Either way, the context gets the cluster's
   name, and a cluster that waits for its `start` gets the restart policy `no` on its containers,
   so a second run finishes what a first one that stopped left.
@@ -235,8 +235,7 @@ defmodule EhosPlatform.K3d do
 
   defp k3d_failure(_cluster, result), do: failure("k3d", result)
 
-  # Another network took a part of the subnet after `create/2` checked it, or Docker counts one
-  # that it does not list.
+  # Another network took a part of the subnet after `create/2` checked it.
   defp subnet_hint(cluster, true = _overlaps?),
     do:
       " Docker refused the network of the cluster: another Docker network holds a part of " <>

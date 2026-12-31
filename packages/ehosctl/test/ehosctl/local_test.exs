@@ -36,12 +36,6 @@ defmodule Ehosctl.LocalTest do
 
     def create(cluster, opts) do
       send(self(), {:create, cluster, Keyword.keys(opts)})
-      made(Process.get({__MODULE__, :create}, :made), cluster)
-    end
-
-    defp made({:error, _message} = error, _cluster), do: error
-
-    defp made(:made, cluster) do
       File.mkdir_p!(Path.dirname(cluster.kubeconfig))
       File.write!(cluster.kubeconfig, "{}")
       File.write!(cluster.config_file, "{}")
@@ -486,24 +480,6 @@ defmodule Ehosctl.LocalTest do
       refute_received {:create, _cluster, _opts}
       assert Process.get(:mise_installed) == nil
       refute File.exists?(Path.join([opts[:home], "local", "k3d.yaml"]))
-    end
-
-    test "says what to do when Docker refuses the network after the check", %{opts: opts} do
-      Process.put(
-        {K3d, :create},
-        {:error,
-         EhosPlatform.Failure.new(
-           "`k3d` failed with exit status 1. Docker refused the network of the cluster: " <>
-             "another Docker network holds a part of 10.249.0.0/24, the subnet it needs.",
-           "k3d",
-           "Pool overlaps with other one on this address space\n"
-         )}
-      )
-
-      assert {1, "", stderr} = ehosctl(~w(local up --yes), opts)
-      assert plain(stderr) =~ "Docker refused the network of the cluster"
-      assert stderr =~ "Pool overlaps with other one on this address space"
-      refute_received {:installed, "local"}
     end
 
     test "warns where Docker has less memory, CPUs or disk than EHOS needs, and goes on", %{

@@ -11,8 +11,8 @@ defmodule Ehosctl.Local do
   and the options every call of `ehos_platform` takes for it. Every `k3d` command runs with that
   kubeconfig, so `~/.kube/config` is never touched. The modules that do the work are given in
   `opts`, for tests: `:k3d` (`EhosPlatform.K3d`), `:ports` (`EhosPlatform.K3d.Ports`), `:subnet`
-  (`EhosPlatform.K3d.Subnet`), `:install`
-  (`EhosPlatform.Install`) and `:runner` (`Ehosctl.PlatformRunner`).
+  (`EhosPlatform.K3d.Subnet`), `:install` (`EhosPlatform.Install`) and `:runner`
+  (`Ehosctl.PlatformRunner`).
   """
 
   alias Ehosctl.Config
@@ -90,7 +90,9 @@ defmodule Ehosctl.Local do
   @spec ports(keyword()) :: module()
   def ports(opts), do: Keyword.get(opts, :ports, EhosPlatform.K3d.Ports)
 
-  @doc "The module that checks the network's subnet: `EhosPlatform.K3d.Subnet`, or the one `opts` gives."
+  @doc """
+  The module that checks the network's subnet: `EhosPlatform.K3d.Subnet`, or the one `opts` gives.
+  """
   @spec subnet(keyword()) :: module()
   def subnet(opts), do: Keyword.get(opts, :subnet, EhosPlatform.K3d.Subnet)
 
