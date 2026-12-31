@@ -917,6 +917,43 @@ defmodule EhosPlatform.K3dTest do
                   "FATA failed\n"}
     end
 
+    test "names a container that stopped before the last attempt", %{local: local} do
+      stub(ClockMock, :sleep, fn 2_000 -> :ok end)
+
+      mock_docker(
+        clusters: [%{name: "ehos-local"}],
+        started: {"FATA failed\n", 1},
+        ready: List.duplicate({"refused\n", 1}, 90),
+        exited: [{"k3d-ehos-local-serverlb", 1}]
+      )
+
+      # Docker says the load balancer runs on the first 89 attempts, and exited on the last.
+      asked = :counters.new(1, [])
+
+      stub(CommandRunnerMock, :run_bounded, fn
+        "docker", ["inspect" | _], 10_000 ->
+          :counters.add(asked, 1, 1)
+          state = if :counters.get(asked, 1) < 90, do: "running 0", else: "exited 1"
+          {"/k3d-ehos-local-serverlb #{state} 2026-12-31T01:33:16Z\n", 0}
+
+        "docker", ["logs" | _], 10_000 ->
+          {"", 0}
+      end)
+
+      assert {:error,
+              %EhosPlatform.Failure{
+                said:
+                  "k3d could not start the cluster ehos-local: the container " <>
+                    "k3d-ehos-local-serverlb stopped with exit status 1 while k3d started the " <>
+                    "cluster. Start it again with `ehosctl local start`."
+              }} =
+               K3d.start(local,
+                 runner: CommandRunnerMock,
+                 loopback: LoopbackMock,
+                 clock: ClockMock
+               )
+    end
+
     test "asks Docker no more in this start once it did not answer", %{local: local} do
       stub(ClockMock, :sleep, fn 2_000 -> :ok end)
 

@@ -647,15 +647,19 @@ defmodule EhosPlatform.K3d do
       {_output, 0} ->
         :ok
 
-      _not_yet when attempts > 1 ->
+      _not_yet ->
         waited(cluster, tools, run, attempts, stopped_by_start(cluster, runner, run))
-
-      _never ->
-        {:error,
-         "The API server of #{cluster.name} did not answer after #{@api_attempts} attempts. " <>
-           "k3d said:\n" <> said(run.started)}
     end
   end
+
+  # The last attempt looks for a stopped container too, before it says the API server never
+  # answered.
+  defp waited(cluster, _tools, run, attempts, none)
+       when attempts <= 1 and none in [[], :no_answer],
+       do:
+         {:error,
+          "The API server of #{cluster.name} did not answer after #{@api_attempts} attempts. " <>
+            "k3d said:\n" <> said(run.started)}
 
   defp waited(cluster, {_runner, clock} = tools, run, attempts, []) do
     :ok = clock.sleep(@api_wait)
