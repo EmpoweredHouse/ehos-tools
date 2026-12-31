@@ -73,7 +73,7 @@ defmodule Ehosctl.Local.Upgrade do
          :ok <- Local.warn_definition(opts),
          {:ok, what} <- Start.what_runs(opts),
          {:ok, running} <- running(what.running),
-         {:ok, stopped} <- Start.stopped(what.last, opts),
+         {:ok, stopped} <- Start.stopped(what, opts),
          {:ok, from, stopped} <- from(running, stopped),
          {:ok, wanted} <- Release.find(parsed.options[:to], opts),
          {:ok, move} <- move(from, wanted, stopped),
@@ -84,17 +84,22 @@ defmodule Ehosctl.Local.Upgrade do
         from,
         wanted,
         parsed,
-        Keyword.put(opts, :before_install, fn -> current(wanted, opts) end)
+        Keyword.merge(opts,
+          before_install: fn -> current(wanted, opts) end,
+          history: what.history
+        )
       )
     end
   end
 
   # Read again once the Lease is held: another command may have moved EHOS to a later release
-  # since this one decided, and migrations do not run backwards.
+  # since this one decided, and migrations do not run backwards. The history read here is the
+  # install's (`Installing.install/3`).
   defp current(wanted, opts) do
     with {:ok, what} <- Start.what_runs(opts),
          {:ok, running} <- running(what.running),
-         do: Start.not_behind(wanted, running)
+         :ok <- Start.not_behind(wanted, running),
+         do: {:ok, what.history}
   end
 
   defp running(%{"version" => _version} = running), do: {:ok, running}

@@ -132,17 +132,18 @@ defmodule Ehosctl.Local.Up do
 
   # The release that runs stays; one was never deployed after a run that stopped halfway.
   defp on_cluster(%{running: %{"version" => version}} = what, started, parsed, opts) do
-    with {:ok, stopped} <- Local.Start.stopped(what.last, opts) do
+    with {:ok, stopped} <- Local.Start.stopped(what, opts) do
       kept_said(Local.Start.ending(stopped, what), version, parsed.options[:version])
       Local.Start.ended(stopped, what, started, parsed, opts)
     end
   end
 
-  defp on_cluster(_none_or_unknown, _started, parsed, opts) do
+  defp on_cluster(what, _started, parsed, opts) do
     with {:ok, wanted} <- Release.find(parsed.options[:version], opts),
          {:ok, running} <- Local.Start.kubernetes(opts),
          :ok <- Release.cluster_fits(running, wanted),
-         {:ok, done} <- Installing.install(wanted, parsed, opts),
+         {:ok, done} <-
+           Installing.install(wanted, parsed, Keyword.put(opts, :history, what.history)),
          do: {:ok, done.text}
   end
 

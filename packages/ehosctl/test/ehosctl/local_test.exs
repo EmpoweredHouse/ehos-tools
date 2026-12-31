@@ -96,11 +96,13 @@ defmodule Ehosctl.LocalTest do
   end
 
   # In place of `EhosPlatform.Install`: answers what runs as the test puts it, and on an install
-  # says what it was asked and writes what the real one leaves beside the installation.
+  # says what it was asked and writes what the real one leaves beside the installation. Each call
+  # that would run `helm history`, given no `:history`, says `{:history_read, call}`.
   defmodule Install do
     @moduledoc false
 
     def installed(opts) do
+      history_read(:installed, opts)
       send(self(), {:installed, opts[:name]})
 
       {:ok,
@@ -112,7 +114,9 @@ defmodule Ehosctl.LocalTest do
     end
 
     # A list in `:runs` is what each read in turn finds running, as another command changes it.
-    def what_runs(_opts) do
+    def what_runs(opts) do
+      history_read(:what_runs, opts)
+
       running =
         case Process.get({__MODULE__, :runs}, []) do
           [now | later] ->
@@ -123,16 +127,18 @@ defmodule Ehosctl.LocalTest do
             Process.get({__MODULE__, :running}, :none)
         end
 
-      {:ok, %{running: running, digest: nil, last: Process.get({__MODULE__, :last})}}
+      {:ok, %{running: running, digest: nil, last: Process.get({__MODULE__, :last}), history: []}}
     end
 
-    def stopped_release(_opts) do
+    def stopped_release(opts) do
+      history_read(:stopped_release, opts)
       send(self(), :stopped_release)
       {:ok, Process.get({__MODULE__, :stopped})}
     end
 
     def server(opts) do
-      send(self(), {:server, Ehosctl.Case.without_held(opts)})
+      history_read(:server, opts)
+      send(self(), {:server, opts |> Ehosctl.Case.without_held() |> Keyword.delete(:history)})
       dir = Path.join(opts[:home], opts[:name])
       File.mkdir_p!(dir)
       File.write!(Path.join(dir, "install.json"), ~s({"host":"ehos.localhost"}))
@@ -153,6 +159,10 @@ defmodule Ehosctl.LocalTest do
            %EhosPlatform.Secret{kind: :openbao_key, place: "ehos-system/ehos-openbao-seal"}
          ]
        }}
+    end
+
+    defp history_read(call, opts) do
+      unless Keyword.has_key?(opts, :history), do: send(self(), {:history_read, call})
     end
 
     def invite(opts) do
@@ -574,6 +584,25 @@ defmodule Ehosctl.LocalTest do
       refute stderr =~ "!"
     end
 
+    # ehos-tools#2005: once before the Lease, and once under it, to see another command's change.
+    test "after an upgrade that stopped, reads Helm's history once before the Lease and once under it",
+         %{opts: opts, ca: ca} do
+      installed_tools()
+      Process.put({K3d, :presence}, :present)
+      ca_kept(opts, ca)
+      Process.put({Install, :running}, @running)
+      Process.put({Install, :last}, %{revision: 5, status: "pending-upgrade", description: ""})
+
+      Process.put(
+        {Install, :stopped},
+        %{revision: 5, status: "pending-upgrade", running: @running, digest: @digest}
+      )
+
+      {0, _stdout, _stderr} = ehosctl(~w(local up --yes), opts)
+      assert_received {:server, _server}
+      assert history_reads() == [:what_runs, :what_runs]
+    end
+
     test "on a cluster whose node moved, installs the release that ran again", %{opts: opts} do
       installed_tools()
       Process.put({K3d, :presence}, :present)
@@ -951,6 +980,26 @@ defmodule Ehosctl.LocalTest do
         assert stderr =~ @again
         assert stdout =~ "EHOS is running at https://ehos.localhost."
       end
+    end
+
+    # ehos-tools#2005: once before the Lease, and once under it, to see another command's change.
+    test "after an upgrade that stopped, reads Helm's history once before the Lease and once under it",
+         %{opts: opts, ca: ca} do
+      installed_tools()
+      Process.put({K3d, :presence}, :present)
+      ca_kept(opts, ca)
+      Process.put({Install, :running}, @running)
+      newer = %{@running | "version" => "0.52.0"}
+      Process.put({Install, :last}, %{revision: 5, status: "pending-upgrade", description: ""})
+
+      Process.put(
+        {Install, :stopped},
+        %{revision: 5, status: "pending-upgrade", running: newer, digest: @digest}
+      )
+
+      {0, _stdout, _stderr} = ehosctl(~w(local start --yes), opts)
+      assert_received {:server, _server}
+      assert history_reads() == [:what_runs, :what_runs]
     end
 
     test "after a rollback to an older release that stopped, installs the deployed release", %{
@@ -1709,5 +1758,14 @@ defmodule Ehosctl.LocalTest do
       )
 
     {"v#{version}", %{"assets" => %{"release.json" => described}}}
+  end
+
+  # The calls of the platform that would run `helm history`, in the order they came.
+  defp history_reads do
+    receive do
+      {:history_read, call} -> [call | history_reads()]
+    after
+      0 -> []
+    end
   end
 end
