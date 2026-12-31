@@ -1,0 +1,10 @@
+project: ehos_app
+kind: Fixed
+body: |-
+    The installer tells a project with a `test/support/mocks.ex` of its own, and no Credo, how to
+      adopt Credo and `test/conventions_test.exs`. Before, only a project with no such file got
+      this notice.
+time: 2026-12-23T12:00:01.000000+01:00
+custom:
+    Breaking: "No"
+    Issue: EmpoweredHouse/ehos-tools#710

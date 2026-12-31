@@ -14,10 +14,10 @@ The changed paths trigger the lenses. Each is a section of [checklist.md](checkl
 | Contracts | `lib/<app>/domain.ex`, `lib/<app>/contracts/**`, their implementations, their tests | an event the contract does not declare, a command without a test, an invariant without its `rejected` scenario, a published event changed in place, a promise changed without the process owner |
 | Credentials | the router, plugs, `by:` in a contract, `EhosContract.Auth` config, a page, controller, context or background job that issues a command, a background job a request through a page, a controller or `/api` enqueues (an `Oban.Worker`), and the code that enqueues it, any `EhosContract.Actor.credential/3`, any `EhosContract.Actor.seed/1` or actor of kind `:seed` | a command reachable without `EhosContract.Auth.Plug` but for an account's request with a valid account session through its context, what a person sends through a page, a controller or `/api` reaching `EhosContract.dispatch/3`, or going as a `:system` actor, but for a job a person starts and an account's request as the web layer's `AGENTS.md` allows (eh-os D-242), a page handing a context a struct, or converting a form's text by hand rather than sending it with `form: true`, a job a person starts enqueued before a command of theirs is accepted, not unique in Oban by subject and key with `period: :infinity`, or doing its work again, or leaving it half done, on a second run, or acting as them, an actor built with `Actor.credential/3` outside tests, code other than the seed acting as `:sample_data` (`Actor.seed/1`, an actor of kind `:seed`), a widened `by:`, a test key trusted outside tests |
 | `ehos.yaml` and runtime | `ehos.yaml`, `config/runtime.exs`, the endpoint's and the health plug's config | a host, a connection string or a secret in `ehos.yaml`; ports that disagree with it; a variable EHOS does not give |
-| Migrations & rollout | `priv/repo/migrations/**`, removed or renamed fields | DDL at run time, a single-deploy drop, a table outside the application's schema, stale references |
+| Migrations & rollout | `priv/repo/migrations/**`, removed or renamed fields | DDL at run time, a single-deploy drop, a table outside the application's schema, a version written by hand, a foreign key with no index, stale references |
 | Other applications | Ecto queries, repos, HTTP clients, `publish` in a contract | reading another application's data, a fact shared other than as a published event |
 | App conventions | any file | the rules in the nested `AGENTS.md` that governs it |
-| How Elixir is written | `.ex` and `.exs` files, where the application has `docs/elixir.md` | code that breaks one of `ehos-app:elixir`'s numbered rules: a collaborator a test replaces that is not a behaviour, a `@callback` without a `@doc`, a controller that shapes the wire |
+| How Elixir is written | `.ex`, `.exs` and `.heex` files | code that breaks one of `ehos-app:elixir`'s numbered rules: a collaborator a test replaces that is not a behaviour, a `@callback` without a `@doc`, a controller that shapes the wire, a `with` of one step, a block inside another, a failure answered as `:error`, a catch-all on a status, an id from a URL that crashes the query, a job that tries again what no try mends |
 | Docs | any behaviour or contract change | topic doc not updated in this PR, ADR citations |
 
 ## Applying a lens
@@ -53,8 +53,9 @@ Proof: snippet, hunk or call site.
 ```
 
 Anti-drift: no redesign unless a P0/P1 needs one; no "add tests" without naming the case and what
-it asserts; no security claim without an exploit path; no style or naming unless it causes a bug;
-only the assigned files; only what this branch changed.
+it asserts; no security claim without an exploit path; no style or naming unless it causes a bug or
+breaks a numbered rule of `ehos-app:elixir`, which the finding names; only the assigned files; only
+what this branch changed.
 
 ## Severity
 
@@ -68,5 +69,7 @@ When in doubt, downgrade; more than three P0s means inflation.
   input the UI never sends.
 - **P1** — real but survivable: a UX bug with a workaround, edge-case data bugs, confusing errors,
   perf that profiles but isn't felt, dead code, a new `ehos_contract.check` finding, stale
-  references after a rename, a doc not updated.
-- **P2** — style, DRY, hardening, accessibility beyond keyboard, unlikely-path coverage.
+  references after a rename, a doc not updated, a numbered rule of `ehos-app:elixir` broken in a
+  line the change adds or rewrites: fixed, or declined with the reason the rule does not fit.
+- **P2** — style no numbered rule names, DRY, hardening, accessibility beyond keyboard,
+  unlikely-path coverage.

@@ -26,8 +26,9 @@ unknown strings; it is not a substitute for domain validation. Fixed developer-o
 ## Complex `else` clauses in `with`
 
 Check whether unrelated steps return indistinguishable failures that `else` mislabels. Normalize
-the reason at the failing operation, then compose tagged results. A long `with` or a thin controller
-using `with` is not itself defective. Do not extract one-use wrappers just to shorten a function.
+the reason at the failing operation, then compose tagged results. A long `with` is not itself
+defective, nor a thin controller's of two steps or more; one step is a `case` (`ehos-app:elixir`,
+rule 8). Do not extract one-use wrappers just to shorten a function.
 
 ## Non-assertive map access and pattern matching
 
@@ -53,7 +54,8 @@ states. Do not replace handled validation/provider failures with assertions.
 
 Only `false` and `nil` are falsy: `""`, `[]`, and `0` are truthy. Check empty environment strings
 explicitly before declaring a required service key configured. Use `and`/`or` for boolean
-contracts; `&&`/`||` are appropriate when intentionally handling optional values.
+contracts. `||` may give a default only to a value that cannot be `false`, and a `nil` that means
+something is a clause of its own (`ehos-app:elixir`, rules 8 and 13).
 
 ## Complex extractions in clauses and long parameter lists
 

@@ -5,10 +5,11 @@
 of the template rewrites it. Write this application's own rules below it; where the two differ,
 the application's win, and say why.
 
-These rules are for the code that is not a contract's part: a way out to another system, a
-context, a form, a query, a page, a job, a test. A contract's part follows
-[lib/<%= @app %>/contracts/AGENTS.md](../lib/<%= @app %>/contracts/AGENTS.md). The `ehos-app:elixir`
-skill explains each rule with an example; this file is what holds here.
+These rules are for a way out to another system, a context, a form, a query, a page, a job, a
+test. A contract's part follows
+[lib/<%= @app %>/contracts/AGENTS.md](../lib/<%= @app %>/contracts/AGENTS.md), and "Control flow and
+style" below for how its functions are written. The `ehos-app:elixir` skill explains each rule with
+an example; this file is what holds here.
 
 ## Behaviours
 
@@ -48,7 +49,34 @@ skill explains each rule with an example; this file is what holds here.
   part, a projection or a query, owns or reads its read model's table as its contract says.
 - **A changeset is for input from outside**: a form's params, an outside system's answer. A
   projection writes what an event decided with `insert_all`/`update_all`, and the contract keeps
-  the invariants; a changeset checks input, never whether a command may happen.
+  the invariants; a changeset checks input, never whether a command may happen. No HTML `required`
+  on an input that can be hidden: the browser refuses to send the form and shows nothing.
+- **The database sorts, limits, filters and counts**, in the owner's query, not `Enum` after
+  `Repo.all/1`. Rows that arrive together are written together, a page or a file in one
+  `Repo.insert_all/3`, not one `Repo.insert/2` for each row. One statement takes 65,535 parameters,
+  one for each field of each row: more rows go through `Enum.chunk_every/2`, in one transaction, so
+  that a refused row leaves none of them written. An `insert_all` that fails quotes the row, so rows
+  from outside pass a changeset that checks what the table checks. A filter on the rows that belong
+  to a row asks `exists/1`, not a `join` with `distinct`. An export of a table is a
+  `Repo.stream/2`.
+- **A refused statement ends its transaction**, also as an `{:error, changeset}`. Where the work goes
+  on after a refusal, that statement has `on_conflict:` or `mode: :savepoint`.
+- **A migration is made by its generator**: `mix ecto.gen.migration <name>`, or
+  `mix ehos_contract.gen.migration` for a read model's table. The version in the file's name is the
+  time the command ran, never a number written or rounded by hand: Ecto refuses two migrations of
+  one version, or passes over the second. It adds the indexes its queries use: `references/2` makes
+  none. On a table that already has many rows, an index gets a migration of its own, with
+  `concurrently: true`, or writes to the table wait for it. That migration sets
+  `@disable_ddl_transaction true` and `@disable_migration_lock true`; without the second it never
+  ends. Where the repo has `migration_lock: :pg_advisory_lock`, it sets the first alone and keeps
+  the lock. It drops the index before it creates it, since a build that was stopped leaves one
+  behind. Look first that no earlier index has its name: Ecto gives a unique index on the same
+  columns the same one, and that index would be lost.
+- **An id from a URL or an event is cast first**, where the column is a UUID or a number. One that is
+  no id is a row that is not there, not a crash.
+- **A job's answer says what Oban does next**: `:ok` when it is done or its row is gone,
+  `{:error, reason}` when a later try can mend it, `{:cancel, reason}` when none can. The reason is
+  an atom, since Oban keeps it. `unique:` says which second job is the same one.
 - **A context is the application's API for one area.** Every public function has a `@spec`; one
   that can fail returns `{:ok, value}` or `{:error, reason}`, one that cannot returns its value.<%= if @boundary do %>
 - **Each area is a boundary.** `lib/<%= @app %>.ex` exports what the web and the application
@@ -67,15 +95,33 @@ it is the router's pipelines' and the context's, which takes the actor.
 
 ## Control flow and style
 
-- **No `case` or `with` inside another**: the inner one becomes a function named for what it
-  decides, or multi-clause heads.
-- **A `with` without `else`** when each step answers its own failure, and a `case` for one call
-  that succeeds or fails; multi-clause heads over `if` and `cond`; bind the result of an `if`,
-  never rebind inside it.
-- **No `acc ++ [item]` in a loop, no `length/1` to test a list's shape**, a predicate ends in `?`
-  and never starts with `is_`.<%= if @credo do %> `.credo.exs` holds what Credo can check;
-  `mix precommit` runs it, and `ehosctl verify` from 0.28.0.<% else %> A review reads for them:
-  this project runs no Credo.<% end %>
+- **Each construct has one job**: function clauses for an argument's shape, `if` for one boolean,
+  `case` for the shape of one value, `cond` for three or more unrelated conditions, `with` for two
+  or more steps that can fail. So a `with` of one step is a `case`, and `if record do` is a `case`
+  with a `nil` branch.
+- **No `case`, `with`, `cond` or `if` block inside another**: the inner one becomes a function
+  named for what it decides, or clauses. No pipe into one either. A one-line `if x, do: a, else: b`
+  is a value, not a block.<%= if @flow do %> `test/conventions_test.exs` holds this and the two steps of a `with`, with
+  the files written before the rules, a list that only shrinks.<% else %> No test holds this or the two steps
+  of a `with` here yet: a review reads for them.<% end %>
+- **A `with` has no `else` where each step answers its own failure** and the caller wants it as it
+  is. An `else` lists the shapes it translates, with no `_ ->` but where every failure gets one
+  handling; a step carries no tagged tuple and no `||`.
+- **A failure says why**: `{:error, reason}`, never `:error`, `false` or a sentence. `rescue` stands
+  only in a way out, around a library that raises.
+- **Code says what it expects**: `struct.field` or `Map.fetch!/2` for a key that must be there
+  (not in settings that hold a secret, which the error prints), never `||` as the default of a value that can be `false`, and no `_ ->` in a `case` on a value of
+  the application's own. A catch-all is for input from outside.
+- **`\\` only on a public function, for `opts`** read with `Keyword.validate!/2`. A number or a text
+  with a meaning is a module attribute with its unit: `@link_ttl_seconds`.
+- **Bind the result of an `if`**, never rebind inside it. **No `acc ++ [item]` in a loop, no
+  `length/1` to test a list's shape**, no `Enum.filter/2` beside an `Enum.reject/2`: one pass has
+  both conditions. A predicate ends in `?` and never starts with `is_`, and a guard is positive:
+  `is_binary(code)`, not `not is_nil(code)`.
+- **In a contract's part**, `evolve/2` may end in `def evolve(state, _), do: state`, the order in
+  which a decision refuses is the contract's, and a callback has `@impl` in place of a `@spec`.
+- <%= if @credo do %>`.credo.exs` holds what Credo can check<%= if @strict do %>, strict<% end %>; `mix precommit` runs it, and `ehosctl verify`
+  from 0.28.0.<% else %>A review reads for these rules: this project runs no Credo.<% end %>
 - **A moduledoc says what the module is.** It may cite a platform decision or a contract's
   `source:`, never a task id, a ticket or a plan. A comment says why; no comment separates
   sections, and no code is left unused or commented out.

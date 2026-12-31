@@ -212,8 +212,8 @@ own, `start/2` also sets up OpenTelemetry, before the children start.
   and in `lib/<app>_web/`. The rules for a contract, and for the web layer, load when an agent
   works there. For the look, the rules for the web layer win over `docs/phoenix.md`, which asks for
   components and a design of its own.
-- **`docs/elixir.md`.** How the Elixir of the application is written, where it is not part of a
-  contract. The reviews hold it.
+- **`docs/elixir.md`.** How the Elixir of the application is written. A part of a contract follows
+  its section "Control flow and style" alone. The reviews hold it.
 - **`docs/planning.md`.** The part of a plan that is the application's own, which
   `/ehos-core:plan` reads.
 - **`docs/platform-issues.md`.** The installer writes it one time, empty, and adds a section
@@ -603,6 +603,12 @@ A test replaces a way out with a mock that checks the types of the behaviour, ne
 - In a new project with no `test/support/mocks.ex`, the installer also adds Credo with `.credo.exs`,
   `test/conventions_test.exs`, and `<App>.Clock` (`lib/<app>/clock.ex`), the first way out, mocked
   in tests. It adds the clock only where the project has no `lib/<app>/clock.ex`.
+- `.credo.exs` is strict. It adds the opt-in checks that hold a rule of `docs/elixir.md`: a
+  `@spec` on each public function, no pipe into a block, no tagged tuple in a `with`.
+- `test/conventions_test.exs` fails when:
+  - a module that does not own a table uses `Ecto.Query`;
+  - a `case`, `with`, `cond` or `if` block is inside another;
+  - a `with` has one step.
 
 An earlier version wrote `test/conventions_test.exs` with the function
 `__eh_os_implementation__/0`, which `ehos_contract` now names `__ehos_implementation__/0`. An upgrade
@@ -611,7 +617,10 @@ to the file, the installer does not change it, and a notice says what to change.
 
 Credo, the conventions test and the clock ask something of the code. So a project made before gets
 a notice that says how to add them, and its first `mix precommit` does not fail. `ehosctl verify`
-lints where `mix.lock` has Credo.
+lints where `mix.lock` has Credo. If a project still has the `.credo.exs` of an earlier version, the
+installer does not replace it. A notice says what this version checks, and how to adopt it. A
+project with a `.credo.exs` of its own and an earlier `test/conventions_test.exs` gets a notice about
+the test alone.
 
 ## The example
 

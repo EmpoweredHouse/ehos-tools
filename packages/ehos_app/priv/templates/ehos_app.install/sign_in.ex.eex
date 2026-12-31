@@ -18,11 +18,10 @@ defmodule <%= inspect(@module) %> do
   @doc false
   @spec child_spec(keyword()) :: Supervisor.child_spec()
   def child_spec(opts) do
-    if Application.get_env(:ehos_contract_auth, :sign_in) do
-      EhosContract.Auth.SignIn.child_spec(opts)
-    else
-      %{id: EhosContract.Auth.SignIn, start: {__MODULE__, :start_link, [opts]}}
-    end
+    # The library checks the settings, which hold a secret: what it raises does not quote it.
+    if Application.get_env(:ehos_contract_auth, :sign_in) in [nil, false],
+      do: %{id: EhosContract.Auth.SignIn, start: {__MODULE__, :start_link, [opts]}},
+      else: EhosContract.Auth.SignIn.child_spec(opts)
   end
 
   @doc false

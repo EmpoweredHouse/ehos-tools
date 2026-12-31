@@ -86,7 +86,7 @@ What a mistake here costs someone outside this repository.
 Load `/ehos-app:elixir` and read [docs/elixir.md](docs/elixir.md) before writing Elixir or a test.
 In short: a collaborator a test replaces is a behaviour, mocked with Hammox, and a contract's part
 gets none; a page or controller makes one context call and renders
-(`lib/<%= @app %>_web/AGENTS.md`); no `case` or `with` inside another.
+(`lib/<%= @app %>_web/AGENTS.md`); no block inside another, and a `with` of one step is a `case`.
 
 ## Execution discipline
 

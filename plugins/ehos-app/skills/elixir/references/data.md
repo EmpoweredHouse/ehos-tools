@@ -8,6 +8,7 @@ finish. A caller that needs another filter asks the owner for a function that ap
 
 ```elixir
 # The owner
+@spec unpaid_orders(String.t()) :: [Order.t()]
 def unpaid_orders(customer_id),
   do: Repo.all(from o in Order, where: o.customer_id == ^customer_id and is_nil(o.paid_at))
 
@@ -15,7 +16,50 @@ def unpaid_orders(customer_id),
 def orders_query(customer_id), do: from(o in Order, where: o.customer_id == ^customer_id)
 ```
 
-`test/conventions_test.exs` holds this: it fails when a module that is not a table's owner uses
+The owner's query does the whole question: the filter, the order, the limit and the count are in
+it, not in `Enum` over what `Repo.all/1` loaded. A table grows, and a page that sorts it in memory
+loads all of it to show ten rows.
+
+```elixir
+# Not this
+Order |> Repo.all() |> Enum.filter(&is_nil(&1.paid_at)) |> Enum.sort_by(& &1.placed_at) |> Enum.take(10)
+
+# This
+Repo.all(from o in Order, where: is_nil(o.paid_at), order_by: o.placed_at, limit: 10)
+```
+
+**A filter on the rows that belong to a row asks `exists/1`.** A `join` answers an order once for
+each of its lines, so `limit: 10` is ten lines and not ten orders. `distinct: o.id` then sorts by
+the id first, and the ten are no longer the first ones placed.
+
+```elixir
+lines = from l in Line, where: l.order_id == parent_as(:order).id and l.sku == ^sku
+Repo.all(from o in Order, as: :order, where: exists(lines), order_by: o.placed_at, limit: 10)
+```
+
+**An export of a table is a stream.** `Repo.all/1` holds every row in memory; `Repo.stream/2` reads
+them in batches, inside a transaction. The owner takes the function that each row goes to:
+
+```elixir
+@export_timeout_ms :timer.minutes(10)
+
+@spec each_order((Order.t() -> any())) :: :ok
+def each_order(fun) when is_function(fun, 1) do
+  export = fn -> {:ok, Order |> Repo.stream() |> Enum.each(fun)} end
+  {:ok, :ok} = Repo.transact(export, timeout: @export_timeout_ms)
+  :ok
+end
+```
+
+The export holds a connection of the pool until its last row. So `fun` writes to a file, and never
+to an outside system or a browser: a few people on a slow network would hold every connection.
+
+An export that a person starts is an Oban job, in a queue of its own with a limit of 1, since each
+one holds a connection. The page gives the link, and its route asks whose export it is. A release
+writes under `/tmp` alone, which is limited and is empty after a deployment: delete the file after a
+time, and let the person ask for it again.
+
+`test/conventions_test.exs` holds the ownership: it fails when a module that owns no table uses
 `Ecto.Query`. Modules written before the rule are listed there, and the list only shrinks.
 
 A read model the engine projects is a contract's part, and the contract says who reads it. Its
@@ -31,6 +75,157 @@ projection owns the read model's table, and is the module that queries it to wri
   the decider's. A rule written in both drifts.
 - A form for a contract's command casts with the changeset the contract gives, where it gives one
   ([ehos_contract#474](https://github.com/EmpoweredHouse/ehos_contract/issues/474)).
+- **What a form requires is the changeset's to say.** Put no HTML `required` on an input that a
+  tab, a closed section or a condition can hide: the browser then refuses to send the form and shows
+  nothing. A LiveView test passes, since it does not run the browser's checks.
+- **`Ecto.Changeset.change/2` runs no validation and clears no error.** After an event that adds or
+  removes a row of a form, build the changeset again from the form's whole params. Otherwise the
+  person adds the row that the error asked for, and still reads the error.
+
+## Many rows at once
+
+Rows that arrive together, a page of an outside system's answer or the lines of a file, are written
+together. One `Repo.insert/2` for each row is one trip to the database for each row, and the job
+slows down with the table it fills. The changeset still checks each row; what it accepts goes in one
+statement.
+
+```elixir
+# Not this
+Enum.each(lines, fn line -> line |> Price.changeset() |> Repo.insert(@upsert) end)
+
+# This
+@upsert [on_conflict: {:replace, [:net, :updated_at]}, conflict_target: :sku]
+
+@spec save_prices([map()]) :: %{saved: non_neg_integer(), refused: non_neg_integer()}
+def save_prices(lines) do
+  {valid, refused} = lines |> Enum.map(&Price.changeset/1) |> Enum.split_with(& &1.valid?)
+  {saved, _} = Repo.insert_all(Price, entries(valid), @upsert)
+  %{saved: saved, refused: length(refused)}
+end
+
+# The later of two lines with one SKU wins: one statement cannot write a row twice.
+defp entries(changesets) do
+  now = DateTime.utc_now(:second)
+
+  changesets
+  |> Map.new(fn changeset ->
+    price = Ecto.Changeset.apply_changes(changeset)
+    {price.sku, %{sku: price.sku, net: price.net, inserted_at: now, updated_at: now}}
+  end)
+  |> Map.values()
+end
+```
+
+`Repo.insert_all/3` leaves to you what `Repo.insert/2` does:
+
+- It sets no timestamps, and it answers no changeset: a constraint that a row breaks raises, and no
+  row is written.
+- **What it raises quotes the whole row**, a person's data with it, in the log and in `oban_jobs`.
+  So the changeset checks what the table checks, `null: false` and each `check` included, and a
+  unique index has its `on_conflict:`. Where a foreign key or a second unique index can refuse a
+  value from outside, the row goes through `Repo.insert/2`, with the constraint in the changeset.
+- PostgreSQL takes 65,535 parameters in one statement, and each field of each row is one. The rows
+  above have four fields, so 16,383 rows at most, and fewer where Ecto adds a `binary_id`. More go
+  through `Enum.chunk_every/2`, all in one `Repo.transact/2`. Without it, a row refused in the third
+  chunk leaves the first two written, and a job that tries again writes them twice where no
+  `on_conflict:` finds them. A transaction that can last more than 15 seconds gets a `timeout:`.
+
+A row whose refusal by the database is an answer to its caller, such as a form's, stays with
+`Repo.insert/2`. So does a row that starts work of its own, with its job in the same transaction.
+
+## A refusal inside a transaction
+
+A statement that PostgreSQL refuses, for a unique index or a check, ends the whole transaction. That
+holds also where `unique_constraint/2` made an `{:error, changeset}` of it: the next statement
+raises `current transaction is aborted`, far from the cause. Where the work goes on after a refusal,
+that statement says so:
+
+```elixir
+Repo.insert(changeset, on_conflict: :nothing)   # the row may be there already
+Repo.insert(changeset, mode: :savepoint)        # any refusal, and the caller reads the changeset
+```
+
+## A migration
+
+A generator makes the file, and you fill it in:
+
+```sh
+mix ecto.gen.migration add_paid_at_to_orders
+mix ehos_contract.gen.migration Shop.Contracts.Orders open_orders   # a read model's table
+```
+
+The number at the start of the file's name is the migration's version: the time the command ran, in
+UTC, to the second. Ecto runs migrations in the order of their versions and records each by its
+version alone. So do not create the file yourself, nor write or round its number:
+
+- Two branches that both write `20270104120000` merge without a conflict. In a new database, a
+  test's included, Ecto then refuses to run any migration. A database that ran one of the two
+  passes over the other, and says nothing.
+- A number later than now puts the migration after the ones that are generated next.
+
+**Several migrations** are generated one command at a time, in the order they have to run. Two
+commands in the same second give the same version.
+
+**When a migration has to run after one that `main` gained since**, it needs a new version. Where
+the old version ran, take it back first, while its file is there:
+
+- In the development database, if it ran there (`mix ecto.migrations` says),
+  `mix ecto.rollback --to <version>`. It takes back each later one too, `main`'s included, and what
+  those tables and columns hold is gone: tell the user which, and run it on their go.
+  `mix ecto.rollback` alone takes back the latest, which can be `main`'s and not yours.
+- In the test database, `MIX_ENV=test mix ecto.rollback --to <version>`. `mix test` migrates before
+  it runs, so the old version ran there too. If it stays, the next `mix test` stops on a column or a
+  table that exists already.
+
+Then delete the file, run the generator again, move the body over, and run `mix ecto.migrate`. Where
+the order does not matter, leave the version as it is: `mix ecto.migrate` also runs an earlier one
+that has not run yet.
+
+**A version that ran in an environment stays.** EHOS's database has it recorded, and under another
+version the same migration runs a second time.
+
+**The indexes its queries use come in the same migration**: one for each foreign key, since
+`references/2` makes none in PostgreSQL, one for the columns a query filters or sorts by, and a
+unique one for each key of the business. `mix ehos_contract.gen.migration` makes those of the fields
+that find a row. The column a page sorts by is yours to add.
+
+**An index on a table that already has many rows gets a migration of its own.** `create index`
+holds back every write to the table until the index is built, and migrations run while the old
+release still serves people. With `concurrently: true` the writes go on. PostgreSQL then refuses it
+inside a transaction, and waits for each older transaction to end. Ecto opens one for the migration
+and holds another one for its lock, so the migration turns both off. With the first attribute alone
+it waits for Ecto's default lock, and never ends:
+
+```elixir
+defmodule Shop.Repo.Migrations.IndexOrdersOnPaidAt do
+  use Ecto.Migration
+
+  @disable_ddl_transaction true
+  @disable_migration_lock true
+
+  @index index(:orders, [:paid_at], concurrently: true)
+
+  def up do
+    drop_if_exists @index
+    create @index
+  end
+
+  def down, do: drop_if_exists(@index)
+end
+```
+
+A build that is stopped or refused leaves its index behind, often an invalid one that no query uses,
+and the next run stops on its name. So `up` drops it first. `create_if_not_exists` would keep the
+invalid one, and record the migration as done.
+
+**Look first for an index of the same name**, in the earlier migrations. Ecto makes the name from the
+table and the columns alone, so a unique index on them has it too, and one with a `where:`. `up`
+would drop that one, and without a unique index the table lets duplicates in. Where the query can
+use the earlier index, this migration is not needed. Where it cannot, or where the new index is
+unique and the earlier one is not, give the new index a `name:` of its own.
+
+Ecto's lock keeps two instances from running one migration at once: without it, let one run it.
+A repo with `migration_lock: :pg_advisory_lock` keeps its lock, and needs the first attribute alone.
 
 ## A context
 
@@ -40,8 +235,64 @@ jobs and other contexts call. Each public function has a `@spec`. One that can f
 value, since a caller would only unwrap an `{:ok, _}` that is never anything else. A context
 composes its ways out and its tables, and normalises input at its boundary, once.
 
+An id from a URL or an event is text that anyone can write. Where the column is a UUID or a number,
+the context casts it first. `Repo.get/2` raises on text that is no id, which is a 400 in a
+controller and ends a LiveView's process on an event. The query also asks whose row it is, so that
+a person who changes the id in the URL reads nothing of another's:
+
+```elixir
+@spec order(Actor.t(), String.t()) :: {:ok, Order.t()} | {:error, :not_found}
+def order(%Actor{} = actor, id) do
+  with {:ok, id} <- Ecto.UUID.cast(id),
+       %Order{} = order <- Repo.get_by(Order, id: id, customer_id: actor.subject) do
+    {:ok, order}
+  else
+    :error -> {:error, :not_found}
+    nil -> {:error, :not_found}
+  end
+end
+```
+
+A number needs its range checked too. `Ecto.Type.cast(:id, id)` also takes one that a `bigint` column
+cannot hold, and the query raises on it.
+
 A context a page calls is a behaviour where the page's test should not run it
 ([behaviours.md](behaviours.md)): the page calls `Shop.Orders.current().unpaid(customer_id)`.
+
+## An Oban worker
+
+A worker is named for what one job does, `Shop.Workers.SendReceipt`, not for its table or its
+schedule. Its args are flat and hold ids (`%{"order_id" => id}`), never a struct or a person's data:
+the job reads the row when it runs, and the args stay in `oban_jobs`. `perform/1` matches the args
+it needs in its head and makes one call to a context. A cron line in the configuration says in a
+comment what time it runs and why.
+
+What `perform/1` answers is what Oban does next:
+
+| What occurred | The answer | Oban |
+| --- | --- | --- |
+| The work is done, or an earlier run did it | `:ok` | completes the job |
+| The row is gone | `:ok`, and a `Logger.warning` with its id | completes the job |
+| A later try can mend it: the outside system is down, or says to wait | `{:error, reason}` | tries again, up to `max_attempts:` |
+| No try mends it: the outside system refuses what the job sends | `{:cancel, reason}` | stops, and keeps the reason |
+
+Oban writes the reason in `oban_jobs`: an atom, never a person's data or an outside system's answer.
+
+`unique:` says which second job is the same one. Name the case, and take its options:
+
+| One job | Options |
+| --- | --- |
+| for each order | `unique: [keys: [:order_id], period: :infinity]` |
+| for many changes close together, on a job inserted with `schedule_in:` | `unique: [keys: [:order_id], period: :infinity, states: :scheduled]` |
+| of a cron line at a time | `unique: [period: :infinity, states: :incomplete]` |
+
+- The first holds while Oban keeps the row: its pruner removes a completed one, and one that was
+  cancelled or discarded does not count. Work that must never run twice has a mark of its own.
+- The second holds while the job waits. A `period:` shorter than its `schedule_in:` ends before that,
+  and the next change enqueues a second job.
+- The second can miss a change. Where the waiting job starts before the transaction of that change
+  commits, it reads the old row, and the change has enqueued no job of its own. Where that matters,
+  leave `unique:` out, and a comment says why.
 
 ## Boundaries
 
@@ -87,18 +338,24 @@ URL built from a route. The controller hands `render/3` what the context answere
 
 ```elixir
 # The controller
+@spec show(Plug.Conn.t(), map()) :: Plug.Conn.t()
 def show(conn, %{"id" => id}) do
-  case Shop.Orders.current().order(conn.assigns.actor, id) do
+  case Shop.Orders.current().order(conn.assigns.ehos_contract_actor, id) do
     {:ok, order} -> render(conn, :show, order: order)
     {:error, :not_found} -> send_resp(conn, 404, "")
   end
 end
 
 # OrderJSON
-def show(%{order: order}) do
-  %{id: order.id, total: order.total, paid_at: order.paid_at && DateTime.to_iso8601(order.paid_at)}
-end
+@spec show(map()) :: map()
+def show(%{order: order}), do: %{id: order.id, total: order.total, paid_at: iso8601(order.paid_at)}
+
+defp iso8601(nil), do: nil
+defp iso8601(%DateTime{} = at), do: DateTime.to_iso8601(at)
 ```
+
+`EhosContract.Auth.Plug` sets that actor for a request with a bearer credential. For a person who
+signed in, the controller asks `EhosContract.Auth.Session.actor/1`.
 
 A contract's command reaches the application through `EhosContract.Plug`, whose answer's shape is
 the contract's: no `*JSON` module of the application's shapes it.

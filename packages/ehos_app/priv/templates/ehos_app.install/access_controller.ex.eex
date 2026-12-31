@@ -39,12 +39,7 @@ defmodule <%= inspect(@module) %> do
       # navigation signs in again and comes back to this page, wherever the router serves it;
       # anything else, a `fetch()`, is refused rather than sent across origins to EHOS.
       {:error, reason} when reason in [:signed_out, :expired] ->
-        if navigation?(conn) do
-          query = URI.encode_query(%{"return_to" => current_path(conn)})
-          redirect(conn, to: "/auth/ehos/sign-in?" <> query)
-        else
-          conn |> put_status(401) |> text("Sign in through EHOS first.")
-        end
+        if navigation?(conn), do: sign_in(conn), else: unauthorized(conn)
 
       {:error, reason} when reason in [:ehos_unavailable, :renewal_busy] ->
         conn
@@ -57,9 +52,16 @@ defmodule <%= inspect(@module) %> do
         name = if is_atom(reason), do: Atom.to_string(reason), else: "unknown"
         Logger.warning("the access page refused a signed-in person's credential: #{name}")
 
-        conn |> put_status(401) |> text("Sign in through EHOS first.")
+        unauthorized(conn)
     end
   end
+
+  defp sign_in(conn) do
+    query = URI.encode_query(%{"return_to" => current_path(conn)})
+    redirect(conn, to: "/auth/ehos/sign-in?" <> query)
+  end
+
+  defp unauthorized(conn), do: conn |> put_status(401) |> text("Sign in through EHOS first.")
 
   defp navigation?(conn) do
     get_req_header(conn, "sec-fetch-mode") == ["navigate"] or

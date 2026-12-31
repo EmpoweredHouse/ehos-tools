@@ -25,13 +25,13 @@ defmodule <%= inspect(@module) %> do
   def install do
     %{filters: filters} = :logger.get_primary_config()
 
-    unless List.keymember?(filters, __MODULE__, 0) do
-      # An external fun, so a reload of this module in development does not remove the filter.
-      filter = {&__MODULE__.filter/2, nil}
-      :ok = :logger.update_primary_config(%{filters: [{__MODULE__, filter} | filters]})
-    end
+    if List.keymember?(filters, __MODULE__, 0), do: :ok, else: put_first(filters)
+  end
 
-    :ok
+  defp put_first(filters) do
+    # An external fun, so a reload of this module in development does not remove the filter.
+    filter = {&__MODULE__.filter/2, nil}
+    :ok = :logger.update_primary_config(%{filters: [{__MODULE__, filter} | filters]})
   end
 
   @doc false

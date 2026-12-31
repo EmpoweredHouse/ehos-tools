@@ -2554,6 +2554,9 @@ if Code.ensure_loaded?(Igniter) do
         drain_clock: drain_clock_named?(igniter),
         credo: Igniter.Project.Deps.has_dep?(igniter, :credo),
         conventions: Igniter.exists?(igniter, "test/conventions_test.exs"),
+        # A test an earlier version wrote holds the rule on tables alone.
+        flow: conventions_list?(igniter, :older_flow),
+        strict: strict_credo?(igniter),
         callback_docs: Igniter.exists?(igniter, "test/callback_docs_test.exs"),
         events_queue: Igniter.exists?(igniter, "test/events_queue_test.exs"),
         boundary: Igniter.Project.Deps.has_dep?(igniter, :boundary)
@@ -2766,6 +2769,7 @@ if Code.ensure_loaded?(Igniter) do
           &if(access?, do: &1 |> add_deps([@hammox]) |> access_mock(module, mocks), else: &1)
         )
         |> drain_clock(module, drain_clock?)
+        |> lint_notice()
       else
         # The clock is a new project's, and only where it has none of its own.
         clock? = fresh? and not Igniter.exists?(igniter, "lib/#{app}/clock.ex")
@@ -2785,7 +2789,7 @@ if Code.ensure_loaded?(Igniter) do
         |> case_hooks(Module.concat(web, ConnCase), mocks, factories)
         |> then(&if(clock?, do: clock(&1, app, module, drain_clock?), else: &1))
         |> drain_clock(module, drain_clock?)
-        |> then(&if(fresh?, do: lint(&1), else: lint_notice(&1)))
+        |> then(&if(fresh?, do: lint(&1, web), else: lint_notice(&1)))
       end
     end
 
@@ -2845,31 +2849,108 @@ if Code.ensure_loaded?(Igniter) do
       )
     end
 
-    defp lint(igniter) do
+    defp lint(igniter, web) do
+      {igniter, older_flow} = phoenix_flow(igniter, web)
+
       igniter
       |> add_deps(@lint_deps)
       |> copy_file("priv/templates/ehos_app.install/credo.exs", ".credo.exs")
       # A module of its own name, as HarnessTest is, so that Igniter keeps it at test/'s root.
-      |> write_template("conventions_test.exs", "test/conventions_test.exs", [])
+      |> write_template("conventions_test.exs", "test/conventions_test.exs",
+        older_flow: older_flow
+      )
       |> Igniter.assign(:ehos_app_credo?, true)
     end
+
+    # The components `phx.new` writes, while they have a `with` of one step. The folder has the
+    # application's name and the module the one `--module` gives, so the module says where it is.
+    defp phoenix_flow(igniter, web) do
+      case Igniter.Project.Module.find_module(igniter, Module.concat(web, CoreComponents)) do
+        {:ok, {igniter, source, _zipper}} ->
+          path = Rewrite.Source.get(source, :path)
+          {igniter, if(one_step_with?(quoted_file(igniter, path)), do: [path], else: [])}
+
+        {:error, igniter} ->
+          {igniter, []}
+      end
+    end
+
+    # Counted as the conventions test counts it.
+    defp one_step_with?(quoted) do
+      quoted
+      |> Macro.prewalker()
+      |> Enum.any?(fn
+        {:with, _, [_ | _] = args} -> Enum.count(args, &match?({:<-, _, _}, &1)) < 2
+        _node -> false
+      end)
+    end
+
+    # Credo's configuration as each earlier version wrote it, by SHA-256: 0.22.0 to 0.52.0. A
+    # change to `credo.exs` adds the hash of the one the last release wrote.
+    @earlier_credo ["8379a7019c163bb5fa2bca74ac2aac9d1af1ef4fb4edd4eae31666aa2276b199"]
 
     # The template brings these to a new project alone, so for any other this is how it is
     # adopted, when the team chooses: not a fork of something an upgrade would bring.
     defp lint_notice(igniter) do
-      if Igniter.Project.Deps.has_dep?(igniter, :credo),
-        do: igniter,
-        else:
+      cond do
+        not Igniter.Project.Deps.has_dep?(igniter, :credo) ->
           Igniter.add_notice(igniter, """
           docs/elixir.md's rules are held by Credo and test/conventions_test.exs in a new project.
           Neither was added here: the installer adds them only where it finds Phoenix's welcome
-          page untouched and no ehos.yaml, since other code may already break them. To adopt
-          them, add {:credo, "~> 1.7", only: [:dev, :test], runtime: false}, append "credo" to the
-          precommit alias, and fix what `mix credo` finds. ehosctl verify runs Credo, from 0.28.0,
-          once mix.lock has it. The two files are in ehos_app's priv/templates/ehos_app.install/
-          (credo.exs and conventions_test.exs.eex, as test/conventions_test.exs): list in the test
-          the modules that already use Ecto.Query outside a table's owner.
+          page untouched, no ehos.yaml and no test/support/mocks.ex, since other code may already
+          break them. To adopt them, add {:credo, "~> 1.7", only: [:dev, :test], runtime: false},
+          append "credo" to the precommit alias, and fix what `mix credo` finds. ehosctl verify
+          runs Credo, from 0.28.0, once mix.lock has it. The two files are in ehos_app's
+          priv/templates/ehos_app.install/ (credo.exs and conventions_test.exs.eex, as
+          test/conventions_test.exs): list in the test the modules that already use Ecto.Query
+          outside a table's owner and, in place of its <%= %> tag, the files that already break its
+          rules on control flow, or [].
           """)
+
+        sha256(read_file(igniter, ".credo.exs")) in @earlier_credo ->
+          Igniter.add_notice(igniter, """
+          .credo.exs is as an earlier version of ehos_app wrote it, and was left as it is. This
+          version's is strict and has more checks, and its test/conventions_test.exs also holds
+          docs/elixir.md's rules on control flow; the project's code may already break either. To
+          adopt them, take both files from ehos_app's priv/templates/ehos_app.install/
+          (credo.exs, and conventions_test.exs.eex as test/conventions_test.exs), keep what the
+          project's test lists, fix what `mix credo` finds, and list in the test's @older_flow, in
+          place of its <%= %> tag, the files that already break the rules on control flow, or [].
+          """)
+
+        conventions_list?(igniter, :own_tables) and not conventions_list?(igniter, :older_flow) ->
+          Igniter.add_notice(igniter, """
+          test/conventions_test.exs is as an earlier version of ehos_app wrote it, and was left as
+          it is. This version's also holds docs/elixir.md's rules on control flow, which the
+          project's code may already break. To adopt them, take conventions_test.exs.eex from
+          ehos_app's priv/templates/ehos_app.install/ as test/conventions_test.exs, keep what the
+          project's test lists, and list in its @older_flow, in place of its <%= %> tag, the files
+          that already break the rules, or [].
+          """)
+
+        true ->
+          igniter
+      end
+    end
+
+    # Whether the project's conventions test sets the list `name`, which the template's alone does.
+    # One an earlier version wrote has `@own_tables` and no `@older_flow`.
+    defp conventions_list?(igniter, name) do
+      igniter
+      |> quoted_file("test/conventions_test.exs")
+      |> Macro.prewalker()
+      |> Enum.any?(&match?({:@, _, [{^name, _, [_value]}]}, &1))
+    end
+
+    # Whether the configuration that Credo takes when a command names none is strict.
+    defp strict_credo?(igniter) do
+      igniter
+      |> quoted_file(".credo.exs")
+      |> Macro.prewalker()
+      |> Enum.any?(fn
+        {:%{}, _, fields} -> {:name, "default"} in fields and {:strict, true} in fields
+        _node -> false
+      end)
     end
 
     # The case calls `setup_mocks/1` for every test and imports the factories, each once, read as
@@ -3131,14 +3212,15 @@ if Code.ensure_loaded?(Igniter) do
     # globs the project.
     defp data_case_drains?(igniter), do: drains?(quoted_file(igniter, @data_case))
 
-    # The file at `path` as plain Elixir AST, or `nil` where it is missing or does not parse.
+    # The file at `path` as plain Elixir AST, or `nil` where it is missing or does not parse. The
+    # parser raises on text that is not UTF-8, so such a file is not given to it.
     defp quoted_file(igniter, path) do
-      content =
-        if Igniter.exists?(igniter, path),
-          do: igniter |> Igniter.include_existing_file(path) |> file_content(path),
-          else: ""
+      text = read_file(igniter, path)
+      if String.valid?(text), do: quoted_text(text)
+    end
 
-      case Code.string_to_quoted(content, emit_warnings: false) do
+    defp quoted_text(text) do
+      case Code.string_to_quoted(text, emit_warnings: false) do
         {:ok, quoted} -> quoted
         {:error, _} -> nil
       end
@@ -6227,6 +6309,17 @@ if Code.ensure_loaded?(Igniter) do
       content
       |> String.split("\n")
       |> Enum.all?(&(String.trim(&1) == "" or String.starts_with?(String.trim(&1), "#")))
+    end
+
+    # From the project where this run has not read it, and `""` where there is none. Read as text:
+    # as Elixir, a file that does not parse would raise, and end the run with no word on which.
+    defp read_file(igniter, path) do
+      if Igniter.exists?(igniter, path),
+        do:
+          igniter
+          |> Igniter.include_existing_file(path, source_handler: Rewrite.Source)
+          |> file_content(path),
+        else: ""
     end
 
     defp file_content(igniter, path) do

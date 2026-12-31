@@ -245,6 +245,10 @@ Paths: `packages/ehos_app/`.
 - What the installer writes from a newer release of a dependency (a module, a child, a route) is
   written only where the project is on that release: one kept on a commit of its own may not have
   it, and a child or a forward naming a module it lacks fails the boot (`contract_pins/1`, #882).
+- A setting that can hold a secret is not matched in a `case`, or in a function's heads, with no
+  clause for another shape, nor read with `Map.fetch!/2`, in the code the installer writes: the
+  error prints the setting. The library that checks it and quotes no secret gets every shape. The
+  first fix reached one of the two templates that had this: look for the others (#1907).
 - A `use` an installer adds goes after the module's own `use`s: Igniter finds a repo by the first
   `use` in its module (`select_repo/2`), so a `use Boundary` above `use Ecto.Repo` made a second
   run find none (ehos-tools#506). A test case, which nothing finds by its `use`, may take one
@@ -449,6 +453,9 @@ Paths: `plugins/`, `.claude-plugin/` and `.claude/`.
   told to a subagent that holds `gh` and the user's token is neither: the parent never sees its
   calls, and `gh api` posts once given `-f`. Fetch what the subagent needs into files, and name
   the tools it uses, the ones its own steps call for included (#1176).
+- An example in a skill is code that an assistant copies. Read it as code of the application:
+  against the skill's own rules, and for what it does with another person's id, a secret in what it
+  raises, a table of many rows, and two requests at once (#1907).
 - Naming the tools is not limiting them. Claude Code's Agent tool takes no list of tools: a
   subagent has the tools of its type, and the built-in types keep a shell. A skill that limits a
   subagent starts it as an agent type that a plugin ships with only those tools, such as
