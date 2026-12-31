@@ -68,8 +68,8 @@ goes where its `CLAUDE.md` says.
    its GitHub URL, never a local path.
 9. **Red team** the record before you ask the user to accept it, with `ehos-core:red-team`. Its
    section "When it runs, and when it is skipped" says when the plan's report already covers the
-   record. A risk the user accepts goes to Consequences as "Bad, because …", and "More
-   information" links the report.
+   record. A risk the user accepts goes to Consequences as "Bad, because …", unless that skill keeps
+   it private, and "More information" links the report.
 
 ## Status
 

@@ -1,6 +1,6 @@
 ---
 name: red-team
-description: Use after a plan's decisions are settled and before its phases are proposed, before a decision record is accepted, and when the user asks to red-team, stress-test or attack a plan or a decision, in an EHOS repository or an application built on EHOS. Two read-only subagents argue the plan or the record against the code, at most two rounds, every surviving claim is checked or marked unverified, and each finding ends as a change, an accepted risk or a drop with proof, except a possible security defect of existing code, which stays out of public places. Not for a code diff before its pull request (that is the review before a pull request), nor for teaching the user.
+description: Use after a plan's decisions are settled and before its phases are proposed, before a decision record is accepted, and when the user asks to red-team, stress-test or attack a plan or a decision, in an EHOS repository or an application built on EHOS. Two read-only subagents argue the plan or the record against the code, at most two rounds, every surviving claim is checked or marked unverified, and each finding ends as a change, an accepted risk or a drop with proof, except one kept private because it may be a security defect. Not for a code diff before its pull request (that is the review before a pull request), nor for teaching the user.
 argument-hint: "<the plan or the decision record>"
 ---
 
@@ -130,9 +130,10 @@ through steps 4 and 5 like Red's.
 
 A claim is proved, not argued.
 
-1. For each finding that is still open after the last round, and each one at high severity, run the
-   smallest read-only check that settles it: read the code path, run a test or a command, read the
-   documentation of the tool at the version the repository pins.
+1. For each finding that is still open after the last round, each one at high severity, and each
+   one that may be a security defect, run the smallest read-only check that settles it: read the
+   code path, run a test or a command, read the documentation of the tool at the version the
+   repository pins.
 2. If no check can settle it in this session, mark it **unverified** and say what would settle it.
 3. Drop what the check disproves. When in doubt about a severity, take the lower one.
 
@@ -162,10 +163,9 @@ Write the report in your scratch directory first. Then put it where the reposito
 record (see "First, read"), and give the user the link once it exists; keep the scratch copy until
 then. Before it goes to a public place, check that nothing in it shows a finding kept private
 ("A finding that may be a security defect", below). Where that place is outside this checkout, such
-as an issue, post it only on the user's go. A
-plan that is written down only once it is approved, such as an application's file in `.plans/`,
-takes the report when it is written; a plan kept nowhere keeps the report in the conversation. It
-holds:
+as an issue, post it only on the user's go. A plan that is written down only once it is approved,
+such as an application's file in `.plans/`, takes the report when it is written; a plan kept nowhere
+keeps the report in the conversation. It holds:
 
 1. Two sentences: what was attacked, and what changed because of it.
 2. Each finding at high or medium severity: the claim, the evidence, the outcome, and the change
@@ -188,31 +188,38 @@ or holds it where the plan has no place to link to.
 
 ## A finding that may be a security defect
 
-A public place shows an unfixed vulnerability to everyone before a user can take the fix. The plan's
-issue, the report posted there, its scorecard, the plan, a decision record, a commit message and a
-pull request are public where their repository is (`gh repo view --json visibility` says which it
-is). A private repository is not a public place.
+A public place shows an unfixed vulnerability to everyone before a user can take the fix. In a
+public repository (`gh repo view --json visibility` says which it is), these are public places: the
+plan and its issue, the report and its scorecard, a decision record, a commit message and a pull
+request. A private repository is not a public place.
 
-**A weakness of the design alone**, which no code has yet, is settled at step 5 as any other
-finding, since nobody runs it. A finding is that only when all of these hold:
+**A weakness of the design alone** is settled at step 5 as any other finding, since nobody runs it.
+A finding is one only when all of these are true:
 
 - No default branch, release or deployed system has the weakness. Search the default branch, and
   any code or pattern that the design copies or builds on, for the same cause. A record can also
   describe code that exists already.
-- The finding can be told without a defect that exists. A design that fails because a check is
-  missing in today's code shows that missing check.
-- The plan does not keep it. If the user accepts it as a risk, the code will ship with it. Write
-  that line in a public place only if the user, told this, says that the weakness may be public,
-  as a limit that the documentation states. Otherwise it is kept private from then on: draft its
-  private report before the code that has it merges.
+- The finding can be told without a defect that exists. A design that fails because today's code
+  lacks a check shows that missing check.
+- The plan does not keep the weakness. If the user accepts it as a risk, the code ships with it, so
+  tell them that. Write the line in a public place only if they say that the weakness may be
+  public, as a limit that the documentation states. Otherwise it is kept private. Draft its private
+  report now, and tell the user that whoever builds and merges the change must know of it, since the
+  plan does not say it.
 
-A defect that only an unmerged change has is fixed in that change first. Once the fix is pushed,
-tell it as any other finding. A credential that was pushed is fixed only once it is revoked: tell
-the user at once.
+**A defect that only an unmerged change has** is fixed in that change, and told as any other finding
+once the fix is pushed. First search the default branch, and the repository the code was copied
+from, for the same cause: a defect that is there too is kept private. So is one that the user
+leaves unfixed. A credential that was pushed is fixed only once it is revoked: tell the user at
+once.
 
-**Every other one is kept private**: a possible security defect of code on a default branch or in a
-release, in this repository or another. Whether a defect is a security one, or is the design's
-alone, is not the assistant's call alone: in doubt, ask the user, and keep it private until they answer.
+**A known limit** that a public page, a record or a published advisory already states can be told
+as any other finding, in no more detail than that text, once the user confirms it.
+
+**Every other one is kept private**: a possible security defect of a default branch, a release or a
+deployed system, in this repository or another. Whether a defect is a security one, or belongs only
+to the design, is not the assistant's call alone: in doubt, ask the user, and keep it private until
+they answer.
 
 For a finding kept private:
 
@@ -223,24 +230,27 @@ For a finding kept private:
    as its `SECURITY.md` says. For eh-os, ehos-tools and ehos_contract that is
    `https://github.com/EmpoweredHouse/<repository>/security/advisories/new`. If the repository has
    no private report, give the user the draft and send nothing. Show the user each report first,
-   and send it on their go. GitHub publishes the report as the advisory once the fix is released,
-   so it holds no credential, personal data, configuration or log line, and nothing of a private
+   and send it on their go. GitHub publishes the report as the advisory once the fix is released.
+   So it holds no credential, personal data, configuration or log line, and nothing of a private
    repository: not its name, code, paths or data. A report from eh-os to another repository follows
    eh-os's `CONTRIBUTING.md`, "What leaves eh-os", too.
-3. **Until its fix is released, write it in no public place.** Leave it out of the report, the
-   scorecard, the list of what ran, and every line of the plan or the record, "Risk accepted" and
-   "Bad, because" included. Number the findings that stay without a gap. Do not write that a
-   finding was left out, and do not write "no findings" or a count that is then false.
+3. **Until its fix is released, write it in no public place.** For a defect of a dependency, that
+   is the release of this repository that has the fix. Leave the finding out of the report, the
+   scorecard, the list of what ran, and every line of the plan or the record. Number the other
+   findings without a gap, and name only the changes that a listed finding made. Do not write that
+   a finding was left out, and do not write "no findings" or a count that is then false. If no
+   other finding stays, the report says what was attacked and what ran, with no scorecard.
 4. **Keep its fix out of the plan.** A public phase or commit that fixes the defect shows it too.
    The fix is made where the private report is handled, such as the private fork of its advisory.
 5. **Do not build on it.** If the plan copies, worsens or depends on the defect, the user chooses:
    take that part out of the plan, or wait until the fix is released. Do not say in public why.
 
-In a private repository, a defect of its own is settled at step 5, and the plan can name it. For a
-defect of another repository, the plan may name the class of the defect and the private report.
+The plan of a private repository can name a defect of that repository, which is settled at step 5.
+Of a defect of another repository, that plan names only the class and the private report. Code
+that the template wrote is ehos-tools' to fix too: report it there.
 
 A run with no user sends nothing, and puts the draft in its report to whoever started it. Where that
-report is public, such as a CI log, it says only that a run with the user is needed.
+report is public, such as a CI log, it says only that a run with the user is needed, and not why.
 
 ## Rules
 
@@ -248,8 +258,7 @@ report is public, such as a CI log, it says only that a run with the user is nee
 - Stay read-only until the user agrees to a change. Then change only what the user approved: the
   target, the records it names, and the report. Leave the rest of the working tree as you found
   it: the scratch files stay outside it.
-- Never mark a finding settled without one of the three outcomes and its evidence, or without the
-  user knowing of it where it is kept private.
-- Never write a possible security defect of existing code in a public place before its fix is
-  released: not in the issue, the report, the scorecard, the plan, the record, a commit message or
-  a pull request. In doubt, ask the user first.
+- Never mark a finding settled without one of the three outcomes and its evidence. One kept
+  private is settled once the user knows of it and has its draft or its report.
+- Never write a finding kept private in a public place before its fix is released ("A finding that
+  may be a security defect").
