@@ -76,7 +76,7 @@ defmodule Ehosctl.ServerHandoverTest do
                ehosctl server admin remove YOUR_NAME --installation acme
              If the server still has the key that every administrator shared, removing you does not take it away. Once each administrator has a key of their own, the person removes it:
                ehosctl server admin remove shared --installation acme
-             If the cluster pulls images with the token of a machine account, the person replaces the token after you leave, as the installation guide of EHOS says in "If an installation administrator leaves". If you could sign in as the machine account, they first change its password and its 2FA. They make a new token, and run `ehosctl install` with it as GHCR_TOKEN. Then they revoke each other token of the account. They put the new token, and the sign-in if it changed, in the shared password manager and in the recovery kit of the company that owns the installation.
+             If the cluster pulls images with the token of a machine account, the person replaces the token after you leave, as the installation guide of EHOS says in "If an installation administrator leaves". If you could sign in as the machine account, they first change its password and set up its two-factor authentication (2FA) again. They make a new token, and run `ehosctl install` with it as GHCR_TOKEN. Then they revoke each other token of the account. They put the new token, and the sign-in if it changed, in the shared password manager and in the recovery kit of the company that owns the installation.
 
              Do not hand over OpenBao's key
              The person reads OpenBao's key from the cluster, with their kubeconfig.
@@ -244,7 +244,8 @@ defmodule Ehosctl.ServerHandoverTest do
                 "replaces the token after you leave, as the " <>
                 "installation guide of EHOS says in \"If an installation administrator leaves\". " <>
                 "If you could sign in as the machine account, they first change its password and " <>
-                "its 2FA. They make a new token, and run `ehosctl install` with it as " <>
+                "set up its two-factor authentication (2FA) again. They make a new token, and run " <>
+                "`ehosctl install` with it as " <>
                 "GHCR_TOKEN. Then they revoke each other token of the account. They put the new " <>
                 "token, and the sign-in if it changed, in the shared password manager and in the " <>
                 "recovery kit of the company that owns the installation.", []}

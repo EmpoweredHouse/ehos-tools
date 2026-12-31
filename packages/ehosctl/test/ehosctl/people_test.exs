@@ -994,9 +994,10 @@ defmodule Ehosctl.PeopleTest do
                                                  codes. EHOS signs them out everywhere. They set
                                                  a new password before they sign in again. You
                                                  cannot undo it.
-                    allow-codes                  Let a person enter their 2FA codes again, after
-                                                 too many wrong codes. Their passkeys and
-                                                 authenticator apps stay.
+                    allow-codes                  Let a person enter codes from their
+                                                 authenticator app again, after too many wrong
+                                                 codes. Their passkeys, authenticator apps and
+                                                 recovery codes stay.
                     agreements                   List the applications that ask to read the
                                                  people in an environment, and the people
                                                  agreements.
@@ -1065,12 +1066,13 @@ defmodule Ehosctl.PeopleTest do
         {409,
          %{
            "error" => "no_second_factor",
-           "message" => "EHOS changed nothing. The person has no second factor."
+           "message" => "EHOS changed nothing. The person has no two-factor authentication (2FA)."
          }}
       end)
 
       assert ehosctl(["people", "remove-second-factors", "6f1c-ada"], opts) ==
-               {1, "", "ehosctl: EHOS changed nothing. The person has no second factor.\n"}
+               {1, "",
+                "ehosctl: EHOS changed nothing. The person has no two-factor authentication (2FA).\n"}
     end
 
     test "list and show say who has a second factor", %{opts: opts} do

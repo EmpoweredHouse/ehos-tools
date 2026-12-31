@@ -89,8 +89,7 @@ defmodule Ehosctl.SecondFactor do
           name: "off",
           about:
             "Turn the requirement off. People keep the passkeys and authenticator apps that " <>
-              "they added. To turn " <>
-              "it on again, the installation needs an Enterprise license.",
+              "they added. To turn it on again, the installation needs an Enterprise license.",
           flags:
             [yes: [long: "--yes", help: "Turn the requirement off without a question."]] ++
               Output.json_flag()

@@ -867,8 +867,8 @@ defmodule EhosPlatform.Install do
 
   # The kinds a run made new and no run reported yet, the file removed, since this run reports
   # them, all but OpenBao's key when it could not read it, and a 2FA key it could not
-  # read, or that replaced another, which stay for the next run: that one may then warn of a key of
-  # second factors that did not change.
+  # read, or that replaced another, which stay for the next run: that one may then warn of a 2FA key
+  # that did not change.
   # sobelow_skip ["Traversal.FileModule"]
   defp told(dir, seal, second_factor) do
     kinds = read_untold(dir)

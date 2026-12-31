@@ -369,7 +369,7 @@ defmodule EhosPlatform.RecoveryCheck do
     do: [
       {"No recovery kit of the installation #{name} is recorded.",
        "Without a kit, the company that owns the installation can lose the secret values and " <>
-         "the 2FA secrets with the server. If a person has a kit that ehosctl could not " <>
+         "the 2FA key with the server. If a person has a kit that ehosctl could not " <>
          "record, keep it. Write a kit on the computer " <>
          "that owns the state of the server, and give it to the company:\n  " <> command(name)}
     ]

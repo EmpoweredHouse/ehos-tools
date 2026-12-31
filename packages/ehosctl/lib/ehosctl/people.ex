@@ -29,14 +29,14 @@ defmodule Ehosctl.People do
 
   `mailbox-code` gives a person a code that stands in for their mailbox once, for the purpose
   `--for` names (eh-os D-257): a change of their email address when they lost the old mailbox,
-  or, where EHOS sends no mail, a new password and the first second factor. It is the one command
+  or, where EHOS sends no mail, a new password and their 2FA. It is the one command
   that prints a secret: the people manager tells it to the person, and EHOS shows it only in that
   answer.
 
-  After a lost phone (eh-os D-257), `remove-second-factors` removes every second factor of a
+  After a lost phone (eh-os D-257), `remove-second-factors` resets the 2FA of a
   person: EHOS signs them out everywhere, and they set a new password before they sign in again.
-  `allow-codes` lets a person enter the codes of their second factor again, after too many wrong
-  codes. `show` and `list` say whether a person has a second factor, where EHOS says it.
+  `allow-codes` lets a person enter codes from their authenticator app again, after too many wrong
+  codes. `show` and `list` say whether a person has 2FA, where EHOS says it.
 
   `ehosctl people agreements | agree | withdraw`: the applications that may read the people, in
   each environment, as the people page agrees (`Ehosctl.Agreements`).
@@ -88,8 +88,7 @@ defmodule Ehosctl.People do
         "Manage the people of the company: list, invite, rename, disable and enable them. " <>
           "Also reset their passwords, send their invitations again, give them codes in " <>
           "place of a lost mailbox, reset their two-factor authentication (2FA) after a lost " <>
-          "phone, " <>
-          "sign out their terminals, agree to applications that read them, and remove " <>
+          "phone, sign out their terminals, agree to applications that read them, and remove " <>
           "their GitHub accounts.",
       subcommands:
         [
@@ -236,8 +235,8 @@ defmodule Ehosctl.People do
           "allow-codes": [
             name: "allow-codes",
             about:
-              "Let a person enter their 2FA codes again, after too many wrong codes. Their " <>
-                "passkeys and authenticator apps stay.",
+              "Let a person enter codes from their authenticator app again, after too many " <>
+                "wrong codes. Their passkeys, authenticator apps and recovery codes stay.",
             args: [person: person],
             flags: Output.json_flag()
           ]

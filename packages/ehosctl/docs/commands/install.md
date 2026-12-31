@@ -399,10 +399,9 @@ runs with. Give `GITHUB_APP_CLIENT_SECRET` or `--github-app`.
 
 ## Back up the 2FA key
 
-A person can protect their account with two-factor authentication (2FA): a code from an
-authenticator app on their phone. From EHOS 0.48.0, EHOS encrypts the secret of each authenticator
-app with the 2FA key. The chart makes this key and
-keeps it. If you lose the server, you lose the key also.
+A person can protect their account with two-factor authentication (2FA), for example with a code
+from an authenticator app on their phone. From EHOS 0.48.0, EHOS encrypts the secret of each
+authenticator app with the 2FA key. The chart makes this key and keeps it. If you lose the server, you lose the key also.
 
 `install` and `upgrade` name the Secret that holds the key. They warn you to back up the key the
 first time that they see it from your computer, and each time that their run makes or changes it.

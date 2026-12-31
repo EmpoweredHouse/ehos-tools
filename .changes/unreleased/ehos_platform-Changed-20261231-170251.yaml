@@ -1,6 +1,7 @@
 project: ehos_platform
 kind: Changed
-body: The messages and labels of `EhosPlatform` name "the 2FA key" in place of "the key of second factors", and link the section "Back up the 2FA key" of the installation guide of EHOS. Names of Secrets, fields and keys do not change.
+body: |-
+    The messages and labels of `EhosPlatform` name "the 2FA key" in place of "the key of second factors", and link the section "Back up the 2FA key" of the installation guide of EHOS. Names of Secrets, fields and keys do not change.
 time: 2026-12-31T17:02:51.633133+01:00
 custom:
     Breaking: "No"

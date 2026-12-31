@@ -9,8 +9,9 @@ defmodule Ehosctl.SecondFactorTest do
   @path "/api/v1/installation/second-factor-requirement"
 
   # EHOS's own sentences, as its API answers them (eh-os `docs/refusals.md`).
-  @no_second_factor "EHOS did not set the day. You have no second factor, and the requirement " <>
-                      "would stop you. Add one on the tab Second factor of your account first."
+  @no_second_factor "EHOS did not set the day. Your account has no two-factor authentication " <>
+                      "(2FA), and the requirement would stop you. Set up 2FA on the tab 2FA of " <>
+                      "your account first."
   @date_passed "EHOS did not set the day. The day has passed. Choose today or a later day."
 
   setup %{provider: provider, opts: opts} do
@@ -185,7 +186,7 @@ defmodule Ehosctl.SecondFactorTest do
 
     test "says EHOS's refusal in its words", %{provider: provider, opts: opts} do
       message =
-        "Reading and changing the requirement of a second factor needs " <>
+        "Reading and changing the requirement of two-factor authentication (2FA) needs " <>
           "ehos.second_factor_requirement.manage. Ask an administrator of EHOS."
 
       api(provider, "GET", @path, 403, %{"error" => "missing_capability", "message" => message})
