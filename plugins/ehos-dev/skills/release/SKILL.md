@@ -77,11 +77,35 @@ opens a pull request with the release App's token.
    - a reason outside the commit that can change (a runner, a setting, a pin's tag): the user
      starts the tagging again on `main` with
      `-f action=tag -f commit=<the whole SHA of the merge commit>`;
-   - a reason in the merge commit itself (its code fails a costly check, or someone who is not an
-     administrator merged it): a new run fails the same way. The release used the fragments, so the
-     next one needs them again: what the repository's `CONTRIBUTING.md` says, a pull request that
-     adds the failed version's lines back as fragments, or a revert of the release's pull request.
-     The failed attempt keeps no tag and no GitHub release.
+   - a reason in the merge commit itself (its code fails a costly check, someone who is not an
+     administrator merged it, or a fragment merged after the release opened): a new run fails the
+     same way. The failed attempt keeps no tag and no GitHub release. The release used the
+     fragments, so the next one needs them again. Do what the repository's `CONTRIBUTING.md` says.
+     Where its `changelog` check passes the revert of a release that no tag names, and its
+     release workflow takes over the branch of a merged release (in ehos-tools), do this, in this
+     order:
+     1. Wait for the issue that says the release was not tagged, or for the run of the stage
+        `tag` to end with no tag. Do not revert before: while that stage runs, it can still tag
+        and publish the release. After the revert, never start `action=tag` for the old merge
+        commit.
+     2. Open a pull request that reverts the merge of the release, on the user's go:
+        `git revert -m 1 <the merge commit>`. The revert removes the version's section and its
+        `.changes/<package>/X.Y.Z.md`, sets the version back, and adds the fragments back.
+     3. The `changelog` check passes this revert while no tag of the version exists, and the
+        revert adds back at least one fragment of the package. If the check fails, the revert
+        changes more than the release, or the tag exists: do not merge it over the check. Find
+        the cause.
+     4. Fix the cause of the refusal in the same or another pull request, if `main` still has it.
+     5. Merge the pull requests as any other, after their review and checks.
+     6. Start the release again with `action=open`, on the user's go. The fragments give the
+        version, usually the same one. For the same version, the workflow takes over the branch
+        `release/<component>-X.Y.Z` of the merged pull request. It refuses the branch when the
+        branch has an open pull request, a commit that the merged pull request did not have, or
+        no merged pull request. Then, on the user's go, close its open pull request, if it has
+        one, delete the branch, and start again.
+
+     Elsewhere, a pull request adds the failed version's lines back as fragments, and the next
+     release is of the next version.
 
    Never tag a release by hand. In eh-os and for `ehosctl`, the release job refuses a tag whose
    message does not name the release workflow's run, and publishes nothing; for another package of

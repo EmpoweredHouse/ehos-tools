@@ -4,7 +4,7 @@ defmodule Mix.Tasks.Review.Changelog do
   @moduledoc """
   Fails when a change edits a released version's notes, in a package's `CHANGELOG.md` or in
   `.changes/<package>/`, or adds a section no release made, unless it is that package's release
-  (`Review.Changelog`, ehos-tools#585).
+  (`Review.Changelog`, ehos-tools#585). The revert of a release that no tag names passes.
 
       $ mix review.changelog HEAD^1 HEAD   # a pull request's merge commit, against its base
       $ mix review.changelog <before> HEAD # a push to main, each commit it adds

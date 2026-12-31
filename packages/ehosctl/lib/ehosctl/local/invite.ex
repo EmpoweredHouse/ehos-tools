@@ -15,6 +15,7 @@ defmodule Ehosctl.Local.Invite do
   alias Ehosctl.Failure
   alias Ehosctl.Local
   alias Ehosctl.Output
+  alias Ehosctl.SignInLink
   alias EhosPlatform.Install
 
   @impl Ehosctl.Command
@@ -98,9 +99,6 @@ defmodule Ehosctl.Local.Invite do
     end
   end
 
-  @no_password "The link sets no password. `ehosctl login` asks for a password. Set one in " <>
-                 "your account in EHOS within 10 minutes after you open the link,"
-
   defp text(%{invited: invited, link: link} = said, email) do
     Output.warn(
       EhosPlatform.Secret.weight(:invitation_link),
@@ -116,17 +114,15 @@ defmodule Ehosctl.Local.Invite do
         if(said[:administrator], do: ["", said[:administrator]], else: []) ++
         [
           "",
-          # eh-os D-89: a terminal's sign-in counts only a password typed for it, and the link,
-          # a sign-in of its own, sets none.
           Output.commands(
             Output.mentioned(
               [
-                @no_password <> " or run ",
+                SignInLink.no_password(:you) <> ", or run ",
                 {:command, command(email)},
                 " again for a new link. Then sign in with:"
               ],
-              @no_password <>
-                " or run `#{command(nil)}` again, with the address, for a new link. Then sign " <>
+              SignInLink.no_password(:you) <>
+                ", or run `#{command(nil)}` again, with the address, for a new link. Then sign " <>
                 "in with:"
             ),
             ["ehosctl login #{Ehosctl.Config.local_url()}"]
