@@ -116,6 +116,7 @@ PEOPLE AND ACCESS:
     roles           List the roles that you and your agents hold.
     role-bindings   List, bind and remove role bindings.
     assistant-clients  List, add and remove AI assistant clients.
+    ei-recipients   List, add and remove the recipients of the role ei.
     trusts          Let the GitHub Actions jobs of a repository deploy.
     github          Link, list and remove your GitHub accounts.
     audit           List the newest decisions in the audit record.

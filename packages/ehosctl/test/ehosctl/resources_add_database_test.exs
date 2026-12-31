@@ -490,6 +490,67 @@ defmodule Ehosctl.ResourcesAddDatabaseTest do
       refute_received {:render, _opts}
     end
 
+    # Helm would otherwise stop the role, and give it another pseudonym key.
+    test "keeps the role ei and the names of the Secrets with its keys", %{
+      opts: opts,
+      argv: argv,
+      github: github
+    } do
+      FakeGitHub.releases(github, "EmpoweredHouse/eh-os", [release(@image, @chart, "0.52.0")])
+
+      own = %{
+        "ei.pseudonymKey.existingSecret" => "office-pseudonyms",
+        "ei.cursorKey.existingSecret" => "office-cursors"
+      }
+
+      runs(%{running: %{@running | "version" => "0.52.0"}, ei: true, own_secrets: own})
+
+      mock_secret_created()
+
+      assert {0, _stdout, _stderr} = ehosctl(argv, opts)
+      assert_received {:server, server}
+      assert server[:ei] == true
+      assert server[:own_secrets] == own
+    end
+
+    test "refuses after a change of the role ei that failed, and says what settles it", %{
+      opts: opts,
+      argv: argv,
+      github: github
+    } do
+      FakeGitHub.releases(github, "EmpoweredHouse/eh-os", [release(@image, @chart, "0.52.0")])
+      last = %{revision: 5, status: "failed", description: "context deadline exceeded"}
+
+      for {version, command} <- [
+            {"0.52.0", "ehosctl install --installation acme --version 0.52.0 --no-ei"},
+            {nil, "ehosctl install --installation acme --version 0.52.0 --no-ei"},
+            # An older EHOS can fail on a database that this one changed.
+            {"0.53.0", "ehosctl upgrade --installation acme --to 0.53.0 --no-ei"}
+          ] do
+        runs(%{
+          running: %{@running | "version" => "0.52.0"},
+          revision: 4,
+          ei: true,
+          failed_ei: 5,
+          failed_version: version,
+          last: last
+        })
+
+        assert ehosctl(argv, opts) ==
+                 {2, "",
+                  """
+                  ehosctl cannot tell if the role ei runs. ehosctl changed nothing.
+                    The role runs in revision 4 of Helm, the last deployed one. Revision 5 came later and stops it, and Helm can have applied that one. While the role runs, production data can leave the installation.
+                  What to do:
+                    Stop the role before you run this command again. To run the role, give --ei in place of --no-ei:
+                    env -u SMTP_PASSWORD -u GITHUB_APP_CLIENT_SECRET #{command}
+                  """}
+
+        refute_received {:render, _opts}
+        refute_received {:server, _opts}
+      end
+    end
+
     # eh-os D-240: an EHOS before 0.43.0 would leave the value out, and bind nothing.
     test "lists a lowered channel binding, and warns before it asks", %{
       opts: opts,
@@ -792,9 +853,12 @@ defmodule Ehosctl.ResourcesAddDatabaseTest do
              github_app_owner: nil,
              second_factor_key_secret: nil,
              own_secrets: %{},
+             ei: nil,
              own_database: [],
              warnings: [],
              failed_seal: nil,
+             failed_ei: nil,
+             failed_version: nil,
              removed: nil,
              unchecked: [],
              revision: 3,

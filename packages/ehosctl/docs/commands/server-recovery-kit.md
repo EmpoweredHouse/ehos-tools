@@ -74,6 +74,8 @@ The company also needs these to restore the installation:
 - The sign-in and the token of the machine account, if the cluster pulls images with one.
 - The snapshots of OpenBao and the backups of the databases. Keep them in another place than the
   file, because the keys in the file open them.
+- The pseudonym key of the role `ei`, if the role runs or ran. Copy it by hand
+  ([Back up the pseudonym key](install.md#back-up-the-pseudonym-key)).
 
 ## When to write a new kit
 

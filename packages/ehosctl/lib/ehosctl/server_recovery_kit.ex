@@ -181,7 +181,7 @@ defmodule Ehosctl.ServerRecoveryKit do
            {:error, :failed,
             message
             |> PlatformReport.failure()
-            |> stopped()
+            |> Ehosctl.Failure.stopped()
             |> Ehosctl.Failure.added(" ehosctl wrote no recovery kit.")}
   end
 
@@ -202,13 +202,6 @@ defmodule Ehosctl.ServerRecoveryKit do
     end
   end
 
-  # `EhosPlatform`'s messages end with no full stop.
-  defp stopped(message) do
-    if message |> Ehosctl.Failure.said() |> String.ends_with?([".", "!", "?"]),
-      do: message,
-      else: Ehosctl.Failure.added(message, ".")
-  end
-
   defp packed(dir, name, manifest, keys) do
     with {:error, message} <- InstallationCopy.pack_kit(dir, name, manifest, keys),
          do: {:error, :failed, message <> " ehosctl wrote no recovery kit."}
@@ -221,7 +214,10 @@ defmodule Ehosctl.ServerRecoveryKit do
     with {:error, message} <- RecoveryKey.record(keys, written_at, cluster),
          do:
            {:error,
-            message |> PlatformReport.failure() |> stopped() |> Ehosctl.Failure.sentence()}
+            message
+            |> PlatformReport.failure()
+            |> Ehosctl.Failure.stopped()
+            |> Ehosctl.Failure.sentence()}
   end
 
   defp result(kit) do

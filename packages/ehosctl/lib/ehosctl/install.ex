@@ -41,6 +41,13 @@ defmodule Ehosctl.Install do
   EHOS before 0.9.0 has no promotions to approve, so a move to one drops the setting, and past it
   four eyes are on again, until EHOS 0.14.0 or later reads back what it recorded before.
 
+  Whether EHOS runs its role `ei`, through which a recipient, a system outside the installation,
+  reads what production applications export, is `--ei` or `--no-ei`, kept from the running EHOS as
+  the four eyes are, with the names of the installation's own Secrets for its keys. After a change of
+  it that failed, the running EHOS does not say if the role runs, so one of the flags is required.
+  `--no-ei` removes nothing. The chart makes the role's pseudonym key, which the recovery kit of the
+  owner holds, so the first run with the role warns of it.
+
   The company's domains under which a person can map a domain to an application (eh-os D-155)
   are `--allowed-domain`, given once for each, which replaces the list, or
   `--no-allowed-domains`, which empties it. With neither, the list of the running EHOS is kept, as
@@ -83,7 +90,11 @@ defmodule Ehosctl.Install do
   # and the name under which config.json marks each. T-36 moved OpenBao's key from the shared
   # password manager to the owner's recovery kit, so its mark has a new name: a machine marked
   # with T-30's `openbao_key` is told the new keeper once.
-  @marks [openbao_key: :openbao_key_owner, second_factor_key: :second_factor_key]
+  @marks [
+    openbao_key: :openbao_key_owner,
+    second_factor_key: :second_factor_key,
+    ei_pseudonym_key: :ei_pseudonym_key
+  ]
   # eh-os D-222: the first EHOS with a GitHub App.
   @github_app_since "0.40.0"
   # eh-os D-237: the first EHOS whose chart reads `governance.github.app.owner`.
@@ -148,6 +159,7 @@ defmodule Ehosctl.Install do
           image_prefix_options() ++ github_app_options() ++ ingress_options(),
       flags:
         four_eyes_flags() ++
+          ei_flags() ++
           mail_flags() ++
           switch_flags() ++
           public_certificates_flags() ++
@@ -248,7 +260,7 @@ defmodule Ehosctl.Install do
   allows, `running`, refused when one of them is not of the form the platform takes, as one set
   by hand can be, less those `--remove-allowed-image-prefix` gives (`nil` when none is left).
   Each prefix given is checked as `EhosPlatform.ImagePrefixes.check/1` checks it, so `install`
-  and `upgrade` refuse a wrong one before they read or register anything; `kept/3` checks
+  and `upgrade` refuse a wrong one before they read or register anything; `kept/4` checks
   that `running` holds those to remove.
   """
   @spec allowed_image_prefixes(Optimus.ParseResult.t(), [String.t()] | nil) ::
@@ -503,16 +515,17 @@ defmodule Ehosctl.Install do
   def channel_binding_since, do: @channel_binding_since
 
   @doc """
-  The settings to install `version` with: those `parsed` gives over those the running EHOS keeps,
-  as `installed` (`t:EhosPlatform.Install.installed/0`) reads them back, each as `sign_in/3`,
-  `four_eyes/3`, `mail/2`, `allowed_domains/3`, `allowed_image_prefixes/2`,
+  The settings to install `version` on `name` with: those `parsed` gives over those the running
+  EHOS keeps, as `installed` (`t:EhosPlatform.Install.installed/0`) reads them back, each as
+  `sign_in/3`, `four_eyes/3`, `ei/4`, `mail/2`, `allowed_domains/3`, `allowed_image_prefixes/2`,
   `external_databases/2` and `ingress_uncapped/1` decide it. Helm does not reuse a release's values, so a setting not given again would be lost.
   With them, `:github_app_owner`, the owner of the app that `github_app_owner/3` gives,
   `:owner_not_given`, the organization `--github-app-owner` names when the EHOS is too early to
   take it and the allowed image prefixes do not hold its prefix either, and `:moved_image_prefix`, the prefix of the owner the chart no longer allows, which
   `:allowed_image_prefixes` gains so that running applications keep their images.
   With them, `:second_factor_key_secret`, the Secret the installation names for the key of second
-  factors (eh-os D-257), and `:own_secrets`, its other own Secrets and the ids of OpenBao's keys
+  factors (eh-os D-257), and `:own_secrets`, its other own Secrets, those of the role `ei` among
+  them, and the ids of OpenBao's keys
   (ehos-tools#1804), which no option changes. One that cannot be read is refused, and so is a failed
   change of OpenBao's since, and an uninstalled release whose last revision had others
   (ehos-tools#1811): EHOS or OpenBao would otherwise use another key. An installation with a
@@ -523,15 +536,17 @@ defmodule Ehosctl.Install do
   `install`, `upgrade` and `resources add-database` install with them; a command with none of
   their options keeps each.
   """
-  @spec kept(Optimus.ParseResult.t(), Platform.installed(), String.t()) ::
+  @spec kept(Optimus.ParseResult.t(), Platform.installed(), String.t(), String.t()) ::
           {:ok, keyword()} | {:error, :invalid, Failure.message()}
-  def kept(parsed, installed, version) do
+  def kept(parsed, installed, name, version) do
     with :ok <- seal_settled(installed),
          :ok <- removed_settled(installed),
          :ok <- chart_database(installed),
          :ok <- own_secrets_read(installed),
          {:ok, sign_in} <- sign_in(parsed, installed.sign_in, version),
          {:ok, four_eyes} <- four_eyes(parsed, installed.four_eyes, version),
+         # Kept, as Helm would otherwise stop the role.
+         {:ok, ei} <- ei(parsed, installed, name, version),
          {:ok, mail} <- mail(parsed, installed.mail),
          # eh-os D-155: kept, as Helm would otherwise empty the list, unless the options give
          # another (ehos-tools#902).
@@ -562,6 +577,9 @@ defmodule Ehosctl.Install do
        [
          sign_in: sign_in,
          four_eyes: four_eyes,
+         ei: ei,
+         # Said when the install fails: the role can run then.
+         ei_stops: ei_stops?(ei, installed),
          mail: mail,
          allowed_domains: allowed_domains,
          allowed_image_prefixes: prefixes,
@@ -573,7 +591,8 @@ defmodule Ehosctl.Install do
          # every code from an app. An EHOS before it ignores the name.
          second_factor_key_secret: installed.second_factor_key_secret,
          # ehos-tools#1804: kept, as the chart would otherwise make another key, or give OpenBao
-         # the id of another. An EHOS that does not know one ignores it.
+         # the id of another. With another pseudonym key, EHOS would refuse every read once the
+         # role `ei` runs again. An EHOS that does not know one ignores it.
          own_secrets: installed.own_secrets,
          moved_image_prefix: moved,
          ingress_uncapped: ingress_uncapped,
@@ -887,7 +906,7 @@ defmodule Ehosctl.Install do
   (`t:EhosPlatform.Install.mark/0`), from its history alone: a change another command made since
   would be lost under this install, as the settings it keeps were read before. It refuses before
   a command waits or changes anything; the platform checks again just before Helm writes
-  (`kept/3`'s `:expected_mark`).
+  (`kept/4`'s `:expected_mark`).
   """
   @spec unmoved(Platform.installed(), String.t(), keyword()) ::
           :ok | {:error, Ehosctl.Output.kind(), Failure.message()}
@@ -1056,7 +1075,7 @@ defmodule Ehosctl.Install do
     ]
 
   @doc """
-  What `upgrade` says before its question of the organization `kept/3` gave as `owner` not given
+  What `upgrade` says before its question of the organization `kept/4` gave as `owner` not given
   (eh-os D-237): the images under its prefix that `version` will not allow.
   """
   @spec owner_not_given_row(String.t() | nil, String.t()) :: [{String.t(), String.t()}]
@@ -1377,6 +1396,165 @@ defmodule Ehosctl.Install do
   def four_eyes_argument(true), do: "--four-eyes"
   def four_eyes_argument(false), do: "--no-four-eyes"
   def four_eyes_argument(nil), do: ""
+
+  # The first EHOS whose chart takes `ei.enabled` and makes the pseudonym key. Its number is the
+  # one expected: no EHOS with the role is released yet, so it is set before ehosctl's release.
+  @ei_since "0.52.0"
+
+  @doc "The flags that say whether EHOS runs its role `ei`, `install`'s and `upgrade`'s."
+  @spec ei_flags() :: keyword()
+  def ei_flags do
+    [
+      ei: [
+        long: "--ei",
+        help:
+          "Run the role ei. A recipient, a system outside the installation, reads through it " <>
+            "what production applications export. Make sure first that your data processing " <>
+            "agreement covers it. To add a recipient, the installation needs an Enterprise " <>
+            "license. Needs EHOS #{@ei_since} or later."
+      ],
+      no_ei: [
+        long: "--no-ei",
+        help:
+          "Stop the role ei: no recipient can read. The recipients, their keys and the " <>
+            "pseudonym key stay."
+      ]
+    ]
+  end
+
+  @doc """
+  Whether EHOS `version` on `name` runs its role `ei`: what `--ei` or `--no-ei` in `parsed` says,
+  else what the running EHOS was installed with, as `installed` has it; `nil` when neither says,
+  which leaves it to the chart: off. With neither flag, it is refused while nobody can tell if the
+  role runs, since production data leaves the installation through it: after a later revision of
+  Helm with another setting, or, where the role runs, after one that nobody read. The refusal names
+  what settles it. An EHOS before #{@ei_since} has no such role: a flag given is refused, and a kept
+  value is not sent.
+  """
+  @spec ei(Optimus.ParseResult.t(), Platform.installed(), String.t(), String.t()) ::
+          {:ok, boolean() | nil} | {:error, :invalid, Ehosctl.Failure.message()}
+  def ei(parsed, installed, name, version) do
+    given = given_ei(parsed)
+
+    cond do
+      parsed.flags[:ei] && parsed.flags[:no_ei] ->
+        {:error, :invalid, "Give --ei or --no-ei, not both."}
+
+      since?(version, @ei_since) and given == nil ->
+        kept_ei(parsed, installed, name, version)
+
+      since?(version, @ei_since) ->
+        {:ok, given}
+
+      given != nil ->
+        {:error, :invalid,
+         "EHOS #{version} has no role ei, which starts in #{@ei_since}. Leave out " <>
+           "#{ei_argument(given)}, or install #{@ei_since} or later."}
+
+      true ->
+        {:ok, nil}
+    end
+  end
+
+  defp kept_ei(parsed, installed, name, version) do
+    case role_unknown(installed) do
+      nil ->
+        {:ok, installed.ei}
+
+      why ->
+        {advice, to_do} = settles_role(parsed, installed, name, version)
+
+        {:error, :invalid,
+         Failure.new("ehosctl cannot tell if the role ei runs. ehosctl changed nothing.",
+           reason: why <> " While the role runs, production data can leave the installation.",
+           advice: advice,
+           to_do: to_do
+         )}
+    end
+  end
+
+  # Why nobody can tell if the role runs: what each revision of Helm does with it, else `nil`.
+  # Where the role does not run, the warning of the unread revisions is enough: no data leaves.
+  defp role_unknown(%{failed_ei: nil, ei: true, unchecked: [_ | _]} = installed),
+    do:
+      "The role runs in #{deployed(installed)} of Helm, the last deployed one. ehosctl could not " <>
+        "read each later revision, and one of them can have stopped it."
+
+  defp role_unknown(%{failed_ei: nil}), do: nil
+
+  defp role_unknown(%{failed_ei: revision, running: :none}),
+    do:
+      "Helm has no deployed revision of EHOS. The role runs in revision #{revision}, and Helm can " <>
+        "have applied that one."
+
+  defp role_unknown(%{failed_ei: revision, ei: true} = installed),
+    do:
+      "The role runs in #{deployed(installed)} of Helm, the last deployed one. Revision " <>
+        "#{revision} came later and stops it, and Helm can have applied that one."
+
+  defp role_unknown(%{failed_ei: revision} = installed),
+    do:
+      "The role does not run in #{deployed(installed)} of Helm, the last deployed one. Revision " <>
+        "#{revision} came later and runs it, and Helm can have applied that one."
+
+  # A command without the flags, such as `resources add-database`, and an upgrade to the version
+  # that runs, which installs nothing, name the command that takes them. It stops the role: a
+  # person can paste it and not read the words above it.
+  defp settles_role(parsed, installed, name, version) do
+    command = role_command(installed, name, version)
+
+    cond do
+      not is_map_key(parsed.flags, :ei) ->
+        {"Stop the role before you run this command again. To run the role, give --ei in place " <>
+           "of --no-ei:", [kept_credentials(true) <> command]}
+
+      is_map_key(parsed.options, :to) and match?(%{"version" => ^version}, installed.running) ->
+        {"An upgrade to the version that runs does not change the role. Stop the role with this " <>
+           "command. To run the role, give --ei in place of --no-ei:", [command]}
+
+      true ->
+        {"Give --no-ei to stop the role, or --ei to run it.", []}
+    end
+  end
+
+  # A newer EHOS of a change that failed can have changed the database already, and an older one
+  # can fail on that: then the command moves on to the newer one.
+  defp role_command(%{failed_version: failed}, name, version) do
+    on = "--installation #{EhosPlatform.Shell.word(name)}"
+
+    if is_binary(failed) and Version.compare(failed, version) == :gt,
+      do: "ehosctl upgrade #{on} --to #{EhosPlatform.Shell.word(failed)} --no-ei",
+      else: "ehosctl install #{on} --version #{EhosPlatform.Shell.word(version)} --no-ei"
+  end
+
+  @doc """
+  Whether the role `ei` can run now, as `installed` says: the deployed revision runs it, or a later
+  one has another setting, which Helm can have applied.
+  """
+  @spec role_can_run?(Platform.installed()) :: boolean()
+  def role_can_run?(installed), do: installed.ei == true or installed.failed_ei != nil
+
+  # Whether an install with `ei` stops a role that can run: also one that a later revision, which
+  # nobody read, can have started.
+  defp ei_stops?(true, _installed), do: false
+  defp ei_stops?(false, %{unchecked: [_ | _]}), do: true
+  defp ei_stops?(_off, installed), do: role_can_run?(installed)
+
+  @doc "What `--ei` or `--no-ei` in `parsed` says; `nil` for neither."
+  @spec given_ei(Optimus.ParseResult.t()) :: boolean() | nil
+  def given_ei(parsed) do
+    cond do
+      parsed.flags[:no_ei] -> false
+      parsed.flags[:ei] -> true
+      true -> nil
+    end
+  end
+
+  @doc "The flag that says `ei`, as a command line names it; none for `nil`."
+  @spec ei_argument(boolean() | nil) :: String.t()
+  def ei_argument(true), do: "--ei"
+  def ei_argument(false), do: "--no-ei"
+  def ei_argument(nil), do: ""
 
   @doc "The flag that stops EHOS sending mail, `install`'s and `upgrade`'s."
   @spec mail_flags() :: keyword()
@@ -1737,7 +1915,7 @@ defmodule Ehosctl.Install do
          {:ok, wanted} <- EhosRelease.installable(release, described),
          :ok <- may_install(installed.running, wanted, name),
          :ok <- host_kept(parsed.options[:host], installed.host, name, opts, &"give #{&1}"),
-         {:ok, kept} <- kept(parsed, installed, wanted["version"]),
+         {:ok, kept} <- kept(parsed, installed, name, wanted["version"]),
          mail = kept[:mail],
          :ok <-
            password_given(
@@ -1857,7 +2035,7 @@ defmodule Ehosctl.Install do
   `pending-upgrade`, `pending-rollback`, `uninstalling` or `unknown`. An operation on it is
   running, or one was interrupted, and nothing is changed under it. A last revision that failed is
   said by `warn_failed_before/1`, and one that was uninstalled is installed over, as Helm does,
-  unless `kept/3` refuses the keys it had; the work goes on from what runs. `opts` as `call/3`'s.
+  unless `kept/4` refuses the keys it had; the work goes on from what runs. `opts` as `call/3`'s.
 
   The way out it names follows the revision's `:applied` (`EhosPlatform.Install.installed/1`):
   a pending revision whose image of EHOS a Deployment names is rolled back to itself, which ends
@@ -1871,6 +2049,10 @@ defmodule Ehosctl.Install do
   names each revision that has one, and says how to end the change and give OpenBao the key that
   its data needs. It gives no command, since only OpenBao's data tells which key that is. When the
   seal could not be read, the same is said before the way out, for the case that there is one.
+
+  Its `:ei` comes after the way out: a rollback gives the role `ei` the setting of the revision it
+  goes to, and each later command keeps that. So the text says which revision runs the role, and
+  how to stop it or run it.
   """
   @spec settled(Platform.installed(), String.t(), keyword()) ::
           :ok | {:error, :failed, Ehosctl.Failure.message()}
@@ -1891,7 +2073,7 @@ defmodule Ehosctl.Install do
          " If it stopped, the history of the Helm release ehos shows the revisions."
        ) <>
        way_out(last, installed, helm, kubectl) <>
-       " Then run this command again. ehosctl changed nothing."}
+       role_after(last, installed) <> again(installed) <> " ehosctl changed nothing."}
   end
 
   def settled(_installed, _name, _opts), do: :ok
@@ -1955,6 +2137,68 @@ defmodule Ehosctl.Install do
     {command, tail, words} = way_back(installed, helm)
     Output.mentioned([" Run ", {:command, command}, tail], " " <> capitalized(words))
   end
+
+  defp role_after(last, installed) do
+    case role_runs(last, installed) do
+      nil ->
+        ""
+
+      said ->
+        " #{said} A rollback gives the role the setting of the revision that it goes to. While " <>
+          "the role runs, production data can leave the installation. After the rollback, " <>
+          sets_role(installed)
+    end
+  end
+
+  # `chart_database/1` refuses `--ei` and `--no-ei` over a database that ehosctl cannot keep.
+  defp sets_role(%{own_database: [_ | _]}),
+    do:
+      "stop the role with Helm, or run it. The page of ehosctl install says how: ehosctl cannot " <>
+        "change an installation with a database of its own, or a Secret of its own for its " <>
+        "database."
+
+  defp sets_role(_installed),
+    do: "give --no-ei to ehosctl install or ehosctl upgrade to stop the role, or --ei to run it."
+
+  # It refuses each command that comes here, so none of them can go on after the rollback.
+  defp again(%{own_database: [_ | _]}), do: ""
+  defp again(_installed), do: " Then run this command again."
+
+  # Which revisions run the role, where they differ or where nobody can tell; else `nil`. An
+  # uninstall, the way out where Helm applied nothing over nothing, leaves no role.
+  defp role_runs(%{applied: false}, %{running: :none}), do: nil
+
+  defp role_runs(%{ei: :unread}, %{ei: true} = installed),
+    do:
+      "The role ei runs in #{deployed(installed)}. ehosctl could not read each later revision, " <>
+        "and one of them can have stopped it."
+
+  defp role_runs(%{ei: :unread}, _installed),
+    do: "ehosctl could not read each later revision, and one of them can run the role ei."
+
+  defp role_runs(%{ei: other, revision: pending}, installed) when is_integer(other) do
+    # The pending revision has the deployed one's setting, unless `other` is its own number.
+    deployed = if installed.running == :none, do: [], else: [deployed(installed)]
+    same = if pending == other, do: deployed, else: deployed ++ ["revision #{pending}"]
+
+    case {same, installed.ei} do
+      {[], _off} ->
+        "The role ei runs in revision #{other}."
+
+      {same, true} ->
+        "The role ei runs in #{Enum.join(same, " and ")}, and not in revision #{other}."
+
+      {same, _off} ->
+        "The role ei runs in revision #{other}, and not in #{Enum.join(same, " or ")}."
+    end
+  end
+
+  # An uninstall that stopped, or a status that Helm did not have when this was written: the way
+  # out is the deployed revision, and nothing read the later ones.
+  defp role_runs(last, %{ei: true} = installed) when not is_map_key(last, :ei),
+    do: "The role ei runs in #{deployed(installed)}."
+
+  defp role_runs(_last, _installed), do: nil
 
   # A rollback applies the manifest its revision was rendered with, and the chart renders the
   # data of its own Secret there: an older key can take the place of a newer one.
@@ -2079,18 +2323,19 @@ defmodule Ehosctl.Install do
   installation `name`'s server, on the console's host `host` (`nil`: the one the tunnel's address
   gives), then keeps the installation in `config.json` for `login`. `opts` as `call/3`'s, and
   `:sign_in`, the sign-in limits `sign_in/3` gave (eh-os D-113), or none for the chart's,
-  `:four_eyes`, what `four_eyes/3` gave (eh-os D-105), or none for the chart's, and `:mail`, the
+  `:four_eyes`, what `four_eyes/3` gave (eh-os D-105), or none for the chart's, `:ei`, what `ei/4`
+  gave, or none for the chart's, and `:mail`, the
   SMTP server `mail/2` gave (eh-os D-36), or none to send no mail,
   `:external_databases` and `:external_under_development`, what `external_databases/2` gave, or
-  none for the chart's, `:second_factor_key_secret`, the Secret `kept/3` gave for the key of second
+  none for the chart's, `:second_factor_key_secret`, the Secret `kept/4` gave for the key of second
   factors (eh-os D-257), or none for the one the chart makes, `:own_secrets`, the other Secrets
   and the ids of OpenBao's keys it gave (ehos-tools#1804), or none for the chart's, `:keep_smtp_password`, `true` to keep the SMTP password the cluster
   holds whatever `SMTP_PASSWORD` says, for a command that does not change the mail, and
   `:github_app`, the GitHub App `github_app/3` kept or one registered (eh-os D-222), or none,
   `:allowed_image_prefixes`, what `allowed_image_prefixes/2` gave (eh-os D-55), or none for
-  EHOS's own alone, `:expected_mark`, what `kept/3` gave, or none to install with no check,
+  EHOS's own alone, `:expected_mark`, what `kept/4` gave, or none to install with no check,
   `:ingress_uncapped`, what `ingress_uncapped/1` gave (eh-os D-229), or none to keep the
-  list Traefik's release has, and `:github_app_owner` and `:moved_image_prefix`, what `kept/3`
+  list Traefik's release has, and `:github_app_owner` and `:moved_image_prefix`, what `kept/4`
   gave (eh-os D-237): the owner goes to the chart with the app, and the moved prefix is said with
   the command that removes it. `:lease` is required: the installation's Lease the command holds
   (`Ehosctl.InstallLease.held/3`, T-58), which the platform asks about before each step. A run
@@ -2122,6 +2367,7 @@ defmodule Ehosctl.Install do
                external_under_development: Keyword.get(opts, :external_under_development),
                second_factor_key_secret: Keyword.get(opts, :second_factor_key_secret),
                own_secrets: Keyword.get(opts, :own_secrets),
+               ei: Keyword.get(opts, :ei),
                smtp_password: smtp_password(opts, env),
                github_app:
                  with_owner(
@@ -2150,13 +2396,28 @@ defmodule Ehosctl.Install do
         {:ok, %{text: with_removal(text, name, wanted["version"], opts), json: nil}}
 
       {:error, message} ->
+        applied? = EhosPlatform.Failure.applied?(message)
+
         {:error, :failed,
          message
          |> Ehosctl.PlatformReport.failure()
+         |> role_left(applied?, Keyword.get(opts, :ei_stops, false))
          |> Failure.added(moved_left(name, wanted["version"], opts))
-         |> finished_after_helm(EhosPlatform.Failure.applied?(message), name, wanted, opts)}
+         |> finished_after_helm(applied?, name, wanted, opts)}
     end
   end
+
+  # The failure can come before Helm, during it or after it, so it does not tell if the role runs.
+  defp role_left(failure, false, true),
+    do:
+      failure
+      |> Failure.stopped()
+      |> Failure.added(
+        " ehosctl did not confirm that the role ei stopped. While it runs, production data can " <>
+          "leave the installation."
+      )
+
+  defp role_left(failure, _applied?, _stops?), do: failure
 
   # ehos-tools#1700: a run that stopped after Helm left steps that the same install, run again,
   # does; `:left_after_helm` adds what the command itself left, such as a Secret to delete.
@@ -2387,26 +2648,34 @@ defmodule Ehosctl.Install do
         config.installations[name]["url"] == url
 
   @doc """
-  The key of second factors (eh-os D-257) of the installation `name`, as a secret that is new, for
-  a command that installs nothing: `[]` when `ehosctl` told this machine of it and no run since
-  found it new, when `installed`, what `installed/2` read, has none, and when it cannot be read. It marks the warning given, where
-  `config.json` holds the installation at the host that `installed` serves. `opts` as `call/3`'s.
+  The key of second factors (eh-os D-257) of the installation `name`, and the pseudonym key where
+  it runs the role `ei`, each as a secret that is new, for a command that installs nothing. It
+  leaves out a key when `ehosctl` told this machine of it and no run since found it new, when
+  `installed`, what `installed/2` read, has none, and when it cannot be read. It marks each
+  warning given, where `config.json` holds the installation at the host that `installed` serves.
+  `opts` as `call/3`'s.
   """
-  @spec second_factor_key_untold(String.t(), Platform.installed(), keyword()) ::
-          [EhosPlatform.Secret.t()]
-  def second_factor_key_untold(name, installed, opts) do
+  @spec keys_untold(String.t(), Platform.installed(), keyword()) :: [EhosPlatform.Secret.t()]
+  def keys_untold(name, installed, opts) do
+    install = Keyword.get(opts, :install, Platform)
+    platform = platform_options(name, opts)
+    second_factor = install.second_factor_key(installed.second_factor_key_secret, platform)
+
+    pseudonym =
+      if installed.ei == true,
+        do: install.ei_pseudonym_key(installed.own_secrets, platform)
+
+    Enum.flat_map([second_factor, pseudonym], &untold(&1, name, installed, opts))
+  end
+
+  defp untold(secret, name, installed, opts) do
     config_dir =
       Keyword.get_lazy(opts, :config_dir, fn -> Config.dir(Ehosctl.SystemEnv.current().all()) end)
 
-    install = Keyword.get(opts, :install, Platform)
     url = "https://#{installed.host}"
 
-    with %EhosPlatform.Secret{} = secret <-
-           install.second_factor_key(
-             installed.second_factor_key_secret,
-             platform_options(name, opts)
-           ),
-         true <- secret.new? or not told_here?(config_dir, name, url) do
+    with %EhosPlatform.Secret{kind: kind} <- secret,
+         true <- secret.new? or not told_here?(config_dir, name, url, kind) do
       # A file that cannot be written only makes the next run warn again.
       _marked = Config.update(config_dir, &{:ok, marked(&1, name, url, secret)})
       [%{secret | new?: true}]
@@ -2415,9 +2684,9 @@ defmodule Ehosctl.Install do
     end
   end
 
-  defp told_here?(config_dir, name, url) do
+  defp told_here?(config_dir, name, url, kind) do
     case Config.read(config_dir) do
-      {:ok, config} -> told?(config, name, url, :second_factor_key)
+      {:ok, config} -> told?(config, name, url, kind)
       {:error, _kind, _message} -> false
     end
   end

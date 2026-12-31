@@ -295,6 +295,57 @@ promotion, from approving that promotion. Use it for an installation of several 
 `install` and `upgrade` keep the setting that EHOS uses unless you give one of the two flags. This
 includes a value that a person set with Helm.
 
+## Run the role `ei`
+
+A system outside the installation, such as Empowered Intelligence, can read what production
+applications export. Such a system is a recipient, and it reads through the role `ei` of EHOS. EHOS
+runs the role only after you turn it on. The role needs EHOS 0.52.0 or later, and adds 2 pods to the
+cluster.
+
+Production data then leaves the installation. Before you turn the role on, make sure that the data
+processing agreement of your company covers the recipient. EHOS does not check this.
+
+1. To keep the version of EHOS that runs, run
+   `ehosctl install --installation acme --version VERSION --ei`.
+   `ehosctl versions --installation acme` shows VERSION. To move to a newer release at the same time,
+   run `ehosctl upgrade --installation acme --ei`.
+2. If `ehosctl` prints a DNS record under the address of the role, make that record at your DNS
+   provider. Recipients cannot reach the role before it exists.
+3. Back up the [pseudonym key](#back-up-the-pseudonym-key).
+4. Ask an administrator of EHOS to [add a recipient](ei-recipients.md#add-a-recipient). This needs
+   an Enterprise license. The role itself needs none.
+
+`ehosctl` prints the address of the role, `https://ei.<host>/`, after each install. A host of
+sslip.io needs no DNS record, and the DNS records of public certificates cover the address. If this
+EHOS does not have the role, `ehosctl` gives a warning in place of the address. It cannot tell this
+if the cluster has a pseudonym key from before, or if you named a Secret of your own for that key.
+
+`install` and `upgrade` keep the role on or off unless you give `--ei` or `--no-ei`. They also keep the
+names of its Secrets, and no other value under `ei` that a person set with Helm.
+
+If a change to the role failed, `ehosctl` cannot tell if the role runs. `install` and `upgrade` then
+refuse until you give `--ei` or `--no-ei`. The commands that change the
+[list of databases outside the installation](add-database.md#what-the-command-does) refuse too. They
+do the same if the role runs and they could not read each later revision of Helm.
+
+If a change stopped before it ended, `ehosctl` says how to end it with a rollback. If that change
+turned the role on or off, it also says which revision of Helm runs the role. After the rollback,
+give `--ei` or `--no-ei`.
+
+`--no-ei` stops the role, and no recipient can read. The recipients, their keys and the pseudonym key
+stay, so they read again after you turn the role on. A recipient then starts an interrupted read
+again. If you give `--no-ei` after a change to the role that failed or stopped, the pods of the role
+can stay in the cluster. No recipient can read through them. Helm does not remove them, because the
+last revision that it deployed does not have them.
+
+If EHOS uses a [database of your own](#a-database-of-your-own-for-ehos), or a Secret of your own for its
+database, `ehosctl` refuses `--ei` and `--no-ei`. Turn the role on or off with Helm then. Set the value
+`ei.enabled` of the chart to `true` or `false`, and give the chart every other value that the release has
+now.
+
+If you move EHOS to another host, the address of the role changes too. Each key file names the old
+address, so [give each recipient a new key](ei-recipients.md#give-a-recipient-a-new-key).
+
 ## Send mail from EHOS
 
 `--smtp-host` and `--mail-from` give EHOS the SMTP server that it sends mail through, and the
@@ -442,6 +493,30 @@ After the Secret exists, name it in the chart's `governance.secondFactorKey.exis
 Helm. `install` and `upgrade` have no option for the name. They keep the name that the installation
 has.
 
+## Back up the pseudonym key
+
+A recipient of the role `ei` gets a pseudonym in place of each identifier of a person. EHOS makes the
+pseudonyms with the pseudonym key. The chart makes this key when the role first runs, and keeps it,
+also after `--no-ei`. If you lose the server, you lose the key also.
+
+EHOS remembers the key of the first read, and refuses every read with another key. So copy the key to
+the recovery kit of the company that owns the installation, before a recipient reads. The file that
+`ehosctl server recovery-kit` writes does not hold this key. Do not give
+the key to a recipient. A person who has the key and a list of identifiers can tell who is behind
+each pseudonym. The
+[installation guide](https://github.com/EmpoweredHouse/eh-os/blob/main/docs/INSTALLING.md#back-up-the-pseudonym-key-of-the-role-ei)
+gives the command.
+
+`install` and `upgrade` name the Secret that holds the key while the role runs. They warn you to back
+up the key the first time that they see it from your computer. They warn you again each time that
+their run makes or changes the key. `ehosctl` does not compare this key with the last recovery kit,
+because the file does not hold it.
+
+If you restore a copy of the governance database on a new server, EHOS needs the key of the first
+read. Put it in a Secret of your own, and name the Secret in the chart's
+`ei.pseudonymKey.existingSecret` with Helm. The installation guide gives the commands. `install` and
+`upgrade` have no option for the name. They keep it, as the next section says.
+
 ## Keep the other keys of EHOS in Secrets of your own
 
 The chart can also take these keys from Secrets that you make.
@@ -460,6 +535,8 @@ Secret has:
 | `governance.secretKeyBase.existingSecret` | the key that signs the sessions of the console |
 | `mcp.requestState.existingSecret` | the key that the pods of the MCP server share |
 | `telemetry.store.existingSecret` | the passwords of the telemetry store |
+| `ei.pseudonymKey.existingSecret` | the pseudonym key of the role `ei` |
+| `ei.cursorKey.existingSecret` | the key that the pods of the role `ei` share |
 
 `install`, `upgrade` and the commands that change the list of external databases keep these names.
 They also keep `secrets.seal.currentKeyId` and `secrets.seal.previousKeyId`, the ids of the keys of
@@ -486,12 +563,16 @@ release, in its last deployed revision.
 - If another version runs, `install` refuses. Run `ehosctl upgrade` to move to another version.
 - If the same version runs, but its release now names other digests, `install` refuses.
 - If EHOS has a GitHub App, `install` refuses an EHOS before 0.40.0, which cannot use it.
+- `install` refuses `--ei` and `--no-ei` for an EHOS before 0.52.0, which has no role `ei`.
 - If EHOS was installed with `mix ehos.install`, `install` cannot read its version and refuses. Run
   `ehosctl upgrade` to move it to a release.
 - If a later revision is still pending, an install or upgrade runs or stopped before it ended.
   `install` refuses, and says how to end it.
 - If a later revision failed, `install` says so, and installs. If that revision changed the key of
-  OpenBao, or `ehosctl` cannot read it, `install` refuses.
+  OpenBao, or `ehosctl` cannot read it, `install` refuses. If it turned the role `ei` on or off,
+  `install` needs `--ei` or `--no-ei`.
+- If Helm no longer has a later revision, and the role `ei` runs, `install` needs one of these flags
+  too.
 - If `ehosctl` cannot read the name of a Secret of your own exactly, `install` refuses.
 - If somebody gave EHOS a database of your own with Helm, or a Secret of your own for its database,
   `install` refuses
@@ -538,4 +619,5 @@ database of your own are left, and in both, first use Helm, not `ehosctl`:
 
 - [Upgrade EHOS](upgrade.md)
 - [Invite the first person](server-invite.md)
+- [Add a recipient of the role `ei`](ei-recipients.md)
 - [Read what the installation uses](status.md)

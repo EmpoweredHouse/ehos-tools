@@ -8,6 +8,7 @@ defmodule EhosPlatform.SecretTest do
   @share "https://github.com/EmpoweredHouse/eh-os/blob/main/docs/INSTALLING.md#share-an-installation-with-another-installation-administrator"
   @openbao "https://github.com/EmpoweredHouse/eh-os/blob/main/docs/INSTALLING.md#backing-up-and-restoring-openbao"
   @second_factor "https://github.com/EmpoweredHouse/eh-os/blob/main/docs/INSTALLING.md#back-up-the-key-of-second-factors"
+  @pseudonym "https://github.com/EmpoweredHouse/eh-os/blob/main/docs/INSTALLING.md#back-up-the-pseudonym-key-of-the-role-ei"
 
   test "has the kinds of secret of the inventory on ehos-tools#1013, each with a label, a weight and a keeper" do
     assert Secret.kinds() == [
@@ -26,6 +27,8 @@ defmodule EhosPlatform.SecretTest do
              :github_app_client_secret,
              :openbao_key,
              :second_factor_key,
+             :ei_pseudonym_key,
+             :ei_key_file,
              :console_tls_key,
              :refresh_token,
              :cached_credentials,
@@ -71,6 +74,8 @@ defmodule EhosPlatform.SecretTest do
              github_app_client_secret: "GitHub App client secret",
              openbao_key: "OpenBao's key",
              second_factor_key: "Key of second factors",
+             ei_pseudonym_key: "Pseudonym key",
+             ei_key_file: "Key file",
              console_tls_key: "Console TLS key",
              refresh_token: "Sign-in",
              cached_credentials: "Cached credentials",
@@ -92,12 +97,14 @@ defmodule EhosPlatform.SecretTest do
              shared_ssh_key: :shared,
              openbao_key: :owner,
              second_factor_key: :owner,
+             ei_pseudonym_key: :owner,
              ssh_key: :own,
              kubeconfig: :own,
              k3s_kubeconfig: :own,
              refresh_token: :own,
              pull_credential: :shared_and_owner,
              invitation_link: :one_person,
+             ei_key_file: :one_person,
              ca_key: :cluster,
              acme_account_key: :cluster,
              acme_dns_account: :cluster,
@@ -138,6 +145,20 @@ defmodule EhosPlatform.SecretTest do
                 "`ehosctl server recovery-kit` writes it in the encrypted file of the recovery kit. Keep it in another place than the copies of the database: a person who has both can make the codes. " <>
                 "If you named a Secret of your own for this key, make sure first that EHOS still uses that Secret.\nThe installation guide says how: " <>
                 @second_factor}
+
+    assert warning(:ei_pseudonym_key) ==
+             {"If the pseudonym key is lost after a recipient has read, EHOS refuses every read of every recipient.",
+              "Give it to the recovery kit of the company that owns the installation. Do not keep it in the password manager that the installation administrators share. " <>
+                "`ehosctl server recovery-kit` does not write it: copy it by hand. " <>
+                "Do not give it to a recipient: a person who has the key and a list of identifiers can tell who is behind each pseudonym. " <>
+                "If the recovery kit has another pseudonym key already, keep both. If EHOS then refuses every read, put back the key that EHOS took last. " <>
+                "It can also be in the Secret that the role used before.\nThe installation guide says how: " <>
+                @pseudonym}
+
+    assert warning(:ei_key_file) ==
+             {"The key file is a password for the person who connects the recipient: with it, a system reads what production applications export, until its key ends.",
+              "Give it only to that person. Then remove it from this computer. " <>
+                "EHOS gives it one time. If you lose it, remove the key and add another one."}
 
     assert warning(:shared_ssh_key) ==
              {"The shared SSH key gives a shell on the server, as root, to each person who holds it.",

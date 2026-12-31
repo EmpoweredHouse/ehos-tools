@@ -163,8 +163,14 @@ defmodule EhosPlatform.Install do
     "governance.signingKeys.existingSecret",
     "governance.secretKeyBase.existingSecret",
     "mcp.requestState.existingSecret",
-    "telemetry.store.existingSecret"
+    "telemetry.store.existingSecret",
+    "ei.pseudonymKey.existingSecret",
+    "ei.cursorKey.existingSecret"
   ]
+  # The Secret of the pseudonym key the chart makes for the role `ei` when
+  # `ei.pseudonymKey.existingSecret` is empty.
+  @ei_pseudonym_key "ehos-ei-pseudonym-key"
+  @ei_deployment "ehos-ei"
   # ehos-tools#1812: the chart's values that take EHOS's own database, or the password of its
   # server's role there, from the installation. `server/1` writes none of them.
   @database_enabled "governance.database.cloudnativepg.enabled"
@@ -376,6 +382,13 @@ defmodule EhosPlatform.Install do
       that name. The chart makes a Secret, or uses its own id, for each one that is not there.
       A value that is `:unreadable`, here or in `:second_factor_key_secret`, is refused before
       anything changes.
+    * `:ei` — whether the role `ei` runs, at `https://ei.<host>/`, through which a recipient, a
+      system outside the installation, reads what production applications export: `true` or
+      `false`, written into the chart's `ei.enabled`. None leaves it to the chart, which does not
+      run it. A `false` removes no recipient, and leaves the pseudonym key in the cluster. Where
+      the chart has no such role, and so made no pseudonym key, this is warned of through
+      `:progress`, and the report gives no address. It cannot be told where `:own_secrets` names
+      the Secret of that key, or an earlier EHOS left the chart's own.
     * `:secrets_written` — a function that writes the caller's own Secrets for this install, such
       as a database's managing role, `:ok` or `{:error, message}`. It runs with the SMTP password
       and the GitHub App's secret this run was given, after the last read of `:expected_mark`
@@ -625,6 +638,7 @@ defmodule EhosPlatform.Install do
              github_app_owner: github_app_owner(Keyword.get(opts, :github_app)),
              second_factor_key_secret: Keyword.get(opts, :second_factor_key_secret),
              own_secrets: Keyword.get(opts, :own_secrets),
+             ei: Keyword.get(opts, :ei),
              registry_auth: registry_auth,
              public_certificates: if(public, do: []),
              allowed_domains: allowed_domains,
@@ -639,7 +653,7 @@ defmodule EhosPlatform.Install do
          # Written after the last read of the release before the cluster changes: refused later,
          # they would be left beside another command's release.
          written = fn -> held_written(target, smtp_password, github_app, opts) end,
-         keys_before = keys(target),
+         keys_before = keys(target, opts),
          switched =
            switch(
              target,
@@ -651,7 +665,7 @@ defmodule EhosPlatform.Install do
            ),
          # Whatever the switch answered: Helm makes the Secrets of the keys before its wait, which
          # can fail after it.
-         keys_after = keys(target),
+         keys_after = keys(target, opts),
          seal = dir |> read_untold() |> seal_change(keys_before.openbao, keys_after.openbao),
          :ok <- untold(dir, :openbao_key, seal == :new),
          :ok <- untold(dir, :openbao_key_unread, seal == :unread),
@@ -664,6 +678,8 @@ defmodule EhosPlatform.Install do
            ),
          :ok <- untold(dir, :second_factor_key, second_factor not in [:kept, :none]),
          :ok <- second_factor_replaced(target, second_factor, recovery_kit(opts)),
+         pseudonym = pseudonym_change(keys_before.pseudonym, keys_after.pseudonym),
+         :ok <- untold(dir, :ei_pseudonym_key, pseudonym not in [:kept, :none]),
          {:ok, waiting} <- switched,
          # After what runs is recorded: a restart that fails leaves the record true, and the
          # Secret marked, so the next run restarts the plane again. The databases first, so the
@@ -676,9 +692,10 @@ defmodule EhosPlatform.Install do
              [{@smtp_secret, smtp_password}, {@github_app_secret, github_app}],
              opts
            ),
-         {:ok, untold} <- told(dir, seal, second_factor) do
+         {:ok, untold} <- told(dir, unsaid(seal, second_factor, pseudonym)) do
       moved(target, public, ca_file)
       waiting_addresses(target, waiting)
+      opts = role_reported(target, keys_after.pseudonym, opts)
 
       secrets =
         installed_secrets(
@@ -688,7 +705,8 @@ defmodule EhosPlatform.Install do
           {pull_held?, :pull_credential in untold}
         ) ++
           seal_secret(keys_after.openbao, :openbao_key in untold) ++
-          second_factor_secret(second_factor, keys_after, :second_factor_key in untold)
+          second_factor_secret(second_factor, keys_after, :second_factor_key in untold) ++
+          pseudonym_secret(pseudonym, keys_after, :ei_pseudonym_key in untold)
 
       {:ok, %{running(host, digest, public, opts) | secrets: secrets}}
     end
@@ -836,6 +854,54 @@ defmodule EhosPlatform.Install do
 
   defp second_factor_secret(_change, _keys, _new?), do: []
 
+  # What the run did to the pseudonym key of the role `ei`, by a hash of the key: `:unread` when
+  # that cannot be told after the chart, and `:none` where the role does not run.
+  defp pseudonym_change(_before, :none), do: :none
+  defp pseudonym_change(_before, :unread), do: :unread
+  defp pseudonym_change(_before, {_name, nil}), do: :none
+  defp pseudonym_change({_name, hash}, {_name_after, hash}), do: :kept
+  defp pseudonym_change(_before, _after), do: :new
+
+  defp pseudonym_secret(change, %{pseudonym: {name, _hash}}, new?) when change in [:new, :kept],
+    do: [%Secret{kind: :ei_pseudonym_key, place: "#{@namespace}/#{name}", new?: new?}]
+
+  defp pseudonym_secret(_change, _keys, _new?), do: []
+
+  # `opts` without the role `ei` where this EHOS does not run it, so that the report has no address.
+  # The chart makes the pseudonym key with the role, unless the installation names a Secret of its
+  # own: with no key after Helm, the chart has no such role, and ignored `ei.enabled`. A Secret of
+  # the installation's own says nothing of this: the pods keep the key they read as they started.
+  defp role_reported(target, {@ei_pseudonym_key, nil}, opts) do
+    if own_pseudonym_key?(opts) do
+      opts
+    else
+      target.progress.(
+        {:warning, "This EHOS does not run the role ei, so no recipient can read.",
+         "Its chart made no pseudonym key, and each chart with this role makes one. The " <>
+           "installation keeps the setting: when you upgrade to an EHOS with the role, the " <>
+           "role starts, and production data can leave the installation. To prevent this, give " <>
+           "--no-ei."}
+      )
+
+      Keyword.delete(opts, :ei)
+    end
+  end
+
+  defp role_reported(_target, _key, opts), do: opts
+
+  defp own_pseudonym_key?(opts),
+    do: is_map_key(Keyword.get(opts, :own_secrets) || %{}, "ei.pseudonymKey.existingSecret")
+
+  # The keys this run does not report, whose warnings stay for the next run: OpenBao's key when this
+  # run could not read it; a key of second factors it could not read, or that replaced another; and
+  # a pseudonym key it could not read, or did not look for, as it does not run the role `ei`. The
+  # next run may then warn of a key of second factors or a pseudonym key that did not change.
+  defp unsaid(seal, second_factor, pseudonym) do
+    if(seal == :unread, do: [:openbao_key, :openbao_key_unread], else: []) ++
+      if(second_factor in [:new, :kept, :none], do: [], else: [:second_factor_key]) ++
+      if(pseudonym in [:unread, :none], do: [:ei_pseudonym_key], else: [])
+  end
+
   # How long kubectl waits for the API server on a read.
   @request_timeout "--request-timeout=10s"
 
@@ -863,26 +929,25 @@ defmodule EhosPlatform.Install do
     write_file(Path.join(dir, @untold), Jason.encode_to_iodata!(kinds))
   end
 
-  # The kinds a run made new and no run reported yet, the file removed, since this run reports
-  # them, all but OpenBao's key when it could not read it, and a key of second factors it could not
-  # read, or that replaced another, which stay for the next run: that one may then warn of a key of
-  # second factors that did not change.
+  # The kinds a run made new and no run reported yet, which this run reports: the file then holds
+  # the `unsaid` ones among them alone, or goes.
   # sobelow_skip ["Traversal.FileModule"]
-  defp told(dir, seal, second_factor) do
-    kinds = read_untold(dir)
+  defp told(dir, unsaid) do
+    unsaid = Enum.map(unsaid, &Atom.to_string/1)
+    {left, told} = dir |> read_untold() |> Enum.split_with(&(&1 in unsaid))
+    file = Path.join(dir, @untold)
 
     # A file left behind only makes the next run warn again: EHOS is installed all the same.
-    _removed = File.rm(Path.join(dir, @untold))
-    _kept = untold(dir, :openbao_key, seal == :unread and "openbao_key" in kinds)
-    _kept = untold(dir, :openbao_key_unread, seal == :unread)
-    _kept = untold(dir, :second_factor_key, second_factor not in [:new, :kept, :none])
-    {:ok, Enum.flat_map(kinds, &known_kind/1)}
+    _left =
+      if left == [], do: File.rm(file), else: write_file(file, Jason.encode_to_iodata!(left))
+
+    {:ok, Enum.flat_map(told, &known_kind/1)}
   end
 
-  # Whether a run left the key of second factors untold, which this call reports: the other kinds
-  # stay for the next `server/1`.
-  defp told_second_factor?(dir) do
-    {told, left} = dir |> read_untold() |> Enum.split_with(&(&1 == "second_factor_key"))
+  # Whether a run left `kind` untold, which this call reports: the other kinds stay for the next
+  # `server/1`.
+  defp told_now?(dir, kind) do
+    {told, left} = dir |> read_untold() |> Enum.split_with(&(&1 == Atom.to_string(kind)))
 
     # As in `told/2`: a file that cannot be written only makes the next run warn again.
     if told != [], do: write_file(Path.join(dir, @untold), Jason.encode_to_iodata!(left))
@@ -902,12 +967,13 @@ defmodule EhosPlatform.Install do
   defp known_kind("pull_credential"), do: [:pull_credential]
   defp known_kind("openbao_key"), do: [:openbao_key]
   defp known_kind("second_factor_key"), do: [:second_factor_key]
+  defp known_kind("ei_pseudonym_key"), do: [:ei_pseudonym_key]
   defp known_kind(_other), do: []
 
   # The keys whose loss nobody can undo, each as `{name, hash}` of the Secret that holds it, the
   # hash nil when the cluster holds none, or `:unread` when kubectl or Helm could not say. A hash
   # is computed in memory and never kept. Never fails the run.
-  defp keys(target) do
+  defp keys(target, opts) do
     values = release_values(target)
 
     %{
@@ -926,9 +992,21 @@ defmodule EhosPlatform.Install do
           ["governance", "secondFactorKey", "existingSecret"],
           @second_factor_key,
           &second_factor_hash/1
-        )
+        ),
+      pseudonym: pseudonym_read(target, values, Keyword.get(opts, :ei))
     }
   end
+
+  # The pseudonym key where this run installs the role `ei`, and `:none` where it does not, though
+  # the Secret of a role turned off stays. Before the chart, the release can name another Secret
+  # than this run: a change with Helm that failed may have left the name out, and EHOS then took
+  # the key the chart made.
+  defp pseudonym_read(target, values, true) do
+    path = ["ei", "pseudonymKey", "existingSecret"]
+    key_read(target, values, path, @ei_pseudonym_key, &pseudonym_hash/1)
+  end
+
+  defp pseudonym_read(_target, _values, _off), do: :none
 
   # The Secret that the release's value at `path` names, else `default`, the one the chart makes.
   # Not `default` when the values could not be read: the installation may name another, and the
@@ -974,6 +1052,11 @@ defmodule EhosPlatform.Install do
     do: :crypto.hash(:sha256, key)
 
   defp second_factor_hash(_none), do: nil
+
+  defp pseudonym_hash({:ok, %{"data" => %{"key" => key}}}) when is_binary(key),
+    do: :crypto.hash(:sha256, key)
+
+  defp pseudonym_hash(_none), do: nil
 
   # The values the release runs with, the chart's defaults among them; none before a release is
   # installed.
@@ -1143,7 +1226,8 @@ defmodule EhosPlatform.Install do
   defp running(host, digest, public, opts) do
     %Report{
       outcome: "EHOS is running at https://#{host}.",
-      values: [{"Image", "#{@repository}@#{digest}"} | trusted(public)],
+      values:
+        [{"Image", "#{@repository}@#{digest}"} | trusted(public)] ++ role(host, public, opts),
       next: [command(opts, "invite EMAIL") | repositories(public, host, opts)]
     }
   end
@@ -1161,6 +1245,26 @@ defmodule EhosPlatform.Install do
        "From Let's Encrypt, which browsers trust. The CA file holds its roots, for " <>
          "EHOSCTL_CA_FILE in a pipeline."}
     ]
+
+  # The address of the role `ei`, and the DNS record it needs. sslip.io answers for every name under
+  # its own, and the records of public certificates name each one under the console's host
+  # (`EhosPlatform.DomainRecords`), so only another host of the company's own may lack the record.
+  defp role(host, public, opts) do
+    if Keyword.get(opts, :ei) == true,
+      do: [{"Role ei", "https://ei.#{host}/"} | role_record(host, public)],
+      else: []
+  end
+
+  defp role_record(host, nil) do
+    if String.ends_with?(host, ".sslip.io"),
+      do: [],
+      else: [
+        {"DNS record",
+         "ei.#{host} needs an A record with the address of the server, unless *.#{host} has one."}
+      ]
+  end
+
+  defp role_record(_host, _public), do: []
 
   # The CI that ehos_app generates reads two variables of its repository: the address, which a
   # new host changes, and the CA, which a move to Let's Encrypt makes stale (ehos-tools#901). Only
@@ -1804,7 +1908,8 @@ defmodule EhosPlatform.Install do
   The Secrets of an installation's own that hold its keys, each by the chart's value that names it
   (ehos-tools#1804): `governance.signingKeys.existingSecret`,
   `governance.secretKeyBase.existingSecret`, `mcp.requestState.existingSecret`,
-  `telemetry.store.existingSecret` and `secrets.seal.existingSecret`; and the ids of the keys in
+  `telemetry.store.existingSecret`, `secrets.seal.existingSecret`, and those of the role `ei`,
+  `ei.pseudonymKey.existingSecret` and `ei.cursorKey.existingSecret`; and the ids of the keys in
   OpenBao's Secret, `secrets.seal.currentKeyId` and `secrets.seal.previousKeyId`. A value that was
   not given is not there, and one that cannot be told as the chart read it is `:unreadable`. It
   holds names alone, never a key. The key of second factors has a field of its own.
@@ -1841,6 +1946,8 @@ defmodule EhosPlatform.Install do
       value cannot be told as the chart read it, such as a number of 2^53 or more;
     * `:own_secrets` — the installation's other own Secrets, and the ids of OpenBao's keys, that
       revision was given (`t:own_secrets/0`);
+    * `:ei` — whether that revision runs the role `ei`, its `ei.enabled`; `nil` when it was given
+      none, and does not run it;
     * `:own_database` — the chart's values under `governance.database` by which that revision has
       a governance database of its own, or a Secret of its own for one: `cloudnativepg.enabled`
       turned off, and each name of a Secret it was given. They are the values' names, never what
@@ -1870,6 +1977,12 @@ defmodule EhosPlatform.Install do
       `secrets.seal`'s Secret or ids to others than the running one has, or left one of them
       out, else `nil`: OpenBao may hold its data under that key, so a caller does not install
       over it;
+    * `:failed_ei` — the number of the last of those later revisions that runs the role `ei` where
+      the running one does not, or does not where it does, else `nil`: Helm may have applied that
+      change, so `:ei` does not say if the role runs, and a caller does not choose for the person.
+      It says nothing of the revisions in `:unchecked`;
+    * `:failed_version` — the newest version of EHOS among those later revisions, `nil` when none
+      says one: it may have migrated the database, which an older EHOS may not run on;
     * `:revision` — the number of the deployed revision these were read from, which a caller
       reads again to tell that nothing deployed since; `nil` when none was;
     * `:last` — the release's last revision when it is not the one that runs: its `:revision`,
@@ -1880,6 +1993,10 @@ defmodule EhosPlatform.Install do
       could not be read and no other is known to; else a map of `:revisions`, the last one with
       each other key, the newest first, and `:all_read?`. With nothing deployed, the pending
       revision's key is the one they are compared with. OpenBao's data may be under any of them.
+      It also has `:ei`: the number of the newest revision since the deployed one that runs the
+      role `ei` where that one does not, or does not where it does, `:unread` when none is known
+      and one could not be read, else `nil`. A rollback that ends the change gives the role the
+      setting of the revision it goes to.
     * `:removed` — when the last revision is `uninstalled`, its `:revision` and the `:names` it
       set, as text to show, of Secrets or ids that the settings above do not have; else `nil`. An
       install over it would give EHOS or OpenBao other keys;
@@ -1898,6 +2015,7 @@ defmodule EhosPlatform.Install do
           github_app_owner: String.t() | nil,
           second_factor_key_secret: String.t() | :unreadable | nil,
           own_secrets: own_secrets(),
+          ei: boolean() | nil,
           own_database: [String.t()],
           allowed_domains: [String.t()] | nil,
           allowed_image_prefixes: [String.t()] | nil,
@@ -1905,6 +2023,8 @@ defmodule EhosPlatform.Install do
           external_under_development: boolean() | nil,
           warnings: [{String.t(), String.t()}],
           failed_seal: pos_integer() | nil,
+          failed_ei: pos_integer() | nil,
+          failed_version: String.t() | nil,
           removed: %{revision: pos_integer(), names: [String.t()]} | nil,
           unchecked: [pos_integer()],
           revision: pos_integer() | nil,
@@ -1915,7 +2035,8 @@ defmodule EhosPlatform.Install do
               required(:status) => String.t(),
               required(:description) => String.t(),
               optional(:applied) => boolean() | nil,
-              optional(:seal) => pending_seal()
+              optional(:seal) => pending_seal(),
+              optional(:ei) => pos_integer() | :unread | nil
             }
             | nil
         }
@@ -1980,15 +2101,20 @@ defmodule EhosPlatform.Install do
   `:applied` says which, from the image of EHOS each Deployment in `ehos-system` names, by
   digest: `true` when one or more name the pending revision's image, so that its EHOS may have
   started and migrated its database; `false` when no Deployment is there, or when every image of
-  EHOS they name is the deployed revision's; and `nil` when that cannot be told: the two revisions
-  name one image, the Deployments name no image of EHOS or one of another revision, such as a
-  failed one between the two, neither revision names its `image.repository`, or the revision or
-  the Deployments could not be read. An image of EHOS is one from the `image.repository` of the
+  EHOS they name is the deployed revision's; and `nil` when that cannot be told: the pending
+  revision names no digest, the Deployments name no image of EHOS or one of another revision, such
+  as a failed one between the two, neither revision names its `image.repository`, or the revision
+  or the Deployments could not be read. An image of EHOS is one from the `image.repository` of the
   pending revision, the deployed one or a revision between the two, or one by the digest of the
   deployed revision or of a revision between. Before it gives `false` where a Deployment runs the
   deployed image, it reads the values of each revision between, and gives `nil` instead when one
   names no digest or cannot be read, when the history no longer lists one, or when more than 20
   are between.
+
+  When both revisions name one image, the Deployment of the role `ei` tells instead, if one of the
+  two runs the role and the other does not: `true` when it is there and the pending one runs the
+  role, or is gone and the pending one does not, else `false`. If both have the same setting of the
+  role, it is `nil`.
 
   Options as `server/1`'s: `:name`, `:home`, `:runner`, `:server_command`, `:name_option`,
   `:name_in_commands`.
@@ -2102,13 +2228,34 @@ defmodule EhosPlatform.Install do
   that failed after the chart. That is then said, so the next run no longer says it. Changes
   nothing in the cluster. Options as `installed/1`'s.
   """
-  @spec second_factor_key(String.t() | nil, keyword()) :: Secret.t() | nil
-  def second_factor_key(name, opts) when is_binary(name) or is_nil(name) do
+  @spec second_factor_key(String.t() | :unreadable | nil, keyword()) :: Secret.t() | nil
+  def second_factor_key(name, opts) when is_binary(name) or name in [nil, :unreadable],
+    do: key_held(:second_factor_key, name || @second_factor_key, &second_factor_hash/1, opts)
+
+  @doc """
+  The pseudonym key of the role `ei`, as `second_factor_key/2` gives the key of second factors, for
+  an installation that runs the role. `own` is `installed/1`'s `:own_secrets`, which name the
+  installation's own Secret of it, if it has one. `nil` when that Secret holds no key, and when it
+  could not be read.
+  """
+  @spec ei_pseudonym_key(own_secrets(), keyword()) :: Secret.t() | nil
+  def ei_pseudonym_key(own, opts) when is_map(own),
+    do:
+      key_held(
+        :ei_pseudonym_key,
+        own["ei.pseudonymKey.existingSecret"] || @ei_pseudonym_key,
+        &pseudonym_hash/1,
+        opts
+      )
+
+  # The chart's own Secret may not be the one that runs, so nothing is said of it.
+  defp key_held(_kind, :unreadable, _hash, _opts), do: nil
+
+  defp key_held(kind, name, hash, opts) do
     with {:ok, target} <- tunnel_target(opts),
-         {name, hash} when is_binary(hash) <-
-           key_secret(target, name || @second_factor_key, &second_factor_hash/1) do
-      new? = told_second_factor?(Path.dirname(target.kubeconfig))
-      %Secret{kind: :second_factor_key, place: "#{@namespace}/#{name}", new?: new?}
+         {name, read} when is_binary(read) <- key_secret(target, name, hash) do
+      new? = told_now?(Path.dirname(target.kubeconfig), kind)
+      %Secret{kind: kind, place: "#{@namespace}/#{name}", new?: new?}
     else
       _none -> nil
     end
@@ -2289,18 +2436,25 @@ defmodule EhosPlatform.Install do
     case values(read.runner, on_release, revision, read.opts) do
       {:ok, values} ->
         between = between(read, on_release, revision)
+        since = since_deployed({revision, values}, between)
 
         Map.merge(last, %{
-          applied: applied(read, values, between, running.digest),
-          seal: pending_seal({revision, values}, between, running)
+          applied: applied(read, values, between, running),
+          seal: pending_seal(since, values, running),
+          ei: pending_role(since, running)
         })
 
       _unread ->
-        Map.merge(last, %{applied: nil, seal: :unread})
+        Map.merge(last, %{applied: nil, seal: :unread, ei: :unread})
     end
   end
 
   defp placed(last, _read, _running), do: last
+
+  # The pending revision and those between it and the deployed one, the newest first, and whether
+  # each of them could be read.
+  defp since_deployed(pending, {:ok, between}), do: {true, [pending | between]}
+  defp since_deployed(pending, _unread), do: {false, [pending]}
 
   # eh-os D-268: what `local` does with a last revision that is not the one that runs, decided
   # before anything changes. A pending one is ended by a rollback to itself (ehos-tools#1253),
@@ -2374,7 +2528,7 @@ defmodule EhosPlatform.Install do
   # would leave no way on after many failures, as `unchecked/1` says.
   defp failed_keys(read, running, opts) do
     with {:ok, changes} <- failed_changes(running, read),
-         do: keys_kept(failed_seal(changes), unchecked(read), Keyword.get(opts, :unchecked))
+         do: keys_kept(last_with(changes, :seal?), unchecked(read), Keyword.get(opts, :unchecked))
   end
 
   defp keys_kept(nil, [], _agreed), do: :ok
@@ -2502,21 +2656,24 @@ defmodule EhosPlatform.Install do
   # ehos-tools#1811: a rollback can give OpenBao another key than the one its data is under, and the
   # digest of EHOS does not tell it. With nothing deployed there is no key to go back to but one of
   # a revision before the pending one.
-  defp pending_seal({_revision, values} = pending, between, running) do
+  defp pending_seal({all_read?, revisions}, values, running) do
     kept =
       if running.running == :none, do: seal_of(values), else: seal_kept(secret_names(running))
-
-    {all_read?, revisions} =
-      case between do
-        {:ok, between} -> {true, [pending | between]}
-        _unread -> {false, [pending]}
-      end
 
     case {other_seals(revisions, kept), all_read?} do
       {[], true} -> nil
       {[], false} -> :unread
       {others, all_read?} -> %{revisions: others, all_read?: all_read?}
     end
+  end
+
+  defp pending_role({all_read?, revisions}, running) do
+    other =
+      Enum.find_value(revisions, fn {revision, values} ->
+        if role_on?(recorded(values)) != role_on?(running), do: revision
+      end)
+
+    other || if(all_read?, do: nil, else: :unread)
   end
 
   # The newest revision of each seal other than `kept`; `revisions` are the newest first.
@@ -2532,21 +2689,43 @@ defmodule EhosPlatform.Install do
 
   defp seal_kept(names), do: names |> with_seal_defaults() |> seal()
 
-  defp applied(read, values, between, deployed) do
-    with pending when is_binary(pending) and pending != deployed <-
-           recorded_digest(at(values, ["image", "digest"])),
-         {:ok, deployments} <- deployments(read.target) do
-      images = List.flatten(deployments)
+  defp applied(read, values, between, %{digest: deployed} = running) do
+    case recorded_digest(at(values, ["image", "digest"])) do
+      nil -> nil
+      ^deployed -> applied_role(read.target, role_on?(recorded(values)), role_on?(running))
+      pending -> applied_image(read, values, between, {pending, deployed})
+    end
+  end
 
-      cond do
-        Enum.any?(images, &by?(&1, pending)) -> true
-        deployments == [] -> false
-        # Only the deployed image can give `false`: without it, the revisions between say nothing.
-        not Enum.any?(images, &by?(&1, deployed)) -> nil
-        true -> deployed_alone(images, read, values, between, deployed)
-      end
-    else
+  # A change of the settings alone has the deployed image. Helm deletes the Deployment of the role
+  # when it applies a revision without it. So a rollback goes to the revision that the cluster has:
+  # it neither starts a role that was stopped nor leaves the pods of one, which only a change from
+  # the revision with them deletes.
+  defp applied_role(_target, same, same), do: nil
+
+  defp applied_role(target, runs?, _ran?) do
+    case deployments(target) do
+      {:ok, deployments} -> List.keymember?(deployments, @ei_deployment, 0) == runs?
       _untold -> nil
+    end
+  end
+
+  defp applied_image(read, values, between, digests) do
+    case deployments(read.target) do
+      {:ok, []} -> false
+      {:ok, deployments} -> applied_by_images(deployments, read, values, between, digests)
+      _untold -> nil
+    end
+  end
+
+  defp applied_by_images(deployments, read, values, between, {pending, deployed}) do
+    images = Enum.flat_map(deployments, fn {_name, images} -> images end)
+
+    cond do
+      Enum.any?(images, &by?(&1, pending)) -> true
+      # Only the deployed image can give `false`: without it, the revisions between say nothing.
+      not Enum.any?(images, &by?(&1, deployed)) -> nil
+      true -> deployed_alone(images, read, values, between, deployed)
     end
   end
 
@@ -2620,7 +2799,7 @@ defmodule EhosPlatform.Install do
   defp by?(_image, nil), do: false
   defp by?(image, digest), do: String.ends_with?(image, "@" <> digest)
 
-  # The images each Deployment in `ehos-system` names for its pods' containers.
+  # The name of each Deployment in `ehos-system`, and the images it names for its pods' containers.
   defp deployments(target) do
     args =
       kubectl_args(target, [
@@ -2635,7 +2814,7 @@ defmodule EhosPlatform.Install do
 
     with {output, 0} <- target.runner.run("kubectl", args),
          {:ok, %{"items" => items}} when is_list(items) <- object_in(output) do
-      {:ok, for(%{} = item <- items, do: images(item))}
+      {:ok, for(%{} = item <- items, do: {at(item, ["metadata", "name"]), images(item)})}
     end
   end
 
@@ -2678,6 +2857,7 @@ defmodule EhosPlatform.Install do
       github_app_owner: nil,
       second_factor_key_secret: nil,
       own_secrets: %{},
+      ei: nil,
       own_database: [],
       allowed_domains: nil,
       allowed_image_prefixes: nil,
@@ -2841,6 +3021,7 @@ defmodule EhosPlatform.Install do
       second_factor_key_secret:
         secret_name(at(values, ["governance", "secondFactorKey", "existingSecret"])),
       own_secrets: own_secrets(values),
+      ei: role_runs(at(values, ["ei", "enabled"])),
       own_database: own_database(values),
       allowed_domains: allowed_domains(values),
       allowed_image_prefixes:
@@ -2884,6 +3065,9 @@ defmodule EhosPlatform.Install do
       value -> value not in [false, "false"]
     end
   end
+
+  # The chart takes a boolean alone, and refuses to render anything else.
+  defp role_runs(enabled), do: if(is_boolean(enabled), do: enabled)
 
   # eh-os D-155: a list of names, as `server/1` writes it; anything else is the chart's to refuse,
   # and is not carried into the next install.
@@ -3017,7 +3201,9 @@ defmodule EhosPlatform.Install do
        Map.merge(installed, %{
          warnings:
            installed.warnings ++ not_checked(unchecked) ++ Enum.flat_map(changes, &left_out/1),
-         failed_seal: failed_seal(changes),
+         failed_seal: last_with(changes, :seal?),
+         failed_ei: last_with(changes, :ei?),
+         failed_version: newest_version(changes),
          removed: removed,
          unchecked: unchecked
        })}
@@ -3030,12 +3216,14 @@ defmodule EhosPlatform.Install do
     "secrets.seal.currentKeyId" => "ehos-1"
   }
 
-  # The Secrets the chart makes when no name is given: the same Secret as none given.
+  # The Secrets the chart makes when no name is given: the same Secret as none given. Those of
+  # `mcp.requestState` and `ei.cursorKey` are not here: the chart refuses its own name for them.
   @chart_secrets %{
     "governance.secondFactorKey.existingSecret" => @second_factor_key,
     "governance.signingKeys.existingSecret" => "ehos-governance-signing-keys",
     "governance.secretKeyBase.existingSecret" => "ehos-governance-secret-key-base",
-    "telemetry.store.existingSecret" => "ehos-telemetry-store"
+    "telemetry.store.existingSecret" => "ehos-telemetry-store",
+    "ei.pseudonymKey.existingSecret" => @ei_pseudonym_key
   }
 
   # ehos-tools#1805: the settings are those of the revision that runs, so a name first set in a
@@ -3063,17 +3251,29 @@ defmodule EhosPlatform.Install do
 
   defp failed_changes(_running, _read), do: {:ok, []}
 
-  # What the revision has that `running` does not: the names, and whether OpenBao's differ.
+  # What the revision has that `running` does not: the names, and whether OpenBao's differ and
+  # whether the role `ei` runs in one alone. With no value, the chart does not run it.
   defp change(revision, values, running) do
+    changed = recorded(values)
     kept = with_seal_defaults(secret_names(running))
-    names = secret_names(recorded(values))
+    names = secret_names(changed)
+
+    version =
+      case version_of(values) do
+        {:ok, version} -> to_string(version)
+        :error -> nil
+      end
 
     %{
       revision: revision,
+      version: version,
       names: Map.to_list(names) -- Map.to_list(Map.merge(@chart_secrets, kept)),
-      seal?: seal(with_seal_defaults(names)) != seal(kept)
+      seal?: seal(with_seal_defaults(names)) != seal(kept),
+      ei?: role_on?(changed) != role_on?(running)
     }
   end
+
+  defp role_on?(%{ei: ei}), do: ei == true
 
   # ehos-tools#1811: `helm uninstall --keep-history` leaves the last revision, whose keys the data
   # of OpenBao may still need. An older revision says nothing of what was used last.
@@ -3108,8 +3308,11 @@ defmodule EhosPlatform.Install do
   defp unchecked(_read), do: []
 
   # A server's caller asks before it installs; `local` refuses unless its caller agreed, so it
-  # names that way on.
-  defp not_checked(revisions, advice \\ "Finish that change with Helm first.")
+  # names that way on. `:failed_ei` cannot tell of these revisions either.
+  @finish_first "Finish that change with Helm first. If one of them was a change with --ei or " <>
+                  "--no-ei, give that flag to `ehosctl install`."
+
+  defp not_checked(revisions, advice \\ @finish_first)
 
   defp not_checked([], _advice), do: []
 
@@ -3143,12 +3346,20 @@ defmodule EhosPlatform.Install do
          "what that change set, set it again with Helm after this command."}
     ]
 
-  # The last of `changes` that gave OpenBao another Secret or id, or left one out.
-  defp failed_seal(changes) do
+  # The number of the last of `changes` that changed `what`: `:seal?`, OpenBao's Secret or an id,
+  # also one left out, or `:ei?`, whether the role `ei` runs.
+  defp last_with(changes, what) do
     changes
-    |> Enum.filter(& &1.seal?)
+    |> Enum.filter(& &1[what])
     |> List.last()
     |> then(&(&1 && &1.revision))
+  end
+
+  defp newest_version(changes) do
+    changes
+    |> Enum.map(& &1.version)
+    |> Enum.reject(&is_nil/1)
+    |> Enum.max(Version, fn -> nil end)
   end
 
   defp secret_names(%{own_secrets: own, second_factor_key_secret: nil}), do: own
@@ -6519,6 +6730,8 @@ defmodule EhosPlatform.Install do
       (eh-os D-257), the name of a Secret. None leaves it to the chart, which makes one.
     * `:own_secrets` — the names of the installation's other own Secrets, and the ids of OpenBao's
       keys (`t:own_secrets/0`), each the chart's value of that name. None leaves them to the chart.
+    * `:ei` — the chart's `ei.enabled`: `true` runs the role `ei`, `false` does not. None leaves
+      it to the chart, which does not run it.
     * `:external_databases` — the chart's `dataResources.external` (eh-os D-170), a list of
       `t:EhosPlatform.ExternalDatabases.entry/0`. None leaves it to the chart, which lists none.
     * `:external_under_development` — the chart's `dataResources.externalUnderDevelopment`, which
@@ -6795,6 +7008,8 @@ defmodule EhosPlatform.Install do
     second_factor_key = second_factor_key_args(Keyword.get(opts, :second_factor_key_secret))
     # ehos-tools#1804: the other Secrets of the installation's own. None: the chart's.
     own_secrets = own_secrets_args(Keyword.get(opts, :own_secrets))
+    # Whether the role `ei` runs. None: the chart's, which does not run it.
+    ei = ei_args(Keyword.get(opts, :ei))
 
     # eh-os D-155: the company's domains a person may map an entry to; JSON, as a list.
     allowed = allowed_args(Keyword.get(opts, :allowed_domains))
@@ -6824,7 +7039,8 @@ defmodule EhosPlatform.Install do
       sign_in ++
       four_eyes ++
       mail ++
-      github_app ++ second_factor_key ++ own_secrets ++ allowed ++ license ++ own ++ public
+      github_app ++
+      second_factor_key ++ ei ++ own_secrets ++ allowed ++ license ++ own ++ public
   end
 
   defp license_args(url) when is_binary(url),
@@ -6902,6 +7118,9 @@ defmodule EhosPlatform.Install do
     do: ["--set-json", "governance.secondFactorKey.existingSecret=#{Jason.encode!(name)}"]
 
   defp second_factor_key_args(nil), do: []
+
+  defp ei_args(given) when is_boolean(given), do: ["--set-json", "ei.enabled=#{given}"]
+  defp ei_args(nil), do: []
 
   defp own_secrets_read(opts) do
     names =

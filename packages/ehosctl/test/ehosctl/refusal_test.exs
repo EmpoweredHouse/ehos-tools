@@ -21,7 +21,9 @@ defmodule Ehosctl.RefusalTest do
   # Invalid, is later still, from eh-os D-237 (ehos-tools#1662). `enterprise_required`, a
   # Conflict, is later still, from eh-os D-247 (EmpoweredHouse/eh-os#2907). The requirement of a
   # second factor's `no_second_factor`, a Conflict, and `date_passed`, Invalid, are later still,
-  # from eh-os D-257 (EmpoweredHouse/eh-os#2952).
+  # from eh-os D-257 (EmpoweredHouse/eh-os#2952). A recipient's `taken`, `two_keys` and
+  # `not_enabled`, each a Conflict, are later still, from eh-os D-260
+  # (EmpoweredHouse/ehos_contract#808).
   @refusals_md %{
     not_signed_in:
       ~w(bad_signature disabled expired malformed missing no_actor no_credential no_keys
@@ -44,7 +46,8 @@ defmodule Ehosctl.RefusalTest do
                 unknown_audience unknown_scope used would_be_refused wider_than_asked domain_not_asked
                 no_route too_many_entries too_many_callers no_hosts hosts_changed callers_changed
                 callers_not_held already_open already_ended too_many_sessions no_database
-                outside_installation session_refused binding_ends no_github_app no_second_factor),
+                outside_installation session_refused binding_ends no_github_app no_second_factor
+                taken two_keys not_enabled),
     invalid: ~w(across_the_line application_required body_is_not_a_json_object
                  confirmation_required correlation_id_is_not_a_uuid ephemeral expiry_too_long
                  idempotency_key_invalid idempotency_key_required invalid invalid_email
@@ -144,6 +147,8 @@ defmodule Ehosctl.RefusalTest do
 
   # The codes refusals.md gives EHOS's API alone, for a pipeline's or a console's credential.
   @credential_codes ~w(deployment_identity no_console presented revoked)
+  # And those it gives EHOS's API alone for a recipient of the role `ei`.
+  @recipient_codes ~w(taken two_keys not_enabled)
 
   test "every sentence refusals.md gives a code is ehosctl's, word for word" do
     for {code, sentence} <- @sentences do
@@ -188,10 +193,10 @@ defmodule Ehosctl.RefusalTest do
     end
   end
 
-  test "an application answering with one of EHOS's credential codes is read as its own" do
+  test "an application answering with a code that EHOS alone gives is read as its own" do
     where = "https://shop.example.com"
 
-    for code <- @credential_codes do
+    for code <- @credential_codes ++ @recipient_codes do
       assert Refusal.application(%{status: 409, body: %{"error" => code}}, "orders.cancel", where) ==
                {:error, :failed, "#{where} answered HTTP 409: #{code}."}
 

@@ -59,6 +59,7 @@ defmodule Ehosctl.ServerHandoverTest do
                ehosctl server recovery-kit --installation acme
              Give the file to the company that owns the installation. When the company has it, remove it from the disk. Tell the passphrase by another channel. Write a new kit after each `ehosctl server up`, `allow` and `admin remove`, and after a key changes.
              The company keeps the passphrase of the file too, and the sign-in and the token of the machine account that the cluster pulls images with. The file does not hold them. It does not hold the snapshots of OpenBao or the backups of the databases.
+             If the role ei runs, or ran, the company also keeps a backup of the pseudonym key. The file does not hold this key.
              Without a current copy of the state, ehosctl cannot change or remove the server. The kit does not own the state: if no installation administrator is left, the company's up and down take the state over with --force.
              With no installation administrator left, the company gets in through the cloud account with the recovery kit, and the server keeps its disk. The installation guide of EHOS says how, in "Get in when no installation administrator is left".
 
@@ -88,6 +89,14 @@ defmodule Ehosctl.ServerHandoverTest do
              EHOS 0.48.0 or later has this key. The person reads it from the cluster, with their kubeconfig.
              A copy outside the server is a backup for a lost server. If you restore the governance database without the key of second factors, EHOS refuses every code from an app.
              ehosctl has no record that it told you about this backup on this machine. The recovery kit that `ehosctl server recovery-kit` writes holds it. The company keeps the kit apart from the copies of the governance database.
+
+             Do not hand over the pseudonym key
+             The installation has this key if the role ei runs, or ran. The person reads it from the cluster, with their kubeconfig.
+             A copy outside the server is a backup for a lost server. The file that `ehosctl server recovery-kit` writes does not hold this key. If the pseudonym key is lost after a recipient has read, EHOS refuses every read of every recipient.
+             ehosctl has no record that it told you about this backup on this machine. If the backup does not exist, make it while the tunnel is open. If the installation names a Secret of its own for this key, put its name in place of ehos-ei-pseudonym-key:
+               ehosctl server tunnel --installation acme
+               (unset key; set +ax; umask 077; set -C; key=$(KUBECONFIG=~/.ehos/acme/kubeconfig kubectl -n ehos-system get secret ehos-ei-pseudonym-key -o jsonpath='{.data.key}') && [ -n "$key" ] && printf '%s' "$key" | base64 -d > ei-pseudonym-key-acme)
+             Give the file to the company that owns the installation for its recovery kit. Then remove it from the disk.
 
              The person makes these for themselves
              A sign-in to Google Cloud with the role roles/compute.admin on the project acme-ehos. Do not give Owner or Editor. A person of the company that owns the installation gives the role:
@@ -158,7 +167,7 @@ defmodule Ehosctl.ServerHandoverTest do
            }
 
     assert Enum.map(json["sections"], & &1["id"]) ==
-             ~w(administrator shared owner add openbao second_factor their_own in_ehos certificates state receiver password_manager)
+             ~w(administrator shared owner add openbao second_factor pseudonym their_own in_ehos certificates state receiver password_manager)
 
     assert section(json, "certificates") == [
              %{
@@ -404,27 +413,31 @@ defmodule Ehosctl.ServerHandoverTest do
     end
   end
 
-  test "asks to check the backup of the key of second factors when ehosctl warned of it on this machine",
+  test "asks to check the backup of the key of second factors, and of the pseudonym key, when ehosctl warned of it on this machine",
        %{opts: opts, home: home} do
     gcp(home)
 
-    :ok =
-      Config.write(
-        Config.put_warned(
-          Config.put(%Config{}, "acme", "https://ehos.acme.example"),
-          "acme",
-          :second_factor_key
-        ),
-        opts[:config_dir]
-      )
+    for {mark, id, apart} <- [
+          {:second_factor_key, :second_factor,
+           ", apart from the copies of the governance database"},
+          {:ei_pseudonym_key, :pseudonym, ""}
+        ] do
+      :ok =
+        Config.write(
+          Config.put_warned(
+            Config.put(%Config{}, "acme", "https://ehos.acme.example"),
+            "acme",
+            mark
+          ),
+          opts[:config_dir]
+        )
 
-    {:ok, facts} = ServerHandover.facts("acme", opts)
+      {:ok, facts} = ServerHandover.facts("acme", opts)
 
-    assert Enum.find(ServerHandover.sections(facts), &(&1.id == :second_factor)).parts
-           |> List.last() ==
-             {"ehosctl told you on this machine to keep this backup. Make sure that the " <>
-                "recovery kit of the company that owns the installation holds it, apart from " <>
-                "the copies of the governance database.", []}
+      assert Enum.find(ServerHandover.sections(facts), &(&1.id == id)).parts |> List.last() ==
+               {"ehosctl told you on this machine to keep this backup. Make sure that the " <>
+                  "recovery kit of the company that owns the installation holds it#{apart}.", []}
+    end
   end
 
   test "every command it prints can be pasted, for each provider and each kind of certificate",

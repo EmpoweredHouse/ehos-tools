@@ -16,9 +16,9 @@ defmodule Ehosctl.ServerHandover do
   installation's files in `~/.ehos/<name>/` and ehosctl's configuration, and contacts nothing,
   writes nothing and reads no secret's value. What it says is built as data first, `facts/2` and
   then `sections/1`, whose commands `pasted/1` filters once for the words and `--json` (T-28). The secrets it names are
-  described with `EhosPlatform.Secret`'s words (T-30); OpenBao's key and the key of second
-  factors are not ones it hands over, since the person reads them from the cluster, and the copy
-  outside the server is a backup.
+  described with `EhosPlatform.Secret`'s words (T-30); OpenBao's key, the key of second factors and
+  the pseudonym key of the role `ei` are not ones it hands over, since the person reads them from
+  the cluster, and the copy outside the server is a backup.
   """
 
   @behaviour Ehosctl.Command
@@ -64,7 +64,8 @@ defmodule Ehosctl.ServerHandover do
     :email,
     :op?,
     :openbao_warned?,
-    :second_factor_warned?
+    :second_factor_warned?,
+    :pseudonym_warned?
   ]
   defstruct @enforce_keys
 
@@ -91,7 +92,8 @@ defmodule Ehosctl.ServerHandover do
     * `op?`, whether 1Password's CLI is on the path;
     * `openbao_warned?`, whether `ehosctl install` warned of OpenBao's key on this machine;
     * `second_factor_warned?`, whether `install` or `upgrade` warned of the key of second factors
-      (eh-os D-257) on this machine.
+      (eh-os D-257) on this machine;
+    * `pseudonym_warned?`, whether either warned of the pseudonym key of the role `ei` on it.
   """
   @type t :: %__MODULE__{
           name: String.t(),
@@ -107,7 +109,8 @@ defmodule Ehosctl.ServerHandover do
           email: String.t() | nil,
           op?: boolean(),
           openbao_warned?: boolean(),
-          second_factor_warned?: boolean()
+          second_factor_warned?: boolean(),
+          pseudonym_warned?: boolean()
         }
 
   @typedoc """
@@ -206,7 +209,8 @@ defmodule Ehosctl.ServerHandover do
          email: opts[:email],
          op?: Ehosctl.OS.current().find_executable("op") != nil,
          openbao_warned?: warned?(name, [:openbao_key, :openbao_key_owner], opts),
-         second_factor_warned?: warned?(name, [:second_factor_key], opts)
+         second_factor_warned?: warned?(name, [:second_factor_key], opts),
+         pseudonym_warned?: warned?(name, [:ei_pseudonym_key], opts)
        }}
     end
   end
@@ -244,6 +248,7 @@ defmodule Ehosctl.ServerHandover do
       add(facts),
       openbao(facts),
       second_factor(facts),
+      pseudonym(facts),
       their_own(facts),
       in_ehos(facts),
       certificates_section(facts),
@@ -382,6 +387,10 @@ defmodule Ehosctl.ServerHandover do
           "The company keeps the passphrase of the file too, and the sign-in and the token of " <>
             "the machine account that the cluster pulls images with. The file does not hold " <>
             "them. It does not hold the snapshots of OpenBao or the backups of the databases."
+        ),
+        say(
+          "If the role ei runs, or ran, the company also keeps a backup of the pseudonym key. The " <>
+            "file does not hold this key."
         ),
         say(
           "#{Secret.weight(:encrypted_state)} The kit does not own the state: if no installation " <>
@@ -576,6 +585,59 @@ defmodule Ehosctl.ServerHandover do
     ]
 
   defp second_factor_backup(_facts), do: [kit_holds("the copies of the governance database")]
+
+  # As for the key of second factors, only the cluster says if the role runs.
+  defp pseudonym(facts) do
+    %{
+      id: :pseudonym,
+      title: "Do not hand over the pseudonym key",
+      parts: [
+        say(
+          "The installation has this key if the role ei runs, or ran. The person reads it from " <>
+            "the cluster, with their kubeconfig."
+        ),
+        say(
+          "A copy outside the server is a backup for a lost server. The file that `ehosctl server " <>
+            "recovery-kit` writes does not hold this key. " <> Secret.weight(:ei_pseudonym_key)
+        )
+        | pseudonym_backup(facts)
+      ]
+    }
+  end
+
+  defp pseudonym_backup(%{pseudonym_warned?: true}),
+    do: [
+      say(
+        "ehosctl told you on this machine to keep this backup. Make sure that the recovery kit " <>
+          "of the company that owns the installation holds it."
+      )
+    ]
+
+  # `unset` and `set +ax` keep the key out of the environment of base64 and out of a trace. The
+  # file holds the key as the guide's restore reads it, and is not left there empty when kubectl
+  # fails or the Secret has no such key.
+  defp pseudonym_backup(facts) do
+    n = facts.name
+
+    [
+      run(
+        "ehosctl has no record that it told you about this backup on this machine. If the " <>
+          "backup does not exist, make it while the tunnel is open. If the installation names a " <>
+          "Secret of its own for this key, put its name in place of ehos-ei-pseudonym-key:",
+        [
+          "ehosctl server tunnel --installation #{word(n)}",
+          "(unset key; set +ax; umask 077; set -C; key=$(KUBECONFIG=#{shell_path("#{facts.home}/#{n}/kubeconfig")} " <>
+            "kubectl -n ehos-system get secret ehos-ei-pseudonym-key -o jsonpath='{.data.key}') && " <>
+            ~S([ -n "$key" ] && printf '%s' "$key" | base64 -d > ) <>
+            "#{word("ei-pseudonym-key-#{n}")})"
+        ]
+      ),
+      say(
+        "Give the file to the company that owns the installation for its recovery kit. Then " <>
+          "remove it from the disk."
+      )
+    ]
+  end
 
   defp their_own(facts) do
     %{
@@ -854,6 +916,10 @@ defmodule Ehosctl.ServerHandover do
   defp who(%{email: email}), do: word(email)
 
   defp word(value), do: Shell.word(value)
+
+  # A path from `~/` keeps its `~` outside quotes, so the shell expands it.
+  defp shell_path("~/" <> rest), do: "~/" <> word(rest)
+  defp shell_path(path), do: word(path)
 
   @doc """
   The words of the handover: the installation's values, then each section, its parts on lines of

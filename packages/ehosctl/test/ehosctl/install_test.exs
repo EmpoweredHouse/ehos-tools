@@ -55,9 +55,12 @@ defmodule Ehosctl.InstallTest do
            github_app_owner: nil,
            second_factor_key_secret: nil,
            own_secrets: %{},
+           ei: nil,
            own_database: [],
            warnings: [],
            failed_seal: nil,
+           failed_ei: nil,
+           failed_version: nil,
            removed: nil,
            unchecked: [],
            revision: nil,
@@ -694,7 +697,7 @@ defmodule Ehosctl.InstallTest do
              Install a release of EHOS on the server of an installation, through the tunnel to the server. Needs GHCR_TOKEN only for private packages, and SMTP_PASSWORD for a user of an SMTP server.
 
              USAGE:
-                 ehosctl install [--four-eyes] [--no-four-eyes] [--no-mail] [--switch-traefik] [--public-certificates] [--skip-port-53-check] [--no-allowed-domains] [--no-allowed-image-prefixes] [--no-ingress-uncapped] [--github-app] [--yes] [--installation NAME] [--version V] [--host HOST] [--sign-in-absolute DURATION] [--sign-in-idle DURATION] [--smtp-host HOST] [--smtp-port PORT] [--smtp-username USER] [--mail-from ADDRESS] [--ssh-key PATH] [--allowed-domain DOMAIN] [--allowed-image-prefix PREFIX] [--remove-allowed-image-prefix PREFIX] [--github-app-owner ORG] [--ingress-uncapped ADDRESS]
+                 ehosctl install [--four-eyes] [--no-four-eyes] [--ei] [--no-ei] [--no-mail] [--switch-traefik] [--public-certificates] [--skip-port-53-check] [--no-allowed-domains] [--no-allowed-image-prefixes] [--no-ingress-uncapped] [--github-app] [--yes] [--installation NAME] [--version V] [--host HOST] [--sign-in-absolute DURATION] [--sign-in-idle DURATION] [--smtp-host HOST] [--smtp-port PORT] [--smtp-username USER] [--mail-from ADDRESS] [--ssh-key PATH] [--allowed-domain DOMAIN] [--allowed-image-prefix PREFIX] [--remove-allowed-image-prefix PREFIX] [--github-app-owner ORG] [--ingress-uncapped ADDRESS]
 
              FLAGS:
 
@@ -708,6 +711,16 @@ defmodule Ehosctl.InstallTest do
                                                     it as a self-approval. For an
                                                     installation of one person. Later
                                                     upgrades keep it.
+                 --ei                               Run the role ei. A recipient, a system
+                                                    outside the installation, reads through
+                                                    it what production applications export.
+                                                    Make sure first that your data processing
+                                                    agreement covers it. To add a recipient,
+                                                    the installation needs an Enterprise
+                                                    license. Needs EHOS 0.52.0 or later.
+                 --no-ei                            Stop the role ei: no recipient can read.
+                                                    The recipients, their keys and the
+                                                    pseudonym key stay.
                  --no-mail                          Stop the mail of EHOS: EHOS forgets its
                                                     SMTP server. The password stays in the
                                                     cluster.
@@ -1031,6 +1044,130 @@ defmodule Ehosctl.InstallTest do
                     "`#{kubectl} get deployments -o wide` shows the images that run, and " <>
                     "`#{helm} get values ehos --revision 34` shows the digest of that image. " <>
                     choice <> " Then run this command again. ehosctl changed nothing."}
+      end
+    end
+
+    # Each later command keeps what the revision has that the rollback goes to.
+    test "says which revision runs the role ei when a stopped change has another setting of it" do
+      stub_home("/home/someone")
+
+      helm =
+        "helm --kubeconfig /home/someone/.ehos/acme/kubeconfig --kube-context ehos-acme -n ehos-system"
+
+      head = pending("acme", "revision 34 of Helm, is pending-upgrade (Preparing upgrade)", helm)
+
+      itself =
+        "A Deployment of EHOS names the image of revision 34. Run `#{helm} rollback ehos 34` " <>
+          "to end it. That rollback writes a new revision from revision 34 and marks it deployed."
+
+      back = "Run `#{helm} rollback ehos 32`, the last deployed revision, to end it."
+
+      chosen =
+        " A rollback gives the role the setting of the revision that it goes to. While the role " <>
+          "runs, production data can leave the installation. After the rollback, give --no-ei " <>
+          "to ehosctl install or ehosctl upgrade to stop the role, or --ei to run it."
+
+      on = %{revision: 32, running: @running, ei: true}
+      off = %{on | ei: false}
+      none = %{revision: nil, running: :none, ei: nil}
+      removed = "Run `#{helm} uninstall ehos` to remove it, because nothing ran before it."
+
+      for {installed, applied, ei, way_out} <- [
+            {on, true, nil, itself},
+            {on, true, 34,
+             itself <> " The role ei runs in revision 32, and not in revision 34." <> chosen},
+            # The pending revision has the setting of the deployed one then.
+            {on, true, 33,
+             itself <>
+               " The role ei runs in revision 32 and revision 34, and not in revision 33." <>
+               chosen},
+            {off, false, 33,
+             back <>
+               " The role ei runs in revision 33, and not in revision 32 or revision 34." <>
+               chosen},
+            {off, true, 34,
+             itself <> " The role ei runs in revision 34, and not in revision 32." <> chosen},
+            {none, true, 34, itself <> " The role ei runs in revision 34." <> chosen},
+            {none, true, 33,
+             itself <> " The role ei runs in revision 33, and not in revision 34." <> chosen},
+            # The uninstall leaves no role.
+            {none, false, 34, removed},
+            {on, true, :unread,
+             itself <>
+               " The role ei runs in revision 32. ehosctl could not read each later revision, " <>
+               "and one of them can have stopped it." <> chosen},
+            {off, true, :unread,
+             itself <>
+               " ehosctl could not read each later revision, and one of them can run the role " <>
+               "ei." <> chosen}
+          ] do
+        last = %{
+          revision: 34,
+          status: "pending-upgrade",
+          description: "Preparing upgrade",
+          applied: applied,
+          seal: nil,
+          ei: ei
+        }
+
+        assert Ehosctl.Install.settled(Map.put(installed, :last, last), "acme", []) ==
+                 {:error, :failed,
+                  head <> way_out <> " Then run this command again. ehosctl changed nothing."}
+      end
+    end
+
+    # `kept/4` refuses `--ei` and `--no-ei` then, so neither can be the advice.
+    test "sends an installation with a database of its own to Helm for the role ei" do
+      stub_home("/home/someone")
+
+      installed = %{
+        revision: 32,
+        running: @running,
+        ei: true,
+        own_database: ["governance.database.secretName"],
+        last: %{
+          revision: 34,
+          status: "pending-upgrade",
+          description: "Preparing upgrade",
+          applied: true,
+          seal: nil,
+          ei: 34
+        }
+      }
+
+      assert {:error, :failed, message} = Ehosctl.Install.settled(installed, "acme", [])
+
+      assert [_way_out, after_rollback] = String.split(message, "After the rollback, ")
+
+      assert after_rollback ==
+               "stop the role with Helm, or run it. The page of ehosctl install says how: ehosctl " <>
+                 "cannot change an installation with a database of its own, or a Secret of its own " <>
+                 "for its database. ehosctl changed nothing."
+    end
+
+    # The way out is the deployed revision, also after a later one that stopped the role.
+    test "says that the deployed revision runs the role ei when an uninstall stopped" do
+      stub_home("/home/someone")
+
+      helm =
+        "helm --kubeconfig /home/someone/.ehos/acme/kubeconfig --kube-context ehos-acme -n ehos-system"
+
+      last = %{revision: 33, status: "uninstalling", description: "Deletion in progress"}
+      head = pending("acme", "revision 33 of Helm, is uninstalling (Deletion in progress)", helm)
+      back = "Run `#{helm} rollback ehos 32`, the last deployed revision, to end it."
+
+      runs =
+        " The role ei runs in revision 32. A rollback gives the role the setting of the revision " <>
+          "that it goes to. While the role runs, production data can leave the installation. " <>
+          "After the rollback, give --no-ei to ehosctl install or ehosctl upgrade to stop the " <>
+          "role, or --ei to run it."
+
+      for {ei, said} <- [{true, runs}, {false, ""}, {nil, ""}] do
+        installed = %{revision: 32, running: @running, ei: ei, last: last}
+
+        assert Ehosctl.Install.settled(installed, "acme", []) ==
+                 {:error, :failed,
+                  head <> back <> said <> " Then run this command again. ehosctl changed nothing."}
       end
     end
 
@@ -2437,6 +2574,166 @@ defmodule Ehosctl.InstallTest do
     end
   end
 
+  # The role `ei` stays as the running EHOS has it, since Helm would otherwise stop it.
+  describe "install's role ei" do
+    setup %{github: github} do
+      FakeGitHub.releases(github, "EmpoweredHouse/eh-os", [release("0.52.0"), release("0.51.0")])
+      %{running: %{@running | "version" => "0.52.0"}}
+    end
+
+    test "is given to the platform, and what EHOS runs with is kept, with the names of its Secrets",
+         %{opts: opts, running: running} do
+      {0, _stdout, ""} = ehosctl(~w(install), opts)
+      assert_server(opts, %{installed: running, ei: nil})
+
+      {0, _stdout, ""} = ehosctl(~w(install --ei), opts)
+      assert_server(opts, %{installed: running, ei: true})
+
+      secrets = %{
+        own_secrets: %{
+          "ei.pseudonymKey.existingSecret" => "office-pseudonyms",
+          "ei.cursorKey.existingSecret" => "office-cursors"
+        }
+      }
+
+      runs(Map.merge(%{running: running, ei: true}, secrets))
+
+      {0, _stdout, ""} = ehosctl(~w(install), opts)
+      assert_server(opts, Map.merge(%{installed: running, ei: true}, secrets))
+
+      {0, _stdout, ""} = ehosctl(~w(install --no-ei), opts)
+      assert_server(opts, Map.merge(%{installed: running, ei: false}, secrets))
+    end
+
+    # Helm can have applied the later revision. With the deployed one's setting, a role that a
+    # person stopped would run again, and production data would leave the installation.
+    test "is asked for while a later revision has another setting, or stops the role unread", %{
+      opts: opts,
+      running: running
+    } do
+      last = %{revision: 5, status: "failed", description: "context deadline exceeded"}
+      other = %{failed_ei: 5, failed_version: "0.52.0", last: last}
+      on_4 = %{running: running, revision: 4}
+
+      for {now, why} <- [
+            {on_4 |> Map.merge(other) |> Map.put(:ei, true),
+             "The role runs in revision 4 of Helm, the last deployed one. Revision 5 came later " <>
+               "and stops it, and Helm can have applied that one."},
+            {on_4 |> Map.merge(other) |> Map.put(:ei, false),
+             "The role does not run in revision 4 of Helm, the last deployed one. Revision 5 " <>
+               "came later and runs it, and Helm can have applied that one."},
+            {other,
+             "Helm has no deployed revision of EHOS. The role runs in revision 5, and Helm can " <>
+               "have applied that one."},
+            {Map.merge(on_4, %{ei: true, unchecked: [5], last: %{last | revision: 15}}),
+             "The role runs in revision 4 of Helm, the last deployed one. ehosctl could not read " <>
+               "each later revision, and one of them can have stopped it."}
+          ] do
+        runs(now)
+
+        assert ehosctl(~w(install --yes), opts) ==
+                 {2, "",
+                  """
+                  ehosctl cannot tell if the role ei runs. ehosctl changed nothing.
+                    #{why} While the role runs, production data can leave the installation.
+                  What to do:
+                    Give --no-ei to stop the role, or --ei to run it.
+                  """}
+
+        refute_received {:server, _server}
+
+        for {flag, ei} <- [{"--no-ei", false}, {"--ei", true}] do
+          assert {0, _stdout, "! The last attempt, revision " <> _} =
+                   ehosctl(["install", flag, "--yes"], opts)
+
+          assert_server(opts, %{installed: running, ei: ei, expected_mark: nil})
+        end
+      end
+    end
+
+    test "stays off over a later revision that nobody read", %{opts: opts, running: running} do
+      for off <- [false, nil] do
+        runs(%{running: running, revision: 4, ei: off, unchecked: [5]})
+
+        assert {0, _stdout, ""} = ehosctl(~w(install --yes), opts)
+        assert_server(opts, %{installed: running, ei: off, expected_mark: nil})
+      end
+    end
+
+    test "is not said to be stopped, when the install that stops it fails", %{
+      opts: opts,
+      running: running
+    } do
+      unsure =
+        " ehosctl did not confirm that the role ei stopped. While it runs, production data can " <>
+          "leave the installation."
+
+      # The install lost its Lease after Helm deployed the revision.
+      after_helm = %EhosPlatform.Failure{said: "Another command took over.", applied: true}
+
+      for {now, argv, answer, said} <- [
+            {%{ei: true}, ~w(install --no-ei), "Helm failed.", "Helm failed." <> unsure},
+            # The messages of the platform can end with no full stop.
+            {%{ei: true}, ~w(install --no-ei), "Set GHCR_TOKEN to a new token",
+             "Set GHCR_TOKEN to a new token." <> unsure},
+            {%{ei: false, failed_ei: 5}, ~w(install --no-ei), "Helm failed.",
+             "Helm failed." <> unsure},
+            {%{ei: false, unchecked: [5]}, ~w(install --no-ei --yes), "Helm failed.",
+             "Helm failed." <> unsure},
+            {%{ei: true}, ~w(install), "Helm failed.", "Helm failed."},
+            {%{ei: false}, ~w(install --no-ei), "Helm failed.", "Helm failed."},
+            {%{ei: nil, unchecked: [5]}, ~w(install --yes), "Helm failed.", "Helm failed."},
+            {%{ei: true}, ~w(install --no-ei), after_helm, "Another command took over."}
+          ] do
+        runs(Map.put(now, :running, running))
+        Process.put({Platform, :answer}, {:error, answer})
+
+        assert {1, "", stderr} = ehosctl(argv, opts)
+        assert {now, argv, hd(String.split(stderr, "\n"))} == {now, argv, "ehosctl: " <> said}
+      end
+    end
+
+    test "is refused both ways at once", %{opts: opts} do
+      assert ehosctl(~w(install --ei --no-ei), opts) ==
+               {2, "", "ehosctl: Give --ei or --no-ei, not both.\n"}
+
+      refute_received {:server, _server}
+    end
+
+    test "is refused for an EHOS that has no such role", %{opts: opts} do
+      for flag <- ~w(--ei --no-ei) do
+        assert ehosctl(["install", "--version", "0.51.0", flag], opts) ==
+                 {2, "",
+                  "ehosctl: EHOS 0.51.0 has no role ei, which starts in 0.52.0. Leave out " <>
+                    "#{flag}, or install 0.52.0 or later.\n"}
+      end
+
+      refute_received {:server, _server}
+    end
+
+    test "warns of the pseudonym key once on each machine", %{opts: opts} do
+      Process.put({Platform, :report}, %EhosPlatform.Report{
+        outcome: "EHOS is running at https://ehos.acme.example.",
+        secrets: [
+          %EhosPlatform.Secret{
+            kind: :ei_pseudonym_key,
+            place: "ehos-system/ehos-ei-pseudonym-key"
+          }
+        ]
+      })
+
+      {0, first, ""} = ehosctl(~w(install --installation acme --ei), opts)
+      {0, second, ""} = ehosctl(~w(install --installation acme --ei), opts)
+
+      warning = "! If the pseudonym key is lost after a recipient has read"
+      assert first =~ warning
+      refute second =~ warning
+
+      {:ok, config} = Config.read(opts[:config_dir])
+      assert config.installations["acme"]["warned"] == ["ei_pseudonym_key"]
+    end
+  end
+
   # eh-os D-257: as `upgrade` keeps it.
   test "install keeps the Secret the installation names for the key of second factors",
        %{opts: opts} do
@@ -2814,9 +3111,12 @@ defmodule Ehosctl.InstallTest do
              github_app_owner: nil,
              second_factor_key_secret: nil,
              own_secrets: %{},
+             ei: nil,
              own_database: [],
              warnings: [],
              failed_seal: nil,
+             failed_ei: nil,
+             failed_version: nil,
              removed: nil,
              unchecked: [],
              revision: nil,
@@ -2889,6 +3189,7 @@ defmodule Ehosctl.InstallTest do
         external_under_development: nil,
         second_factor_key_secret: nil,
         own_secrets: %{},
+        ei: nil,
         smtp_password: nil,
         token: "ghp_token",
         username: nil,

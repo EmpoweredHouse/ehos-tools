@@ -73,6 +73,23 @@ defmodule Ehosctl.Failure do
   def added(%__MODULE__{} = failure, more), do: %{failure | said: failure.said <> more}
 
   @doc """
+  `message` with a full stop after what failed, where that has none, so that a sentence can follow:
+  the messages of `EhosPlatform` can end without one.
+
+      iex> Ehosctl.Failure.stopped("`helm` did not answer")
+      "`helm` did not answer."
+
+      iex> Ehosctl.Failure.stopped("It failed.")
+      "It failed."
+  """
+  @spec stopped(message()) :: message()
+  def stopped(message) do
+    if message |> said() |> String.ends_with?([".", "!", "?"]),
+      do: message,
+      else: added(message, ".")
+  end
+
+  @doc """
   `message` with `advice` and `commands` as what to do, in place of what it said to do: a string
   becomes a `t:t/0`.
 

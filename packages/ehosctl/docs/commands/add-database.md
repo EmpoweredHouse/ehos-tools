@@ -92,7 +92,9 @@ works. To change the value later, see
    EHOS that runs is older than 0.30.0, or when the installation lists the name already. It
    also refuses `--channel-binding` when the EHOS that runs is older than 0.43.0.
 3. It reads the release of that version from GitHub. If the image or the chart that runs is not
-   the one that the release names, `ehosctl` refuses, as `ehosctl install` does.
+   the one that the release names, `ehosctl` refuses, as `ehosctl install` does. If a change to
+   the [role `ei`](install.md#run-the-role-ei) failed, this command, `mark-gone` and
+   `remove-database` refuse too. The refusal gives the command that settles it.
 4. It renders the chart of the EHOS that runs, with the new database in the list. If the chart
    refuses the database, `ehosctl` shows why and changes nothing.
 5. It prints what it adds, and each warning. The output never shows the password.

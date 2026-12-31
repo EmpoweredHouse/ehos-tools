@@ -1,7 +1,8 @@
 defmodule Ehosctl.PrivateFile do
   @moduledoc """
   Files only the user can read, in directories only the user can write to: the configuration
-  (T-07) and the sign-ins (T-08).
+  (T-07) and the sign-ins (T-08). And a file only the user can read wherever they asked for it,
+  made before the secret it is for (`create/1`).
   """
 
   import Bitwise
@@ -108,4 +109,20 @@ defmodule Ehosctl.PrivateFile do
   """
   @spec write(Path.t(), iodata()) :: :ok | {:error, File.posix()}
   defdelegate write(file, contents), to: EhosPlatform.PrivateFile
+
+  @doc """
+  Makes `file`, empty and readable only by the user, for a secret that is given one time:
+  `EhosPlatform.PrivateFile.create/1`.
+  """
+  @spec create(Path.t()) ::
+          {:ok, EhosPlatform.PrivateFile.created()} | {:error, :shared | File.posix()}
+  defdelegate create(file), to: EhosPlatform.PrivateFile
+
+  @doc "Writes `contents` to the file that `create/1` made: `EhosPlatform.PrivateFile.fill/2`."
+  @spec fill(EhosPlatform.PrivateFile.created(), iodata()) :: :ok | {:error, File.posix()}
+  defdelegate fill(created, contents), to: EhosPlatform.PrivateFile
+
+  @doc "Removes the file that `create/1` made: `EhosPlatform.PrivateFile.discard/1`."
+  @spec discard(EhosPlatform.PrivateFile.created()) :: :ok | {:error, File.posix()}
+  defdelegate discard(created), to: EhosPlatform.PrivateFile
 end

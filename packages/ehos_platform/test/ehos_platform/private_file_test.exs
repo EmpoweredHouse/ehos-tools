@@ -59,6 +59,118 @@ defmodule EhosPlatform.PrivateFileTest do
     assert PrivateFile.write(Path.join([dir, "gone", "kubeconfig"]), "x") == {:error, :enoent}
   end
 
+  # EmpoweredHouse/ehos_contract#808: a file made before the secret it is for, which is given once.
+  describe "create/1" do
+    # Whatever the umask of who runs the tests.
+    setup %{tmp_dir: dir}, do: File.chmod!(dir, 0o755)
+
+    test "makes an empty file only its owner reads, which fill/2 then writes", %{tmp_dir: dir} do
+      file = Path.join(dir, "key.json")
+
+      {:ok, created} = PrivateFile.create(file)
+      assert {File.read!(file), mode(file), File.ls!(dir)} == {"", 0o600, ["key.json"]}
+
+      assert PrivateFile.fill(created, ["the ", "key"]) == :ok
+      assert {File.read!(file), mode(file), File.ls!(dir)} == {"the key", 0o600, ["key.json"]}
+    end
+
+    # Whoever opened the file before its mode was set would read the secret through it later.
+    test "has the file at its path never while others could open it", %{tmp_dir: dir} do
+      files = for n <- 1..200, do: Path.join(dir, "key-#{n}")
+      watcher = Task.async(fn -> Enum.map(files, &first_mode/1) end)
+      for file <- files, do: {:ok, _created} = PrivateFile.create(file)
+
+      assert watcher |> Task.await(:infinity) |> Enum.uniq() == [0o600]
+    end
+
+    test "makes nothing over what has the name, a link that leads nowhere included",
+         %{tmp_dir: dir} do
+      file = Path.join(dir, "key.json")
+      File.write!(file, "mine")
+      link = Path.join(dir, "link.json")
+      File.ln_s!(Path.join(dir, "nowhere"), link)
+
+      assert PrivateFile.create(file) == {:error, :eexist}
+      assert PrivateFile.create(link) == {:error, :eexist}
+      assert File.read!(file) == "mine"
+      assert dir |> File.ls!() |> Enum.sort() == ["key.json", "link.json"]
+    end
+
+    # They could put a directory of their own in the place of the new one between two steps, and
+    # open the file in it first.
+    test "makes nothing where others can rename what is in the directory", %{tmp_dir: dir} do
+      # The last is sticky, but not root's: its owner can rename what is in it. The program sets it,
+      # since Erlang leaves the sticky bit out.
+      for mode <- ~w(775 757 777 1777) do
+        {"", 0} = System.cmd("chmod", [mode, dir])
+        assert Integer.to_string(Bitwise.band(File.stat!(dir).mode, 0o7777), 8) == mode
+        assert {mode, PrivateFile.create(Path.join(dir, "key.json"))} == {mode, {:error, :shared}}
+        assert File.ls!(dir) == []
+      end
+    end
+
+    # The name can be gone as the file is opened by it, and the open then makes one that others read.
+    # The directory is private, so it is not what is wrong.
+    test "holds no other file than the one it made, and says that this one is gone",
+         %{tmp_dir: dir} do
+      # A round in which no name went in time proves nothing, so another follows it.
+      assert Enum.any?(1..20, fn round ->
+               files = for n <- 1..300, do: Path.join(dir, "key-#{round}-#{n}")
+               remover = Task.async(fn -> Enum.each(files, &remove/1) end)
+
+               filled =
+                 for file <- files,
+                     do: with({:ok, made} <- PrivateFile.create(file), do: fill(made))
+
+               Task.await(remover, :infinity)
+               assert Enum.uniq(filled) -- [:private, {:error, :enoent}] == []
+               {:error, :enoent} in filled
+             end)
+    end
+
+    test "says why when the directory is not there", %{tmp_dir: dir} do
+      assert PrivateFile.create(Path.join(dir, "missing/key.json")) == {:error, :enoent}
+    end
+  end
+
+  describe "fill/2 and discard/1" do
+    setup %{tmp_dir: dir}, do: File.chmod!(dir, 0o755)
+
+    test "leave what took the place of the file", %{tmp_dir: dir} do
+      file = Path.join(dir, "key.json")
+      {:ok, created} = PrivateFile.create(file)
+      File.rm!(file)
+      File.write!(file, "another's")
+
+      assert PrivateFile.fill(created, "the key") == {:error, :enoent}
+      assert PrivateFile.discard(created) == {:error, :enoent}
+      assert File.read!(file) == "another's"
+    end
+
+    test "remove the file, also once it is closed, as after a close that failed", %{tmp_dir: dir} do
+      {:ok, empty} = PrivateFile.create(Path.join(dir, "empty.json"))
+      assert PrivateFile.discard(empty) == :ok
+
+      {:ok, filled} = PrivateFile.create(Path.join(dir, "filled.json"))
+      assert PrivateFile.fill(filled, "the key") == :ok
+      assert PrivateFile.discard(filled) == :ok
+
+      assert File.ls!(dir) == []
+    end
+
+    # The file can hold the whole key then: a caller that says nobody has it says so wrongly.
+    test "say why when the file cannot be removed, or looked at", %{tmp_dir: dir} do
+      on_exit(fn -> File.chmod!(dir, 0o700) end)
+
+      for {name, mode} <- [{"removed.json", 0o500}, {"looked-at.json", 0o600}] do
+        {:ok, created} = PrivateFile.create(Path.join(dir, name))
+        File.chmod!(dir, mode)
+        assert {name, PrivateFile.discard(created)} == {name, {:error, :eacces}}
+        File.chmod!(dir, 0o700)
+      end
+    end
+  end
+
   test "removes what a killed write left, and nothing else", %{tmp_dir: dir} do
     left = Path.join(dir, ".kubeconfig.Zm9vYmFyYmF6.tmp")
     File.mkdir_p!(left)
@@ -142,4 +254,29 @@ defmodule EhosPlatform.PrivateFileTest do
   end
 
   defp mode(path), do: Bitwise.band(File.stat!(path).mode, 0o777)
+
+  # Removes `file` once, as soon as it is there.
+  defp remove(file) do
+    case :file.delete(file, [:raw]) do
+      :ok -> :ok
+      {:error, :enoent} -> remove(file)
+    end
+  end
+
+  # Fills the file, and says if only its owner can read what holds the key, wherever its name is.
+  defp fill({_file, device, _identity} = created) do
+    {:ok, info} = :file.read_file_info(device)
+
+    with :ok <- PrivateFile.fill(created, "the key") do
+      if Bitwise.band(File.Stat.from_record(info).mode, 0o077) == 0, do: :private, else: :readable
+    end
+  end
+
+  # The mode of `file` as soon as it is there.
+  defp first_mode(file) do
+    case :file.read_file_info(file, [:raw]) do
+      {:ok, info} -> Bitwise.band(File.Stat.from_record(info).mode, 0o777)
+      {:error, :enoent} -> first_mode(file)
+    end
+  end
 end

@@ -44,6 +44,8 @@ defmodule EhosPlatform.Secret do
           | :github_app_client_secret
           | :openbao_key
           | :second_factor_key
+          | :ei_pseudonym_key
+          | :ei_key_file
           | :console_tls_key
           | :refresh_token
           | :cached_credentials
@@ -68,6 +70,7 @@ defmodule EhosPlatform.Secret do
   @share "#{@guide}#share-an-installation-with-another-installation-administrator"
   @openbao "#{@guide}#backing-up-and-restoring-openbao"
   @second_factor "#{@guide}#back-up-the-key-of-second-factors"
+  @pseudonym "#{@guide}#back-up-the-pseudonym-key-of-the-role-ei"
   @pull "#{@guide}#a-token-for-the-cluster"
 
   # Each kind: its label, its weight, its keeper, and, where it has them, a sentence of its own
@@ -184,6 +187,25 @@ defmodule EhosPlatform.Secret do
       note:
         "`ehosctl server recovery-kit` writes it in the encrypted file of the recovery kit. Keep it in another place than the copies of the database: a person who has both can make the codes. If you named a Secret of your own for this key, make sure first that EHOS still uses that Secret.",
       guide: @second_factor
+    },
+    # EHOS takes one key, of the first read or one accepted since: another key stops the reads. So
+    # an older key in the recovery kit is never replaced by the one a new server made.
+    ei_pseudonym_key: %{
+      label: "Pseudonym key",
+      weight:
+        "If the pseudonym key is lost after a recipient has read, EHOS refuses every read of every recipient.",
+      keeper: :owner,
+      note:
+        "`ehosctl server recovery-kit` does not write it: copy it by hand. Do not give it to a recipient: a person who has the key and a list of identifiers can tell who is behind each pseudonym. If the recovery kit has another pseudonym key already, keep both. If EHOS then refuses every read, put back the key that EHOS took last. It can also be in the Secret that the role used before.",
+      guide: @pseudonym
+    },
+    ei_key_file: %{
+      label: "Key file",
+      weight:
+        "The key file is a password for the person who connects the recipient: with it, a system reads what production applications export, until its key ends.",
+      keeper: :one_person,
+      note:
+        "Then remove it from this computer. EHOS gives it one time. If you lose it, remove the key and add another one."
     },
     console_tls_key: %{
       label: "Console TLS key",

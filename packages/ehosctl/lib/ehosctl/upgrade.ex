@@ -10,7 +10,8 @@ defmodule Ehosctl.Upgrade do
 
     * refuses a lower version unless `--allow-downgrade`, since migrations do not run backwards;
     * changes nothing for the version that runs, which `install` installs again, and warns
-      once of the key of second factors, and again of a new key that an earlier run could not name;
+      once of the key of second factors and of the pseudonym key of the role `ei`, and again of a
+      new key that an earlier run could not name;
     * asks first when a release on the way changes the governance database (`migrates` in its
       `release.json`, or none said), since EHOS keeps no backup of it (eh-os#249), and before any
       downgrade: the question names `ehosctl server backup`, which makes one; `--yes` answers, and with no answer nothing changes.
@@ -25,7 +26,8 @@ defmodule Ehosctl.Upgrade do
   address than the server's is refused, so `--host` must move it (eh-os D-124). So do the sign-in limits it was installed with (eh-os D-113), unless
   `--sign-in-absolute` or `--sign-in-idle` give others, checked as `install` checks them, whether
   its promotions need a second person (eh-os D-105), unless `--four-eyes` or `--no-four-eyes` say
-  otherwise (ehos-tools#296), and the SMTP server it sends mail through (eh-os D-36), unless the
+  otherwise (ehos-tools#296), whether it runs the role `ei`, unless `--ei` or `--no-ei` say
+  otherwise, and the SMTP server it sends mail through (eh-os D-36), unless the
   `--smtp-*` options, `--mail-from` or `--no-mail` say otherwise. The databases outside the
   installation it lists are kept too (eh-os D-170, T-29), and a move to an EHOS before 0.30.0,
   which has none, is refused while it lists one. A move to an EHOS before 0.43.0, which binds no
@@ -114,6 +116,7 @@ defmodule Ehosctl.Upgrade do
           yes: [long: "--yes", help: "Do not ask for confirmation."]
         ] ++
           Install.four_eyes_flags() ++
+          Install.ei_flags() ++
           Install.mail_flags() ++
           Install.switch_flags() ++
           Install.allowed_domains_flags() ++
@@ -140,7 +143,7 @@ defmodule Ehosctl.Upgrade do
          {:ok, from} <- running(installed, releases, opts),
          :ok <-
            Install.host_kept(parsed.options[:host], installed.host, name, opts, &"give #{&1}"),
-         {:ok, kept} <- Install.kept(parsed, installed, wanted["version"]),
+         {:ok, kept} <- Install.kept(parsed, installed, name, wanted["version"]),
          {:ok, move} <- move(from, wanted, parsed, name),
          # Nothing moves on the version that runs: its answer names the install that would ask.
          :ok <-
@@ -170,8 +173,8 @@ defmodule Ehosctl.Upgrade do
     end
   end
 
-  # The sign-in limits, four eyes, SMTP settings and allowed domains given are named in the
-  # command that installs them, rather than dropped.
+  # The sign-in limits, four eyes, role `ei`, SMTP settings and allowed domains given are named in
+  # the command that installs them, rather than dropped.
   defp upgrade(:none, from, _target, _releases, installed, name, parsed, opts) do
     limits =
       parsed
@@ -179,12 +182,8 @@ defmodule Ehosctl.Upgrade do
       |> Enum.sort()
       |> Enum.map_join(fn {key, value} -> " --sign-in-#{key} #{value}" end)
 
-    four_eyes =
-      case Install.given_four_eyes(parsed) do
-        nil -> ""
-        given -> " " <> Install.four_eyes_argument(given)
-      end
-
+    four_eyes = parsed |> Install.given_four_eyes() |> Install.four_eyes_argument() |> spaced()
+    role = parsed |> Install.given_ei() |> Install.ei_argument() |> spaced()
     mail = Install.mail_arguments(Install.given_mail(parsed))
     mail = if parsed.flags[:no_mail], do: mail <> " --no-mail", else: mail
 
@@ -197,6 +196,7 @@ defmodule Ehosctl.Upgrade do
       for {given, what} <- [
             {limits, "the sign-in limits"},
             {four_eyes, "the four-eyes setting"},
+            {role, "the setting of the role ei"},
             {mail, "the mail settings"},
             {domains, "the allowed domains"},
             {prefixes, "the image prefixes"},
@@ -211,7 +211,9 @@ defmodule Ehosctl.Upgrade do
         do: " --host #{EhosPlatform.Shell.word(parsed.options[:host])}",
         else: ""
 
-    options = host <> limits <> four_eyes <> mail <> domains <> prefixes <> github_app <> uncapped
+    options =
+      Enum.join([host, limits, four_eyes, role, mail, domains, prefixes, github_app, uncapped])
+
     again = "ehosctl install --installation #{name} --version #{from.version}#{options}"
 
     if not_applied != [],
@@ -235,7 +237,7 @@ defmodule Ehosctl.Upgrade do
       outcome: "#{name} runs EHOS #{from.version} already. ehosctl changed nothing.",
       ending: :unchanged,
       # Another machine, or an earlier ehosctl, may have moved it here with no warning.
-      secrets: Install.second_factor_key_untold(name, installed, opts),
+      secrets: Install.keys_untold(name, installed, opts),
       next: [again]
     }
 
@@ -245,6 +247,7 @@ defmodule Ehosctl.Upgrade do
   defp upgrade(move, from, {target, described, wanted}, releases, installed, name, parsed, opts) do
     on_the_way = on_the_way(move, from, wanted, releases)
     read = read(on_the_way, {target, described}, opts)
+    host = parsed.options[:host] || installed.host
 
     # What the move keeps, and the notes on the way, before the question, so it is answered
     # knowing; an empty line sets them apart from the outcome.
@@ -254,10 +257,16 @@ defmodule Ehosctl.Upgrade do
           Ehosctl.Output.lines([
             Ehosctl.Output.fields([
               {heading(move, from, wanted, name),
-               [where(parsed.options[:host] || installed.host)] ++
+               [where(host)] ++
                  signs_in(Keyword.get(opts, :sign_in)) ++
                  approves(Keyword.get(opts, :four_eyes), installed, wanted["version"]) ++
                  [mails(Keyword.get(opts, :mail))] ++
+                 role(
+                   Install.role_can_run?(installed),
+                   Keyword.get(opts, :ei),
+                   wanted["version"],
+                   host
+                 ) ++
                  allows(Keyword.get(opts, :allowed_domains), installed.allowed_domains) ++
                  pulls(
                    parsed,
@@ -284,8 +293,6 @@ defmodule Ehosctl.Upgrade do
     Install.warn_relay(Keyword.get(opts, :mail))
     Install.warn_left_out(installed)
     Install.warn_unbound(installed, wanted["version"])
-
-    host = parsed.options[:host] || installed.host
 
     # eh-os D-222: the app is registered once the move is confirmed, so a move not made leaves
     # no app on GitHub.
@@ -541,9 +548,34 @@ defmodule Ehosctl.Upgrade do
        "the person who deployed or asked for a promotion approves it, without a second person"}
     ]
 
+  # The role `ei`, where it can run now or runs after the move: `then` as the chart of `version` is
+  # given it, nil also for an EHOS that has no such role. One that is on now does not have to run:
+  # the change that turned it on can have failed, or this EHOS can lack the role.
+  defp role(true, true, _version, host),
+    do: [{"Role ei", "runs after the move, at #{role_address(host)}"}]
+
+  defp role(false, true, _version, host), do: [{"Role ei", "starts, at #{role_address(host)}"}]
+
+  defp role(true, false, _version, _host),
+    do: [{"Role ei", "stops: no recipient can read. " <> role_leaves()}]
+
+  defp role(true, nil, version, _host),
+    do: [{"Role ei", "stops: EHOS #{version} has no such role. " <> role_leaves()}]
+
+  defp role(false, _then, _version, _host), do: []
+
+  defp role_address(nil), do: "https://ei.<host of the console>/"
+  defp role_address(host), do: "https://ei.#{host}/"
+
+  defp role_leaves, do: "The recipients, their keys and the pseudonym key stay"
+
   defp and_list([only]), do: only
   defp and_list([first, second]), do: "#{first} and #{second}"
   defp and_list([first | rest]), do: "#{first}, #{and_list(rest)}"
+
+  # A flag as it follows a command, after a space; nothing for one not given.
+  defp spaced(""), do: ""
+  defp spaced(flag), do: " " <> flag
 
   defp domain_arguments(parsed) do
     given =

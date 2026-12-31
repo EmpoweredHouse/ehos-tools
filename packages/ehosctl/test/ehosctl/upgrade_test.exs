@@ -54,6 +54,9 @@ defmodule Ehosctl.UpgradeTest do
                    "Approval   the person who deployed or asked for a promotion approves it, " <>
                    "without a second person\nMail       none: EHOS sends no mail"
 
+  # What a stop of the role `ei` leaves.
+  @role_leaves "The recipients, their keys and the pseudonym key stay"
+
   @installed_trial """
   ✓ EHOS is running at https://ehos.acme.example.org.
 
@@ -84,6 +87,11 @@ defmodule Ehosctl.UpgradeTest do
     def second_factor_key(name, _opts) do
       send(self(), {:second_factor_key, name})
       Process.get({__MODULE__, :second_factor_key})
+    end
+
+    def ei_pseudonym_key(own, _opts) do
+      send(self(), {:ei_pseudonym_key, own})
+      Process.get({__MODULE__, :ei_pseudonym_key})
     end
 
     def server(opts) do
@@ -444,6 +452,39 @@ defmodule Ehosctl.UpgradeTest do
       assert Config.read(opts[:config_dir]) == {:ok, before}
     end
 
+    test "warns of the pseudonym key once on the version that runs, where the role ei runs",
+         %{opts: opts} do
+      key = %EhosPlatform.Secret{kind: :ei_pseudonym_key, place: "ehos-system/office-key"}
+      Process.put({Platform, :ei_pseudonym_key}, key)
+
+      :ok =
+        Config.write(Config.put(%Config{}, "trial", "https://#{@host}"), opts[:config_dir])
+
+      runs(recorded("0.7.0"), %{ei: false})
+      assert ehosctl(~w(upgrade), opts) == {0, already("0.7.0"), ""}
+      refute_received {:ei_pseudonym_key, _name}
+
+      own = %{"ei.pseudonymKey.existingSecret" => "office-key"}
+      runs(recorded("0.7.0"), %{ei: true, own_secrets: own})
+
+      assert ehosctl(~w(upgrade), opts) ==
+               {0,
+                """
+                · trial runs EHOS 0.7.0 already. ehosctl changed nothing.
+                  Pseudonym key   ehos-system/office-key
+
+                ! If the pseudonym key is lost after a recipient has read, EHOS refuses every read of every recipient.
+                  Give it to the recovery kit of the company that owns the installation. Do not keep it in the password manager that the installation administrators share. `ehosctl server recovery-kit` does not write it: copy it by hand. Do not give it to a recipient: a person who has the key and a list of identifiers can tell who is behind each pseudonym. If the recovery kit has another pseudonym key already, keep both. If EHOS then refuses every read, put back the key that EHOS took last. It can also be in the Secret that the role used before.
+                  The installation guide says how: https://github.com/EmpoweredHouse/eh-os/blob/main/docs/INSTALLING.md#back-up-the-pseudonym-key-of-the-role-ei
+
+                Next:
+                  ehosctl install --installation trial --version 0.7.0
+                """, ""}
+
+      assert_received {:ei_pseudonym_key, ^own}
+      assert ehosctl(~w(upgrade), opts) == {0, already("0.7.0"), ""}
+    end
+
     # T-64
     test "compares the keys with the last recovery kit after the move, and on the version that " <>
            "runs, and does not fail",
@@ -801,7 +842,7 @@ defmodule Ehosctl.UpgradeTest do
                 Move EHOS on the server of an installation to another release, through the tunnel to the server. ehosctl shows the release notes first. Needs GHCR_TOKEN only for private packages, and SMTP_PASSWORD for a user of an SMTP server.
 
                 USAGE:
-                    ehosctl upgrade [--allow-downgrade] [--allow-unrecorded] [--yes] [--four-eyes] [--no-four-eyes] [--no-mail] [--switch-traefik] [--no-allowed-domains] [--no-allowed-image-prefixes] [--github-app] [--no-ingress-uncapped] [--installation NAME] [--to V] [--host HOST] [--sign-in-absolute DURATION] [--sign-in-idle DURATION] [--smtp-host HOST] [--smtp-port PORT] [--smtp-username USER] [--mail-from ADDRESS] [--ssh-key PATH] [--allowed-domain DOMAIN] [--allowed-image-prefix PREFIX] [--remove-allowed-image-prefix PREFIX] [--github-app-owner ORG] [--ingress-uncapped ADDRESS]
+                    ehosctl upgrade [--allow-downgrade] [--allow-unrecorded] [--yes] [--four-eyes] [--no-four-eyes] [--ei] [--no-ei] [--no-mail] [--switch-traefik] [--no-allowed-domains] [--no-allowed-image-prefixes] [--github-app] [--no-ingress-uncapped] [--installation NAME] [--to V] [--host HOST] [--sign-in-absolute DURATION] [--sign-in-idle DURATION] [--smtp-host HOST] [--smtp-port PORT] [--smtp-username USER] [--mail-from ADDRESS] [--ssh-key PATH] [--allowed-domain DOMAIN] [--allowed-image-prefix PREFIX] [--remove-allowed-image-prefix PREFIX] [--github-app-owner ORG] [--ingress-uncapped ADDRESS]
 
                 FLAGS:
 
@@ -824,6 +865,16 @@ defmodule Ehosctl.UpgradeTest do
                                                        it as a self-approval. For an
                                                        installation of one person. Later
                                                        upgrades keep it.
+                    --ei                               Run the role ei. A recipient, a system
+                                                       outside the installation, reads through
+                                                       it what production applications export.
+                                                       Make sure first that your data processing
+                                                       agreement covers it. To add a recipient,
+                                                       the installation needs an Enterprise
+                                                       license. Needs EHOS 0.52.0 or later.
+                    --no-ei                            Stop the role ei: no recipient can read.
+                                                       The recipients, their keys and the
+                                                       pseudonym key stay.
                     --no-mail                          Stop the mail of EHOS: EHOS forgets its
                                                        SMTP server. The password stays in the
                                                        cluster.
@@ -1259,6 +1310,163 @@ defmodule Ehosctl.UpgradeTest do
                 """ <> @installed_trial, ""}
 
       assert said() == [{:server, install(opts, "trial", "0.8.0")}]
+    end
+  end
+
+  # The role `ei` stays as the running EHOS has it, since Helm would otherwise stop it.
+  describe "upgrade with the role ei" do
+    setup %{github: github} do
+      FakeGitHub.releases(github, "EmpoweredHouse/eh-os", [
+        release("0.53.0", %{"migrates" => false}),
+        release("0.52.0", %{"migrates" => false}),
+        release("0.51.0", %{"migrates" => false})
+      ])
+
+      :ok
+    end
+
+    test "keeps it and says where it runs, and the flags stop and start it", %{opts: opts} do
+      own = %{"ei.pseudonymKey.existingSecret" => "office-key"}
+      runs(recorded("0.52.0"), %{ei: true, own_secrets: own})
+
+      assert ehosctl(~w(upgrade --yes), opts) ==
+               {0,
+                moved(
+                  "0.52.0",
+                  "0.53.0",
+                  "#{@console_alone}\n" <>
+                    "Role ei   runs after the move, at https://ei.ehos.acme.example.org/"
+                ), ""}
+
+      assert said() == [
+               {:server, install(opts, "trial", "0.53.0", ei: true, own_secrets: own)}
+             ]
+
+      assert ehosctl(~w(upgrade --no-ei --yes), opts) ==
+               {0,
+                moved(
+                  "0.52.0",
+                  "0.53.0",
+                  "#{@console_alone}\nRole ei   stops: no recipient can read. #{@role_leaves}"
+                ), ""}
+
+      assert said() == [
+               {:server, install(opts, "trial", "0.53.0", ei: false, own_secrets: own)}
+             ]
+
+      runs(recorded("0.52.0"), %{ei: false})
+
+      assert ehosctl(~w(upgrade --yes), opts) ==
+               {0, moved("0.52.0", "0.53.0", @console_alone), ""}
+
+      assert said() == [{:server, install(opts, "trial", "0.53.0", ei: false)}]
+
+      assert ehosctl(~w(upgrade --ei --host ehos.other.example.org --yes), opts) ==
+               {0,
+                moved(
+                  "0.52.0",
+                  "0.53.0",
+                  "Console   https://ehos.other.example.org\n" <>
+                    "Mail      none: EHOS sends no mail\n" <>
+                    "Role ei   starts, at https://ei.ehos.other.example.org/"
+                ), ""}
+
+      assert said() == [
+               {:server,
+                install(opts, "trial", "0.53.0", ei: true, host: "ehos.other.example.org")}
+             ]
+    end
+
+    test "sends it to no EHOS without the role, and says that it stops", %{opts: opts} do
+      runs(recorded("0.52.0"), %{ei: true})
+
+      assert ehosctl(~w(upgrade --to 0.51.0 --allow-downgrade --yes), opts) ==
+               {0,
+                """
+                trial runs EHOS 0.52.0. ehosctl moves it down to 0.51.0.
+                #{@console_alone}
+                Role ei   stops: EHOS 0.51.0 has no such role. #{@role_leaves}
+
+                #{note("0.52.0")}
+
+                """ <> @installed_trial, ""}
+
+      assert said() == [{:server, install(opts, "trial", "0.51.0")}]
+    end
+
+    # The deployed revision does not say if it runs: the change that failed can have been applied.
+    test "asks for a flag after a change of it that failed, but for an EHOS without the role", %{
+      opts: opts
+    } do
+      last = %{revision: 5, status: "failed", description: "context deadline exceeded"}
+      warned = "! The last attempt, revision 5 of Helm, failed (context deadline exceeded).\n"
+      failed = %{revision: 4, failed_ei: 5, failed_version: "0.52.0", last: last}
+
+      for deployed <- [true, false] do
+        runs(recorded("0.52.0"), Map.put(failed, :ei, deployed))
+
+        assert {2, "", refusal} = ehosctl(~w(upgrade --yes), opts)
+
+        assert refusal =~
+                 "ehosctl cannot tell if the role ei runs. ehosctl changed nothing.\n"
+
+        assert refusal =~ "\n  Give --no-ei to stop the role, or --ei to run it.\n"
+        assert said() == []
+
+        for {flag, ei, row} <- [
+              {"--no-ei", false, "stops: no recipient can read. #{@role_leaves}"},
+              {"--ei", true, "runs after the move, at https://ei.ehos.acme.example.org/"}
+            ] do
+          assert {0, stdout, ^warned} = ehosctl(["upgrade", flag, "--yes"], opts)
+          assert stdout == moved("0.52.0", "0.53.0", "#{@console_alone}\nRole ei   #{row}")
+          assert said() == [{:server, install(opts, "trial", "0.53.0", ei: ei)}]
+        end
+
+        assert {0, moved, ^warned} =
+                 ehosctl(~w(upgrade --to 0.51.0 --allow-downgrade --yes), opts)
+
+        assert moved =~ "\nRole ei   stops: EHOS 0.51.0 has no such role. #{@role_leaves}\n"
+        assert said() == [{:server, install(opts, "trial", "0.51.0")}]
+      end
+    end
+
+    # An upgrade to the version that runs installs nothing, so its flag would change nothing.
+    test "names the install that settles it after a change of it that failed, on the version that runs",
+         %{opts: opts} do
+      last = %{revision: 5, status: "failed", description: "context deadline exceeded"}
+      runs(recorded("0.53.0"), %{revision: 4, ei: true, failed_ei: 5, last: last})
+
+      assert ehosctl(~w(upgrade --yes), opts) ==
+               {2, "",
+                """
+                ehosctl cannot tell if the role ei runs. ehosctl changed nothing.
+                  The role runs in revision 4 of Helm, the last deployed one. Revision 5 came later and stops it, and Helm can have applied that one. While the role runs, production data can leave the installation.
+                What to do:
+                  An upgrade to the version that runs does not change the role. Stop the role with this command. To run the role, give --ei in place of --no-ei:
+                  ehosctl install --installation trial --version 0.53.0 --no-ei
+                """}
+
+      assert said() == []
+    end
+
+    test "says where it runs without the host, when the cluster does not say it", %{opts: opts} do
+      runs(recorded("0.52.0"), %{ei: true, host: nil})
+
+      assert {0, moved, ""} = ehosctl(~w(upgrade --yes), opts)
+      assert moved =~ "\nRole ei   runs after the move, at https://ei.<host of the console>/\n"
+    end
+
+    test "given to the version that runs, names it in the command that installs it", %{opts: opts} do
+      runs(recorded("0.53.0"))
+
+      assert ehosctl(~w(upgrade --ei --no-four-eyes), opts) ==
+               {0, already("0.53.0", " --no-four-eyes --ei"),
+                not_applied("the four-eyes setting and the setting of the role ei")}
+
+      assert ehosctl(~w(upgrade --no-ei), opts) ==
+               {0, already("0.53.0", " --no-ei"), not_applied("the setting of the role ei")}
+
+      assert said() == []
     end
   end
 
@@ -2223,9 +2431,12 @@ defmodule Ehosctl.UpgradeTest do
              github_app_owner: nil,
              second_factor_key_secret: nil,
              own_secrets: %{},
+             ei: nil,
              own_database: [],
              warnings: [],
              failed_seal: nil,
+             failed_ei: nil,
+             failed_version: nil,
              removed: nil,
              unchecked: [],
              revision: 3,
@@ -2262,6 +2473,7 @@ defmodule Ehosctl.UpgradeTest do
         external_under_development: nil,
         second_factor_key_secret: nil,
         own_secrets: %{},
+        ei: nil,
         smtp_password: nil,
         github_app: nil,
         token: "ghp_token",
