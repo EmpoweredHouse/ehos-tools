@@ -136,6 +136,8 @@ next commands of the person write again, and what holds a credential of this com
 - The files of the tunnel, `tunnel.*`.
 - `backups/`, the copies of the database of EHOS that `ehosctl server backup` wrote. They stay on
   this computer.
+- `recovery-kits/`, the files that `ehosctl server recovery-kit` wrote. They hold the keys of the
+  installation.
 - What a command that stopped can leave: `adopt.tfstate` and `adopt.tfplan`, a plan
   (`*.tfplan`), the lock file of OpenTofu (`.terraform.tfstate.lock.info`), and a directory
   `.<file>.<random>.tmp` of a write that did not finish.
@@ -223,7 +225,8 @@ The command reads the file as a file from another person. It imports nothing whe
 - a path outside the directory of the installation, or a path with a `.` or an empty segment;
 - a link, or a file that is not a regular file;
 - a file that `export` leaves out, in any case of its letters. The lock file of OpenTofu is the
-  exception, as is `backups/`: `import` leaves them out of the copy that it writes;
+  exception, as are `backups/` and `recovery-kits/`: `import` leaves them out of the copy that it
+  writes;
 - `installation.json`, `server.tfvars.json` or `terraform.tfstate` in other letters than `export`
   writes them;
 - a state passphrase with a NUL character, which no state passphrase can have;

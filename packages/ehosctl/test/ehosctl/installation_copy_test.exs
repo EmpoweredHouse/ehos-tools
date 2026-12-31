@@ -108,10 +108,11 @@ defmodule Ehosctl.InstallationCopyTest do
     end
   end
 
-  # An ehosctl that did not know the backups exported them with the folder.
-  test "leaves out the backups of an earlier export, in any case of their letters" do
+  # An ehosctl that did not know the backups or the kits exported them with the folder.
+  test "leaves out the backups and the kits of an earlier export, in any case of their letters" do
     backups = member("office/backups/a.age", "a backup") <> member("office/Backups/b.age", "")
-    files = backups <> member("office/release/backups/x", "x") <> member("office/y", "y")
+    kits = member("office/recovery-kits/a.age", "a kit") <> member("office/Recovery-Kits/b", "")
+    files = backups <> kits <> member("office/release/backups/x", "x") <> member("office/y", "y")
 
     assert InstallationCopy.unpack(copy(files)) ==
              {:ok, @manifest, [{"release/backups/x", "x"}, {"y", "y"}]}
@@ -123,6 +124,21 @@ defmodule Ehosctl.InstallationCopyTest do
 
     many = for n <- 1..1_000, into: "", do: member("office/backups/#{n}.age", "")
     assert InstallationCopy.unpack(copy(many)) == too_many()
+  end
+
+  test "packs a directory without its recovery kits", %{dir: dir} do
+    File.mkdir_p!(Path.join(dir, "recovery-kits"))
+    File.write!(Path.join(dir, "recovery-kits/ehos-office-recovery-kit-2026-12-28.age"), "kit")
+    {:ok, packed} = InstallationCopy.pack(dir, "office", @manifest)
+
+    # The archive itself, since `unpack/1` drops the kits too.
+    assert :erl_tar.table({:binary, :zlib.gunzip(packed)}) ==
+             {:ok,
+              [
+                ~c"ehos-export.json",
+                ~c"office/release/release.json",
+                ~c"office/terraform.tfstate"
+              ]}
   end
 
   test "packs a directory whose backups pass the limits, without them", %{dir: dir} do
@@ -316,13 +332,15 @@ defmodule Ehosctl.InstallationCopyTest do
              ]
     end
 
-    test "leaves out the backups of the installation", %{dir: dir} do
+    test "leaves out the backups and the earlier kits of the installation", %{dir: dir} do
       File.mkdir_p!(Path.join(dir, "backups"))
       File.write!(Path.join(dir, "backups/a.age"), "a backup")
+      File.mkdir_p!(Path.join(dir, "recovery-kits"))
+      File.write!(Path.join(dir, "recovery-kits/an-earlier-kit.age"), "a kit")
       {:ok, packed} = InstallationCopy.pack_kit(dir, "office", kit_manifest(), kit_keys())
 
       assert {:ok, files} = :erl_tar.table({:binary, :zlib.gunzip(packed)})
-      assert Enum.filter(files, &(to_string(&1) =~ "backups")) == []
+      assert Enum.filter(files, &(to_string(&1) =~ ~r/backups|recovery-kits/)) == []
     end
 
     test "is not what export writes", %{dir: dir} do

@@ -4,7 +4,8 @@ defmodule Ehosctl.ServerRecoveryKit do
   one file from which the company that owns it can restore it (T-64). The file holds what
   `ehosctl server export` packs, the state passphrase, and the keys that the cluster uses:
   OpenBao's, and governance's key of second factors. `age` encrypts it with a passphrase that it
-  asks for at the terminal.
+  asks for at the terminal. By default the file is in `~/.ehos/<name>/recovery-kits`, which only its
+  user opens, and not in the current directory, which can be a Git repository.
 
   It runs under `ehosctl server` (`c:Ehosctl.Command.mounted/0`), on the platform plane: it reads the
   keys through the kubeconfig that `ehosctl server tunnel` wrote (`EhosPlatform.RecoveryKey.read/1`),
@@ -19,9 +20,11 @@ defmodule Ehosctl.ServerRecoveryKit do
 
   @behaviour Ehosctl.Command
 
+  alias Ehosctl.Failure
   alias Ehosctl.InstallationCopy
   alias Ehosctl.Output
   alias Ehosctl.PlatformReport
+  alias Ehosctl.PrivateFile
   alias Ehosctl.SealedCopy
   alias EhosPlatform.RecoveryKey
   alias EhosPlatform.Shell
@@ -58,7 +61,8 @@ defmodule Ehosctl.ServerRecoveryKit do
           long: "--output",
           value_name: "PATH",
           help:
-            "The file to write. By default ehos-<NAME>-recovery-kit-<date>.age in this directory."
+            "The file to write. By default ehos-<NAME>-recovery-kit-<date>.age in " <>
+              "~/.ehos/<NAME>/recovery-kits, a folder that only you can open."
         ]
       ],
       flags:
@@ -80,19 +84,25 @@ defmodule Ehosctl.ServerRecoveryKit do
              "ehosctl wrote no recovery kit."
            ),
          {:ok, name} <- Ehosctl.Server.installation(parsed.options[:installation], opts),
+         home = Ehosctl.Server.home(opts),
          {:ok, output} <-
            SealedCopy.output(
-             parsed.options.output,
-             "ehos-#{name}-recovery-kit",
+             expanded(parsed.options.output),
+             Path.join(kits(home, name), "ehos-#{name}-recovery-kit"),
              parsed.flags.force
            ) do
-      home = Ehosctl.Server.home(opts)
-
       Ehosctl.Server.with_lock(home, name, fn ->
         written(name, home, sealed, output, parsed, opts)
       end)
     end
   end
+
+  # The folder of the kits is the installation's, out of a repository that the command can run in,
+  # and out of the copy that the next kit holds (`Ehosctl.InstallationCopy.left_out?/1`).
+  defp kits(home, name), do: Path.join([home, name, InstallationCopy.kits_dir()])
+
+  defp expanded(nil), do: nil
+  defp expanded(path), do: Path.expand(path)
 
   defp written(name, home, sealed, output, parsed, opts) do
     dir = Path.join(home, name)
@@ -108,6 +118,7 @@ defmodule Ehosctl.ServerRecoveryKit do
            ),
          {:ok, keys} <- keys(cluster),
          {:ok, age} <- Ehosctl.Age.executable("encrypt the file"),
+         :ok <- folder(parsed.options.output, Path.dirname(output)),
          # A kit does not take the state from the folder that owns it.
          manifest = SealedCopy.manifest(dir, name, passphrase, false),
          {:ok, packed} <- packed(dir, name, manifest, keys),
@@ -130,6 +141,28 @@ defmodule Ehosctl.ServerRecoveryKit do
        })}
     end
   end
+
+  # The folder that `--output` names is the person's, as it is.
+  defp folder(nil, dir) do
+    case PrivateFile.make_dir(dir, private: true) do
+      :ok ->
+        :ok
+
+      {:error, :shared} ->
+        {:error, :failed,
+         Failure.new("ehosctl wrote no recovery kit.",
+           reason: "Other users of this computer can open #{dir}.",
+           advice: "Make the folder yours alone, with mode 0700, then run the command again."
+         )}
+
+      {:error, reason} ->
+        {:error, :failed,
+         "ehosctl cannot make #{dir}: #{:file.format_error(reason)}. ehosctl wrote no recovery " <>
+           "kit."}
+    end
+  end
+
+  defp folder(_given, _dir), do: :ok
 
   # What `EhosPlatform.RecoveryKey` takes to reach the cluster, as `ehosctl server invite` does.
   defp cluster(name, home, opts),

@@ -1816,6 +1816,40 @@ defmodule Ehosctl.ServerTest do
                 """, ""}
     end
 
+    test "down says to move the recovery kits and the backups before the folder is removed",
+         %{github: github, opts: opts, home: home, tmp_dir: dir} do
+      made(home, "acme")
+      write_state(home, "acme")
+      mock_no_question()
+      serve_releases(github, [release("0.5.0", modules(dir))])
+
+      for {folder, file} <- [
+            {"backups", "ehos-acme-0.48.0-20261226T100000Z.age"},
+            {"recovery-kits", "ehos-acme-recovery-kit-2026-12-28.age"}
+          ] do
+        File.mkdir_p!(Path.join([home, "acme", folder]))
+        File.write!(Path.join([home, "acme", folder, file]), "")
+      end
+
+      kept = {"The folder stays on this computer.", "To remove it: rm -r acme"}
+      answer_platform(:down, {:ok, %EhosPlatform.Report{outcome: "Removed.", warnings: [kept]}})
+
+      assert ehosctl(~w(server down --installation acme --yes), opts) ==
+               {0,
+                """
+                ✓ Removed.
+
+                ! If you remove the folder of the installation, you remove the backups of the database of EHOS in #{Path.join([home, "acme", "backups"])} with it.
+                  Move them to another place first. Keep the state passphrase, or the private key of --to, as long as you keep them.
+
+                ! If you remove the folder of the installation, you remove the recovery kits in #{Path.join([home, "acme", "recovery-kits"])} with it.
+                  Move them to another place first. Keep a kit as long as you keep a snapshot of OpenBao or a backup of the database from before the next kit.
+
+                ! The folder stays on this computer.
+                  To remove it: rm -r acme
+                """, ""}
+    end
+
     test "down says that the keychain keeps the state passphrase, and how to remove it with " <>
            "the folder",
          %{github: github, opts: opts, home: home, tmp_dir: dir} do
@@ -1870,6 +1904,21 @@ defmodule Ehosctl.ServerTest do
       stub_env(%{})
       mock_kept_passphrase("acme")
       assert ehosctl(command, Keyword.delete(opts, :passphrase)) == no_state
+
+      # The folder can hold kits, which removing it would remove.
+      kits = Path.join([home, "acme", "recovery-kits"])
+      File.mkdir_p!(kits)
+      File.write!(Path.join(kits, "ehos-acme-recovery-kit-2026-12-28.age"), "")
+      {1, "", said} = no_state
+
+      assert ehosctl(command, opts) ==
+               {1, "",
+                String.replace(
+                  said,
+                  "this installation, remove the folder.",
+                  "this installation, move the recovery kits in #{kits} to another place, then " <>
+                    "remove the folder."
+                )}
 
       # The file of 0 bytes that an apply which was killed leaves.
       File.write!(Path.join([home, "acme", "terraform.tfstate"]), "")
