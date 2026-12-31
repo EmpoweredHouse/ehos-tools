@@ -189,8 +189,8 @@ send it on their go. A `lesson` is always shown first, whatever `AGENTS.md` says
 section, covers issues and comments about the platform's code in the three repositories above,
 never a `lesson` and never a defect that may be a security one. A run with no user sends nothing,
 whatever `AGENTS.md` says, and puts the drafts in its report. Where that report is public, such as a
-CI log, and a draft is about a possible security defect, it says only that a run with the user is
-needed, and not why. Anything else that leaves the machine (a comment on someone's pull request, a
+CI log, it leaves out a draft about a possible security defect, and says that a run with the user is
+needed, but not why. Anything else that leaves the machine (a comment on someone's pull request, a
 post, an issue elsewhere) is always asked first.
 
 Each issue follows the repositories' style, in English:

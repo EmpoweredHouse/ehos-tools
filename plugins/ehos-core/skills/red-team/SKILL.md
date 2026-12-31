@@ -145,7 +145,7 @@ it is settled there, not here. Each other finding ends in exactly one outcome, w
 | Outcome | When | What follows |
 | --- | --- | --- |
 | **Changes the plan** | The defect is real, or unverified, and the change is worth it. | The plan or the record changes, on the user's go. The report says what changed. |
-| **Risk accepted and recorded** | The defect is real, or unverified, and the user decides to keep the choice. | A line "Risk accepted: …, because …" under the decision it belongs to, where the plan records its decisions (the table's row, or the decision's comment on the issue); in a record, a "Bad, because …" in its Consequences. |
+| **Risk accepted and recorded** | The defect is real, or unverified, and the user decides to keep the choice. | A line "Risk accepted: …, because …" under the decision it belongs to, where the plan records its decisions (the table's row, or the decision's comment on the issue); in a record, a "Bad, because …" in its Consequences. If the risk may be a security defect, first ask the user whether it may be public, as the section below says. |
 | **Dropped with proof** | The check or Blue's proof shows the claim is false or answered. | The report cites the proof: the file and line, the command and its output, the record. |
 
 You propose the outcome. Only the user accepts a risk or approves a change to the plan: present
@@ -183,6 +183,9 @@ keeps the report in the conversation. It holds:
 
 5. What ran: subagents or one session, the number of rounds, and each check with its command.
 
+A report with no finding to list, for whatever reason, says what was attacked and what ran. It has
+no scorecard, and no sentence about findings.
+
 The plan's "Red team" section, or a line in the record's "More information", links the report,
 or holds it where the plan has no place to link to.
 
@@ -194,7 +197,7 @@ plan and its issue, the report and its scorecard, a decision record, a commit me
 request. A private repository is not a public place.
 
 **A weakness of the design alone** is settled at step 5 as any other finding, since nobody runs it.
-A finding is one only when all of these are true:
+A finding is such a weakness only when all of these are true:
 
 - No default branch, release or deployed system has the weakness. Search the default branch, and
   any code or pattern that the design copies or builds on, for the same cause. A record can also
@@ -204,8 +207,8 @@ A finding is one only when all of these are true:
 - The plan does not keep the weakness. If the user accepts it as a risk, the code ships with it, so
   tell them that. Write the line in a public place only if they say that the weakness may be
   public, as a limit that the documentation states. Otherwise it is kept private. Draft its private
-  report now, and tell the user that whoever builds and merges the change must know of it, since the
-  plan does not say it.
+  report now, to send once the code exists, and tell the user that whoever builds and merges the
+  change must know of it, since the plan does not say it.
 
 **A defect that only an unmerged change has** is fixed in that change, and told as any other finding
 once the fix is pushed. First search the default branch, and the repository the code was copied
@@ -213,8 +216,10 @@ from, for the same cause: a defect that is there too is kept private. So is one 
 leaves unfixed. A credential that was pushed is fixed only once it is revoked: tell the user at
 once.
 
-**A known limit** that a public page, a record or a published advisory already states can be told
-as any other finding, in no more detail than that text, once the user confirms it.
+**A known limit** can be told as any other finding, in no more detail than the public text that
+states it, once the user confirms it. That text is the owner's documentation or decision record,
+which accepts the limit on purpose, or a published advisory. An issue, a comment, a pull request or
+a plan that shows a defect is not such a text.
 
 **Every other one is kept private**: a possible security defect of a default branch, a release or a
 deployed system, in this repository or another. Whether a defect is a security one, or belongs only
@@ -234,23 +239,25 @@ For a finding kept private:
    So it holds no credential, personal data, configuration or log line, and nothing of a private
    repository: not its name, code, paths or data. A report from eh-os to another repository follows
    eh-os's `CONTRIBUTING.md`, "What leaves eh-os", too.
-3. **Until its fix is released, write it in no public place.** For a defect of a dependency, that
-   is the release of this repository that has the fix. Leave the finding out of the report, the
-   scorecard, the list of what ran, and every line of the plan or the record. Number the other
-   findings without a gap, and name only the changes that a listed finding made. Do not write that
-   a finding was left out, and do not write "no findings" or a count that is then false. If no
-   other finding stays, the report says what was attacked and what ran, with no scorecard.
+3. **Until its fix is released, write it in no public place.** A defect of a dependency stays
+   private until its owner has released the fix, and this repository has released with it. Leave
+   the finding out of the report, the scorecard, the list of what ran, and every line of the plan
+   or the record. Number the other findings without a gap, and name only the changes that a listed
+   finding made. Do not write that a finding was left out, and do not write "no findings" or a
+   count that is then false.
 4. **Keep its fix out of the plan.** A public phase or commit that fixes the defect shows it too.
    The fix is made where the private report is handled, such as the private fork of its advisory.
-5. **Do not build on it.** If the plan copies, worsens or depends on the defect, the user chooses:
-   take that part out of the plan, or wait until the fix is released. Do not say in public why.
+5. **Do not build on a defect that exists.** If the plan copies, worsens or depends on it, the user
+   chooses: take that part out of the plan, or wait until the fix is released. Do not say in public
+   why.
 
 The plan of a private repository can name a defect of that repository, which is settled at step 5.
-Of a defect of another repository, that plan names only the class and the private report. Code
-that the template wrote is ehos-tools' to fix too: report it there.
+Of a defect of another repository, that plan names only the class and the private report. Code that
+the template wrote is ehos-tools' to fix too: report the defect there privately, as item 2 says.
 
 A run with no user sends nothing, and puts the draft in its report to whoever started it. Where that
-report is public, such as a CI log, it says only that a run with the user is needed, and not why.
+report is public, such as a CI log, it leaves the finding out, and says that a run with the user is
+needed, but not why.
 
 ## Rules
 
