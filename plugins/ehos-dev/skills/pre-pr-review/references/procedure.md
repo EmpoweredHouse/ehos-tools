@@ -64,8 +64,9 @@ The skill that sent you here fills in two things:
      whatever fails then proves nothing. Check the mutated file's diff, or mutate with a tool that
      does not interpolate.
    - **no change needed**: the finding is wrong. Write down why in one sentence.
-   - **skipped**: real but out of scope, or of low weight. File it as the part's "A finding
-     skipped" says, and say so in the pull request, with why.
+   - **skipped**: real but out of scope, or of low weight, and not a security defect that only this
+     change has. File it as the part's "A finding skipped" says, and say so in the pull request,
+     with why.
 
    Follow the part's "Before a fix" first, where it asks something. Where the session has the
    ReportFindings tool, report the outcomes with it (`fixed` / `no_change_needed` / `skipped`);
@@ -73,7 +74,7 @@ The skill that sent you here fills in two things:
 7. **Review the fixes the same way.** A fix is a change like any other: the commits that fix
    findings go through both reviews before the pull request is opened. **Two rounds are the
    most:** what the second finds beyond a defect in those fixes is skipped and filed, except a
-   security defect that this change has, which is fixed all the same.
+   security defect that only this change has, which is fixed all the same.
 8. **Pass "The checks"**, checking each command's own exit code, never `tail`'s:
    `out=$(<command> 2>&1); rc=$?; echo "$out" | tail -30; echo $rc`.
 9. **Verify for real** what the tests cannot see, as "Verifying for real" says. Note what you ran
@@ -85,7 +86,8 @@ The skill that sent you here fills in two things:
     alone, stop after step 10 and ask. Its section on testing says what you ran; its Review section names the skills
     each review invoked, and lists what each of the two reviews found and what became of each
     finding, or says the change is documentation alone. The skill also puts that list on the
-    issue, where the work runs through one. A finding kept private is in neither.
+    issue, where the work runs through one. In a public repository, a finding kept private is in
+    neither.
 
 ## A finding that may be a security defect
 
@@ -93,14 +95,21 @@ A public place shows an unfixed vulnerability to everyone before a user can take
 section holds also where the repository's part does not say it, and for a finding of any step, a
 check of documentation, a review comment and a weakness listed outside the change included.
 
-**A defect that only this change has**, never merged, is always fixed in this change, never skipped
-and never left for later. While it is not fixed, do not open the pull request; if it is open,
-tell the user that it must not merge. Say nothing of the defect in public before the fix is
-pushed. Then report it as any other finding, since nobody runs it. First search the base branch for
-the same cause: a defect copied from there is there too, and is kept private.
+**A defect that only this change has**, on no default branch and in no release, is fixed in this
+change, whatever its weight; only the user can decide otherwise. In a stacked change, one that the
+unmerged parent has is fixed in the parent. Say nothing of the defect in public before the fix is
+pushed. Then report it as any other finding, since nobody runs it. First search the default branch,
+and the repository the code was copied from, for the same cause: a defect that is there too is kept
+private. A credential that was pushed is fixed only once it is revoked: tell the user at once.
 
-**Every other one is kept private**: a defect of the base branch or of a release, also when this
+**Every other one is kept private**: a defect of the default branch or of a release, also when this
 change could fix it, and a defect of another repository.
+
+**No change goes out with a security defect.** While this change has one that is not fixed, copies
+or worsens one that is kept private, or has one in doubt, do not open the pull request. If it is
+open, tell the user that it must not merge. For a copied or worsened one, the user chooses: take
+that part out of the change, or wait until the private fix is released and is in this change. Do
+not say in public why.
 
 Whether a defect is a security one, or is only this change's, is not the assistant's call alone: in
 doubt, ask the user, and keep it private until they answer.
@@ -127,8 +136,9 @@ For a finding kept private:
 4. **Tell the user** what was kept private and where it went.
 
 A private repository is not a public place (`gh repo view --json visibility` says which it is). A
-defect of its own is settled at step 6, as its part says. Where it meets a defect of another
-repository, its pull request may name the class of the defect and the report.
+defect of its own that its default branch already has is settled at step 6, as its part says. Where
+it meets a defect of another repository, its pull request may name the class of the defect and the
+report.
 
 ## After the pull request is open
 
