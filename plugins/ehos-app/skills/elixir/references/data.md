@@ -218,6 +218,10 @@ A build that is stopped or refused leaves its index behind, often an invalid one
 and the next run stops on its name. So `up` drops it first. `create_if_not_exists` would keep the
 invalid one, and record the migration as done.
 
+**Look first for an index on the same columns**, in the earlier migrations. Ecto names an index by
+its table and columns alone, so a unique one has the same name: `up` would drop it, and the new one
+lets duplicates in. Where there is one, the query can use it, and this migration is not needed.
+
 Ecto's lock keeps two instances from running one migration at once: without it, let one run it.
 A repo with `migration_lock: :pg_advisory_lock` keeps its lock, and needs the first attribute alone.
 
