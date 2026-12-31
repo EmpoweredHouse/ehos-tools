@@ -214,7 +214,9 @@ In bash and sh, a script that a non-interactive shell starts in the background i
 Its trap for SIGINT then has no effect. Stop such a script with SIGTERM.
 
 The shell sees the stop at once, before the cleanup. `ehosctl` cleans up about 1 second later, or
-later if EHOS answers slowly. To know that the data session ended, run `ehosctl db sessions --mine`.
+later if EHOS answers slowly. After a stop that comes after the values, run
+`ehosctl db sessions --mine` to know that the data session ended. After a stop while `ehosctl`
+starts, a list with no data session does not show that none opens later.
 
 If the stop comes before `ehosctl` printed the values, it prints none. A second SIGTERM does not
 interrupt the cleanup. If EHOS does not answer, the data session stays open until it expires, and
