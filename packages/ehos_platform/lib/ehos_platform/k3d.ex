@@ -493,11 +493,16 @@ defmodule EhosPlatform.K3d do
          holders = address_holders(cluster, opts),
          :ok <- no_other_holder(cluster, holders),
          :ok <- own_containers_off(runner, holders, progress(opts)),
-         :ok <- first_started(cluster, runner, holders),
          since = clock.utc_now(),
+         :ok <- first_started(cluster, runner, holders),
          started = k3d(cluster, runner, ["cluster", "start", cluster.name]),
          :ok <-
-           api_ready(cluster, {runner, clock}, %{started: started, since: since}, @api_attempts),
+           api_ready(
+             cluster,
+             {runner, clock},
+             %{started: started, since: since, docker: true},
+             @api_attempts
+           ),
          :ok <- running(cluster, runner, started),
          {:ok, node} <- node_addresses(cluster, runner),
          {:ok, api} <- settled(cluster, runner, clock, node, @api_attempts),
@@ -657,24 +662,35 @@ defmodule EhosPlatform.K3d do
     api_ready(cluster, tools, run, attempts - 1)
   end
 
+  # A Docker that did not answer is not asked again in this start, so that its bound is not
+  # added to each attempt's wait.
+  defp waited(cluster, {_runner, clock} = tools, run, attempts, :no_answer) do
+    :ok = clock.sleep(@api_wait)
+    api_ready(cluster, tools, %{run | docker: false}, attempts - 1)
+  end
+
   defp waited(cluster, {runner, _clock}, run, _attempts, stopped),
     do: {:error, stopped_failure(cluster, runner, run, stopped)}
 
   # Docker answers within this, or the wait goes on as if no container had stopped.
   @docker_timeout 10_000
 
+  # How far Docker's clock may be behind this computer's, as a virtual machine's can be after the
+  # computer slept. A container that k3d never reached last started minutes before.
+  @clock_skew 30
+
   # Each container of the cluster that exited after this start began, with its exit status: one
   # that k3d never reached, as when it failed on the node, exited before, and its log is an old
-  # run's. Docker's clock is this computer's, or its virtual machine's, so a second's skew is
-  # allowed. Docker's warnings share the output, so only its answers count.
+  # run's. Docker's warnings share the output, so only its answers count.
   defp stopped_by_start(%Cluster{restart: false} = cluster, runner, %{
          started: {output, status},
-         since: since
+         since: since,
+         docker: true
        })
        when is_binary(output) and status != 0 do
     format = "{{.Name}} {{.State.Status}} {{.State.ExitCode}} {{.State.StartedAt}}"
     containers = Cluster.containers(cluster)
-    from = DateTime.add(since, -1, :second)
+    from = DateTime.add(since, -@clock_skew, :second)
 
     case runner.run_bounded(
            "docker",
@@ -690,7 +706,7 @@ defmodule EhosPlatform.K3d do
             do: {name, code}
 
       _no_answer ->
-        []
+        :no_answer
     end
   end
 
@@ -699,7 +715,8 @@ defmodule EhosPlatform.K3d do
   # A container that stopped while k3d started it says why in its own log since then, as k3d's
   # load balancer does when nginx does not start.
   defp stopped_failure(cluster, runner, %{started: {k3d_output, _status}, since: since}, stopped) do
-    logs_since = since |> DateTime.add(-1, :second) |> DateTime.to_unix() |> Integer.to_string()
+    logs_since =
+      since |> DateTime.add(-@clock_skew, :second) |> DateTime.to_unix() |> Integer.to_string()
 
     logs =
       for {name, _code} <- stopped,

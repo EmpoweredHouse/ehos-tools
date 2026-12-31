@@ -885,6 +885,58 @@ defmodule EhosPlatform.K3dTest do
                )
     end
 
+    test "counts a container that started up to 30 seconds before the start began, for Docker's clock",
+         %{local: local} do
+      stub(ClockMock, :sleep, fn 2_000 -> :ok end)
+
+      mock_docker(
+        clusters: [%{name: "ehos-local"}],
+        started: {"FATA failed\n", 1},
+        ready: [{"refused\n", 1}],
+        exited: [{"k3d-ehos-local-serverlb", 1, "2026-12-31T01:32:43Z"}]
+      )
+
+      assert {:error,
+              %EhosPlatform.Failure{said: "k3d could not start the cluster ehos-local: " <> _}} =
+               K3d.start(local,
+                 runner: CommandRunnerMock,
+                 loopback: LoopbackMock,
+                 clock: ClockMock
+               )
+
+      mock_docker(
+        clusters: [%{name: "ehos-local"}],
+        started: {"FATA failed\n", 1},
+        ready: [{"refused\n", 1}],
+        exited: [{"k3d-ehos-local-serverlb", 1, "2026-12-31T01:32:41Z"}]
+      )
+
+      assert K3d.start(local, runner: CommandRunnerMock, loopback: LoopbackMock, clock: ClockMock) ==
+               {:error,
+                "k3d could not start every container of the cluster ehos-local. k3d said:\n" <>
+                  "FATA failed\n"}
+    end
+
+    test "asks Docker no more in this start once it did not answer", %{local: local} do
+      stub(ClockMock, :sleep, fn 2_000 -> :ok end)
+
+      mock_docker(
+        clusters: [%{name: "ehos-local"}],
+        started: {"FATA failed\n", 1},
+        ready: List.duplicate({"refused\n", 1}, 90),
+        exited: [{"k3d-ehos-local-serverlb", 1}]
+      )
+
+      expect(CommandRunnerMock, :run_bounded, fn "docker", ["inspect" | _], 10_000 ->
+        {:error, :timeout}
+      end)
+
+      assert K3d.start(local, runner: CommandRunnerMock, loopback: LoopbackMock, clock: ClockMock) ==
+               {:error,
+                "The API server of ehos-local did not answer after 90 attempts. k3d said:\n" <>
+                  "FATA failed\n"}
+    end
+
     test "refuses a start k3d failed while a container of the cluster stays stopped", %{
       local: local
     } do
@@ -1328,14 +1380,15 @@ defmodule EhosPlatform.K3dTest do
          _env,
          state
        ) do
-    exited = Map.new(Keyword.get(state.opts, :exited, []))
+    exited = Map.new(Keyword.get(state.opts, :exited, []), &exited_at/1)
     stopped = Keyword.get(state.opts, :stopped, [])
 
     states =
       for container <- containers do
         cond do
           Map.has_key?(exited, container) ->
-            "/#{container} exited #{exited[container]} 2026-12-31T01:33:16.281106568Z\n"
+            {code, started_at} = exited[container]
+            "/#{container} exited #{code} #{started_at}\n"
 
           container in stopped ->
             "/#{container} exited 0 2026-12-31T01:20:02.5Z\n"
@@ -1348,9 +1401,9 @@ defmodule EhosPlatform.K3dTest do
     {{"WARNING: a line Docker prints\n" <> Enum.join(states), 0}, state}
   end
 
-  # A container's log since a second before the start began, which `:logs` gives; none for the
+  # A container's log since 30 seconds before the start began, which `:logs` gives; none for the
   # others.
-  defp fake("docker", ["logs", "--since", "1798680791", "--tail", "20", container], _env, state),
+  defp fake("docker", ["logs", "--since", "1798680762", "--tail", "20", container], _env, state),
     do: {{Map.get(Keyword.get(state.opts, :logs, %{}), container, ""), 0}, state}
 
   # The node's fixed address, none unless a test gives one.
@@ -1486,4 +1539,8 @@ defmodule EhosPlatform.K3dTest do
         }
       ])
   end
+
+  # A container in `:exited` started 4 seconds after the start began, unless it names a time.
+  defp exited_at({container, code}), do: {container, {code, "2026-12-31T01:33:16.281106568Z"}}
+  defp exited_at({container, code, started_at}), do: {container, {code, started_at}}
 end
