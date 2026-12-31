@@ -135,7 +135,8 @@ record's "More information" links it. This repository's part of a retro is as fo
 
   An assistant does not decide alone that a defect is not a security one: in doubt, it asks the
   user. Until the fix is released, no file, commit, issue or pull request description here names
-  the defect. The fix is made in the private fork of its advisory.
+  the defect. The fix is made in the private fork of its advisory. A defect that only an unmerged
+  change had is fixed in that change, and its pull request can name it once the fix is pushed.
 
 ## Code
 
@@ -494,7 +495,8 @@ added. Otherwise its description has the line `No changelog (ehos_app): <why>`.
   reviews, one for correctness and one for security and performance, and what they find is fixed,
   answered or filed as a `follow-up` issue (the `ehos-dev:pre-pr-review` skill, with this
   repository's part in `.claude/review.md`). The pull request
-  lists the findings and what became of each. `mix review record`, in `packages/review`, marks the
+  lists the findings and what became of each, except one that may be a security defect and that
+  the skill's procedure keeps private. `mix review record`, in `packages/review`, marks the
   reviewed commit; a Claude Code hook (`.claude/settings.json`) refuses `gh pr create` from a
   commit without the mark, and any new commit needs a new review. The description's `## Review`
   section (the pull request template has it) says what the reviews found, or that the change is
