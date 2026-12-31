@@ -3,11 +3,12 @@ defmodule Ehosctl.Local.Up do
   `ehosctl local up`: starts a released EHOS on this computer (eh-os D-268).
 
   Before it changes anything, it checks Docker (`Ehosctl.Local.Docker`), that the name `local` is
-  free for it, that mise is there, the release (`Ehosctl.Local.Release`) and that ports 443 and
-  5111 are free; it warns where Docker has less memory, CPUs or disk than EHOS needs. Then it lists
-  what it adds to the computer and asks once; `--yes` answers. After a yes, it installs k3d,
-  kubectl and Helm with mise (`Ehosctl.Local.Tools`), makes the cluster `ehos-local`, and installs
-  the release (`Ehosctl.Local.Installing`).
+  free for it, that mise is there, the release (`Ehosctl.Local.Release`), that ports 443 and
+  5111 are free, and that no other Docker network holds a part of the cluster's subnet
+  (`Ehosctl.Local.subnet_free/1`); it warns where Docker has less memory, CPUs or disk than EHOS
+  needs. Then it lists what it adds to the computer and asks once; `--yes` answers. After a yes,
+  it installs k3d, kubectl and Helm with mise (`Ehosctl.Local.Tools`), makes the cluster
+  `ehos-local`, and installs the release (`Ehosctl.Local.Installing`).
 
   On a cluster that exists, it does what `ehosctl local start` does and keeps the release that
   runs. Where no release was ever deployed, as after a first run that stopped halfway, it installs
@@ -98,6 +99,7 @@ defmodule Ehosctl.Local.Up do
   defp up(parsed, :absent, {docker, mise, email}, opts) do
     with {:ok, wanted} <- Release.find(parsed.options[:version], opts),
          :ok <- Local.ports_free(opts),
+         :ok <- Local.subnet_free(opts),
          :ok <- warn_room(docker, opts),
          missing = Tools.missing(mise),
          :ok <- consent(adds(missing, wanted, opts), parsed),

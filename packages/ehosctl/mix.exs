@@ -245,6 +245,7 @@ defmodule Ehosctl.MixProject do
           Ehosctl.Local.Group,
           Ehosctl.Local.Up,
           Ehosctl.Local.Invite,
+          Ehosctl.SignInLink,
           Ehosctl.Local.Setup,
           Ehosctl.Local.Push,
           Ehosctl.Local.Status,
