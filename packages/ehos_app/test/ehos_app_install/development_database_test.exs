@@ -122,6 +122,12 @@ defmodule Mix.Tasks.EhosApp.InstallTest.DevelopmentDatabase do
 
       assert lines_with(content(igniter, "config/test.exs"), "database:") == []
 
+      # What phx.new says there of the variable says now where the name is.
+      assert lines_with(content(igniter, "config/test.exs"), "MIX_TEST_PARTITION") ==
+               [
+                 "# Its name is in config/runtime.exs, by the MIX_TEST_PARTITION environment variable:"
+               ]
+
       assert test_repo(igniter, dir, nil) == {nil, "test_test"}
       assert test_repo(igniter, dir, "3") == {nil, "test_test3"}
 
@@ -145,17 +151,24 @@ defmodule Mix.Tasks.EhosApp.InstallTest.DevelopmentDatabase do
       assert lines_with(content(igniter, "config/runtime.exs"), "MIX_TEST_PARTITION") == []
     end
 
-    test "stays where a new project names it another way" do
-      igniter =
-        phx_test_project()
-        |> with_phoenix_repo()
-        |> edit_file("config/test.exs", &String.replace(&1, "test_test\#{", "mine\#{"))
-        |> install_again()
+    test "stays where a new project names it another way, or says another thing of it" do
+      for {phoenix, own} <- [
+            {"test_test\#{", "mine\#{"},
+            {"# to provide built-in test partitioning in CI environment.",
+             "# to split the suite."}
+          ] do
+        igniter =
+          phx_test_project()
+          |> with_phoenix_repo()
+          |> edit_file("config/test.exs", &String.replace(&1, phoenix, own))
 
-      assert lines_with(content(igniter, "config/test.exs"), "MIX_TEST_PARTITION\")") ==
-               [~S|  database: "mine#{System.get_env("MIX_TEST_PARTITION")}",|]
+        before = lines_with(content(igniter, "config/test.exs"), "MIX_TEST_PARTITION")
+        igniter = install_again(igniter)
 
-      assert lines_with(content(igniter, "config/runtime.exs"), "MIX_TEST_PARTITION") == []
+        assert length(before) == 2
+        assert lines_with(content(igniter, "config/test.exs"), "MIX_TEST_PARTITION") == before
+        assert lines_with(content(igniter, "config/runtime.exs"), "MIX_TEST_PARTITION") == []
+      end
     end
   end
 

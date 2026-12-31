@@ -752,8 +752,9 @@ if Code.ensure_loaded?(Igniter) do
     defp test_database(igniter, app, repo, true = _fresh?) do
       name = ~s|"#{app}_test\#{System.get_env("MIX_TEST_PARTITION")}"|
       line = "  database: #{name},\n"
+      test = file_content(igniter, "config/test.exs")
 
-      if file_content(igniter, "config/test.exs") =~ line and
+      if test =~ line and test =~ @partition_comment and
            file_content(igniter, "config/runtime.exs") =~ @runtime_prod do
         igniter
         |> replace_text("config/test.exs", line, "")
