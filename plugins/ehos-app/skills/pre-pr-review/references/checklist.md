@@ -125,7 +125,8 @@ a contract's part too.
       Oban worker calls its collaborators through their `current()`.
 - [ ] Rule 2, mocks *(tools)*: a test replaces a behaviour with a Hammox mock.
 - [ ] Rule 2, configuration: no test swaps an implementation with `Application.put_env/3` or
-      `System.put_env/2`.
+      `System.put_env/2`. In an application without Hammox, a test file that does so already keeps
+      its way.
 - [ ] Rule 3: no test hook in production code.
 - [ ] Rule 4: the clock, randomness, generated ids and the environment are ways out where a test
       says what they return; no `System.get_env` in `lib/`.
@@ -136,8 +137,9 @@ a contract's part too.
 - [ ] Rule 7: a page or controller orchestrates, and its `*HTML` or `*JSON` module shapes the wire.
 - [ ] Rule 8, nesting: no `case`, `with`, `cond` or `if` block inside another, and no pipe into one.
 - [ ] Rule 8, `with`: two steps or more that can fail (one is a `case`), no tagged tuple and no
-      `||` in a step. There is no `else` where each step answers its own failure; one that is there
-      lists the shapes it translates, with no catch-all but where every failure gets one handling.
+      `||` in a step. There is no `else` where each step answers its own failure and the caller
+      wants it as it is; one that is there lists the shapes it translates, with no catch-all but
+      where every failure gets one handling.
 - [ ] Rule 8, the construct: clauses for an argument's shape, `if` for a boolean and never for
       whether a record exists, `cond` for three or more unrelated conditions.
 - [ ] Rule 9, factories *(tools)*: tests build data with factories.

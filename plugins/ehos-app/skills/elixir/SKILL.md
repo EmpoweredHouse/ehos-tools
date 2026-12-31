@@ -65,8 +65,9 @@ Each is explained, with an example, in its reference.
    `if` for one boolean, `case` for the shape of one value, `cond` for three or more unrelated
    conditions, `with` for two or more steps that can fail. So a `with` of one step is a `case`,
    and `if record do` is a `case` with a `nil` branch. No block of one inside another, no pipe
-   into one. A `with` has no `else` when each step answers its own failure; an `else` lists the
-   shapes it translates, with no catch-all but where every failure gets one handling.
+   into one. A `with` has no `else` when each step answers its own failure and the caller wants it
+   as it is; an `else` lists the shapes it translates, with no catch-all but where every failure
+   gets one handling.
 9. **Tests build data with factories**, read as scenarios, and compare the whole answer with `==`:
    the happy path first in a `describe`, private helpers at the bottom of the file, no `impl` in a
    test's name, and no literal for what the factory gave.
@@ -105,8 +106,8 @@ Each is explained, with an example, in its reference.
     command ran, never a number written or rounded by hand: two branches can write the same one,
     and Ecto then refuses to run, or passes over the second where the first has run. It adds the
     indexes its queries use, the foreign keys' among them; on a table that already has many rows, in
-    a migration of their own, with `concurrently: true`, and with the two attributes and the drop
-    that `data.md` shows.
+    a migration of their own, with `concurrently: true`, and with the drop and the two attributes
+    that `data.md` shows, or the first attribute alone with `migration_lock: :pg_advisory_lock`.
 17. **A job's answer says what Oban does next**: `:ok` when it is done or its row is gone,
     `{:error, reason}` when a later try can mend it, `{:cancel, reason}` when none can. Its
     `unique:` says which second job is the same one.
