@@ -284,7 +284,7 @@ defmodule Ehosctl.InstallLeaseTest do
     end
 
     # The monotonic clock stops while the computer sleeps, and the time of day does not.
-    test "check/1 answers no after a sleep of 90 seconds or more, until a renewal passes",
+    test "check/1 answers no after a sleep of 90 seconds or more",
          %{opts: opts} do
       InstallLease.held("acme", opts, fn lease ->
         stub(ClockMock, :now, fn -> DateTime.add(@now, 89_999, :millisecond) end)
@@ -312,7 +312,8 @@ defmodule Ehosctl.InstallLeaseTest do
       InstallLease.held("acme", Keyword.put(opts, :renew_every, 1), fn lease ->
         awake = DateTime.add(@now, 120)
         stub(ClockMock, :now, fn -> awake end)
-        # The second renewal starts once the first one moved the deadline.
+        # A renewal reads the clock before it makes the Lease's record, so the first one here can
+        # count from before the sleep. The third starts once the second moved the deadline.
         assert_receive {:renewing, ^awake}
         assert_receive {:renewing, ^awake}
         assert_receive {:renewing, ^awake}

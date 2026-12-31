@@ -97,7 +97,8 @@ defmodule Ehosctl.InstallLease do
   @doc """
   `:ok` when the cluster's Lease names this run now and has not expired. It asks the cluster, which
   `check/1` does not: `check/1` trusts the clocks of this computer, so it can answer yes for a
-  Lease that another run took, when the clocks of the two computers differ.
+  Lease that another run took, when the clocks of the two computers differ or a person deleted
+  the Lease.
   """
   @spec confirm(t()) ::
           :ok | {:error, Ehosctl.Output.kind(), Ehosctl.Failure.message()}

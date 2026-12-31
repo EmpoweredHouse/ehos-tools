@@ -366,7 +366,7 @@ defmodule Ehosctl.ServerBackupTest do
 
   test "keeps the copy and warns when the Lease was lost, or did not answer, and nothing changed",
        %{opts: opts, backups: backups} do
-    # The renewals still seem to pass, as they do after this computer slept.
+    # The clocks of this computer still say that the Lease is held: its renewal is recent.
     losses = [
       fn lease -> FakeLease.taken(lease, "abc other@desk") end,
       fn _lease -> stub(ClusterLeaseMock, :read, fn _platform -> {:error, "no answer"} end) end
@@ -431,7 +431,7 @@ defmodule Ehosctl.ServerBackupTest do
     backups: backups,
     lease: lease
   } do
-    # This computer slept after it took the Lease, and another backup runs now.
+    # Another backup runs now, and the clocks of this computer do not know it yet.
     stub_cluster(%{on_list: fn -> FakeLease.taken(lease, "abc other@desk") end})
 
     assert {1, "", stderr} = ehosctl(@backup, opts)
