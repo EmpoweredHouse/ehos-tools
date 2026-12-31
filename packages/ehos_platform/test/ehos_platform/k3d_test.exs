@@ -714,6 +714,54 @@ defmodule EhosPlatform.K3dTest do
                   "FATA failed to read a log line\n"}
     end
 
+    test "says at once which containers stopped while k3d started the cluster, with their logs",
+         %{local: local} do
+      mock_docker(
+        clusters: [%{name: "ehos-local"}],
+        started:
+          {"FATA Node k3d-ehos-local-serverlb failed to get ready: node is running=false\n", 1},
+        ready: [{"The connection to the server was refused\n", 1}],
+        exited: [{"k3d-ehos-local-server-0", 0}, {"k3d-ehos-local-serverlb", 1}],
+        logs: %{
+          "k3d-ehos-local-serverlb" =>
+            "nginx: [emerg] host not found in upstream \"k3d-ehos-local-server-0:6443\"\n"
+        }
+      )
+
+      assert K3d.start(local, runner: CommandRunnerMock, loopback: LoopbackMock, clock: ClockMock) ==
+               {:error,
+                %EhosPlatform.Failure{
+                  said:
+                    "k3d could not start the cluster ehos-local: the containers " <>
+                      "k3d-ehos-local-server-0 (exit status 0) and k3d-ehos-local-serverlb " <>
+                      "(exit status 1) stopped while k3d started the cluster. Start it again " <>
+                      "with `ehosctl local start`.",
+                  tool_output: [
+                    {"k3d",
+                     "FATA Node k3d-ehos-local-serverlb failed to get ready: node is running=false\n"},
+                    {"k3d-ehos-local-serverlb",
+                     "nginx: [emerg] host not found in upstream \"k3d-ehos-local-server-0:6443\"\n"}
+                  ]
+                }}
+
+      mock_docker(
+        clusters: [%{name: "ehos-local"}],
+        started: {"FATA failed\n", 1},
+        ready: [{"refused\n", 1}],
+        exited: [{"k3d-ehos-local-serverlb", 1}]
+      )
+
+      assert K3d.start(local, runner: CommandRunnerMock, loopback: LoopbackMock, clock: ClockMock) ==
+               {:error,
+                %EhosPlatform.Failure{
+                  said:
+                    "k3d could not start the cluster ehos-local: the container " <>
+                      "k3d-ehos-local-serverlb stopped with exit status 1 while k3d started the " <>
+                      "cluster. Start it again with `ehosctl local start`.",
+                  tool_output: [{"k3d", "FATA failed\n"}]
+                }}
+    end
+
     test "refuses a start k3d failed while a container of the cluster stays stopped", %{
       local: local
     } do
@@ -1130,6 +1178,31 @@ defmodule EhosPlatform.K3dTest do
     running = for container <- containers, do: "#{container not in stopped}\n"
     {{"WARNING: a line Docker prints\n" <> Enum.join(running), 0}, state}
   end
+
+  # The state of each container of the cluster; `:exited` names those that exited, with their
+  # exit status.
+  defp fake(
+         "docker",
+         ["inspect", "--format", "{{.Name}} {{.State.Status}} {{.State.ExitCode}}" | containers],
+         _env,
+         state
+       ) do
+    exited = Map.new(Keyword.get(state.opts, :exited, []))
+
+    states =
+      for container <- containers do
+        case Map.fetch(exited, container) do
+          {:ok, code} -> "/#{container} exited #{code}\n"
+          :error -> "/#{container} running 0\n"
+        end
+      end
+
+    {{"WARNING: a line Docker prints\n" <> Enum.join(states), 0}, state}
+  end
+
+  # A container's log, which `:logs` gives; none for the others.
+  defp fake("docker", ["logs", "--tail", "20", container], _env, state),
+    do: {{Map.get(Keyword.get(state.opts, :logs, %{}), container, ""), 0}, state}
 
   # The node's fixed address, none unless a test gives one.
   defp fake(

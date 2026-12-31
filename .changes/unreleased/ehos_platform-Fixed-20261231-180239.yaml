@@ -1,0 +1,7 @@
+project: ehos_platform
+kind: Fixed
+body: When k3d cannot start a container of the cluster in `ehosctl local start`, such as the load balancer after a restart of Docker, `start` stops at once and names the container, its exit status and the last lines of its log, with what k3d printed. Before, it waited 3 minutes and said that the API server did not answer.
+time: 2026-12-31T18:02:39.615801+01:00
+custom:
+    Breaking: "No"
+    Issue: EmpoweredHouse/ehos-tools#2008

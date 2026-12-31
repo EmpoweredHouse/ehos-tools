@@ -450,8 +450,10 @@ defmodule EhosPlatform.K3d do
 
   Before it starts anything, it refuses while another cluster, a container or a program holds a
   port the cluster publishes, and names it (eh-os D-268): the load balancer would not start, and
-  the API server behind it would not answer. Options, besides the shared ones: `:loopback`, as
-  `EhosPlatform.K3d.Ports.taken/2` takes it.
+  the API server behind it would not answer. When k3d's start fails and a container of a cluster
+  that waits for its `start` stopped, nothing starts that container again: it fails at once,
+  names each stopped container, and gives what k3d printed and the last lines of their logs.
+  Options, besides the shared ones: `:loopback`, as `EhosPlatform.K3d.Ports.taken/2` takes it.
   """
   @spec start(Cluster.t(), keyword()) ::
           {:ok, :current} | {:ok, {:moved, [String.t()]}} | error()
@@ -602,7 +604,9 @@ defmodule EhosPlatform.K3d do
       else: {:moved, Enum.sort(addresses)}
   end
 
-  # k3d can say it failed while the node still comes up, so the API server decides.
+  # k3d can say it failed while the node still comes up, so the API server decides, unless a
+  # container of the cluster stopped: with the restart policy `no`, nothing starts it again
+  # (ehos-tools#2008).
   defp api_ready(cluster, runner, clock, started, attempts) do
     args = kubectl_args(cluster, ["--request-timeout=5s", "get", "--raw", "/readyz"])
 
@@ -611,8 +615,10 @@ defmodule EhosPlatform.K3d do
         :ok
 
       _not_yet when attempts > 1 ->
-        :ok = clock.sleep(@api_wait)
-        api_ready(cluster, runner, clock, started, attempts - 1)
+        not_stopped(cluster, runner, started, fn ->
+          :ok = clock.sleep(@api_wait)
+          api_ready(cluster, runner, clock, started, attempts - 1)
+        end)
 
       _never ->
         {:error,
@@ -620,6 +626,62 @@ defmodule EhosPlatform.K3d do
            "k3d said:\n" <> said(started)}
     end
   end
+
+  defp not_stopped(%Cluster{restart: false} = cluster, runner, {output, status}, waited)
+       when is_binary(output) and status != 0 do
+    case stopped_containers(cluster, runner) do
+      [] -> waited.()
+      stopped -> {:error, stopped_failure(cluster, runner, output, stopped)}
+    end
+  end
+
+  defp not_stopped(_cluster, _runner, _started, waited), do: waited.()
+
+  # Each container of the cluster that exited, with its exit status. Docker's warnings share the
+  # output, so only its answers count.
+  defp stopped_containers(cluster, runner) do
+    args = ["inspect", "--format", "{{.Name}} {{.State.Status}} {{.State.ExitCode}}"]
+
+    case runner.run("docker", args ++ Cluster.containers(cluster)) do
+      {output, _status} when is_binary(output) ->
+        for line <- String.split(output, "\n", trim: true),
+            ["/" <> name, "exited", code] <- [String.split(line)],
+            name in Cluster.containers(cluster),
+            do: {name, code}
+
+      {:error, :not_found} ->
+        []
+    end
+  end
+
+  # A container that stopped while k3d started it says why in its own log, as k3d's load
+  # balancer does when nginx does not start.
+  defp stopped_failure(cluster, runner, k3d_output, stopped) do
+    logs =
+      for {name, _code} <- stopped,
+          {log, 0} <- [runner.run("docker", ["logs", "--tail", "20", name])],
+          String.trim(log) != "",
+          do: {name, log}
+
+    %Failure{
+      said:
+        "k3d could not start the cluster #{cluster.name}: #{stopped_said(stopped)} while k3d " <>
+          "started the cluster. Start it again with `#{cluster.command} start`.",
+      tool_output: [{"k3d", k3d_output} | logs]
+    }
+  end
+
+  defp stopped_said([{name, code}]),
+    do: "the container #{name} stopped with exit status #{code}"
+
+  defp stopped_said(stopped) do
+    {last, others} = List.pop_at(stopped, -1)
+
+    "the containers " <>
+      Enum.map_join(others, ", ", &with_status/1) <> " and #{with_status(last)} stopped"
+  end
+
+  defp with_status({name, code}), do: "#{name} (exit status #{code})"
 
   # k3d starts the node before its helpers, so the API server can answer while the registry did
   # not start: a failed start is accepted only when every container of the cluster runs.
