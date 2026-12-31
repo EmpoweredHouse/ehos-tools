@@ -226,8 +226,9 @@ the right key back.
 
    Then do steps 2 and 3 again. If OpenBao is unsealed then, the replaced key is the right one. Keep
    the kit, and do not put its key of OpenBao back. If OpenBao is still sealed, try the other
-   replaced Secrets of OpenBao's key the same way, and a Secret that you made by hand from the file
-   of the pod. If no key opens the data, restore the kit of the installation that the data is from.
+   replaced Secrets of OpenBao's key the same way. If no key opens the data, restore the kit of the
+   installation that the data is from. Do not copy a Secret that you made by hand from the file of
+   the pod with this command: it holds one field, and the command replaces all the fields.
 
 Run the command in bash or zsh, while no `ehosctl server restore-keys` runs. It writes no key to a file. If
 kubectl cannot read the replaced Secret, or it holds no key, the command changes nothing.
