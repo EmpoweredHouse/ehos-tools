@@ -391,8 +391,8 @@ defmodule EhosPlatform.Install do
     * `:held` — a function that answers `:ok` while the caller still holds the installation's
       Lease (`EhosPlatform.InstallLease`, ehos-tools T-58), or `{:error, message}` once it lost
       it. It is asked before each step that changes the cluster: the pull credential, for
-      `local` the end of a change that stopped, the restart of what passed its progress deadline,
-      the removal of an earlier Service, the Traefik switch, the prerequisites, the installation's authority,
+      `local` the end of a change that stopped, on each run the restart of what passed its progress
+      deadline, the removal of an earlier Service, the Traefik switch, the prerequisites, the installation's authority,
       the public certificates' accounts, the Secrets' write, the cluster's name, the console's
       certificate, Helm, the removal of the installation's CA, and the restarts, again before each
       PostgreSQL cluster's restart, the governance plane's restart and the removal of the
@@ -457,10 +457,10 @@ defmodule EhosPlatform.Install do
 
   A server is left as it is: a stopped change refuses `ehosctl install`, which says how to end it.
 
-  For a server and for `local`, each Deployment in `ehos-system` that passed its progress deadline
-  is restarted before the chart is installed, after a stopped change is ended: its pods may have
-  waited for what that change had not yet applied, and Helm's wait would read the old deadline as
-  a failure, where it waits for the new rollout.
+  On each run, for a server and for `local`, each Deployment in `ehos-system` that passed its
+  progress deadline is restarted before the chart is installed, whatever ended a stopped change
+  before it: its pods may have waited for what that change had not yet applied, and Helm's wait
+  would read the old deadline as a failure, where it waits for the new rollout.
   """
   @spec server(keyword()) :: result()
   def server(opts) do
@@ -2493,7 +2493,8 @@ defmodule EhosPlatform.Install do
   # ehos-tools#2004: read on each run, for a server and for `local`, not only after this run ended
   # the change: an operator ends a server's by hand, and a restart that failed after a rollback
   # leaves no pending revision to the next run. A restart chooses no revision, database or key,
-  # which is what a server leaves to its operator, and the old pods serve until the new are ready.
+  # which is what a server leaves to its operator. A RollingUpdate Deployment keeps its old pods
+  # until the new are ready; a Recreate one past its deadline, as OpenBao's is, has none serving.
   @past_deadline "ProgressDeadlineExceeded"
 
   defp restart_past_deadline(target, opts) do

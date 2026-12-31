@@ -793,6 +793,7 @@ defmodule EhosPlatform.InstallTest do
          %{opts: opts} do
       steps = [
         "the pull credential",
+        "the restart of what passed its progress deadline",
         "the removal of an earlier Service",
         "the Traefik switch",
         "the prerequisites",
@@ -806,8 +807,16 @@ defmodule EhosPlatform.InstallTest do
 
       test = self()
 
+      # ehos-tools#2004: a Deployment past its progress deadline, which the install restarts.
+      past = deployment([@digest], "ehos-openbao", progressing("ProgressDeadlineExceeded"))
+
+      past_deadline = [
+        {{:kubectl, ["get", "deployments", "-n", "ehos-system"]},
+         {Jason.encode!(%{"items" => [past]}), 0}}
+      ]
+
       for {before, lost_at} <- Enum.with_index(steps) do
-        calls = record_calls()
+        calls = record_calls(past_deadline)
         Process.put(:asked, 0)
 
         held = fn ->
@@ -837,7 +846,7 @@ defmodule EhosPlatform.InstallTest do
       end
 
       # Every step passed: each was asked once, and the install ran.
-      record_calls()
+      record_calls(past_deadline)
       Process.put(:asked, 0)
 
       held = fn ->
