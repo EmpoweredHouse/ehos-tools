@@ -1,7 +1,7 @@
 project: ehosctl
 kind: Security
 body: |-
-    `ehosctl server import` compares the names of the files in a copy as the file systems of macOS do. It refuses a name such as `inſtallation.json`, which macOS opens as `installation.json`. Before, the import wrote that file and did not mark the record as a copy.
+    `ehosctl server import` compares the names of the files in a copy as the file systems of macOS do. It refuses a name such as `inſtallation.json`, which macOS opens as `installation.json`. The same holds for the files that `export` leaves out, such as the kubeconfig. Before, the import wrote such a file, and did not mark such a record as a copy. `ehosctl server export` and `ehosctl server recovery-kit` refuse a folder that holds such a name.
 time: 2026-12-31T02:47:09.485472+01:00
 custom:
     Breaking: "No"

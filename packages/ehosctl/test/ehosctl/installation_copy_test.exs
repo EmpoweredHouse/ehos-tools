@@ -128,7 +128,8 @@ defmodule Ehosctl.InstallationCopyTest do
           "server.tfvar\u017F.json",
           "terraform.tf\uFB06ate",
           "install\u200Dation.json",
-          "\uFEFFinstallation.json"
+          "\uFEFFinstallation.json",
+          "install\u00ADation.json"
         ] do
       assert InstallationCopy.unpack(copy(member("office/" <> name, "{}"))) ==
                {:error,
@@ -139,8 +140,10 @@ defmodule Ehosctl.InstallationCopyTest do
 
   test "refuses what export leaves out, in letters that macOS's file systems read as its own" do
     for name <- ["\u212Aubeconfig", "kubecon\uFB01g", "kube\u200Cconfig", "tunne\u200Dl.json"] do
-      assert {:error, message} = InstallationCopy.unpack(copy(member("office/" <> name, "x")))
-      assert message =~ "The copy holds a kubeconfig, a file of the tunnel or of OpenTofu"
+      assert InstallationCopy.unpack(copy(member("office/" <> name, "x"))) ==
+               {:error,
+                "The copy holds a kubeconfig, a file of the tunnel or of OpenTofu, which " <>
+                  "`ehosctl server export` leaves out. ehosctl imports nothing from it."}
     end
   end
 
@@ -209,9 +212,13 @@ defmodule Ehosctl.InstallationCopyTest do
   end
 
   # `ehosctl server backup` writes to a `Backups` that is there, where the file system ignores case.
-  test "packs a directory without its backups, in any case of their letters", %{dir: dir} do
+  test "packs a directory without its backups and kits, in any letters that name them", %{
+    dir: dir
+  } do
     File.mkdir_p!(Path.join(dir, "Backups"))
     File.write!(Path.join(dir, "Backups/a.age"), "a backup")
+    File.mkdir_p!(Path.join(dir, "recovery-\u212Ait\u017F"))
+    File.write!(Path.join(dir, "recovery-\u212Ait\u017F/a.age"), "a kit")
     {:ok, packed} = InstallationCopy.pack(dir, "office", @manifest)
 
     assert {:ok, files} = :erl_tar.table({:binary, :zlib.gunzip(packed)})

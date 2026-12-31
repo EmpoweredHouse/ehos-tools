@@ -662,13 +662,13 @@ defmodule Ehosctl.InstallationCopy do
     folded != path and folded in ~w(installation.json server.tfvars.json terraform.tfstate)
   end
 
-  # The one spelling of all the names that a file system of macOS takes for the same file, where that
-  # spelling is ASCII, as each name that ehosctl looks for is. APFS folds the case as Unicode does in
-  # full, so `ſ` is `s` and `ﬁ` is `fi`, which `String.downcase/1` leaves. HFS+ takes no account of
-  # the characters of no width that are removed here. Both were found with every character of
-  # Unicode, on macOS.
+  # The one spelling of all the names that a file system which ignores case takes for the same file,
+  # where that spelling is ASCII, as each name that ehosctl looks for is. APFS folds the case as
+  # Unicode does in full, so `ſ` is `s` and `ﬁ` is `fi`, which `String.downcase/1` leaves. HFS+ takes
+  # no account of 16 characters of no width. They are among those that Unicode calls default
+  # ignorable, `DI`, all of which a Linux directory that ignores case may leave out too.
   defp folded(path) do
-    ~r/[\x{200C}-\x{200F}\x{202A}-\x{202E}\x{206A}-\x{206F}\x{FEFF}]/u
+    ~r/\p{DI}/u
     |> Regex.replace(path, "")
     |> :string.casefold()
   end
