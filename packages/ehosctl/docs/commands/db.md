@@ -164,31 +164,36 @@ A script that started `ehosctl db tunnel` in the background can stop it with SIG
 with `kill $!`. A process manager that sends SIGTERM, and SIGTERM to a tunnel that waits at a
 terminal, have the same result:
 
-1. `ehosctl` asks EHOS to end the data session.
-2. It closes the tunnel, and removes the password file and the CA file.
+1. `ehosctl` closes the tunnel, and removes the password file and the CA file.
+2. It asks EHOS to end the data session.
 3. It exits with code 143, as a shell gives for a program that SIGTERM stopped.
 
-`ehosctl` cleans up when SIGTERM reaches it, or when the program that started it ends. If `$!` is
-another program, `kill $!` stops that program, and `ehosctl` keeps the tunnel and the data session
-open. `$!` is another program in these cases:
+`ehosctl` cleans up when SIGTERM reaches the `ehosctl` process. A signal to a program that started
+`ehosctl` does not reach it. If `$!` is another program, `kill $!` stops that program, and
+`ehosctl` keeps the tunnel and the data session open. `$!` is another program in these cases:
 
 - The script starts a shell function that runs `ehosctl`.
 - `ehosctl` is in a pipeline. `$!` is the last program of the pipeline.
+- The script starts another program in the background after `ehosctl`.
 
-Start `ehosctl` with `exec`, and write its values to a file, so that `$!` is `ehosctl`. Stop it
-after it printed the values: a stop before that can leave the data session open.
+Start `ehosctl` with `exec`, write its values to a file, and keep its process id. Stop it after it
+prints the values. A stop while `ehosctl` starts, before it asks EHOS for the data session, can go
+unseen.
 
 ```sh
 values=$(mktemp)
 (exec ehosctl db tunnel ledger --env staging --json > "$values") &
-until [ -s "$values" ]; do sleep 1; done
+tunnel=$!
+while [ ! -s "$values" ] && kill -0 "$tunnel" 2>/dev/null; do sleep 1; done
 # ... use the tunnel ...
-kill $!
+kill "$tunnel"
+rm -f "$values"
 ```
 
+If `ehosctl` fails before it prints the values, the loop ends, and the file stays empty.
+
 The shell sees the stop at once, before the cleanup. `ehosctl` cleans up about 1 second later, or
-later if EHOS answers slowly. To know that the cleanup is done, wait until the file in
-`connection.passfile` is gone.
+later if EHOS answers slowly. To know that the data session ended, run `ehosctl db sessions --mine`.
 
 If the stop comes before `ehosctl` printed the values, it prints none. A second SIGTERM does not
 interrupt the cleanup. If EHOS does not answer, the data session stays open until it expires, and
