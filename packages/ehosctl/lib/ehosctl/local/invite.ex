@@ -134,8 +134,8 @@ defmodule Ehosctl.Local.Invite do
         if(said[:administrator], do: ["", said[:administrator]], else: []) ++
         [
           "",
-          # eh-os D-89: a terminal's sign-in counts only a password typed for it, and the link,
-          # a sign-in of its own, sets none.
+          # eh-os D-89, as D-257 amends it: a terminal's sign-in counts only a password or a
+          # passkey used for it, and the link, a sign-in of its own, sets neither.
           Output.commands(
             Output.mentioned(
               [
