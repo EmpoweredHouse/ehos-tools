@@ -61,6 +61,7 @@ defmodule Ehosctl.Server do
   alias Ehosctl.Output
   alias Ehosctl.RecoveryCheck
   alias Ehosctl.ServerRelease
+  alias Ehosctl.SignInLink
   alias EhosPlatform.Install
   alias EhosPlatform.Report
   alias EhosPlatform.Server, as: Platform
@@ -1421,7 +1422,8 @@ defmodule Ehosctl.Server do
 
     Output.lines(
       [Output.outcome(:done, invited), "", "    " <> link] ++
-        if(said[:administrator], do: ["", said[:administrator]], else: [])
+        if(said[:administrator], do: ["", said[:administrator]], else: []) ++
+        ["", SignInLink.no_password(:person)]
     )
   end
 

@@ -24,6 +24,8 @@ The EHOS on your computer is for trials. Real data belongs on a server:
 - Docker has 4952 MiB of memory, 2 CPUs and 20 GB of disk for EHOS. If it has less, `up` warns
   you and continues.
 - Ports 443 and 5111 of this computer are free. EHOS uses 443, and its registry uses 5111.
+- No other Docker network uses addresses in 10.249.0.0/24. The cluster `ehos-local` always
+  makes its Docker network on that subnet.
 - mise, installed as the
   [golden path](https://github.com/EmpoweredHouse/ehos-tools/blob/main/docs/golden-path.md)
   says. `ehosctl local` installs k3d, Helm and kubectl with it.
@@ -31,8 +33,8 @@ The EHOS on your computer is for trials. Real data belongs on a server:
 ## Start EHOS
 
 1. Run `ehosctl local up --email` with your email address.
-2. `up` checks Docker, the ports and the release. Then it lists what it adds to this computer:
-   the tools, the cluster `ehos-local` and the directory `~/.ehos/local`.
+2. `up` checks Docker, the ports, the subnet and the release. Then it lists what it adds to
+   this computer: the tools, the cluster `ehos-local` and the directory `~/.ehos/local`.
 3. Answer `y` to add them. `up` installs the newest release of EHOS. This takes some minutes.
 4. `up` prints a link that signs you in one time, within 15 minutes. Open it in your browser.
    You are now the administrator of this EHOS.
@@ -176,6 +178,8 @@ These stay on your computer, and `down` gives the command that removes each:
 | The name local is taken. | `ehosctl` knows another installation `local`, at another address or as a server. | Run the commands that the message gives. To keep that installation, sign in to it again under another name first. |
 | `ehosctl local` needs ports 443 and 5111. | Another program uses port 443 or 5111, such as the developer's cluster of eh-os. | Stop that program. For the developer's cluster, run `mix ehos.cluster stop` in eh-os. |
 | The container … holds …, the address of the node of ehos-local. | k3d gives the node of the cluster a fixed address in its Docker network. Another container on that network has the address now. | Run the `docker network disconnect` command that the message gives. Then run `ehosctl local start` again. |
+| `ehosctl local` needs the subnet 10.249.0.0/24 for its Docker network, and another network holds a part of it. | Another Docker network uses some or all of these addresses, such as the network of another k3d cluster. Docker makes no network on a subnet that overlaps another. | Run the `docker network inspect` command that the message gives, to see what uses the network. Remove it only if you do not need what runs on it: this can delete data. If it belongs to a cluster, remove that cluster with its own tool. |
+| `k3d` failed … Docker refused the network of the cluster. | Another Docker network took a part of 10.249.0.0/24 after `up` checked it. | Run `docker network ls` to find it, then do as for the message above. |
 | `ehosctl local` runs EHOS only on the Docker of this computer. | `DOCKER_HOST` or the Docker context names another computer. | Use a Docker on this computer. |
 
 ## Next steps

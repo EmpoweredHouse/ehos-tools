@@ -1,0 +1,8 @@
+project: ehosctl
+kind: Fixed
+body: |-
+    `ehosctl local up` refuses before it adds anything when another Docker network uses a part of 10.249.0.0/24, the subnet of its cluster, and names that network with its subnet. When Docker refuses the network later, the message says why and what to do, not only what k3d printed.
+time: 2026-12-31T17:40:26.149949+01:00
+custom:
+    Breaking: "No"
+    Issue: EmpoweredHouse/ehos-tools#1999
