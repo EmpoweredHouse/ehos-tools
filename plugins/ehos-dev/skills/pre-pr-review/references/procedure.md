@@ -48,7 +48,9 @@ The skill that sent you here fills in two things:
    older version of the plugin than the repository pins (the review gate's `plugins` command,
    where the repository has it, says which, and how to move the machine): tell the user, and in a
    run with no user, stop and report it. A review does not go on without a skill it names.
-6. **Pool what both return, drop duplicates, and settle every finding** as one of:
+6. **Pool what both return, drop duplicates, and settle every finding.** First take out each one
+   that may be a security defect and that "A finding that may be a security defect", below, keeps
+   private: it is settled there, not here. Settle each of the others as one of:
    - **fixed**: a real problem. Fix it in its own commit, with a message stating the failure
      scenario, and a test that fails on the old code. Check that it does in reverse: undo the fix in
      the working tree alone, committing nothing, run the test's file, and watch that test fail for
@@ -67,7 +69,7 @@ The skill that sent you here fills in two things:
 
    Follow the part's "Before a fix" first, where it asks something. Where the session has the
    ReportFindings tool, report the outcomes with it (`fixed` / `no_change_needed` / `skipped`);
-   the pull request's Review section records them in any case.
+   the pull request's Review section records them in any case, except one kept private.
 7. **Review the fixes the same way.** A fix is a change like any other: the commits that fix
    findings go through both reviews before the pull request is opened. **Two rounds are the
    most:** what the second finds beyond a defect in those fixes is skipped and filed.
@@ -82,7 +84,39 @@ The skill that sent you here fills in two things:
     alone, stop after step 10 and ask. Its section on testing says what you ran; its Review section names the skills
     each review invoked, and lists what each of the two reviews found and what became of each
     finding, or says the change is documentation alone. The skill also puts that list on the
-    issue, where the work runs through one.
+    issue, where the work runs through one. A finding kept private is in neither.
+
+## A finding that may be a security defect
+
+A public place shows an unfixed vulnerability to everyone before a user can take the fix. This
+section holds also where the repository's part does not say it, and for a finding of any step, a
+check of documentation and a weakness listed outside the change included.
+
+- **Reported as usual**: a defect that only this change had, never merged, and that was fixed
+  before the pull request opened, or, once it is open, before the push of the new commits that had
+  it. Nobody runs it.
+- **Kept private**: every other one, such as a defect of the base branch or of a release, also when
+  this change could fix it, a defect of another repository, and one that would be skipped.
+
+Whether a defect is a security one, or is only this change's, is not the assistant's call alone: in
+doubt, ask the user, and keep it private until they answer.
+
+For a finding kept private:
+
+1. **Report it to the repository that owns it**, through its private vulnerability report. For
+   eh-os, ehos-tools and ehos_contract that is
+   `https://github.com/EmpoweredHouse/<repository>/security/advisories/new`; for another
+   repository, what its `SECURITY.md` says. Show the user the report first, and send it on their
+   go. A run with no user sends nothing, and puts the draft in its report to whoever started it.
+   A report to another repository names no private repository, and nothing of its code or data.
+2. **Until its fix is released, write it in no public place**: no issue, comment, pull request,
+   commit message, code comment or test, and no line that says a finding was left out. A public
+   commit that fixes it shows it too, so the fix is made where the report is handled, such as the
+   private fork of its advisory, and not in this change.
+3. **Tell the user** what was kept private and where it went, in the session alone.
+
+A private repository is not a public place: a defect of its own is settled at step 6, as its part
+says.
 
 ## After the pull request is open
 
