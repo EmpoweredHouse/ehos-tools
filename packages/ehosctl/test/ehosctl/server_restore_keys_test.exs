@@ -638,9 +638,34 @@ defmodule Ehosctl.ServerRestoreKeysTest do
       answer(["y"])
       {1, _stdout, stderr} = restore(file)
 
-      assert stderr =~ "ehosctl could not read the key that it runs with."
-      assert stderr =~ "Do not end the uninstall before you know that key."
+      assert stderr =~
+               "governance still runs, but ehosctl could not read the key of second factors " <>
+                 "that it runs with."
+
+      assert stderr =~ "Do not remove the pod before you know that key."
+      refute stderr =~ "End it with"
       assert FakeKeyCluster.secrets(cluster)[@factor] == factor(@factor_key)
+    end
+
+    test "refuses to write the kit's key where its Secret is gone and governance may have the " <>
+           "last copy",
+         %{sealed: file} do
+      cluster =
+        cluster(
+          uninstalled(%{
+            history: [{1, "uninstalling"}],
+            secrets: %{},
+            governance: %{key: @other_factor_key, running?: true},
+            fail: %{"exec" => {"error: unable to upgrade connection\n", 1}}
+          })
+        )
+
+      answer(["y", "y"])
+      {1, _stdout, stderr} = restore(file)
+
+      assert stderr =~ "Do not remove the pod before you know that key."
+      refute stderr =~ "End it with"
+      refute Map.has_key?(FakeKeyCluster.secrets(cluster), @factor)
     end
   end
 

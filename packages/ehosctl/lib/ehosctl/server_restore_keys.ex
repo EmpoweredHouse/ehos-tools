@@ -424,13 +424,18 @@ defmodule Ehosctl.ServerRestoreKeys do
     said =
       ["ehosctl did not put every key of the recovery kit in place in #{run.installation}."] ++
         Enum.flat_map(parts, & &1.said) ++
-        [message] ++ kept_said(kept(parts)) ++ [next_step(run)]
+        [message] ++ kept_said(kept(parts)) ++ [next_step(parts, run)]
 
     {:error, :failed,
      Failure.new(said |> Enum.reject(&is_nil/1) |> Enum.join(" "),
        advice: advice(parts),
        to_do: Enum.flat_map(parts, & &1.to_do)
      ), json(parts, run)}
+  end
+
+  # A part that the next step could lose a key for holds it back.
+  defp next_step(parts, run) do
+    if Enum.any?(parts, &Map.get(&1, :holds_next_step, false)), do: nil, else: next_step(run)
   end
 
   # T-69: the step that installs EHOS again, whose OpenBao and governance read the keys.
@@ -506,7 +511,7 @@ defmodule Ehosctl.ServerRestoreKeys do
       [Output.outcome(ending(parts), outcome(parts, run.installation))] ++
         Enum.map(parts, &["  ", said(&1)]) ++
         kept_values(kept(parts)) ++
-        next_values(next_step(run)) ++
+        next_values(next_step(parts, run)) ++
         ["", Output.warning("ehosctl restored no data.", data())]
     )
   end

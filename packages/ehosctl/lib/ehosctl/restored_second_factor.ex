@@ -109,9 +109,9 @@ defmodule Ehosctl.RestoredSecondFactor do
   # T-69: the chart's workloads can be gone, so nothing is restarted. A governance that still runs
   # answers as where EHOS is installed, and the key it runs with is kept before the uninstall ends.
   defp uninstalled(change, run, seen) do
-    case {RestoredKey.installed?(run), change, running(seen)} do
+    case {RestoredKey.installed?(run), change, running_key(seen)} do
       {false, :restart, :only_copy} -> :keep_running
-      {false, :restart, :unread} -> :unread_running
+      {false, change, :unread} when change in [:restart, :write_and_restart] -> :unread_running
       {false, :restart, _running} -> :in_place
       {false, :write_and_restart, _running} -> :write_only
       {_installed?, change, _running} -> change
@@ -119,23 +119,26 @@ defmodule Ehosctl.RestoredSecondFactor do
   end
 
   # What is known of the key that a governance still running has.
-  defp running(%{pod: nil}), do: :none
-  defp running(%{running: nil}), do: :unread
+  defp running_key(%{pod: nil}), do: :none
+  defp running_key(%{running: nil}), do: :unread
 
-  defp running(seen) do
+  defp running_key(seen) do
     if only_copy?(seen), do: :only_copy, else: :in_secret
   end
 
-  # The step after this one, the end of the uninstall, removes the pod: its key can be the last copy.
+  # The step that installs EHOS again removes the pod: its key can be the last copy. So the part
+  # holds the command's next step back.
   defp done(:unread_running, run, _seen),
     do:
       {:ok,
-       part(run, :refused, [], [
-         "The Secret #{place(run)} holds the kit's key of second factors already, and governance " <>
-           "still runs, but ehosctl could not read the key that it runs with. That key can be " <>
-           "its last copy, and the end of the uninstall removes it. Do not end the uninstall " <>
-           "before you know that key. Run this command again."
-       ])}
+       run
+       |> part(:refused, [], [
+         "governance still runs, but ehosctl could not read the key of second factors that it " <>
+           "runs with. That key can be its last copy, and removing the pod of governance, as " <>
+           "the end of an uninstall or an install does, loses it. ehosctl did not change the " <>
+           "key. Do not remove the pod before you know that key. Run this command again."
+       ])
+       |> Map.put(:holds_next_step, true)}
 
   defp done(:in_place, run, _seen),
     do:

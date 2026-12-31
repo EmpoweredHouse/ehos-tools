@@ -158,7 +158,8 @@ them.
   result. If a Secret holds the key that the record names and the kit holds another key, ehosctl
   refuses that key. The kit is then most likely not the last one.
 - If governance still runs, because the uninstall did not end, ehosctl keeps its key first. If
-  ehosctl cannot read that key, it refuses. Do not end the uninstall before you know that key.
+  ehosctl cannot read that key, it refuses the key of second factors and names no next step. Do
+  not end the uninstall before you know that key.
 - If a change did not end, or failed after an uninstall, such as a rollback, ehosctl uses its
   Secrets. If they are not the Secrets of `ehosctl install`, ehosctl refuses. Run `ehosctl install`,
   which says what to do with that change.
