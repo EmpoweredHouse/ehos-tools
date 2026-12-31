@@ -61,6 +61,7 @@ defmodule Ehosctl.Server do
   alias Ehosctl.Output
   alias Ehosctl.RecoveryCheck
   alias Ehosctl.ServerRelease
+  alias Ehosctl.SignInLink
   alias EhosPlatform.Install
   alias EhosPlatform.Report
   alias EhosPlatform.Server, as: Platform
@@ -1419,12 +1420,10 @@ defmodule Ehosctl.Server do
 
     with {head, explanation} <- said[:interrupted], do: Output.warn(head, explanation)
 
-    # eh-os D-89, as D-257 amends it: a terminal's sign-in counts only a password or a passkey
-    # used for it, and the link sets neither.
     Output.lines(
       [Output.outcome(:done, invited), "", "    " <> link] ++
         if(said[:administrator], do: ["", said[:administrator]], else: []) ++
-        ["", Ehosctl.Local.Invite.no_password(:person)]
+        ["", SignInLink.no_password(:person)]
     )
   end
 

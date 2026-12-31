@@ -15,6 +15,7 @@ defmodule Ehosctl.Local.Invite do
   alias Ehosctl.Failure
   alias Ehosctl.Local
   alias Ehosctl.Output
+  alias Ehosctl.SignInLink
   alias EhosPlatform.Install
 
   @impl Ehosctl.Command
@@ -98,27 +99,6 @@ defmodule Ehosctl.Local.Invite do
     end
   end
 
-  @link_sets_none "The link sets no password. `ehosctl login` asks for a password."
-
-  @doc """
-  What to do about the password that a sign-in link does not set. `:you` says it to whoever runs
-  the command and opens the link, and ends without a full stop, for the caller to end the
-  sentence. `:person` says it to an operator who gives the link to another person (`ehosctl
-  server invite`), as a whole sentence. The console asks for a sign-in of the last 10 minutes
-  before it sets a password.
-  """
-  @spec no_password(:you | :person) :: String.t()
-  def no_password(:you),
-    do:
-      @link_sets_none <>
-        " Set one in your account in EHOS within 10 minutes after you open the link"
-
-  def no_password(:person),
-    do:
-      @link_sets_none <>
-        " Tell the person to set one in their account in EHOS within 10 minutes after they open " <>
-        "the link."
-
   defp text(%{invited: invited, link: link} = said, email) do
     Output.warn(
       EhosPlatform.Secret.weight(:invitation_link),
@@ -134,16 +114,14 @@ defmodule Ehosctl.Local.Invite do
         if(said[:administrator], do: ["", said[:administrator]], else: []) ++
         [
           "",
-          # eh-os D-89, as D-257 amends it: a terminal's sign-in counts only a password or a
-          # passkey used for it, and the link, a sign-in of its own, sets neither.
           Output.commands(
             Output.mentioned(
               [
-                no_password(:you) <> ", or run ",
+                SignInLink.no_password(:you) <> ", or run ",
                 {:command, command(email)},
                 " again for a new link. Then sign in with:"
               ],
-              no_password(:you) <>
+              SignInLink.no_password(:you) <>
                 ", or run `#{command(nil)}` again, with the address, for a new link. Then sign " <>
                 "in with:"
             ),
