@@ -1,6 +1,6 @@
 ---
 name: red-team
-description: Use after a plan's decisions are settled and before its phases are proposed, before a decision record is accepted, and when the user asks to red-team, stress-test or attack a plan or a decision, in an EHOS repository or an application built on EHOS. Two read-only subagents argue the plan or the record against the code, at most two rounds, every surviving claim is checked or marked unverified, and each finding ends as a change, an accepted risk or a drop with proof. Not for a code diff before its pull request (that is the review before a pull request), nor for teaching the user.
+description: Use after a plan's decisions are settled and before its phases are proposed, before a decision record is accepted, and when the user asks to red-team, stress-test or attack a plan or a decision, in an EHOS repository or an application built on EHOS. Two read-only subagents argue the plan or the record against the code, at most two rounds, every surviving claim is checked or marked unverified, and each finding ends as a change, an accepted risk or a drop with proof, except a possible security defect of existing code, which stays out of public places. Not for a code diff before its pull request (that is the review before a pull request), nor for teaching the user.
 argument-hint: "<the plan or the decision record>"
 ---
 
@@ -12,7 +12,8 @@ record this conversation is writing; if there is none, ask which one.
 A plan and a decision record are cheapest to change before the code exists. This skill attacks
 one of them before it is approved: a **Red** subagent looks for what is wrong in it, a **Blue**
 subagent answers with the author's reasons, and you moderate. You end with each finding settled
-in one of three outcomes, so the plan or the record either changes or says why it did not.
+in one of three outcomes, so the plan or the record either changes or says why it did not. One
+kind of finding goes another way: "A finding that may be a security defect", below.
 
 ## When it runs, and when it is skipped
 
@@ -137,7 +138,8 @@ A claim is proved, not argued.
 
 ## 5. Settle each finding in one of three outcomes
 
-Each finding ends in exactly one outcome, with its evidence:
+First take out each finding that "A finding that may be a security defect", below, keeps private:
+it is settled there, not here. Each other finding ends in exactly one outcome, with its evidence:
 
 | Outcome | When | What follows |
 | --- | --- | --- |
@@ -158,7 +160,9 @@ repository names for those files.
 
 Write the report in your scratch directory first. Then put it where the repository keeps the plan's
 record (see "First, read"), and give the user the link once it exists; keep the scratch copy until
-then. Where that place is outside this checkout, such as an issue, post it only on the user's go. A
+then. Before it goes to a public place, check that nothing in it shows a finding kept private
+("A finding that may be a security defect", below). Where that place is outside this checkout, such
+as an issue, post it only on the user's go. A
 plan that is written down only once it is approved, such as an application's file in `.plans/`,
 takes the report when it is written; a plan kept nowhere keeps the report in the conversation. It
 holds:
@@ -182,10 +186,70 @@ holds:
 The plan's "Red team" section, or a line in the record's "More information", links the report,
 or holds it where the plan has no place to link to.
 
+## A finding that may be a security defect
+
+A public place shows an unfixed vulnerability to everyone before a user can take the fix. The plan's
+issue, the report posted there, its scorecard, the plan, a decision record, a commit message and a
+pull request are public where their repository is (`gh repo view --json visibility` says which it
+is). A private repository is not a public place.
+
+**A weakness of the design alone**, which no code has yet, is settled at step 5 as any other
+finding, since nobody runs it. A finding is that only when all of these hold:
+
+- No default branch, release or deployed system has the weakness. Search the default branch, and
+  any code or pattern that the design copies or builds on, for the same cause. A record can also
+  describe code that exists already.
+- The finding can be told without a defect that exists. A design that fails because a check is
+  missing in today's code shows that missing check.
+- The plan does not keep it. If the user accepts it as a risk, the code will ship with it. Write
+  that line in a public place only if the user, told this, says that the weakness may be public,
+  as a limit that the documentation states. Otherwise it is kept private from then on: draft its
+  private report before the code that has it merges.
+
+A defect that only an unmerged change has is fixed in that change first. Once the fix is pushed,
+tell it as any other finding. A credential that was pushed is fixed only once it is revoked: tell
+the user at once.
+
+**Every other one is kept private**: a possible security defect of code on a default branch or in a
+release, in this repository or another. Whether a defect is a security one, or is the design's
+alone, is not the assistant's call alone: in doubt, ask the user, and keep it private until they answer.
+
+For a finding kept private:
+
+1. **Tell the user in the conversation**: the claim, the evidence, and what it means for the plan.
+   Present it apart from the findings of step 5. If the plan already shows the defect in a public
+   place, say so at once, and add nothing there.
+2. **Report it to the repository that owns the defect**, through its private vulnerability report,
+   as its `SECURITY.md` says. For eh-os, ehos-tools and ehos_contract that is
+   `https://github.com/EmpoweredHouse/<repository>/security/advisories/new`. If the repository has
+   no private report, give the user the draft and send nothing. Show the user each report first,
+   and send it on their go. GitHub publishes the report as the advisory once the fix is released,
+   so it holds no credential, personal data, configuration or log line, and nothing of a private
+   repository: not its name, code, paths or data. A report from eh-os to another repository follows
+   eh-os's `CONTRIBUTING.md`, "What leaves eh-os", too.
+3. **Until its fix is released, write it in no public place.** Leave it out of the report, the
+   scorecard, the list of what ran, and every line of the plan or the record, "Risk accepted" and
+   "Bad, because" included. Number the findings that stay without a gap. Do not write that a
+   finding was left out, and do not write "no findings" or a count that is then false.
+4. **Keep its fix out of the plan.** A public phase or commit that fixes the defect shows it too.
+   The fix is made where the private report is handled, such as the private fork of its advisory.
+5. **Do not build on it.** If the plan copies, worsens or depends on the defect, the user chooses:
+   take that part out of the plan, or wait until the fix is released. Do not say in public why.
+
+In a private repository, a defect of its own is settled at step 5, and the plan can name it. For a
+defect of another repository, the plan may name the class of the defect and the private report.
+
+A run with no user sends nothing, and puts the draft in its report to whoever started it. Where that
+report is public, such as a CI log, it says only that a run with the user is needed.
+
 ## Rules
 
 - The report is written in English.
 - Stay read-only until the user agrees to a change. Then change only what the user approved: the
   target, the records it names, and the report. Leave the rest of the working tree as you found
   it: the scratch files stay outside it.
-- Never mark a finding settled without one of the three outcomes and its evidence.
+- Never mark a finding settled without one of the three outcomes and its evidence, or without the
+  user knowing of it where it is kept private.
+- Never write a possible security defect of existing code in a public place before its fix is
+  released: not in the issue, the report, the scorecard, the plan, the record, a commit message or
+  a pull request. In doubt, ask the user first.
