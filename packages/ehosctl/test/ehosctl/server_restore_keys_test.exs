@@ -567,6 +567,29 @@ defmodule Ehosctl.ServerRestoreKeysTest do
     end
   end
 
+  describe "after an uninstall that did not end, with the kit's key in its Secret already" do
+    test "keeps the key that governance still runs with before it ends", %{sealed: file} do
+      cluster =
+        cluster(
+          uninstalled(%{
+            history: [{1, "uninstalling"}],
+            secrets: %{@factor => factor(@factor_key)},
+            governance: %{key: @other_factor_key, running?: true},
+            check: fn _key -> {"second_factor_key: no_phone\n", 0} end
+          })
+        )
+
+      answer(["y", "y"])
+      {0, _stdout, stderr} = restore(file)
+
+      assert stderr =~
+               "governance runs with a key that is not in its Secret, and has the last copy."
+
+      assert FakeKeyCluster.secrets(cluster)[@kept_factor] == factor(@other_factor_key)
+      assert FakeKeyCluster.secrets(cluster)[@factor] == factor(@factor_key)
+    end
+  end
+
   describe "the key of second factors" do
     test "stays when governance runs with another that is right", %{sealed: file} do
       cluster = cluster(unsealed(%{check: fn _key -> {"second_factor_key: right\n", 0} end}))

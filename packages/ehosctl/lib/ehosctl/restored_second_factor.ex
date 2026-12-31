@@ -33,7 +33,7 @@ defmodule Ehosctl.RestoredSecondFactor do
   @spec run(RestoredKey.run()) :: RestoredKey.outcome()
   def run(run) do
     with {:ok, seen} <- seen(run),
-         do: done(seen |> change(key(run)) |> uninstalled(run), run, seen)
+         do: done(seen |> change(key(run)) |> uninstalled(run, seen), run, seen)
   end
 
   # The kit holds the text that the Secret does, Base64 already.
@@ -107,12 +107,13 @@ defmodule Ehosctl.RestoredSecondFactor do
   defp change(_not_right, false, _runs?), do: :write_and_restart
 
   # T-69: the chart's workloads can be gone, so nothing is restarted. A governance that still runs
-  # answers as where EHOS is installed.
-  defp uninstalled(change, run) do
-    case {RestoredKey.installed?(run), change} do
-      {false, :restart} -> :in_place
-      {false, :write_and_restart} -> :write_only
-      {_installed?, change} -> change
+  # answers as where EHOS is installed, and the key it runs with is kept before the uninstall ends.
+  defp uninstalled(change, run, seen) do
+    case {RestoredKey.installed?(run), change, seen.pod} do
+      {false, :restart, nil} -> :in_place
+      {false, :restart, _pod} -> :write_only
+      {false, :write_and_restart, _pod} -> :write_only
+      {_installed?, change, _pod} -> change
     end
   end
 
