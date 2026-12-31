@@ -201,11 +201,11 @@ also occurs when a command fails in a script with `set -e`. The other traps make
 and SIGTERM to the script an exit, with the code a shell gives for each, so that the first trap
 runs. The traps come before the start of `ehosctl`, so the file goes whenever the script ends. A
 stop while `ehosctl` starts can still leave the data session open: check it with
-`ehosctl db sessions --mine`. The shell runs a trap after the command that the script waits on
-ends, so a long command delays the cleanup.
+`ehosctl db sessions --mine`, and end it with `ehosctl db end <ID>`. The shell runs a trap after
+the command that the script waits on ends, so a long command delays the cleanup.
 
-In bash and sh, a script that a non-interactive shell starts in the background ignores SIGINT,
-and its trap does not run. Stop such a script with SIGTERM.
+In bash and sh, a script that a non-interactive shell starts in the background ignores SIGINT.
+Its trap for SIGINT then has no effect. Stop such a script with SIGTERM.
 
 The shell sees the stop at once, before the cleanup. `ehosctl` cleans up about 1 second later, or
 later if EHOS answers slowly. To know that the data session ended, run `ehosctl db sessions --mine`.
