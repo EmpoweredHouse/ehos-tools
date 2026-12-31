@@ -158,7 +158,7 @@ jobs:
           path: |
             deps
             _build
-          key: check-${{ hashFiles('.tool-versions') }}-${{ hashFiles('mix.exs') }}-${{ hashFiles('mix.lock') }}-${{ hashFiles('config/config.exs', 'config/test.exs') }}
+          key: ${{ steps.cache.outputs.cache-primary-key }}
       # With an `ehos_contract` before v0.12.0, which has no `mix ehos_contract.bundle`, `verify`
       # writes `_build/ehos.manifest.json` alone, which EHOS cannot register as a build.
       - name: Check ehosctl verify wrote the bundle

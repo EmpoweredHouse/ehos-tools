@@ -339,8 +339,10 @@ defmodule Mix.Tasks.EhosApp.InstallTest.CI do
 
     # A pull request reads its own caches and its base branch's, never another pull request's: a
     # copy each one saved filled the repository's 10 GB, and GitHub evicted the ones CI builds with
-    # (ehos-tools#1547).
-    test "restores what it compiled in every run, and saves it from a push alone" do
+    # (ehos-tools#1547). Every key names `mix.exs`, the fallbacks' too: Mix does not compile again
+    # what a compiler added there has not seen, and Boundary, which takes each such module for
+    # unknown, fails a sound project on the `_build` of another `mix.exs` (ehos-tools#456).
+    test "restores in every run a build of the same mix.exs, and saves one from a push alone" do
       steps = workflow()["jobs"]["check"]["steps"]
 
       assert step(steps, "id", "cache") ==
@@ -365,18 +367,8 @@ defmodule Mix.Tasks.EhosApp.InstallTest.CI do
                  path: |
                    deps
                    _build
-                 key: check-${{ hashFiles('.tool-versions') }}-${{ hashFiles('mix.exs') }}-${{ hashFiles('mix.lock') }}-${{ hashFiles('config/config.exs', 'config/test.exs') }}
+                 key: ${{ steps.cache.outputs.cache-primary-key }}
                ''')
-    end
-
-    # Mix does not compile again what a compiler added to `mix.exs` has not seen. On the `_build` of
-    # another `mix.exs`, Boundary takes each such module for unknown, and fails a sound project
-    # (ehos-tools#456).
-    test "restores no build of another mix.exs into the job that compiles the project" do
-      cache = step(workflow()["jobs"]["check"]["steps"], "id", "cache")["with"]
-      keys = [cache["key"] | String.split(cache["restore-keys"], "\n", trim: true)]
-
-      assert Enum.reject(keys, &(&1 =~ "${{ hashFiles('mix.exs') }}-")) == []
     end
 
     # GitHub re-runs a run's jobs up to 30 days after it, and a re-run of `check` or of `publish`
@@ -1157,7 +1149,7 @@ defmodule Mix.Tasks.EhosApp.InstallTest.CI do
                          path: |
                            deps
                            _build
-                         key: review-${{ hashFiles('.tool-versions') }}-${{ hashFiles('mix.lock') }}
+                         key: ${{ steps.cache.outputs.cache-primary-key }}
                ''')
     end
 

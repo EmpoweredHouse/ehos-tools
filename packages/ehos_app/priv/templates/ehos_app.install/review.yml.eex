@@ -51,7 +51,7 @@ jobs:
       # What `dependencies`, below, saved from `main`, and never saved here: no other pull request
       # reads a copy of this one's, and the copies fill the 10 GB GitHub keeps for a repository.
       # Where no cache has the key, as when `mix.lock` changed, the newest of the same toolchain:
-      # Mix compiles what changed since. The key names no `mix.exs`, as `ci.yml`'s does, since the
+      # Mix compiles what changed since. Unlike `ci.yml`'s, the key does not name `mix.exs`: the
       # task compiles the dependencies and not the application.
       - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
@@ -108,4 +108,4 @@ jobs:
           path: |
             deps
             _build
-          key: review-${{ hashFiles('.tool-versions') }}-${{ hashFiles('mix.lock') }}
+          key: ${{ steps.cache.outputs.cache-primary-key }}
