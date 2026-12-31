@@ -436,11 +436,17 @@ defmodule Ehosctl.ServerRestoreKeys do
   # T-69: the step that installs EHOS again, whose OpenBao and governance read the keys.
   defp next_step(%{readers: :deployed}), do: nil
 
-  defp next_step(%{readers: :install}),
+  defp next_step(%{readers: :install} = run),
     do:
-      "EHOS is not installed. Install it with `ehosctl install`, which says whether to roll " <>
-        "back instead: OpenBao and governance read the keys when they start, and only that tests " <>
-        "them."
+      "EHOS is not installed." <>
+        Output.mentioned(
+          [
+            " Install it with ",
+            {:command, install(run)},
+            ", which says whether to roll back instead"
+          ],
+          " Install it with ehosctl install, which says whether to roll back instead"
+        ) <> ": OpenBao and governance read the keys when they start, and only that tests them."
 
   defp next_step(%{readers: {:rollback, revision}}),
     do:
@@ -456,8 +462,14 @@ defmodule Ehosctl.ServerRestoreKeys do
           [" End it with ", {:command, helm(run, ["uninstall", "ehos", "--keep-history"])}],
           " End the uninstall of the Helm release ehos, and keep its history"
         ) <>
-        ", which keeps the Secrets, then run `ehosctl install`, which says whether to roll back " <>
-        "instead. OpenBao and governance read the keys when they start, and only that tests them."
+        ", which keeps the Secrets." <>
+        Output.mentioned(
+          [" Then run ", {:command, install(run)}, ", which says whether to roll back instead."],
+          " Then install EHOS with ehosctl install, which says whether to roll back instead."
+        ) <> " OpenBao and governance read the keys when they start, and only that tests them."
+
+  # The installation the restore read: the current one can be another.
+  defp install(run), do: "ehosctl install --installation #{Shell.word(run.installation)}"
 
   # The installation's own cluster: Helm's current context can be another installation's.
   defp helm(%{target: target}, args) do

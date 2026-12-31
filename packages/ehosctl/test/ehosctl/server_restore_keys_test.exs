@@ -430,7 +430,7 @@ defmodule Ehosctl.ServerRestoreKeysTest do
                   The Secret ehos-system/#{@factor} holds the kit's key of second factors. governance reads it when it starts, once EHOS is installed again, and only that tests it.
 
                 ! EHOS is not installed yet.
-                  EHOS is not installed. Install it with `ehosctl install`, which says whether to roll back instead: OpenBao and governance read the keys when they start, and only that tests them.
+                  EHOS is not installed. Install it with `ehosctl install --installation office`, which says whether to roll back instead: OpenBao and governance read the keys when they start, and only that tests them.
 
                 ! ehosctl restored no data.
                   Restore OpenBao's snapshot and the databases by hand, as the installation guide of EHOS says. Keep the recovery kit.
@@ -525,7 +525,7 @@ defmodule Ehosctl.ServerRestoreKeysTest do
                  "another: the kit is most likely not the last one."
 
       assert stderr =~ "The Secret ehos-system/#{@factor} holds the key of second factors that"
-      assert stderr =~ "Install it with `ehosctl install`"
+      assert stderr =~ "Install it with `ehosctl install --installation office`"
       assert FakeKeyCluster.changes(cluster) == []
     end
 
@@ -577,6 +577,9 @@ defmodule Ehosctl.ServerRestoreKeysTest do
                "End it with `helm --kubeconfig " <>
                  Shell.word(Path.dirname(file) <> "/.ehos/office/kubeconfig") <>
                  " --kube-context ehos-office -n ehos-system uninstall ehos --keep-history`"
+
+      assert stdout =~
+               "Then run `ehosctl install --installation office`, which says whether to roll back"
 
       assert FakeKeyCluster.changes(cluster) == ["create", "create", "create"]
       assert FakeKeyCluster.secrets(cluster)[@kept_factor] == factor(@other_factor_key)
