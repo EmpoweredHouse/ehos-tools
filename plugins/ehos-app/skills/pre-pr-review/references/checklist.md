@@ -119,9 +119,12 @@ needs, that item is N/A, and the report names the release of `ehos_app` that bri
 `CHANGELOG.md` names one. The other items hold in every application, and rules 8, 11, 13 and 14 in
 a contract's part too.
 
-- [ ] Rule 1: a collaborator a caller's test replaces is a behaviour, and each of its
-      `@callback`s has a `@doc`; an Oban worker calls its collaborators through their `current()`.
-- [ ] Rule 2 *(tools)*: a test replaces a behaviour with a Hammox mock.
+- [ ] Rule 1: every way out of the application is a behaviour, also where no test replaces it, and
+      so is every other collaborator a caller's test replaces. Each `@callback` has a `@doc`; an
+      Oban worker calls its collaborators through their `current()`.
+- [ ] Rule 2, mocks *(tools)*: a test replaces a behaviour with a Hammox mock.
+- [ ] Rule 2, configuration: no test swaps an implementation with `Application.put_env/3` or
+      `System.put_env/2`.
 - [ ] Rule 3: no test hook in production code.
 - [ ] Rule 4: the clock, randomness, generated ids and the environment are ways out where a test
       says what they return; no `System.get_env` in `lib/`.
@@ -132,11 +135,12 @@ a contract's part too.
 - [ ] Rule 7: a page or controller orchestrates, and its `*HTML` or `*JSON` module shapes the wire.
 - [ ] Rule 8, nesting: no `case`, `with`, `cond` or `if` block inside another, and no pipe into one.
 - [ ] Rule 8, `with`: two steps or more that can fail (one is a `case`), no tagged tuple and no
-      `||` in a step, and an `else` that lists its shapes, with no catch-all but where every failure
-      gets one handling.
+      `||` in a step. There is no `else` where each step answers its own failure; one that is there
+      lists the shapes it translates, with no catch-all but where every failure gets one handling.
 - [ ] Rule 8, the construct: clauses for an argument's shape, `if` for a boolean and never for
       whether a record exists, `cond` for three or more unrelated conditions.
-- [ ] Rule 9 *(tools)*: tests build data with factories, read as scenarios, and compare with `==`.
+- [ ] Rule 9, factories *(tools)*: tests build data with factories.
+- [ ] Rule 9, scenarios: tests read as scenarios, and compare the whole answer with `==`.
 - [ ] Rule 11: public functions have a `@spec`, but for an `@impl` and a function component that
       declares its `attr` and `slot`; one that can fail answers `{:ok, _}` / `{:error, reason}`,
       never `:error`, `false` or a sentence; `rescue` only in a way out.
