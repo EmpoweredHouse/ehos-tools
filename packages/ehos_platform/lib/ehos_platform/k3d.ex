@@ -11,7 +11,8 @@ defmodule EhosPlatform.K3d do
   other kubeconfig, is touched. Every program runs through the `EhosPlatform.CommandRunner` in
   `opts[:runner]`, `EhosPlatform.CommandRunnerImpl` by default.
 
-    * `create/2` makes the cluster after it checks its ports, or keeps the one that exists;
+    * `create/2` makes the cluster after it checks its ports and its network's subnet, or keeps
+      the one that exists;
     * `start/2` starts a stopped cluster and says whether the node came back at another address
       than EHOS's network policies name, which the caller repairs by installing the chart again;
     * `stop/2` and `delete/2` stop and delete it, and nothing when it does not exist;
@@ -34,6 +35,7 @@ defmodule EhosPlatform.K3d do
   alias EhosPlatform.K3d.Cluster
   alias EhosPlatform.K3d.Definition
   alias EhosPlatform.K3d.Ports
+  alias EhosPlatform.K3d.Subnet
 
   # How long `start/2` waits for the API server, and for its address: 90 tries, 2 seconds apart.
   @api_attempts 90
@@ -89,11 +91,12 @@ defmodule EhosPlatform.K3d do
   Makes the cluster, or keeps the one that exists: `{:ok, :created}` or `{:ok, :kept}`.
 
   A new cluster is made once every port it publishes is free, or refused with what holds each
-  (`EhosPlatform.K3d.Ports`). Its configuration is written to the cluster's `:config_file`
-  first. A cluster that exists is kept when it publishes EHOS's port; one made before that is
-  refused, since k3d cannot add a port to a cluster. Either way, the context gets the cluster's
-  name, and a cluster that waits for its `start` gets the restart policy `no` on its containers,
-  so a second run finishes what a first one that stopped left.
+  (`EhosPlatform.K3d.Ports`), and once no other Docker network holds a part of its subnet, or
+  refused with the networks that do (`EhosPlatform.K3d.Subnet`). Its configuration is written to
+  the cluster's `:config_file` first. A cluster that exists is kept when it publishes EHOS's
+  port; one made before that is refused, since k3d cannot add a port to a cluster. Either way,
+  the context gets the cluster's name, and a cluster that waits for its `start` gets the restart
+  policy `no` on its containers, so a second run finishes what a first one that stopped left.
 
   A kubeconfig of the cluster's own is in a directory only this user can open, and only this
   user can read it (eh-os D-268): it holds the key of the cluster's administrator.
@@ -118,9 +121,22 @@ defmodule EhosPlatform.K3d do
   end
 
   defp make(cluster, opts) do
+    with :ok <- ports_free_to_make(cluster, opts),
+         :ok <- subnet_free(cluster, runner(opts)),
+         do: make_free(cluster, runner(opts), progress(opts), clock(opts))
+  end
+
+  defp ports_free_to_make(cluster, opts) do
     case Ports.taken(cluster, Keyword.put(opts, :runner, runner(opts))) do
-      [] -> make_free(cluster, runner(opts), progress(opts), clock(opts))
+      [] -> :ok
       taken -> {:error, Enum.map_join(taken, ". ", &Ports.said/1)}
+    end
+  end
+
+  defp subnet_free(cluster, runner) do
+    case Subnet.taken(cluster, runner: runner) do
+      [] -> :ok
+      taken -> {:error, Subnet.said(taken, cluster)}
     end
   end
 
@@ -213,11 +229,21 @@ defmodule EhosPlatform.K3d do
          cluster,
          output =~ "address already in use",
          output =~ "all changes have been rolled back"
-       )
+       ) <> subnet_hint(cluster, output =~ "Pool overlaps")
      )}
   end
 
   defp k3d_failure(_cluster, result), do: failure("k3d", result)
+
+  # Another network took a part of the subnet after `create/2` checked it.
+  defp subnet_hint(cluster, true = _overlaps?),
+    do:
+      " Docker refused the network of the cluster: another Docker network holds a part of " <>
+        "#{cluster.subnet}, the subnet it needs. Run `docker network ls`, then `docker network " <>
+        "inspect NETWORK` to find it. Remove it only if you no longer need what runs on it: " <>
+        "that can delete data. Then run this again"
+
+  defp subnet_hint(_cluster, false), do: ""
 
   defp port_hint(_cluster, true = _port_taken?, true = _rolled_back?),
     do:

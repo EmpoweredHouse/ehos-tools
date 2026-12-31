@@ -1,0 +1,8 @@
+project: ehosctl
+kind: Fixed
+body: |-
+    `ehosctl server invite` says after the link that the link sets no password, and that `ehosctl login` asks for one. It tells the operator to have the invited person set one in their account in EHOS within 10 minutes after they open the link.
+time: 2026-12-31T12:00:00.000000+01:00
+custom:
+    Breaking: "No"
+    Issue: EmpoweredHouse/ehos-tools#2007
