@@ -1,0 +1,8 @@
+project: ehos_release
+kind: Fixed
+body: |-
+    The guide to set up a repository gives `release-pull-request.yml` the job `merged-fails`. It opens an issue when the stage `merged` fails or reaches its time limit before it knows whether the commit is a release. Before, such a release stayed without a tag, and only a red run showed it. A repository that calls the stages adds the job to its own workflow.
+time: 2026-12-31T02:27:00.000000+01:00
+custom:
+    Breaking: "No"
+    Issue: EmpoweredHouse/ehos-tools#1980

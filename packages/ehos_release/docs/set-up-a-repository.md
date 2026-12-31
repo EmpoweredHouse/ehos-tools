@@ -236,7 +236,8 @@ Each stage is a reusable workflow of ehos-tools. It runs on `workflow_dispatch` 
 Keep a test in the repository that holds these rules, as `ReleaseWorkflowTest` in `packages/review`
 of ehos-tools does.
 
-The workflow has one job for each stage:
+The workflow has one job for each stage, the job `checks` and the job `merged-fails`. The stages
+are:
 
 | Stage | Reusable workflow | When | Inputs | Outputs |
 | --- | --- | --- | --- | --- |
@@ -312,6 +313,35 @@ jobs:
     with:
       commit: ${{ inputs.commit || github.sha }}
 
+  # `tag` does not run when `merged` ends before it finds a release, so this opens the issue.
+  merged-fails:
+    name: Report a release that was not looked up
+    needs: merged
+    if: ${{ !cancelled() && (needs.merged.result == 'failure' || needs.merged.result == 'cancelled') && needs.merged.outputs.release != 'true' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      issues: write
+    steps:
+      - name: Open an issue, or comment on the open one
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          COMMIT: ${{ inputs.commit || github.sha }}
+        run: |
+          set -euo pipefail
+          [[ "$COMMIT" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::The commit is not a full commit"; exit 1; }
+          title="The release workflow did not find out whether a commit is a release"
+          run="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+          body="The stage \`merged\` failed or reached its time limit on $COMMIT before it found out whether the commit is the merge of a release: $run. If it is, the release has no tag. Repair the cause, then run \`release-pull-request.yml\` by hand on \`main\`, with the action \`tag\` and this commit. If the commit is not the merge of a release, that run does nothing."
+          number=$(gh issue list --state open --search "in:title \"$title\"" --json number,title \
+            --jq "map(select(.title == \"$title\")) | first | .number // empty")
+          if [ -n "$number" ]; then
+            gh issue comment "$number" --body "$body"
+          else
+            gh issue create --title "$title" --body "$body"
+          fi
+
   # All the costly checks of the repository, in one called workflow, on the merge commit.
   checks:
     needs: merged
@@ -370,6 +400,12 @@ On a push that is not the merge of a release, `merged` gives `release` as `false
 after it are skipped. If `merged` refuses the release, `checks` is skipped and its costly checks do
 not run.
 
+If the stage `merged` fails or reaches its time limit before it knows whether the commit is a
+release, `tag` does not run. The job `merged-fails` then opens an issue that names the commit and
+the run. If that issue is open already, the job adds a comment to it. This can occur on any push to
+`main`, also on one that is not the merge of a release. If a person cancels the run, no issue
+opens. The job needs only `issues: write`, and it takes no secret.
+
 Put every costly check of the repository behind the one job `checks`, because `tag` reads its result
 alone. A check in a job beside it does not stop the tag. The workflow that `checks` calls declares
 `on: workflow_call` with the inputs `commit`, a string, and `release`, a boolean, and checks out
@@ -408,6 +444,11 @@ lets `tag` run when `checks` fails or is skipped, so that the issue opens.
   first commit. Start a new refresh on `main`.
 - **The stage `tag` opens an issue and makes no tag.** Read the reasons in the issue. Before you
   tag by hand, make sure that the tag does not exist already.
+
+- **The issue "The release workflow did not find out whether a commit is a release" opens.** The
+  stage `merged` ended too early. Read the run that the issue names, and repair the cause. Then
+  start the workflow on `main` with the action `tag` and the commit from the issue. If the commit
+  is not the merge of a release, that run does nothing.
 
 ## Next steps
 

@@ -340,6 +340,34 @@ defmodule ReleaseWorkflowTest do
     assert caller["permissions"] == %{}
   end
 
+  # `tag` runs only when `merged` found a release, so no other job reports a `merged` that ends
+  # before that (#1980).
+  test "release-pull-request.yml opens an issue when merged fails or reaches its time limit " <>
+         "before it finds a release" do
+    report = jobs(@caller)["merged-fails"]
+
+    assert report["needs"] == "merged"
+
+    assert report["if"] ==
+             "${{ !cancelled() && (needs.merged.result == 'failure' || " <>
+               "needs.merged.result == 'cancelled') && needs.merged.outputs.release != 'true' }}"
+
+    assert jobs(@caller)["tag"]["if"] ==
+             "${{ !cancelled() && needs.merged.outputs.release == 'true' }}"
+
+    assert report["permissions"] == %{"issues" => "write"}
+    assert [%{"env" => env, "run" => run}] = report["steps"]
+
+    assert env == %{
+             "GH_TOKEN" => "${{ github.token }}",
+             "GH_REPO" => "${{ github.repository }}",
+             "COMMIT" => "${{ inputs.commit || github.sha }}"
+           }
+
+    assert run =~ ~s(gh issue comment "$number")
+    assert run =~ ~s(gh issue create --title "$title")
+  end
+
   test "release-pull-request.yml calls each stage's workflow, passes the key by name to open and " <>
          "tag, and checks reads alone" do
     key = %{
@@ -349,7 +377,9 @@ defmodule ReleaseWorkflowTest do
 
     stages = %{"contents" => "read", "pull-requests" => "read", "issues" => "write"}
 
-    for {name, job} <- jobs(@caller) do
+    calls = Map.delete(jobs(@caller), "merged-fails")
+
+    for {name, job} <- calls do
       {uses, secrets, permissions} =
         case name do
           "checks" ->
@@ -367,10 +397,10 @@ defmodule ReleaseWorkflowTest do
              name
     end
 
-    assert Enum.sort(Map.keys(jobs(@caller))) == ["checks", "merged", "open", "tag"]
+    assert Enum.sort(Map.keys(calls)) == ["checks", "merged", "open", "tag"]
     assert jobs(@caller)["tag"]["with"]["checks"] == "${{ needs.checks.result }}"
 
-    for {name, job} <- jobs(@caller),
+    for {name, job} <- calls,
         do: refute(Map.has_key?(job["with"], "stage"), "#{name} passes an input stage")
   end
 
@@ -384,7 +414,7 @@ defmodule ReleaseWorkflowTest do
     assert open["if"] =~ "inputs.action == 'refresh'"
     assert open["with"]["refresh"] == "${{ inputs.action == 'refresh' }}"
 
-    for {name, job} <- jobs(@caller),
+    for {name, job} <- Map.delete(jobs(@caller), "merged-fails"),
         name != "open",
         do: refute(Map.has_key?(job["with"], "refresh"), "#{name} passes refresh")
 
