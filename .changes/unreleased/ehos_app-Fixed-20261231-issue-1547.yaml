@@ -1,0 +1,11 @@
+project: ehos_app
+kind: Fixed
+body: |-
+    The generated CI and the review workflow save what they compiled from `main` alone, and a pull
+    request only reads it. Before, each pull request saved copies that no other one could read. They
+    filled the 10 GB of caches of a repository, and GitHub removed the caches that CI builds with.
+    The review workflow now also runs on a push to `main`, to save its cache.
+time: 2026-12-31T11:40:12.417203+01:00
+custom:
+    Breaking: "No"
+    Issue: EmpoweredHouse/ehos-tools#1547

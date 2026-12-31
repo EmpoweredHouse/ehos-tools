@@ -208,7 +208,7 @@ defmodule Mix.Tasks.EhosApp.InstallTest.CI do
             do: step
 
       assert for(%{"uses" => "jdx/mise-action@" <> _} = step <- steps, do: step["with"]) ==
-               List.duplicate(%{"version" => "2026.12.19", "persist_github_token" => false}, 2)
+               List.duplicate(%{"version" => "2026.12.19", "persist_github_token" => false}, 3)
 
       # Wherever a workflow could set it: an `env:` of any level, or a line of a script.
       named =
@@ -1072,8 +1072,8 @@ defmodule Mix.Tasks.EhosApp.InstallTest.CI do
 
     # A workflow of its own, so that editing the description reruns this job alone (ehos-tools#229).
     # `ehos_app` is a dependency in `:dev` alone. The description comes in through the
-    # environment, never the script's text. A run that fails on the description, as the first
-    # usually does, still keeps its build.
+    # environment, never the script's text. A push saves the dependencies' build, which every pull
+    # request restores and none saves (ehos-tools#1547).
     test "checks in a workflow of its own, rerun when the description is edited, that the pull request records its review" do
       assert workflow(".github/workflows/review.yml") ==
                yaml(~S'''
@@ -1082,6 +1082,8 @@ defmodule Mix.Tasks.EhosApp.InstallTest.CI do
                on:
                  pull_request:
                    types: [opened, edited, reopened, synchronize]
+                 push:
+                   branches: [main]
 
                permissions:
                  contents: read
@@ -1093,7 +1095,7 @@ defmodule Mix.Tasks.EhosApp.InstallTest.CI do
                jobs:
                  review-section:
                    name: review section
-                   if: github.event.pull_request.user.login != 'dependabot[bot]'
+                   if: github.event_name == 'pull_request' && github.event.pull_request.user.login != 'dependabot[bot]'
                    runs-on: ubuntu-24.04
                    timeout-minutes: 15
                    env:
@@ -1106,27 +1108,56 @@ defmodule Mix.Tasks.EhosApp.InstallTest.CI do
                        with:
                          version: 2026.12.19
                          persist_github_token: false
+                     - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+                       with:
+                         path: |
+                           deps
+                           _build
+                         key: review-${{ hashFiles('.tool-versions') }}-${{ hashFiles('mix.lock') }}
+                         restore-keys: review-${{ hashFiles('.tool-versions') }}-
+                     - run: mix local.hex --force --if-missing
+                     - name: mix deps.get
+                       run: mix deps.get --only dev --check-locked
+                     - run: mix ehos_app.review pull_request
+                       env:
+                         PULL_REQUEST_BODY: ${{ github.event.pull_request.body }}
+
+                 dependencies:
+                   if: github.event_name == 'push'
+                   runs-on: ubuntu-24.04
+                   timeout-minutes: 15
+                   env:
+                     MIX_ENV: dev
+                   steps:
+                     - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+                       with:
+                         persist-credentials: false
                      - id: cache
                        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
                        with:
                          path: |
                            deps
                            _build
-                         key: review-${{ hashFiles('.tool-versions', 'mix.lock') }}
-                     - run: mix local.hex --force --if-missing
-                     - id: deps
-                       name: mix deps.get
-                       run: mix deps.get --only dev --check-locked
-                     - run: mix ehos_app.review pull_request
-                       env:
-                         PULL_REQUEST_BODY: ${{ github.event.pull_request.body }}
-                     - if: ${{ !cancelled() && steps.deps.outcome == 'success' && steps.cache.outputs.cache-hit != 'true' }}
+                         key: review-${{ hashFiles('.tool-versions') }}-${{ hashFiles('mix.lock') }}
+                         lookup-only: true
+                     - if: steps.cache.outputs.cache-hit != 'true'
+                       uses: jdx/mise-action@a5ec3d509d64a7ab52a24d42140b1d69468bb72d # v5.7.1
+                       with:
+                         version: 2026.12.19
+                         persist_github_token: false
+                     - if: steps.cache.outputs.cache-hit != 'true'
+                       name: Fetch and compile the development dependencies
+                       run: |
+                         mix local.hex --force --if-missing
+                         mix deps.get --only dev --check-locked
+                         mix deps.compile
+                     - if: steps.cache.outputs.cache-hit != 'true'
                        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
                        with:
                          path: |
                            deps
                            _build
-                         key: review-${{ hashFiles('.tool-versions', 'mix.lock') }}
+                         key: review-${{ hashFiles('.tool-versions') }}-${{ hashFiles('mix.lock') }}
                ''')
     end
 
