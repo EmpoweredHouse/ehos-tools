@@ -109,7 +109,7 @@ What Ctrl-C does now, by where it comes:
   the same way.
 - Bad, because eh-os's reference traffic tool ends the `db tunnel` it started with SIGINT, and
   expects the data session to end. It did not end behind the break menu either; SIGTERM ends it
-  (T-62). To be filed in eh-os.
+  (T-62). Filed as [eh-os#3092](https://github.com/EmpoweredHouse/eh-os/issues/3092).
 - Neutral: the temporary directories that `ehos_platform` renders Secrets and values into for
   Helm (`EhosPlatform.TmpDir`) stay after Ctrl-C, readable by the user alone, until a later command
   removes those older than a day. The break menu left them too.
