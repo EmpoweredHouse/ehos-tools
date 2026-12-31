@@ -176,9 +176,9 @@ terminal, have the same result:
 - `ehosctl` is in a pipeline. `$!` is the last program of the pipeline.
 - The script starts another program in the background after `ehosctl`.
 
-Start `ehosctl` with `exec`, write its values to a file, and keep its process id. `exec` starts a
-program, not a shell function, so `ehosctl` must be a program on `PATH`. Stop `ehosctl` after it
-prints the values. A stop while `ehosctl` starts, before it asks EHOS for the data session, can go
+Start `ehosctl` with `exec`, write its values to a file, and keep its process id. `exec` runs a
+program, not a shell function: give the name or the path of the `ehosctl` program. Stop `ehosctl`
+after it prints the values. A stop while `ehosctl` starts, before it asks EHOS for the data session, can go
 unseen.
 
 ```sh
@@ -186,15 +186,19 @@ values=$(mktemp)
 (exec ehosctl db tunnel ledger --env staging --json > "$values") &
 tunnel=$!
 trap 'kill "$tunnel" 2>/dev/null; rm -f "$values"' EXIT
+trap 'exit 143' HUP INT TERM
 while [ ! -s "$values" ] && kill -0 "$tunnel" 2>/dev/null; do sleep 1; done
 [ -s "$values" ] || exit 1
 # ... use the tunnel ...
 ```
 
-- If `ehosctl` fails before it prints the values, the loop ends, and the script exits with 1.
-  `ehosctl` says on stderr why it failed.
-- When the script exits, the trap stops `ehosctl` and removes the file. This also occurs when a
-  command fails in a script with `set -e`.
+If `ehosctl` fails before it prints the values, the loop ends, and the script exits with 1.
+`ehosctl` says on stderr why it failed.
+
+When the script exits, the first trap stops `ehosctl` and removes the file. This also occurs when
+a command fails in a script with `set -e`. The second trap makes SIGHUP, SIGINT and SIGTERM to the
+script an exit, so that the first trap runs. The shell runs a trap after the command that the
+script waits on ends, so a long command delays the cleanup.
 
 The shell sees the stop at once, before the cleanup. `ehosctl` cleans up about 1 second later, or
 later if EHOS answers slowly. To know that the data session ended, run `ehosctl db sessions --mine`.
