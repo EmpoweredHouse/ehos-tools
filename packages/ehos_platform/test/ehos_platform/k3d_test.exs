@@ -29,6 +29,8 @@ defmodule EhosPlatform.K3dTest do
   @port_taken_kept {"ERRO ... 127.0.0.1:443:10.248.0.2:443/tcp: address already in use\n" <>
                       "FATA Cluster creation FAILED, also the rollback failed\n", 1}
 
+  @network_format ~S({{.Name}}{{range .IPAM.Config}}	{{.Subnet}}{{end}})
+
   setup :verify_on_exit!
 
   setup %{tmp_dir: dir} do
@@ -223,6 +225,8 @@ defmodule EhosPlatform.K3dTest do
 
       assert calls.() == [
                {"k3d", ["cluster", "list", "--output", "json"], env},
+               {"docker", ["network", "ls", "--quiet"], []},
+               {"docker", ["network", "inspect", "--format", @network_format, "bridge-id"], []},
                {"k3d", ["cluster", "create", "--config", local.config_file], env},
                {"kubectl",
                 ["--kubeconfig", local.kubeconfig, "config", "get-contexts", "--output=name"],
@@ -270,6 +274,8 @@ defmodule EhosPlatform.K3dTest do
 
       assert calls.() == [
                {"k3d", ["cluster", "list", "--output", "json"], nil},
+               {"docker", ["network", "ls", "--quiet"], []},
+               {"docker", ["network", "inspect", "--format", @network_format, "bridge-id"], []},
                {"k3d", ["cluster", "create", "--config", ehos.config_file], nil},
                {"kubectl", ["config", "get-contexts", "--output=name"], []}
              ]
@@ -297,6 +303,53 @@ defmodule EhosPlatform.K3dTest do
                {:error,
                 "Port 443 is in use, or could not be checked. Stop whatever listens on it, then " <>
                   "run this again"}
+    end
+
+    test "refuses while another network holds a part of the subnet, naming it, and makes nothing",
+         %{local: local} do
+      calls = mock_docker(networks: [{"k3d-old", "10.249.0.0/16"}])
+
+      assert K3d.create(local, runner: CommandRunnerMock, loopback: LoopbackMock) ==
+               {:error,
+                "The Docker network k3d-old (10.249.0.0/16) overlaps 10.249.0.0/24, the subnet " <>
+                  "the network of the cluster ehos-local needs. Run `docker network inspect " <>
+                  "NETWORK` to see what uses it. Remove it only if you no longer need what " <>
+                  "runs on it: that can delete data. Then run this again"}
+
+      refute Enum.any?(calls.(), &match?({"k3d", ["cluster", "create" | _], _}, &1))
+      refute File.exists?(local.config_file)
+    end
+
+    test "makes the cluster on the network an earlier run left", %{local: local} do
+      mock_docker(networks: [{"k3d-ehos-local", "10.249.0.0/24"}])
+
+      assert K3d.create(local, runner: CommandRunnerMock, loopback: LoopbackMock) ==
+               {:ok, :created}
+    end
+
+    test "says what to do when Docker refuses the network after the check", %{local: local} do
+      overlaps =
+        "INFO Creating network 'k3d-ehos-local'\n" <>
+          "ERRO Failed to create cluster network: docker failed to create new network " <>
+          "'k3d-ehos-local': Error response from daemon: invalid pool request: Pool overlaps " <>
+          "with other one on this address space\n" <>
+          "FATA Cluster creation FAILED, also FAILED to rollback changes!\n"
+
+      calls = mock_docker(creates: [{overlaps, 1}])
+
+      assert K3d.create(local, runner: CommandRunnerMock, loopback: LoopbackMock) ==
+               {:error,
+                Failure.new(
+                  "`k3d` failed with exit status 1. Docker refused the network of the cluster: " <>
+                    "another Docker network holds a part of 10.249.0.0/24, the subnet it needs. " <>
+                    "Run `docker network ls`, then `docker network inspect NETWORK` to find it. " <>
+                    "Remove it only if you no longer need what runs on it: that can delete " <>
+                    "data. Then run this again",
+                  "k3d",
+                  overlaps
+                )}
+
+      assert length(for {"k3d", ["cluster", "create" | _], _} <- calls.(), do: :create) == 1
     end
 
     test "makes the cluster again when a port was taken while k3d started it, then goes on", %{
@@ -1061,6 +1114,9 @@ defmodule EhosPlatform.K3dTest do
 
   defp mode(path), do: Bitwise.band(File.stat!(path).mode, 0o777)
 
+  defp networks(state),
+    do: [{"bridge", "172.17.0.0/16"} | Keyword.get(state.opts, :networks, [])]
+
   # The names of the clusters the fake holds.
   defp clusters do
     {__MODULE__, :agent}
@@ -1229,6 +1285,17 @@ defmodule EhosPlatform.K3dTest do
        do: {{Keyword.get(state.opts, :holders, ""), 0}, state}
 
   defp fake("docker", ["stop", _container], _env, state), do: {{"", 0}, state}
+
+  # Docker's own networks, and those a test gives in `:networks`, each `{name, subnet}`.
+  defp fake("docker", ["network", "ls", "--quiet"], _env, state) do
+    ids = for {name, _subnet} <- networks(state), do: "#{name}-id\n"
+    {{Enum.join(ids), 0}, state}
+  end
+
+  defp fake("docker", ["network", "inspect", "--format", _format | _ids], _env, state) do
+    lines = for {name, subnet} <- networks(state), do: "#{name}\t#{subnet}\n"
+    {{Enum.join(lines), 0}, state}
+  end
 
   defp fake("docker", ["inspect", "--format", _format, _server], _env, state),
     do: {{Keyword.get(state.opts, :node_address, "192.168.107.3") <> " \n", 0}, state}
