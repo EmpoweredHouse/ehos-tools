@@ -76,6 +76,9 @@ defmodule Ehosctl.ServerTest do
 
   @link "https://ehos.192-0-2-7.sslip.io/people/log-in/" <> String.duplicate("aB3_-", 9)
   @invited_line "Invited ada@example.com. This link signs them in once, within 15 minutes:"
+  # The terminal asks for a password, which the link does not set (ehos-tools#2007).
+  @no_password "The link sets no password. `ehosctl login` asks for a password. The person sets " <>
+                 "one in their account in EHOS within 10 minutes after they open the link."
 
   setup %{tmp_dir: dir} do
     github = FakeGitHub.start()
@@ -2212,16 +2215,20 @@ defmodule Ehosctl.ServerTest do
       %{opts: opts |> Keyword.delete(:passphrase) |> Keyword.put(:install, Invite)}
     end
 
-    test "prints EHOS's line, the link on a line of its own, and that the link is a password", %{
-      opts: opts,
-      home: home
-    } do
+    test "prints EHOS's line, the link on a line of its own, that the link is a password, and " <>
+           "that the person sets a password for `ehosctl login`",
+         %{
+           opts: opts,
+           home: home
+         } do
       assert ehosctl(~w(server invite ada@example.com --installation acme), opts) ==
                {0,
                 """
                 ✓ #{@invited_line}
 
                     #{@link}
+
+                #{@no_password}
                 """, link_is_a_password("acme")}
 
       assert_received {:invite, invited}
@@ -2251,6 +2258,8 @@ defmodule Ehosctl.ServerTest do
                     #{@link}
 
                 #{administrator}
+
+                #{@no_password}
                 """,
                 link_is_a_password("trial") <>
                   "! kubectl failed after it.\n  What EHOS said after it may be missing.\n"}
@@ -2298,6 +2307,8 @@ defmodule Ehosctl.ServerTest do
                 ✓ #{@invited_line}
 
                     #{@link}
+
+                #{@no_password}
                 """, link_is_a_password(~S|'a")<>throw(:injected)<>("@example.com'|, "acme")}
 
       assert_received {:kubectl, args}
