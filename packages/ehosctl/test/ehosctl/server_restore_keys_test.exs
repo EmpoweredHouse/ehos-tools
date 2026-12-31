@@ -430,7 +430,7 @@ defmodule Ehosctl.ServerRestoreKeysTest do
                   The Secret ehos-system/#{@factor} holds the kit's key of second factors. governance reads it when it starts, once EHOS is installed again, and only that tests it.
 
                 ! EHOS is not installed yet.
-                  EHOS is not installed. Install it with `ehosctl install`: OpenBao and governance read the keys when they start, and only that tests them.
+                  EHOS is not installed. Install it with `ehosctl install`, which says whether to roll back instead: OpenBao and governance read the keys when they start, and only that tests them.
 
                 ! ehosctl restored no data.
                   Restore OpenBao's snapshot and the databases by hand, as the installation guide of EHOS says. Keep the recovery kit.

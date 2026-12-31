@@ -436,8 +436,9 @@ defmodule Ehosctl.ServerRestoreKeys do
 
   defp next_step(%{readers: :install}),
     do:
-      "EHOS is not installed. Install it with `ehosctl install`: OpenBao and governance read the " <>
-        "keys when they start, and only that tests them."
+      "EHOS is not installed. Install it with `ehosctl install`, which says whether to roll " <>
+        "back instead: OpenBao and governance read the keys when they start, and only that tests " <>
+        "them."
 
   defp next_step(%{readers: {:rollback, revision}}),
     do:
