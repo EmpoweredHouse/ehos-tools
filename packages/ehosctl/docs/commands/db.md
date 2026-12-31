@@ -164,9 +164,59 @@ A script that started `ehosctl db tunnel` in the background can stop it with SIG
 with `kill $!`. A process manager that sends SIGTERM, and SIGTERM to a tunnel that waits at a
 terminal, have the same result:
 
-1. `ehosctl` asks EHOS to end the data session.
-2. It closes the tunnel, and removes the password file and the CA file.
+1. `ehosctl` closes the tunnel, and removes the password file and the CA file.
+2. It asks EHOS to end the data session.
 3. It exits with code 143, as a shell gives for a program that SIGTERM stopped.
+
+`ehosctl` cleans up when SIGTERM reaches the `ehosctl` process. A signal to a program that started
+`ehosctl` does not reach it. If `$!` is another program, `kill $!` stops that program, and
+`ehosctl` keeps the tunnel and the data session open. `$!` is another program in these cases:
+
+- The script starts a shell function that runs `ehosctl`.
+- `ehosctl` is in a pipeline. `$!` is the last program of the pipeline.
+- The script starts another program in the background after `ehosctl`.
+
+Start `ehosctl` with `exec`, write its values to a file, and keep its process id. `exec` runs a
+program, not a shell function: give the name or the path of the `ehosctl` program. Stop `ehosctl`
+after it prints the values. A stop while `ehosctl` starts, before it asks EHOS for the data
+session, can go unseen.
+
+```sh
+values=$(mktemp)
+tunnel=
+trap 'rm -f "$values"; [ -z "$tunnel" ] || kill "$tunnel" 2>/dev/null || :' EXIT
+trap 'exit 129' HUP; trap 'exit 130' INT; trap 'exit 143' TERM
+(exec ehosctl db tunnel ledger --env staging --json > "$values") &
+tunnel=$!
+while [ ! -s "$values" ] && kill -0 "$tunnel" 2>/dev/null; do sleep 1; done
+[ -s "$values" ] || exit 1
+# ... use the tunnel ...
+```
+
+If `ehosctl` fails before it prints the values, the loop ends, and the script exits with 1.
+`ehosctl` says on stderr why it failed.
+
+When the script exits, the first trap removes the file and stops `ehosctl`, if it still runs. This
+also occurs when a command fails in a script with `set -e`. The other traps make SIGHUP, SIGINT
+and SIGTERM to the script an exit, with the code a shell gives for each, so that the first trap
+runs. The traps come before the start of `ehosctl`, so the file goes whenever the script ends.
+
+A stop while `ehosctl` starts can go unseen. Then `ehosctl` can open the data session after the
+stop, and keep it open until the data session expires. The values file is gone by then, so the
+script does not know its ID. `ehosctl db sessions --mine` lists your open data sessions, and
+`ehosctl db end <ID>` ends one. End a data session only if you know that it is the one of the
+stopped run, and not the one of another run.
+
+The shell runs a trap after the command that the script waits on ends, so a long command delays
+the cleanup.
+
+In bash and sh, a script that a non-interactive shell starts in the background ignores SIGINT.
+Its trap for SIGINT then has no effect. Stop such a script with SIGTERM.
+
+The shell sees the stop at once, before the cleanup. `ehosctl` cleans up about 1 second later, or
+later if EHOS answers slowly. After a stop that comes after the values, run
+`ehosctl db sessions --mine` to know that the data session ended. After a stop while `ehosctl`
+starts, a list with no data session does not show that none opens later.
 
 If the stop comes before `ehosctl` printed the values, it prints none. A second SIGTERM does not
 interrupt the cleanup. If EHOS does not answer, the data session stays open until it expires, and
