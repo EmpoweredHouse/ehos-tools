@@ -2210,7 +2210,7 @@ defmodule EhosPlatform.Install do
   # read its names, which `ehosctl install` gives only when they are the chart's.
   defp removed_key_secrets(target, %{status: status, revision: revision}, revisions, opts)
        when status not in ["uninstalled", "uninstalling"] do
-    if String.starts_with?(status, "pending") or
+    if status in @pending or
          Enum.any?(revisions, &(&1.status in ["uninstalled", "uninstalling"])),
        do: unended_key_secrets(target, status, revision, opts),
        else: first_key_secrets()
@@ -2231,8 +2231,9 @@ defmodule EhosPlatform.Install do
         else:
           {:error,
            "The last change to EHOS, revision #{revision} of Helm, #{unended(status)}, and names " <>
-             "other Secrets or ids of keys than `ehosctl install` gives. Run `ehosctl install`, " <>
-             "which says what to do with that change, and run this command again."}
+             "other Secrets or ids of keys than `ehosctl install` gives. Run " <>
+             "`ehosctl install#{named(opts)}`, which says what to do with that change, and run " <>
+             "this command again."}
     end
   end
 
