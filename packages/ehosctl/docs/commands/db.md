@@ -201,10 +201,16 @@ also occurs when a command fails in a script with `set -e`. The other traps make
 and SIGTERM to the script an exit, with the code a shell gives for each, so that the first trap
 runs. The traps come before the start of `ehosctl`, so the file goes whenever the script ends.
 
-A stop while `ehosctl` starts can go unseen. Then `ehosctl` goes on in the background, opens the
-data session after the stop, and keeps it open. So a check right after the stop can show no data
-session. Wait as long as `ehosctl` needs to print the values, and then run
-`ehosctl db sessions --mine`. End a data session that it shows with `ehosctl db end <ID>`.
+A stop while `ehosctl` starts can go unseen. Then `ehosctl` can open the data session after the
+stop, and leave it open. EHOS can take up to 30 seconds to open a data session, so a check right
+after the stop can show none. To end such a data session:
+
+1. Wait about 1 minute after the stop.
+2. Run `ehosctl db sessions --mine`. It lists your data sessions in each application and
+   environment.
+3. Find the data session of this application and environment that opened at the time of the stop.
+4. Run `ehosctl db end <ID>` with its ID. If `ehosctl` ended it already, EHOS refuses with
+   `already_ended`, and nothing is left to do.
 
 The shell runs a trap after the command that the script waits on ends, so a long command delays
 the cleanup.
