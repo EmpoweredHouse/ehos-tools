@@ -372,8 +372,9 @@ defmodule Mix.Tasks.EhosApp.InstallTest.CI do
     end
 
     # GitHub re-runs a run's jobs up to 30 days after it, and a re-run of `check` or of `publish`
-    # alone reads the digests an earlier attempt of `image` uploaded (ehos-tools#1548).
-    test "keeps each platform's digest for as long as GitHub re-runs a job" do
+    # alone reads the digests an earlier attempt of `image` uploaded (ehos-tools#1548). A re-run
+    # of `image` uploads under a name that attempt may still hold.
+    test "keeps each platform's digest for as long as GitHub re-runs a job, and replaces it in a re-run" do
       upload =
         Enum.find(
           workflow()["jobs"]["image"]["steps"],
@@ -384,7 +385,8 @@ defmodule Mix.Tasks.EhosApp.InstallTest.CI do
                "name" => "digests-${{ matrix.arch }}",
                "path" => "digests/*",
                "if-no-files-found" => "error",
-               "retention-days" => 30
+               "retention-days" => 30,
+               "overwrite" => true
              }
     end
 
