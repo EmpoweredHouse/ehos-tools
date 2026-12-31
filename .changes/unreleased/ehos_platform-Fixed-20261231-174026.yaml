@@ -1,0 +1,7 @@
+project: ehos_platform
+kind: Fixed
+body: '`EhosPlatform.K3d.create/2` refuses to make a cluster while another Docker network holds a part of its subnet, and names that network; `EhosPlatform.K3d.Subnet` says which networks do. When Docker refuses the network of the cluster, the failure says why and what to do.'
+time: 2026-12-31T17:40:26.181354+01:00
+custom:
+    Breaking: "No"
+    Issue: EmpoweredHouse/ehos-tools#1999

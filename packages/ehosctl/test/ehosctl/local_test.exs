@@ -36,6 +36,12 @@ defmodule Ehosctl.LocalTest do
 
     def create(cluster, opts) do
       send(self(), {:create, cluster, Keyword.keys(opts)})
+      made(Process.get({__MODULE__, :create}, :made), cluster)
+    end
+
+    defp made({:error, _message} = error, _cluster), do: error
+
+    defp made(:made, cluster) do
       File.mkdir_p!(Path.dirname(cluster.kubeconfig))
       File.write!(cluster.kubeconfig, "{}")
       File.write!(cluster.config_file, "{}")
@@ -81,6 +87,13 @@ defmodule Ehosctl.LocalTest do
 
   # In place of `EhosPlatform.K3d.Ports`.
   defmodule Ports do
+    @moduledoc false
+
+    def taken(_cluster, _opts), do: Process.get({__MODULE__, :taken}, [])
+  end
+
+  # In place of `EhosPlatform.K3d.Subnet`.
+  defmodule Subnet do
     @moduledoc false
 
     def taken(_cluster, _opts), do: Process.get({__MODULE__, :taken}, [])
@@ -193,6 +206,7 @@ defmodule Ehosctl.LocalTest do
     opts = [
       k3d: K3d,
       ports: Ports,
+      subnet: Subnet,
       install: Install,
       runner: CommandRunnerMock,
       home: Path.join(dir, ".ehos"),
@@ -455,6 +469,42 @@ defmodule Ehosctl.LocalTest do
       refute_received {:create, _cluster, _opts}
     end
 
+    test "refuses while another Docker network holds a part of the subnet, before it writes anything",
+         %{opts: opts} do
+      Process.put({Subnet, :taken}, [{"k3d-old", "10.249.0.0/24"}, {"vpn", "10.0.0.0/8"}])
+
+      assert {1, "", stderr} = ehosctl(~w(local up --yes), opts)
+
+      assert plain(stderr) =~
+               "`ehosctl local` needs the subnet 10.249.0.0/24 for its Docker network, and " <>
+                 "another network holds a part of it: k3d-old (10.249.0.0/24), vpn " <>
+                 "(10.0.0.0/8). ehosctl changed nothing."
+
+      assert plain(stderr) =~ "only if you no longer need what runs on it: that can delete data."
+      assert stderr =~ "docker network inspect k3d-old vpn"
+      refute_received {:create, _cluster, _opts}
+      assert Process.get(:mise_installed) == nil
+      refute File.exists?(Path.join([opts[:home], "local", "k3d.yaml"]))
+    end
+
+    test "says what to do when Docker refuses the network after the check", %{opts: opts} do
+      Process.put(
+        {K3d, :create},
+        {:error,
+         EhosPlatform.Failure.new(
+           "`k3d` failed with exit status 1. Docker refused the network of the cluster: " <>
+             "another Docker network holds a part of 10.249.0.0/24, the subnet it needs.",
+           "k3d",
+           "Pool overlaps with other one on this address space\n"
+         )}
+      )
+
+      assert {1, "", stderr} = ehosctl(~w(local up --yes), opts)
+      assert plain(stderr) =~ "Docker refused the network of the cluster"
+      assert stderr =~ "Pool overlaps with other one on this address space"
+      refute_received {:installed, "local"}
+    end
+
     test "warns where Docker has less memory, CPUs or disk than EHOS needs, and goes on", %{
       opts: opts
     } do
@@ -493,6 +543,8 @@ defmodule Ehosctl.LocalTest do
       Process.put({K3d, :presence}, :present)
       ca_kept(opts, ca)
       Process.put({Install, :running}, @running)
+      # The cluster has its network already: the subnet is checked only before one is made.
+      Process.put({Subnet, :taken}, [{"k3d-old", "10.249.0.0/24"}])
 
       {0, stdout, stderr} = ehosctl(~w(local up --version 0.50.0), opts)
       assert_received {:start, "ehos-local"}

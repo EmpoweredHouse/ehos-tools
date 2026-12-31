@@ -10,7 +10,8 @@ defmodule Ehosctl.Local do
   kinds of secrets the install has not reported yet),
   and the options every call of `ehos_platform` takes for it. Every `k3d` command runs with that
   kubeconfig, so `~/.kube/config` is never touched. The modules that do the work are given in
-  `opts`, for tests: `:k3d` (`EhosPlatform.K3d`), `:ports` (`EhosPlatform.K3d.Ports`), `:install`
+  `opts`, for tests: `:k3d` (`EhosPlatform.K3d`), `:ports` (`EhosPlatform.K3d.Ports`), `:subnet`
+  (`EhosPlatform.K3d.Subnet`), `:install`
   (`EhosPlatform.Install`) and `:runner` (`Ehosctl.PlatformRunner`).
   """
 
@@ -88,6 +89,10 @@ defmodule Ehosctl.Local do
   @doc "The module that checks the ports: `EhosPlatform.K3d.Ports`, or the one `opts` gives."
   @spec ports(keyword()) :: module()
   def ports(opts), do: Keyword.get(opts, :ports, EhosPlatform.K3d.Ports)
+
+  @doc "The module that checks the network's subnet: `EhosPlatform.K3d.Subnet`, or the one `opts` gives."
+  @spec subnet(keyword()) :: module()
+  def subnet(opts), do: Keyword.get(opts, :subnet, EhosPlatform.K3d.Subnet)
 
   @doc "The module that installs EHOS: `EhosPlatform.Install`, or the one `opts` gives."
   @spec install(keyword()) :: module()
@@ -318,6 +323,40 @@ defmodule Ehosctl.Local do
         "stop` in the checkout of eh-os, then run this again."
 
   defp held(taken), do: EhosPlatform.K3d.Ports.said(taken) <> "."
+
+  @doc """
+  `:ok` while no other Docker network holds a part of the subnet of the network of `ehos-local`,
+  10.249.0.0/24, which `up` cannot change: Docker would refuse to make the network. Else the
+  refusal, which names each network with its subnet. It does not tell the person to remove one
+  as a harmless step: another cluster, with its data, may use it. The network of `ehos-local`
+  itself, left by an earlier run, is not another.
+  """
+  @spec subnet_free(keyword()) :: :ok | {:error, :failed, Ehosctl.Failure.message()}
+  def subnet_free(opts) do
+    cluster = cluster(opts)
+
+    case subnet(opts).taken(cluster, runner: runner(opts)) do
+      [] -> :ok
+      taken -> {:error, :failed, subnet_taken(taken, cluster)}
+    end
+  end
+
+  defp subnet_taken(taken, cluster) do
+    names = Enum.map_join(taken, " ", fn {network, _subnet} -> network end)
+    said = Enum.map_join(taken, ", ", fn {network, subnet} -> "#{network} (#{subnet})" end)
+
+    Ehosctl.Failure.new(
+      "`ehosctl local` needs the subnet #{cluster.subnet} for its Docker network, and " <>
+        "another network holds a part of it: #{said}. ehosctl changed nothing.",
+      reason:
+        "The network k3d-#{cluster.name} is always on #{cluster.subnet}, and Docker makes no " <>
+          "network whose subnet overlaps the subnet of another network.",
+      advice:
+        "See what uses that network. Remove it, or the cluster that it belongs to, only if " <>
+          "you no longer need what runs on it: that can delete data. Then run the command again.",
+      to_do: ["docker network inspect #{names}"]
+    )
+  end
 
   @doc """
   `:ok` unless `dir/1` holds a server of `ehosctl server` under the name `local`, made before the
