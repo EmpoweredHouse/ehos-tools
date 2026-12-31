@@ -168,6 +168,16 @@ terminal, have the same result:
 2. It closes the tunnel, and removes the password file and the CA file.
 3. It exits with code 143, as a shell gives for a program that SIGTERM stopped.
 
+Send SIGTERM to the `ehosctl` process itself. `mise exec`, and a shell function that a script
+starts with `&`, run `ehosctl` as a child and do not pass SIGTERM to it. The wrapper exits with
+code 143, but `ehosctl` keeps the tunnel and the data session open. To make `$!` the `ehosctl`
+process, start the binary with no wrapper, or with `exec`:
+
+```sh
+(exec ehosctl db tunnel shop --env staging --json > tunnel.json) &
+kill $!
+```
+
 If the stop comes before `ehosctl` printed the values, it prints none. A second SIGTERM does not
 interrupt the cleanup. If EHOS does not answer, the data session stays open until it expires, and
 `ehosctl` says on stderr how to end it.
