@@ -81,8 +81,9 @@ truth; the reasoning lives in the doc named in the heading, not here.
 - [ ] Migrations run **before** the new release starts, so the old release must survive the new
       schema: a drop of what the old release uses (`remove`, `drop`, `drop_if_exists`) ships in two
       deploys — code that stops using it first, the drop in a later commit. That is a column, a
-      table, and a unique index or constraint that an `on_conflict:` or a `unique_constraint/2`
-      names. A PR carrying both is the bug.
+      table, an index that its queries need on a large table, and a unique index or constraint that
+      its `on_conflict:` relies on, also where `on_conflict: :nothing` names none. A PR carrying
+      both is the bug.
 - [ ] No DDL outside a migration: the application's runtime role may read and write, never change
       a table.
 - [ ] Tables go in the schema EHOS gives the application (`DATABASE_SCHEMA`, the connection's
