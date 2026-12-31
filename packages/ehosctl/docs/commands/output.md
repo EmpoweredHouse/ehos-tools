@@ -84,7 +84,21 @@ The exit code gives the kind of the error. Each kind keeps its code from one ver
 | 3 | `refused` | EHOS or the application refused the request, because none of your roles grants it. |
 | 4 | `not_signed_in` | You are not signed in. Run `ehosctl login`. See [Exit code 4](#exit-code-4). |
 | 5 | `unreachable` | The installation or the application did not answer. See [Exit code 5](#exit-code-5). |
+| 130 | | Ctrl-C, or SIGINT, stopped `ehosctl` at once. The command did not clean up. It gives no JSON object for this. See [Exit code 130](#exit-code-130). |
 | 143 | | SIGTERM, or the end of the process that started `ehosctl`, stopped `db tunnel`, `db connect` or `server backup`. The command cleaned up first. It gives no JSON object for this. |
+
+### Exit code 130
+
+A shell gives 130 for a program that SIGINT stopped. Ctrl-C at a terminal sends SIGINT to
+`ehosctl`, which stops at once. It does not finish the step that runs, and says nothing more.
+A command that `ehosctl` started, such as Helm, can continue. The page of each command says what
+to do next, such as [`ehosctl local`](local.md#stop-a-command-before-it-ends).
+
+Ctrl-C in `psql` under `ehosctl db connect`, or in the wait of `ehosctl db tunnel`, goes to that
+program, not to `ehosctl`. A question of `age` gets Ctrl-C in the same way.
+
+A shell starts a command in the background of a script with SIGINT ignored. `ehosctl` then
+ignores SIGINT too.
 
 ### Exit code 1
 
@@ -150,5 +164,7 @@ It also says what it leaves behind, and under `What to do:` the commands that yo
 
 ## Background
 
+- [T-69](https://github.com/EmpoweredHouse/ehos-tools/blob/main/docs/adr/0069-ctrl-c-ends-ehosctl-at-once-with-the-vm-s-break-handler-off.md):
+  why Ctrl-C stops `ehosctl` at once, with 130.
 - [eh-os D-91](https://github.com/EmpoweredHouse/eh-os/blob/main/docs/adr/0091-every-component-releases-the-same-way-and-says-which-interfaces-it-produces-and-accepts.md):
   why each call goes to the versioned API.

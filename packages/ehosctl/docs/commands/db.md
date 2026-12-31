@@ -168,6 +168,9 @@ terminal, have the same result:
 2. It asks EHOS to end the data session.
 3. It exits with code 143, as a shell gives for a program that SIGTERM stopped.
 
+Use SIGTERM, not SIGINT. SIGINT, such as `kill -INT`, stops `ehosctl` at once, with code 130. The
+password file and the CA file then stay, and the data session stays open until it expires.
+
 `ehosctl` cleans up when SIGTERM reaches the `ehosctl` process. A signal to a program that started
 `ehosctl` does not reach it. If `$!` is another program, `kill $!` stops that program, and
 `ehosctl` keeps the tunnel and the data session open. `$!` is another program in these cases:

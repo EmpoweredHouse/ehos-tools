@@ -4,3 +4,11 @@
 ## state passphrase and credentials among them, and goes into the current directory, which can be
 ## a synced or shared folder (ehos-tools#1108). A program ehosctl starts inherits the variable.
 -env ERL_CRASH_DUMP_SECONDS 0
+
+## Ctrl-C ends the VM at once, with exit code 130, as it ends the launcher (T-69). OTP's break
+## handler, the default, would open its menu instead: on a terminal beside the shell, and with no
+## terminal it reads the end of standard input and halts with 0, which a script reads as success.
+## OTP gives SIGINT to no handler of an application's own, so with the break handler off, the
+## signal's disposition decides: the default ends the VM, and a SIGINT that the parent ignores,
+## as a shell does for a command it starts in the background of a script, stays ignored.
++Bd

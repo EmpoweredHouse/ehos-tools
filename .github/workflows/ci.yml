@@ -1050,11 +1050,11 @@ jobs:
           if [ "$(wc -l < "$hits")" -ne "$before" ]; then
             echo "::error::A command in a project linked to local reached the current installation."; exit 1
           fi
-      # eh-os D-268: `up` killed once the cluster is made, and during EHOS's Helm, with nobody
-      # invited. Each point is a line of ehos_platform's progress that `up` prints on stderr as it
-      # goes. The run waits for any Helm left to end, at most 15 minutes, which this chart needs,
-      # and for the Lease of the killed run, which ends 120 seconds after its last renewal. Helm may
-      # outlive the kill and deploy EHOS: the last `up` then finds EHOS running, and keeps local and
+      # eh-os D-268: `up` killed with SIGKILL once the cluster is made, and stopped with SIGINT, as
+      # Ctrl-C stops it (T-69), during EHOS's Helm, with nobody invited. Each point is a line of
+      # ehos_platform's progress that `up` prints on stderr as it goes. The run waits for any Helm
+      # left to end, at most 15 minutes, which this chart needs, and for the Lease of the killed run,
+      # which ends 120 seconds after its last renewal. Helm may outlive the kill and deploy EHOS: the last `up` then finds EHOS running, and keeps local and
       # its CA for `login`. Or it dies with `up` (run 52831025210), and its revision stays pending:
       # no Helm can then be told to have stopped, so the next `up` refuses until Helm's longest run
       # has passed, and names the time. The run waits until then, and the last `up` ends the
@@ -1077,7 +1077,8 @@ jobs:
           helming() { said 'Installing EHOS and waiting until it is ready' && releases | grep --quiet pending-install; }
           for point in made helming; do
             out="$RUNNER_TEMP/up-$point"
-            setsid ehosctl local up --yes --email "$EMAIL" > "$out" 2>&1 &
+            # bash starts a command in the background with SIGINT ignored, which ehosctl keeps.
+            setsid env --default-signal=INT ehosctl local up --yes --email "$EMAIL" > "$out" 2>&1 &
             up=$!
             reached=false
             deadline=$((SECONDS + 1200))
@@ -1089,8 +1090,20 @@ jobs:
             if [ "$reached" != true ] || ! kill -0 "$up" 2>/dev/null; then
               cat "$out"; echo "::error::local up ended, or ran 20 minutes, before the point $point."; exit 1
             fi
-            kill -KILL -- "-$up"
-            wait "$up" || true
+            if [ "$point" = made ]; then
+              kill -KILL -- "-$up"
+              wait "$up" || true
+            else
+              # As Ctrl-C: SIGINT to the group. It ends ehosctl with 130 and no break menu, after
+              # it said how to go on, and reaches no Helm, which runs in a session of its own.
+              said 'run the same command again to finish it' ||
+                { cat "$out"; echo "::error::local up did not say what to do after Ctrl-C."; exit 1; }
+              kill -INT -- "-$up"
+              status=0; wait "$up" || status=$?
+              if [ "$status" != 130 ] || said 'BREAK:'; then
+                cat "$out"; echo "::error::After SIGINT, local up exited with $status, not 130, or opened the break menu."; exit 1
+              fi
+            fi
             killed=$SECONDS
             deadline=$((SECONDS + 900))
             while pgrep -x helm > /dev/null; do
