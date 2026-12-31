@@ -1079,6 +1079,8 @@ jobs:
           # would wait there, and keep the VM alive for the check below to find.
           exec 3< <(sleep 7200)
           keeper=$!
+          # A check that fails leaves no `up` and no keeper behind for the steps that read the cluster.
+          trap 'kill "$keeper" 2>/dev/null || true; [ -z "${up:-}" ] || kill -KILL -- "-$up" 2>/dev/null || true' EXIT
           for point in made helming; do
             out="$RUNNER_TEMP/up-$point"
             # bash starts a command in the background with SIGINT ignored, which ehosctl keeps.
@@ -1122,6 +1124,7 @@ jobs:
             (( SECONDS - killed >= 125 )) || sleep $((125 - (SECONDS - killed)))
             echo "Killed local up at the point $point. Helm's revisions of EHOS once its Helm ended: $(releases)" | tee -a "$GITHUB_STEP_SUMMARY"
           done
+          trap - EXIT
           exec 3<&-
           kill "$keeper" 2>/dev/null || true
           pending=false

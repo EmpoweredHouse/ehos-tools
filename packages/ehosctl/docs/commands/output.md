@@ -90,12 +90,12 @@ The exit code gives the kind of the error. Each kind keeps its code from one ver
 ### Exit code 130
 
 A shell gives 130 for a program that SIGINT stopped. Ctrl-C at a terminal sends SIGINT to the
-process group of `ehosctl`, which stops at once. It does not finish the step that runs, and says nothing more.
-A command that `ehosctl` started, such as Helm, can continue. The page of each command says what
+process group of `ehosctl`, which stops at once. It does not finish the step that runs, and says
+nothing more. A command that `ehosctl` started, such as Helm, can continue. The page of each command says what
 to do next, such as [`ehosctl local`](local.md#stop-a-command-before-it-ends).
 
 Ctrl-C in `psql` under `ehosctl db connect`, or in the wait of `ehosctl db tunnel`, goes to that
-program, not to `ehosctl`. A question of `age` gets Ctrl-C in the same way.
+program, not to `ehosctl`. A question of `age` or `ssh-keygen` gets Ctrl-C in the same way.
 
 A shell starts a command in the background of a script with SIGINT ignored. `ehosctl` then
 ignores SIGINT too.

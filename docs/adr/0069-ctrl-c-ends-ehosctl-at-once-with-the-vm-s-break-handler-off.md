@@ -75,7 +75,7 @@ What Ctrl-C does now, by where it comes:
 - **A question of `ehosctl`** (`Ehosctl.Terminal.confirm/1`): the VM ends, 130. The terminal stays
   in canonical mode with echo, since `ehosctl` changes neither; it reads no hidden input at a
   terminal (`Ehosctl.SecretInput`).
-- **`psql`, the wait of `db tunnel`, a question of `age`**: these run under `script`, which puts
+- **`psql`, the wait of `db tunnel`, a question of `age` or `ssh-keygen`**: these run under `script`, which puts
   the terminal in raw mode, so Ctrl-C is a key for the program, as before. The VM gets no SIGINT.
 - **A step that runs a program through a port** (Helm, kubectl, k3d, mise): the VM ends; the
   program, in its own session, goes on until it ends or writes to the pipe of the ended VM. The
@@ -99,16 +99,20 @@ What Ctrl-C does now, by where it comes:
 - Bad, because a script that starts `ehosctl` in the background and sends it SIGINT stops nothing:
   the shell ignored SIGINT for it. Before, the break menu ended it with 0. The e2e of `local`
   resets the disposition with `env --default-signal=INT`.
-- Bad, because a SIGINT to the process group while `script` runs `psql`, the wait of `db tunnel`
-  or `age`, such as from `kill -INT` or an editor's stop button, ends the VM before
-  `Ehosctl.RunnerImpl` ends `script`, which leaves the terminal raw. Ctrl-C typed at that terminal
-  is a key and does not do this. `docs/commands/db.md` names `stty sane`.
-- Bad, because the temporary directories that `ehos_platform` renders Secrets and values into for
-  Helm (`EhosPlatform.TmpDir`) stay after Ctrl-C, readable by the user alone, until a later command
-  removes those older than a day. Before, only SIGKILL or the break menu left them.
+- Bad, because a SIGINT to the process group while `script` runs a program at the terminal, such
+  as from `kill -INT` or an editor's stop button, ends the VM and not `script`, which runs in a
+  session of its own. Under `foreground/3`, `script` dies at its next write to the launcher's
+  ended pipe and leaves the terminal raw. Under `foreground_on_stderr/3`, as the wait of
+  `db tunnel --json`, `script` writes to the terminal and runs on, reading it, until its program
+  ends. Ctrl-C typed at that terminal is a key and does neither. `docs/commands/db.md` says to
+  close the terminal or end `script`, then run `stty sane`. Behind the break menu, `script` ran on
+  the same way.
 - Bad, because eh-os's reference traffic tool ends the `db tunnel` it started with SIGINT, and
   expects the data session to end. It did not end behind the break menu either; SIGTERM ends it
-  (T-62). Filed for eh-os.
+  (T-62). To be filed in eh-os.
+- Neutral: the temporary directories that `ehos_platform` renders Secrets and values into for
+  Helm (`EhosPlatform.TmpDir`) stay after Ctrl-C, readable by the user alone, until a later command
+  removes those older than a day. The break menu left them too.
 - Bad, because a program `ehosctl` started, such as `mise` in `init` or Helm in `local up`, can
   outlive Ctrl-C. That was true before too, behind the menu.
 - Neutral: `+Bd` also turns off the menu for a person who wanted it to inspect a hung VM; SIGQUIT
