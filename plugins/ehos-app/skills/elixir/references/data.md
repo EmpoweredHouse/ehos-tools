@@ -8,6 +8,7 @@ finish. A caller that needs another filter asks the owner for a function that ap
 
 ```elixir
 # The owner
+@spec unpaid_orders(Ecto.UUID.t()) :: [Order.t()]
 def unpaid_orders(customer_id),
   do: Repo.all(from o in Order, where: o.customer_id == ^customer_id and is_nil(o.paid_at))
 
@@ -42,6 +43,7 @@ them in batches, inside a transaction. The owner takes the function that each ro
 ```elixir
 @export_timeout_ms :timer.minutes(10)
 
+@spec each_order((Order.t() -> any())) :: :ok
 def each_order(fun) when is_function(fun, 1) do
   export = fn -> {:ok, Order |> Repo.stream() |> Enum.each(fun)} end
   {:ok, :ok} = Repo.transact(export, timeout: @export_timeout_ms)
@@ -232,6 +234,7 @@ controller and ends a LiveView's process on an event. The query also asks whose 
 a person who changes the id in the URL reads nothing of another's:
 
 ```elixir
+@spec order(Actor.t(), String.t()) :: {:ok, Order.t()} | {:error, :not_found}
 def order(%Actor{} = actor, id) do
   with {:ok, id} <- Ecto.UUID.cast(id),
        %Order{} = order <- Repo.get_by(Order, id: id, customer_id: actor.subject) do
@@ -325,6 +328,7 @@ URL built from a route. The controller hands `render/3` what the context answere
 
 ```elixir
 # The controller
+@spec show(Plug.Conn.t(), map()) :: Plug.Conn.t()
 def show(conn, %{"id" => id}) do
   case Shop.Orders.current().order(conn.assigns.ehos_contract_actor, id) do
     {:ok, order} -> render(conn, :show, order: order)
@@ -333,6 +337,7 @@ def show(conn, %{"id" => id}) do
 end
 
 # OrderJSON
+@spec show(map()) :: map()
 def show(%{order: order}), do: %{id: order.id, total: order.total, paid_at: iso8601(order.paid_at)}
 
 defp iso8601(nil), do: nil

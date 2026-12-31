@@ -28,6 +28,7 @@ def cancel(order) do
 end
 
 # This
+@spec cancel(Order.t()) :: {:ok, Order.t()} | {:error, :not_cancellable}
 def cancel(%Order{status: :pending} = order), do: Orders.cancel(order)
 def cancel(%Order{}), do: {:error, :not_cancellable}
 ```
@@ -107,6 +108,8 @@ With two steps or more:
 - **The last call goes in the body.** `{:ok, o} <- update(o), do: {:ok, o}` repeats the result.
 
 ```elixir
+@spec change_address(Actor.t(), String.t(), map()) ::
+        {:ok, Order.t()} | {:error, :not_found | :not_editable | Ecto.Changeset.t()}
 def change_address(%Actor{} = actor, order_id, attrs) do
   with {:ok, order} <- order(actor, order_id),
        :ok <- editable(order) do
