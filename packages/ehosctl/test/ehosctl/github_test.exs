@@ -153,31 +153,30 @@ defmodule Ehosctl.GitHubTest do
                 end, :cut}
     end
 
-    test "without a token, eh-os, which GitHub does not show, is said to need one",
+    test "without a token, a refusal says GitHub's status and asks for no token",
          %{api: api, opts: opts} do
-      for status <- [404, 401] do
+      stub_env(%{})
+
+      for {status, said} <- [
+            {401, "GitHub answered HTTP 401 about EmpoweredHouse/eh-os."},
+            {403, "GitHub refused to answer about EmpoweredHouse/eh-os (HTTP 403)."},
+            {404, "GitHub answered HTTP 404 about EmpoweredHouse/eh-os."}
+          ] do
         FakeHTTP.stub(api, "GET", "/repos/EmpoweredHouse/eh-os/releases", fn conn ->
           json(conn, status, %{"message" => "Not Found"})
         end)
 
-        stub_env(%{})
-
-        assert GitHub.releases("ehos", opts) ==
-                 {:error, :failed,
-                  "GitHub does not show the releases in EmpoweredHouse/eh-os without a token. " <>
-                    "The repository is private, or does not exist. Set MISE_GITHUB_TOKEN or GITHUB_TOKEN to a token " <>
-                    "that can read it, for example to the output of `gh auth token`."}
+        assert GitHub.releases("ehos", opts) == {:error, :failed, said}
       end
     end
 
-    test "with a token, a 401 or 404 names the token's variable", %{api: api, opts: opts} do
+    test "with a token, only a 401 names the token's variable", %{api: api, opts: opts} do
       for {status, said} <- [
             {401,
              "GitHub refused the token in GITHUB_TOKEN (HTTP 401). The token is possibly " <>
                "expired. Set GITHUB_TOKEN to a valid token."},
-            {404,
-             "GitHub answered 404 for EmpoweredHouse/eh-os. The token in GITHUB_TOKEN " <>
-               "cannot read this repository. Use a token that can read it."}
+            {403, "GitHub refused to answer about EmpoweredHouse/eh-os (HTTP 403)."},
+            {404, "GitHub answered HTTP 404 about EmpoweredHouse/eh-os."}
           ] do
         FakeHTTP.stub(api, "GET", "/repos/EmpoweredHouse/eh-os/releases", fn conn ->
           json(conn, status, %{"message" => "Bad credentials"})

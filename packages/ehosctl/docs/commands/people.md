@@ -198,6 +198,8 @@ No command of `ehosctl` sets or resets a password.
 
 ## Next steps
 
+- [Agreements](agreements.md): agree that an application can read the people, everyone in the
+  company or the people with a role in it, with `ehosctl people agree`.
 - [Signing in](login.md): sign in, and sign out your own terminals.
 - [Role bindings](role-bindings.md): give a role to a person.
 

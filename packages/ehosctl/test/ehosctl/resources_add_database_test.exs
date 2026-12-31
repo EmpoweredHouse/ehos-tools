@@ -732,6 +732,21 @@ defmodule Ehosctl.ResourcesAddDatabaseTest do
       assert stderr =~ "! The last attempt, revision 4 of Helm, failed (timed out).\n"
     end
 
+    # ehos-tools#1812: dropped, EHOS would start on the new, empty database its chart makes.
+    test "refuses a governance database of the installation's own, before anything is written", %{
+      opts: opts,
+      argv: argv
+    } do
+      runs(%{own_database: ["governance.database.secretName"]})
+
+      assert {2, "",
+              "ehosctl: The Helm release ehos sets up EHOS's database with values that " <> _} =
+               ehosctl(argv, opts)
+
+      refute_received {:render, _opts}
+      refute_received {:server, _server}
+    end
+
     test "refuses mail settings it did not write, before anything is written", %{
       opts: opts,
       argv: argv
@@ -777,6 +792,7 @@ defmodule Ehosctl.ResourcesAddDatabaseTest do
              github_app_owner: nil,
              second_factor_key_secret: nil,
              own_secrets: %{},
+             own_database: [],
              warnings: [],
              failed_seal: nil,
              removed: nil,

@@ -587,7 +587,7 @@ defmodule Ehosctl.ServerHandover do
             say("Do not share your own access to the cloud account."),
             say(
               "A GitHub token for the releases of EHOS, as GITHUB_TOKEN. Without a token, GitHub " <>
-                "shows only public releases, and allows 60 requests an hour from one address."
+                "allows 60 requests an hour from one address."
             )
           ]
     }

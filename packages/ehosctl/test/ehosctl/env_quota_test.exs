@@ -86,7 +86,7 @@ defmodule Ehosctl.EnvQuotaTest do
              No resource bindings.
 
              Next:
-               ehosctl env bind production RESOURCE --installation local
+               ehosctl env bind production RESOURCE --installation localhost
              """
     end
 
@@ -249,7 +249,7 @@ defmodule Ehosctl.EnvQuotaTest do
       assert ehosctl(["env", "quota", "clear", "production"], opts) ==
                {1, "",
                 "ehosctl: #{provider.issuer} answered with something ehosctl cannot read. It " <>
-                  "answered that something was done, but not as what was asked.\nWhat to do:\n  See what was done:\n  ehosctl env quota show production --installation local\n"}
+                  "answered that something was done, but not as what was asked.\nWhat to do:\n  See what was done:\n  ehosctl env quota show production --installation localhost\n"}
     end
 
     test "refuses a name that would leave its place in the path", %{opts: opts} do

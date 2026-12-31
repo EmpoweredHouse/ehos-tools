@@ -715,7 +715,7 @@ defmodule Ehosctl.ServerRestoreKeysTest do
     cluster = cluster()
     answer(["y"])
 
-    # The clock of this computer still says that the Lease is held, as after a Mac slept.
+    # The clocks of this computer still say that the Lease is held: its renewal is recent.
     stub(Ehosctl.CommandRunnerMock, :run, fn program, args ->
       answered = FakeKeyCluster.run(cluster, program, args)
       if program == "kubectl" and "create" in args, do: FakeLease.taken(lease, "abc other@desk")

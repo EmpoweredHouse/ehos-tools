@@ -3,7 +3,7 @@ defmodule Ehosctl.MixProject do
 
   # The last released version: only a release's pull request, which ehos_release opens, changes
   # it, and between releases the commit tells a build apart (eh-os D-205).
-  @version "0.77.0"
+  @version "0.79.0"
 
   # The pages of `docs/commands/`, in the order the reference lists them: how a command answers
   # first, then the local commands, signing in, the governed commands, and the platform's last.
@@ -11,7 +11,7 @@ defmodule Ehosctl.MixProject do
                     env-parked env-quota env-template secrets db role-bindings github-actions audit verify
                     status domains assistant-clients license second-factor versions server install upgrade server-backup add-database server-invite
                     server-admin server-handover server-export server-recovery-kit
-                    server-restore-keys)
+                    server-restore-keys local)
 
   def project do
     [
@@ -141,6 +141,7 @@ defmodule Ehosctl.MixProject do
           Ehosctl.Call,
           Ehosctl.People,
           Ehosctl.Agreements,
+          Ehosctl.PeopleParts,
           Ehosctl.Mail,
           Ehosctl.Services,
           Ehosctl.Deploy,
@@ -239,7 +240,22 @@ defmodule Ehosctl.MixProject do
           Ehosctl.ResourcesPrepareSql,
           Ehosctl.PlatformRunner,
           Ehosctl.EhosRelease,
-          Ehosctl.ServerRelease
+          Ehosctl.ServerRelease,
+          Ehosctl.Local,
+          Ehosctl.Local.Group,
+          Ehosctl.Local.Up,
+          Ehosctl.Local.Invite,
+          Ehosctl.Local.Setup,
+          Ehosctl.Local.Push,
+          Ehosctl.Local.Status,
+          Ehosctl.Local.Stop,
+          Ehosctl.Local.Start,
+          Ehosctl.Local.Upgrade,
+          Ehosctl.Local.Down,
+          Ehosctl.Local.Docker,
+          Ehosctl.Local.Installing,
+          Ehosctl.Local.Release,
+          Ehosctl.Local.Tools
         ],
         "Versions and releases": [
           Ehosctl.Acceptance,

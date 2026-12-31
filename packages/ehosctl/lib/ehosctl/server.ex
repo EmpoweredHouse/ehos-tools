@@ -560,18 +560,22 @@ defmodule Ehosctl.Server do
   # `ehosctl login` named installations. With none or several, it is `trial`, the default name,
   # which is refused when other servers are here. `up` does not take the only server:
   # after `down` its folder stays, and a bare `up` would make again the server that `down` removed.
+  # `local` is never current (eh-os D-268), also where `config.json` says it is.
   defp unnamed(_config, linked, _servers, _need) when is_binary(linked),
     do: {:ok, linked, :project}
 
-  defp unnamed(%Config{current: nil}, nil, [only], need) when need != :up,
-    do: {:ok, only, :only}
+  defp unnamed(config, nil, servers, need),
+    do: unlinked(Config.current_name(config), servers, need)
 
-  defp unnamed(%Config{current: nil}, nil, _none_or_several, _need),
-    do: {:ok, "trial", :default}
-
-  defp unnamed(%Config{current: current}, nil, _servers, _need), do: {:ok, current, :current}
+  defp unlinked(nil, [only], need) when need != :up, do: {:ok, only, :only}
+  defp unlinked(nil, _none_or_several, _need), do: {:ok, "trial", :default}
+  defp unlinked(current, _servers, _need), do: {:ok, current, :current}
 
   defp here(opts), do: Keyword.fetch!(opts, :here)
+
+  # eh-os D-268: `local` is the EHOS that `ehosctl local` runs on this computer.
+  defp known(need, "local", from, _servers, _opts) when need in [:up, :adopt],
+    do: {:error, :invalid, local_reserved(shown("local", from))}
 
   defp known(:adopt, name, from, _servers, _opts) do
     cond do
@@ -621,7 +625,11 @@ defmodule Ehosctl.Server do
         {:ok, name}
 
       servers == [] ->
-        up = if Platform.valid_name?(name), do: name, else: "NAME"
+        # `local` is the EHOS of `ehosctl local`, which `server up` refuses (eh-os D-268).
+        up =
+          if Platform.valid_name?(name) and name != Ehosctl.Config.local(),
+            do: name,
+            else: "NAME"
 
         {:error, :failed,
          Failure.new(
@@ -637,6 +645,18 @@ defmodule Ehosctl.Server do
            "#{servers_said(servers)}. Run the command again with #{which(servers)}."}
     end
   end
+
+  @doc """
+  Why a server cannot have the name `shown`, `local`: the name is the EHOS that `ehosctl local`
+  runs on this computer (eh-os D-268). `server up`, `adopt` and `import` refuse it.
+  """
+  @spec local_reserved(String.t()) :: Failure.message()
+  def local_reserved(shown),
+    do:
+      Failure.new("#{shown} cannot be the name of a server.",
+        reason: "The installation local is the EHOS that `ehosctl local` runs on this computer.",
+        advice: "Give the server another name with --installation."
+      )
 
   defp servers_said([one]), do: "It has a server for the installation #{one}"
 
@@ -1000,8 +1020,8 @@ defmodule Ehosctl.Server do
           "remove.",
       advice:
         "If you moved the folder or its state, move it back, and run the command again. If the " <>
-          "console of the provider shows nothing of this installation, remove the folder. " <>
-          lost_state()
+          "console of the provider shows nothing of this installation, " <>
+          kits_first(dir) <> "remove the folder. " <> lost_state()
     )
   end
 
@@ -1016,6 +1036,15 @@ defmodule Ehosctl.Server do
           "folder, give yourself access to it. If you moved the state, move it back. Then run " <>
           "the command again. " <> lost_state()
     )
+  end
+
+  # A folder of kits is removed with the folder of the installation.
+  defp kits_first(dir) do
+    kits = Path.join(dir, Ehosctl.InstallationCopy.kits_dir())
+
+    if age_files?(kits),
+      do: "move the recovery kits in #{kits} to another place, then ",
+      else: ""
   end
 
   # `adopt` takes GCP and Oracle Cloud alone, and refuses a server that an `up` did not finish.
@@ -1161,6 +1190,7 @@ defmodule Ehosctl.Server do
 
     platform_opts
     |> server.down()
+    |> kits_warning(dir)
     |> backups_warning(dir)
     |> forget_warning(platform_opts[:name], opts)
     |> keychain_warning(platform_opts[:name], platform_opts[:passphrase])
@@ -1205,9 +1235,31 @@ defmodule Ehosctl.Server do
 
   defp backups_warning(result, _dir), do: result
 
+  # The kits that `ehosctl server recovery-kit` wrote are in the folder too, and can hold the only
+  # copy of a key that a snapshot of OpenBao or a backup of the database needs.
+  defp kits_warning({:ok, %Report{} = report}, dir) do
+    kits = Path.join(dir, Ehosctl.InstallationCopy.kits_dir())
+
+    if age_files?(kits) do
+      warning =
+        {"If you remove the folder of the installation, you remove the recovery kits in " <>
+           "#{kits} with it.",
+         "Move them to another place first. Keep a kit as long as you keep a snapshot of " <>
+           "OpenBao or a backup of the database from before the next kit."}
+
+      {:ok, %{report | warnings: [warning | report.warnings]}}
+    else
+      {:ok, report}
+    end
+  end
+
+  defp kits_warning(result, _dir), do: result
+
+  defp backups?(dir), do: age_files?(Path.join(dir, "backups"))
+
   # sobelow_skip ["Traversal.FileModule"]
-  defp backups?(dir) do
-    case File.ls(Path.join(dir, "backups")) do
+  defp age_files?(dir) do
+    case File.ls(dir) do
       {:ok, names} -> Enum.any?(names, &(Path.extname(&1) == ".age"))
       # As `maybe?/2`: a folder that cannot be looked into may hold one.
       {:error, reason} -> reason != :enoent

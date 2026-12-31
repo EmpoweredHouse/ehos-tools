@@ -1,8 +1,0 @@
-project: ehos_platform
-kind: Fixed
-body: |-
-    If `ehosctl install` or `ehosctl upgrade` cannot read which Secret holds OpenBao's key, it says so and tells how to find the Secret. If it cannot tell whether the key is new, it says that too. Before, it could name the wrong Secret, or say that an old key is new.
-time: 2026-12-28T22:53:16.355437+01:00
-custom:
-    Breaking: "No"
-    Issue: EmpoweredHouse/ehos-tools#1869

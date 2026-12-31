@@ -51,6 +51,27 @@ defmodule <%= inspect(@module) %> do
     render_submit(view, "record", params)
     render_submit(view, "record", params)
 
+    assert has_element?(view, "#flash-info", "already recorded, with the amount 120.")
+    refute has_element?(view, "#flash-error")
+    assert recorded() == 1
+  end
+
+  test "a form sent again with another amount says which amount was recorded, and records nothing",
+       %{conn: conn} do
+    {:ok, view, _html} =
+      conn |> signed_in(["<%= @name %>.record_entry"]) |> live(~p"/entries/new")
+
+    entry_id = entry_id(view)
+    render_submit(view, "record", %{"entry_id" => entry_id, "entry" => %{"amount" => "120"}})
+
+    # A new socket, as after a reconnect: the first answer never came, and the person sends 150.
+    {:ok, view, _html} =
+      conn |> signed_in(["<%= @name %>.record_entry"]) |> live(~p"/entries/new")
+
+    render_submit(view, "record", %{"entry_id" => entry_id, "entry" => %{"amount" => "150"}})
+
+    assert has_element?(view, "#flash-info", "already recorded, with the amount 120.")
+    assert has_element?(view, "#flash-info", "Nothing new was recorded.")
     assert recorded() == 1
   end
 

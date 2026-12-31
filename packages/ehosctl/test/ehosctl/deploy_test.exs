@@ -44,7 +44,7 @@ defmodule Ehosctl.DeployTest do
   @not_waited """
 
   Next:
-    ehosctl apps history ledger --env staging --installation local
+    ehosctl apps history ledger --env staging --installation localhost
   """
 
   # The parts of what `deploy --preview` prints for `preview/1`.
@@ -639,9 +639,9 @@ defmodule Ehosctl.DeployTest do
                  "kind" => "unreachable",
                  "message" =>
                    unavailable <>
-                     " To see its state, run: `ehosctl apps history ledger --env staging --installation local`.",
+                     " To see its state, run: `ehosctl apps history ledger --env staging --installation localhost`.",
                  "what_to_do" => [
-                   "ehosctl apps history ledger --env staging --installation local"
+                   "ehosctl apps history ledger --env staging --installation localhost"
                  ]
                }
              }
@@ -701,7 +701,7 @@ defmodule Ehosctl.DeployTest do
                   "ehosctl: Deployment d-1 is no longer among the newest deployments in staging: " <>
                   "EHOS decided others after it, and one may have replaced it.\nWhat to do:\n" <>
                   "  To see the current deployment there, run:\n" <>
-                  "  ehosctl apps history ledger --env staging --installation local\n"}
+                  "  ehosctl apps history ledger --env staging --installation localhost\n"}
 
       {5, stdout, ""} = ehosctl(deploy(file, ["--json"]), opts)
       assert JSON.decode!(stdout) == Map.put(deployment("activating"), "outcome", "displaced")
@@ -871,7 +871,7 @@ defmodule Ehosctl.DeployTest do
                   waited([]) <>
                     "ehosctl: #{provider.issuer} answered with something ehosctl cannot read. " <>
                     "EHOS decided deployment d-1.\nWhat to do:\n  To see its state, run:\n" <>
-                    "  ehosctl apps history ledger --env staging --installation local\n"},
+                    "  ehosctl apps history ledger --env staging --installation localhost\n"},
                inspect(body)
       end
     end
@@ -1401,7 +1401,7 @@ defmodule Ehosctl.DeployTest do
 
         offered =
           if next,
-            do: "Next:\n  ehosctl deploy ledger --env staging #{next} --installation local\n",
+            do: "Next:\n  ehosctl deploy ledger --env staging #{next} --installation localhost\n",
             else: ""
 
         assert ehosctl(bundle_preview(dir), opts) ==
@@ -1580,8 +1580,8 @@ defmodule Ehosctl.DeployTest do
                {0,
                 printed_preview(
                   file,
-                  "A deployment of ledger that runs or starts in staging asks to read the " <>
-                    "company's people with people: read, and this one does not. Once this " <>
+                  "A deployment of ledger that runs or starts in staging asks to read people " <>
+                    "of the company. EHOS finds no such request in this one. Once this " <>
                     "deployment is active, ledger cannot read them.\n\n"
                 ), ""}
 
@@ -1596,6 +1596,52 @@ defmodule Ehosctl.DeployTest do
                     "people agreement for it holds there. A people agreement that holds now also " <>
                     "covers this deployment.\n\n"
                 ), ""}
+    end
+
+    # eh-os D-259: the parts it asks for, and which of them are new there.
+    test "says whose people the deployment asks to list and whether it checks what they may do, " <>
+           "and keeps the parts under --json",
+         %{provider: provider, opts: opts, manifest: file} do
+      ending =
+        " If the ehos.yaml of this deployment says which list it asks for, the application must " <>
+          "name the list in each request for one. EHOS gives ledger a key to identify itself in " <>
+          "staging. A person who manages people agrees to each part, or to less.\n\n"
+
+      new =
+        "If a people agreement there already covers this, it applies as soon as this deployment " <>
+          "is active."
+
+      for {people, said} <- [
+            {%{
+               "list" => "application",
+               "capabilities" => "check",
+               "added" => ["list", "capabilities"],
+               "adds" => true
+             },
+             "list only the people with a role in it, and check which of its capabilities people " <>
+               "hold. New in staging with this deployment: the list and the check. " <> new},
+            {%{
+               "list" => "company",
+               "capabilities" => "check",
+               "added" => ["capabilities"],
+               "adds" => true
+             },
+             "list everyone in the company, and check which of its capabilities people hold. New " <>
+               "in staging with this deployment: the check. " <> new},
+            {%{"list" => "company", "capabilities" => nil, "added" => [], "adds" => false},
+             "list everyone in the company. That is not more than ledger asks in staging now. A " <>
+               "people agreement that holds there also covers this deployment, in the parts it " <>
+               "gives."}
+          ] do
+        preview = preview(%{"people" => people})
+        preview_answer(provider, 200, put_in(preview, ["people", "id"], "do-not-print"))
+
+        assert ehosctl(preview_of(file), opts) ==
+                 {0, printed_preview(file, "This deployment asks to " <> said <> ending), ""}
+
+        {0, stdout, ""} = ehosctl(preview_of(file) ++ ["--json"], opts)
+        assert JSON.decode!(stdout)["people"] == people
+      end
     end
 
     # eh-os D-140: the mail the deployment asks to send, against what the deployments in force ask.
@@ -1616,7 +1662,7 @@ defmodule Ehosctl.DeployTest do
 
       agree =
         "A person who holds ehos.mail.manage agrees in staging, on the Installation page or " <>
-          "with `ehosctl mail agree --installation local`. The workload sends only as far as that mail agreement " <>
+          "with `ehosctl mail agree --installation localhost`. The workload sends only as far as that mail agreement " <>
           "allows."
 
       counted =
@@ -1920,6 +1966,16 @@ defmodule Ehosctl.DeployTest do
         preview(%{"people" => %{"removes" => false}}),
         preview(%{"people" => %{"removes" => true, "adds" => true}}),
         preview(%{"people" => %{"adds" => false, "removes" => "yes"}}),
+        preview(%{"people" => %{"adds" => true, "list" => "company", "capabilities" => nil}}),
+        preview(%{"people" => %{"adds" => true, "added" => ["list"]}}),
+        preview(%{
+          "people" => %{
+            "adds" => true,
+            "added" => ["roles"],
+            "list" => "company",
+            "capabilities" => nil
+          }
+        }),
         preview(%{"mail" => %{"level" => "everyone", "reply_domains" => []}}),
         preview(%{"mail" => %{"level" => "internal"}}),
         preview(%{"mail_in_force" => %{"level" => "external", "reply_domains" => [1]}}),
@@ -1959,7 +2015,7 @@ defmodule Ehosctl.DeployTest do
   defp to_deploy_bundle(dir),
     do: """
     Next:
-      ehosctl deploy ledger --env staging --bundle #{EhosPlatform.Shell.word(dir)} --image IMAGE --installation local
+      ehosctl deploy ledger --env staging --bundle #{EhosPlatform.Shell.word(dir)} --image IMAGE --installation localhost
     """
 
   defp preview_of(file, extra \\ []),
@@ -2110,7 +2166,7 @@ defmodule Ehosctl.DeployTest do
   defp to_deploy(file),
     do: """
     Next:
-      ehosctl deploy ledger --env staging --manifest #{EhosPlatform.Shell.word(file)} --image IMAGE --installation local
+      ehosctl deploy ledger --env staging --manifest #{EhosPlatform.Shell.word(file)} --image IMAGE --installation localhost
     """
 
   defp printed_preview(file, after_needs \\ "", ending \\ nil),
@@ -2130,13 +2186,13 @@ defmodule Ehosctl.DeployTest do
   # What to do when the wait cannot say the state of the deployment it decided.
   defp to_see_state,
     do:
-      "What to do:\n  To see its state, run:\n  ehosctl apps history ledger --env staging --installation local\n"
+      "What to do:\n  To see its state, run:\n  ehosctl apps history ledger --env staging --installation localhost\n"
 
   defp still_activating,
     do:
       "Deployment d-1 is still activating in staging after 10 minutes. It can still become " <>
         "active or fail.\nWhat to do:\n  To see its state later, run:\n" <>
-        "  ehosctl apps history ledger --env staging --installation local"
+        "  ehosctl apps history ledger --env staging --installation localhost"
 
   defp unreadable(provider),
     do: "ehosctl: #{provider.issuer} answered with something ehosctl cannot read.\n"

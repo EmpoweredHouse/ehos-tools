@@ -334,7 +334,7 @@ defmodule Ehosctl.TrustsTest do
       assert ehosctl(["trusts", "remove", @trust, "--app", "ledger"], opts) ==
                {1, "",
                 "ehosctl: #{provider.issuer} answered with something ehosctl cannot read. It " <>
-                  "answered that something was done, but not as what was asked.\nWhat to do:\n  See what was done:\n  ehosctl trusts list --app ledger --installation local\n"}
+                  "answered that something was done, but not as what was asked.\nWhat to do:\n  See what was done:\n  ehosctl trusts list --app ledger --installation localhost\n"}
     end
   end
 
@@ -358,7 +358,7 @@ defmodule Ehosctl.TrustsTest do
                 ~s(ehosctl: "" is not the id of a trust.\n) <>
                   "What to do:\n" <>
                   "  See the ids:\n" <>
-                  "  ehosctl trusts list --app shop --installation local\n"}
+                  "  ehosctl trusts list --app shop --installation localhost\n"}
     end
   end
 

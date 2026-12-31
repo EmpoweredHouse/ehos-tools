@@ -93,7 +93,7 @@ defmodule Ehosctl.Installations do
        %{
          text:
            Output.outcome(:done, "ehosctl forgot the installation #{name}.", unlinked(unlinked)),
-         json: %{removed: name, current: written.current, unlinked: unlinked}
+         json: %{removed: name, current: Config.current_name(written), unlinked: unlinked}
        }}
     end
   end
@@ -149,12 +149,12 @@ defmodule Ehosctl.Installations do
         %{
           name: name,
           url: installation["url"],
-          current: name == config.current,
+          current: name == Config.current_name(config),
           ca: Map.has_key?(installation, "ca")
         }
       end)
 
-    %{text: table(rows), json: %{current: config.current, installations: rows}}
+    %{text: table(rows), json: %{current: Config.current_name(config), installations: rows}}
   end
 
   defp table([]),

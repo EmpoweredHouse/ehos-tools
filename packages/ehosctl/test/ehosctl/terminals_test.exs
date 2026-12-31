@@ -190,7 +190,7 @@ defmodule Ehosctl.TerminalsTest do
                   "ehosctl: #{id} is not the id of a terminal.\n" <>
                     "What to do:\n" <>
                     "  See the ids:\n" <>
-                    "  ehosctl terminals --installation local\n"}
+                    "  ehosctl terminals --installation localhost\n"}
       end
 
       assert FakeProvider.requests(provider, "DELETE /api/v1/me/terminals/..") == []
@@ -206,7 +206,7 @@ defmodule Ehosctl.TerminalsTest do
         assert ehosctl(["terminals", "sign-out", "fam-older"], opts) ==
                  {1, "",
                   "ehosctl: #{provider.issuer} answered with something ehosctl cannot read. It " <>
-                    "answered that something was done, but not as what was asked.\nWhat to do:\n  See what was done:\n  ehosctl terminals --installation local\n"}
+                    "answered that something was done, but not as what was asked.\nWhat to do:\n  See what was done:\n  ehosctl terminals --installation localhost\n"}
       end
 
       FakeProvider.stub_api(provider, "DELETE", "/api/v1/me/terminals/:id", fn _ ->
@@ -215,7 +215,7 @@ defmodule Ehosctl.TerminalsTest do
 
       assert ehosctl(["terminals", "sign-out", "fam-older"], opts) ==
                {1, "",
-                "ehosctl: #{provider.issuer} answered with something ehosctl cannot read. EHOS said that it made the change.\nWhat to do:\n  See it:\n  ehosctl terminals --installation local\n"}
+                "ehosctl: #{provider.issuer} answered with something ehosctl cannot read. EHOS said that it made the change.\nWhat to do:\n  See it:\n  ehosctl terminals --installation localhost\n"}
     end
 
     test "a gateway's 5xx says it may have been done", %{provider: provider, opts: opts} do
@@ -225,7 +225,7 @@ defmodule Ehosctl.TerminalsTest do
 
       assert ehosctl(["terminals", "sign-out", "fam-older"], opts) ==
                {5, "",
-                "ehosctl: #{provider.issuer} is unavailable (HTTP 504). Try again later. EHOS possibly made the change.\nWhat to do:\n  See whether it did before you run the command again:\n  ehosctl terminals --installation local\n"}
+                "ehosctl: #{provider.issuer} is unavailable (HTTP 504). Try again later. EHOS possibly made the change.\nWhat to do:\n  See whether it did before you run the command again:\n  ehosctl terminals --installation localhost\n"}
     end
   end
 

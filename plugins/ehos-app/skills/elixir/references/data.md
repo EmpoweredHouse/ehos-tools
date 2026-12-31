@@ -421,8 +421,8 @@ def handle_event("place", %{"order" => params} = event, socket) when is_map(para
   socket = keep_id(socket, event["order_id"])
 
   with {:ok, actor} <- Session.actor(socket.assigns.session),
-       {:ok, _receipt} <- Shop.Orders.place(actor, socket.assigns.order_id, params) do
-    {:noreply, push_navigate(socket, to: ~p"/orders")}
+       {:ok, receipt} <- Shop.Orders.place(actor, socket.assigns.order_id, params) do
+    {:noreply, socket |> put_flash(:info, placed(receipt)) |> push_navigate(to: ~p"/orders")}
   else
     {:error, reason} ->
       changeset = socket |> changeset(params) |> EhosContract.Form.refused(reason)
@@ -436,6 +436,13 @@ end
 def handle_event("change", _params, socket), do: {:noreply, socket}
 def handle_event("place", event, socket),
   do: handle_event("place", %{"order" => %{}, "order_id" => event["order_id"]}, socket)
+
+# A submit sent twice is a normal retry, so no error, but its params may differ from the first's,
+# and the engine recorded the first's alone: say so. The receipt's `events` are the first's too
+defp placed(%Receipt{duplicate: true}),
+  do: "The order was already placed, as the list shows it. Nothing new was recorded."
+
+defp placed(%Receipt{duplicate: false}), do: "The order is placed."
 
 defp keep_id(socket, id) when is_binary(id) and byte_size(id) == 36 do
   case Ecto.UUID.cast(id) do

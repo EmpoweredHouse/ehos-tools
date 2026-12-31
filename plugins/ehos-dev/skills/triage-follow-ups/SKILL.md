@@ -95,7 +95,10 @@ answer.
    Done when every such verdict is upheld or changed.
 5. **Raise the urgent.** Among the _live_ issues and what is left of the _partly settled_ ones: a
    date that is near or past, a security issue, a flaky test or check that fails a gate at random,
-   and a fix that blocks others. Each with why.
+   and a fix that blocks others. Each with why. In a public repository, a security issue goes to the
+   user alone: step 8 posts no comment on it that adds what is still open, and starts no public
+   branch for it. Its fix goes through the private vulnerability report of the repository that
+   owns the defect, as `ehos-dev:pre-pr-review`'s procedure says.
 6. **Group the live into fixes**, with what is left of the _partly settled_ issues, which stay in
    their own section of the report and name their fix there. Issues that share a cause or a file
    become one fix. A fix is one

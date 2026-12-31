@@ -51,14 +51,16 @@ applications. It is a classic GitHub token with `read:packages` only. Give it to
 subshell. In zsh, the shell of macOS:
 
 ```sh
-(unset v; set +ax; IFS= read -rs 'v?GHCR token: ' && echo && GHCR_TOKEN="$v" ehosctl install --installation acme)
+(unset v; set +ax; IFS= read -rs 'v?GHCR token: ' && echo && [ -n "$v" ] && GHCR_TOKEN="$v" ehosctl install --installation acme)
 ```
 
 In bash:
 
 ```sh
-(unset v; set +ax; IFS= read -rsp 'GHCR token: ' v && echo && GHCR_TOKEN="$v" ehosctl install --installation acme)
+(unset v; set +ax; IFS= read -rsp 'GHCR token: ' v && echo && [ -n "$v" ] && GHCR_TOKEN="$v" ehosctl install --installation acme)
 ```
+
+If the token is empty, `install` does not start: run the command again.
 
 - **With `GHCR_TOKEN`**, Helm pulls the chart with it. The cluster keeps it as its pull credential,
   and pulls the images of EHOS and of your applications with it. A new token replaces the old one.
@@ -299,13 +301,23 @@ includes a value that a person set with Helm.
 address that it sends from. With them, the invitations of the console arrive by email. Without them,
 a person must pass on each link.
 
+The command below works in zsh and in bash:
+
+1. Paste the command. If `SMTP password:` does not show, press Enter.
+2. When `SMTP password:` shows, paste the password of the SMTP user, then press Enter.
+
 ```sh
-SMTP_PASSWORD=… ehosctl install --installation acme --smtp-host smtp.example.com \
-  --smtp-username ehos --mail-from ehos@example.com
+(unset v; set +ax; printf 'SMTP password: ' && IFS= read -rs v && echo && [ -n "$v" ] &&
+  SMTP_PASSWORD="$v" ehosctl install --installation acme --smtp-host smtp.example.com \
+    --smtp-username ehos --mail-from ehos@example.com)
 ```
 
+The terminal does not show the password, and the shell does not keep it in its history. If the
+password is empty, `install` does not start: run the command again.
+
 - `--smtp-port` is 587 for STARTTLS by default. Give 465 for TLS from the first byte.
-- `--smtp-username` is the user that EHOS signs in as. Give `""` for none.
+- `--smtp-username` is the user that EHOS signs in as. Give `""` for none, and run
+  `ehosctl install` without `SMTP_PASSWORD`.
 - TLS is always on and verified.
 - The host is a DNS name. The sender and the user are printable ASCII.
 
@@ -364,11 +376,18 @@ If you move EHOS to a new host, the callback URL of the app on GitHub still name
 no one can link an account. Change the callback URL on GitHub, under the app's settings, to
 `https://<new host>/github-accounts/callback`. Or register a new app with `--github-app`.
 
-If you make a new client secret on GitHub, give it to EHOS:
+If you make a new client secret on GitHub, give it to EHOS. The command below works
+in zsh and in bash:
+
+1. Paste the command. If `Client secret:` does not show, press Enter.
+2. When `Client secret:` shows, paste the client secret, then press Enter.
 
 ```sh
-GITHUB_APP_CLIENT_SECRET=… ehosctl install --installation acme
+(unset v; set +ax; printf 'Client secret: ' && IFS= read -rs v && echo && [ -n "$v" ] && GITHUB_APP_CLIENT_SECRET="$v" ehosctl install --installation acme)
 ```
+
+The terminal does not show the client secret, and the shell does not keep it in its history. If the
+client secret is empty, `install` does not start: run the command again.
 
 If the install fails after GitHub made the app, ehosctl says whether EHOS runs with the new app.
 If it does not, delete the new app on GitHub, and run the command again. ehosctl registers the app
@@ -405,19 +424,34 @@ cause before you write a kit: the old kit can hold the only copy of the right ke
 If you restore a copy of the governance database, EHOS needs the key that wrote the copy.
 With another key, EHOS refuses every code from an app that people added before.
 
-To give EHOS that key, first make a Secret from the file that holds it. The file holds 32 bytes in
-Base64, as EHOS made them. EHOS does not start with another form of the key. With the tunnel open,
-run this command. Replace `acme` with the name of your installation, and `PATH` with the full path
-of the file, without `~`:
+To give EHOS that key, first make a Secret that holds it. If the key is in the recovery kit, make
+the Secret from the kit
+([Take a key from the file without ehosctl](server-recovery-kit.md#take-a-key-from-the-file-without-ehosctl)).
+That command writes no file.
+
+If the key is in another place, such as a password manager, type it into the command below. The key
+is 32 bytes in Base64, as EHOS made them. EHOS does not start with another form of the key. With the
+tunnel open, run the command in bash or zsh. Replace `acme` with the name of your installation:
 
 ```sh
-kubectl --kubeconfig ~/.ehos/acme/kubeconfig --context ehos-acme -n ehos-system create secret generic ehos-second-factor-key-restored --from-file=second-factor-key=PATH
+(
+  unset key; set +ax
+  printf 'The key of second factors: ' >&2
+  read -rs key; read_ok=$?; echo >&2
+  [ "$read_ok" -eq 0 ] && [ -n "$key" ] && printf '%s' "$key" |
+    kubectl --kubeconfig ~/.ehos/acme/kubeconfig --context ehos-acme -n ehos-system \
+      create secret generic ehos-second-factor-key-restored \
+      --from-file=second-factor-key=/dev/stdin
+)
 ```
 
+The terminal does not show the key, and the command writes it to no file. If you type no key, or
+the input ends before you press Enter, the command creates no Secret. The parentheses keep the key
+out of your shell.
+
 kubectl says that it created the Secret. Make sure that the recovery kit of the company that owns the
-installation also holds the key: if you lose the server, that copy is the only one. Then delete the
-file from your computer. Do not keep the key beside a copy of the governance database: together,
-they give the secrets of the phones.
+installation also holds the key: if you lose the server, that copy is the only one. Do not keep the
+key beside a copy of the governance database: together, they give the secrets of the phones.
 
 After the Secret exists, name it in the chart's `governance.secondFactorKey.existingSecret` with
 Helm. `install` and `upgrade` have no option for the name. They keep the name that the installation
@@ -474,6 +508,46 @@ release, in its last deployed revision.
 - If a later revision failed, `install` says so, and installs. If that revision changed the key of
   OpenBao, or `ehosctl` cannot read it, `install` refuses.
 - If `ehosctl` cannot read the name of a Secret of your own exactly, `install` refuses.
+- If somebody gave EHOS a database of your own with Helm, or a Secret of your own for its database,
+  `install` refuses
+  ([A database of your own for EHOS](#a-database-of-your-own-for-ehos)).
+
+## A database of your own for EHOS
+
+EHOS keeps its people, role bindings and audit record in the governance database, which its chart
+makes in the cluster. With Helm, you can set the chart to use another database. `ehosctl` cannot
+keep that setting yet. Without it, EHOS would start on the database that the chart makes, which can
+be new and empty.
+
+So `install`, `upgrade` and the commands that change the list of external databases refuse, and
+change nothing, if the last revision that Helm deployed has one of these values:
+
+| Value of the chart | What it sets |
+| --- | --- |
+| `governance.database.cloudnativepg.enabled`, turned off | EHOS uses a database that the chart did not make |
+| `governance.database.secretName` | the Secret with the address for the migrations |
+| `governance.database.runtimeSecretName` | the Secret with the address for the server of EHOS |
+| `governance.database.caSecretName` | the Secret with the certificate that signed the certificate of the database |
+| `governance.database.cloudnativepg.runtimeRoleSecret` | the Secret with your password for the server of EHOS, in the database that the chart makes |
+
+If EHOS uses a database or a password of your own, make the change with Helm. Give the chart every
+value that the release has now, not only the values in this table. Helm can put a value that you
+leave out back to its default, such as the name of the Secret of a key.
+
+Two values change with the version of EHOS. For another version, give `image.digest` of that
+version: with the old digest, the old EHOS runs. Leave out `installed`, the record that `ehosctl`
+keeps of the version. Without it, `ehosctl` finds the version from the digest.
+
+If EHOS already uses the database and the password that the chart makes, remove these values alone
+with Helm, and keep every other value. Then run the command again. Helm moves no data from one
+database to another.
+
+The commands look for these values only in the last revision that Helm deployed. Two cases of a
+database of your own are left, and in both, first use Helm, not `ehosctl`:
+
+- If the revision that moved EHOS to your database failed, finish that change with Helm.
+- If you uninstalled a release that used your database, install it again with Helm and the same
+  values.
 
 ## Next steps
 

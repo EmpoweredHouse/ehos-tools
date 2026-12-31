@@ -396,5 +396,5 @@ defmodule Ehosctl.SecondFactorTest do
     do:
       "ehosctl: #{provider.issuer} answered with something ehosctl cannot read. It answered " <>
         "that something was done, but not as what was asked.\nWhat to do:\n  See what was " <>
-        "done:\n  ehosctl second-factor show --installation local\n"
+        "done:\n  ehosctl second-factor show --installation localhost\n"
 end

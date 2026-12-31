@@ -1,0 +1,8 @@
+    <header class="navbar px-4 sm:px-6 lg:px-8">
+      <div class="flex-1">
+        <a href="/" class="flex w-fit items-center text-sm font-semibold"><%= @name %></a>
+      </div>
+      <div class="flex-none">
+        <.theme_toggle />
+      </div>
+    </header>

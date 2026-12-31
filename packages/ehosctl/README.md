@@ -128,6 +128,7 @@ INSTALLATION:
     second-factor   Require a second factor of every person from a day.
     changelog       Print what changed in the releases newer than yours.
     doctor          Check that this machine has what the platform commands need.
+    local           Run a released EHOS on this computer, in Docker.
     server          Make, reach, read and remove the server of an installation.
     install         Install a release of EHOS on the server.
     upgrade         Move EHOS on the server to another release.
@@ -166,12 +167,13 @@ the system's keyring instead, unless it was signed in with `--insecure-storage`,
 read the keyring. Prefer a fine-grained token with access to public repositories alone:
 
 ```sh
-read -rs MISE_GITHUB_TOKEN
-MISE_GITHUB_TOKEN="$MISE_GITHUB_TOKEN" mise use -g github:EmpoweredHouse/ehos-tools
+(unset v; set +ax; printf 'GitHub token: ' && IFS= read -rs v && echo && [ -n "$v" ] && MISE_GITHUB_TOKEN="$v" mise use -g github:EmpoweredHouse/ehos-tools)
 ```
 
-`read -rs` waits for the token, pasted, without showing it or keeping it in your shell's history,
-and the next line gives it to that one command rather than exporting it.
+Paste the command. If `GitHub token:` does not show, press Enter. When it shows, paste the token,
+then press Enter. The terminal does not show the token, and the shell does not keep it in its
+history. Only this `mise` command gets the token. If the token is empty, mise does not start: run
+the command again.
 
 `MISE_GITHUB_TOKEN=$(gh auth token)` works too, for the one command. That token can usually write to
 every repository you can, so do not export it in a shell profile, where every process you start, a

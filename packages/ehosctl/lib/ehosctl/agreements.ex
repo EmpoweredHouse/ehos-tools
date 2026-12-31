@@ -10,7 +10,8 @@ defmodule Ehosctl.Agreements do
       agrees (eh-os D-70). Agreeing and withdrawing need `ehos.application.deploy` for the
       application there; listing needs that or `ehos.application.register`.
     * `ehosctl people agreements | agree | withdraw`: that an application's workload may read the
-      company's people in an environment, as the people page agrees (eh-os D-81). Each needs
+      company's people in an environment, as the people page agrees (eh-os D-81): whose people
+      it lists, and whether it checks what they may do in it (`Ehosctl.PeopleParts`). Each needs
       `ehos.people.manage`.
     * `ehosctl mail agreements | agree | withdraw`: how far an application's workload may send
       mail through EHOS in an environment, to the company's people only or to any address, and
@@ -34,13 +35,14 @@ defmodule Ehosctl.Agreements do
   alias Ehosctl.Config
   alias Ehosctl.Failure
   alias Ehosctl.Output
+  alias Ehosctl.PeopleParts
   alias Ehosctl.Refusal
   alias EhosPlatform.Shell
 
   require Ehosctl.Api
 
   @sign_in_fields ~w(client asks agreed agreed_at by)
-  @people_fields ~w(application environment asks agreed agreed_at by from_template)
+  @people_fields ~w(application environment asks asked agreed agreement agreed_at by from_template)
   @mail_fields ~w(application environment asks agreed agreed_at by)
   @mail_answer ~w(application environment agreed level reply_domains)
   @side_answer ~w(service application environment application_agreed)
@@ -120,9 +122,11 @@ defmodule Ehosctl.Agreements do
       ],
       agree: [
         name: "agree",
-        about: "Agree that an application can read the people in an environment.",
+        about:
+          "Agree which people an application can read in an environment, or change the people " <>
+            "agreement. The application reads no more than its deployment there asks.",
         args: [application: app],
-        options: [env: env()],
+        options: [env: env()] ++ PeopleParts.options(),
         flags: Output.json_flag()
       ],
       withdraw: [
@@ -384,23 +388,60 @@ defmodule Ehosctl.Agreements do
     end
   end
 
-  def people(action, parsed, opts) do
+  def people(:agree, parsed, opts) do
+    %{application: app} = parsed.args
+    env = parsed.options.env
+    body = PeopleParts.body(parsed.options)
+
+    with :ok <- named([app, env]),
+         :ok <- PeopleParts.sendable(body, opts) do
+      agree_people({app, env}, body, opts)
+    end
+  end
+
+  def people(:withdraw, parsed, opts) do
     %{application: app} = parsed.args
     env = parsed.options.env
 
     with :ok <- named([app, env]) do
-      path = "/api/v1/applications/#{Api.segment(app)}/environments/#{Api.segment(env)}/people"
       asked = %{"application" => app, "environment" => env}
 
-      decide(opts, action, path, asked, "ehosctl people agreements", fn ->
-        people_decided(action, app, env)
+      decide(opts, :withdraw, people_path(app, env), asked, "ehosctl people agreements", fn ->
+        Output.outcome(
+          :done,
+          "Withdrew the people agreement: EHOS refuses the next reading of the people by " <>
+            "#{Refusal.shown(app)} in #{Refusal.shown(env)}."
+        )
       end)
     end
   end
 
+  # What now stands is EHOS's to say: a request that names no part leaves both as they were, so
+  # the words come from the answer. One that names a part is answered with it, or not taken.
+  defp agree_people({app, env}, body, opts) do
+    expected = %{"application" => app, "environment" => env, "agreed" => true}
+    fields = Map.keys(expected)
+
+    Api.write(
+      opts,
+      {:post, people_path(app, env), body},
+      [
+        status: 200,
+        key: nil,
+        valid?: &(Map.take(&1, fields) == expected and PeopleParts.answers?(&1, body)),
+        only: &Map.take(&1, fields ++ ["list", "capabilities"]),
+        look: "ehosctl people agreements"
+      ],
+      &people_agreed(&1, Refusal.shown(app), Refusal.shown(env))
+    )
+  end
+
+  defp people_path(app, env),
+    do: "/api/v1/applications/#{Api.segment(app)}/environments/#{Api.segment(env)}/people"
+
   defp people_listed(%{"requests" => requests}, installation) when is_list(requests) do
     if Enum.all?(requests, &people_request?/1) do
-      requests = Enum.map(requests, &Map.take(&1, @people_fields))
+      requests = Enum.map(requests, &only_people_request/1)
       {:ok, %{text: people_table(requests), json: %{requests: requests}}}
     else
       Api.unexpected(installation)
@@ -409,21 +450,18 @@ defmodule Ehosctl.Agreements do
 
   defp people_listed(_other, installation), do: Api.unexpected(installation)
 
-  defp people_decided(action, app, env) do
-    {app, env} = {Refusal.shown(app), Refusal.shown(env)}
+  defp people_agreed(%{"list" => _list} = agreement, app, env),
+    do:
+      Output.outcome(
+        :done,
+        "Agreed: in #{env}, #{app} can #{PeopleParts.said(agreement)}, as far as its " <>
+          "deployment there asks.",
+        PeopleParts.named_only(agreement)
+      )
 
-    case action do
-      :agree ->
-        Output.outcome(:done, "Agreed: #{app} can now read the people in #{env}.")
-
-      :withdraw ->
-        Output.outcome(
-          :done,
-          "Withdrew the people agreement: EHOS refuses the next reading of the people by " <>
-            "#{app} in #{env}."
-        )
-    end
-  end
+  # An EHOS that does not know the parts agrees to everyone in the company.
+  defp people_agreed(_agreement, app, env),
+    do: Output.outcome(:done, "Agreed: #{app} can now read the people in #{env}.")
 
   @doc """
   Runs `ehosctl mail <action>`: lists the applications that ask to send mail through EHOS, in each
@@ -742,10 +780,32 @@ defmodule Ehosctl.Agreements do
   defp people_request?(%{"application" => app, "environment" => env} = request)
        when is_binary(app) and is_binary(env),
        do:
-         app != "" and env != "" and state?(request) and
+         app != "" and env != "" and state?(request) and parts_or_none?(request["asked"]) and
+           parts_or_none?(request["agreement"]) and agreed_as_said?(request) and
            (is_nil(request["from_template"]) or is_binary(request["from_template"]))
 
   defp people_request?(_request), do: false
+
+  # What is asked and what is agreed, each null when nothing is. An EHOS from before the parts
+  # answers neither key.
+  defp parts_or_none?(nil), do: true
+  defp parts_or_none?(parts), do: PeopleParts.parts?(parts)
+
+  # A row must not show "not agreed" for an agreement that stands, nor the reverse.
+  defp agreed_as_said?(%{"agreed" => agreed, "agreement" => parts}), do: agreed == is_map(parts)
+  defp agreed_as_said?(_request), do: true
+
+  defp only_people_request(request) do
+    request
+    |> Map.take(@people_fields)
+    |> only_parts("asked")
+    |> only_parts("agreement")
+  end
+
+  defp only_parts(request, key) when is_map_key(request, key),
+    do: Map.update!(request, key, &PeopleParts.only/1)
+
+  defp only_parts(request, _key), do: request
 
   # What it asks and what is agreed, each a reach of mail or nil, since when and by whom.
   # `asks` and `agreed` are always written, null when there is none.
@@ -922,6 +982,7 @@ defmodule Ehosctl.Agreements do
 
   defp people_table(requests) do
     templated? = Enum.any?(requests, &is_binary(&1["from_template"]))
+    in_parts? = Enum.any?(requests, &(&1["asked"] || &1["agreement"]))
 
     requests
     |> Enum.map(fn request ->
@@ -929,10 +990,33 @@ defmodule Ehosctl.Agreements do
       |> row()
       |> Map.put("APPLICATION", Refusal.shown(request["application"]))
       |> Map.put("ENVIRONMENT", Refusal.shown(request["environment"]))
+      |> put_parts(in_parts?, request)
       |> put_from_template(templated?, request["from_template"])
     end)
-    |> Output.table(["APPLICATION", "ENVIRONMENT", "AGREEMENT", "AGREED", "BY", "FROM TEMPLATE"])
+    |> Output.table([
+      "APPLICATION",
+      "ENVIRONMENT",
+      "ASKS",
+      "AGREEMENT",
+      "AGREED",
+      "BY",
+      "FROM TEMPLATE"
+    ])
   end
+
+  # What each asks and what is agreed, in the form of the mail agreements' table. An EHOS from
+  # before the parts says neither, and its rows keep the agreement's state alone.
+  defp put_parts(row, false, _request), do: row
+
+  defp put_parts(row, true, request),
+    do:
+      Map.merge(row, %{
+        "ASKS" => parts_said(request["asked"], "no longer asks"),
+        "AGREEMENT" => parts_said(request["agreement"], "not agreed")
+      })
+
+  defp parts_said(nil, none), do: none
+  defp parts_said(parts, _none), do: PeopleParts.cell(parts)
 
   # The column of an environment template only when an agreement came from one: the table's
   # columns are its rows' keys.

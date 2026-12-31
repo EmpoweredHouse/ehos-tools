@@ -56,6 +56,8 @@ defmodule EhosPlatform.ServerTest do
   @passphrase "correct horse battery staple"
   @tenancy "ocid1.tenancy.oc1..tenancy"
   @address "203.0.113.7"
+  # The time `status_report/2` reads the nodes' ages at.
+  @now ~U[2026-12-30 12:00:00Z]
   @hash String.duplicate("a", 64)
   @other_hash String.duplicate("b", 64)
   @account "111122223333"
@@ -5976,7 +5978,8 @@ defmodule EhosPlatform.ServerTest do
 
       mock_ssh_once(
         "cpus 2\nMemTotal: 12249180\nMemAvailable: 10276344\nload 0.15 0.10 0.05\n" <>
-          "refused 3 203.0.113.7\n---\nstatus: done\n---\nNAME   STATUS\nehos   Ready\n" <>
+          "refused 3 203.0.113.7\n---\nstatus: done\n---\n" <>
+          nodes_json([node("ehos", "2026-09-20T12:00:00Z", ready: "True")]) <>
           "--- recovery kit\n" <> kit_answer(@hash, @hash),
         0
       )
@@ -5995,10 +5998,11 @@ defmodule EhosPlatform.ServerTest do
                      "written 28 December 2026, 10:00 UTC. Its keys are the keys that the " <>
                        "installation uses. ehosctl compared only the keys, not the state"}
                   ],
-                  tool_output: [
-                    {"cloud-init status", "status: done\n"},
-                    {"kubectl get nodes", "NAME   STATUS\nehos   Ready\n"}
-                  ]
+                  tables: [
+                    {"Nodes", ~w(NAME STATE VERSION AGE),
+                     [["ehos", "Ready", "v1.37.1+k3s1", "60d"]]}
+                  ],
+                  tool_output: [{"cloud-init status", "status: done\n"}]
                 }}
 
       script =
@@ -6011,7 +6015,7 @@ defmodule EhosPlatform.ServerTest do
           ~S|{n++; last=substr($0, RSTART+38, RLENGTH-38)} /^unread$/ {unread=1} | <>
           ~S|END {if (unread) print "refused unread"; else print "refused", n+0, last}'; echo ---; | <>
           ~S[cloud-init status; echo ---; ] <>
-          ~S[sudo k3s kubectl get --request-timeout=30s nodes -o wide 2>&1 || echo 'Kubernetes did not answer.'] <>
+          ~S[sudo k3s kubectl get --request-timeout=30s nodes -o json 2>&1 || echo 'Kubernetes did not answer.'] <>
           "; echo '--- recovery kit'; " <> EhosPlatform.RecoveryCheck.script()
 
       assert drain() == refreshed(dir) ++ [{:ssh, ssh_args(tmp_dir, dir, script)}]
@@ -6082,20 +6086,37 @@ defmodule EhosPlatform.ServerTest do
     end
 
     test "says what it could not read of the node's resources, whatever else was printed" do
-      assert Server.status_report("cpus x\n---\nstatus: done\n---\nNAME\n") ==
-               {[
-                  {"CPU", "not read"},
-                  {"Memory", "not read"},
-                  {"Refused connections", "not read"}
-                ], [{"cloud-init status", "status: done\n"}, {"kubectl get nodes", "NAME\n"}]}
+      assert Server.status_report("cpus x\n---\nstatus: done\n---\nNAME\n", @now) ==
+               %Report{
+                 outcome: "",
+                 values: [
+                   {"CPU", "not read"},
+                   {"Memory", "not read"},
+                   {"Refused connections", "not read"}
+                 ],
+                 tool_output: [
+                   {"cloud-init status", "status: done\n"},
+                   {"kubectl get nodes", "NAME\n"}
+                 ]
+               }
 
       # A shell's startup file can print a line of its own, or a carriage return.
-      assert Server.status_report("cpus 2\n  \r\nload 1 2 3\n---\nstatus: done\n---\nNAME\n") ==
-               {[
-                  {"CPU", "2, load 1 2 3 (1, 5 and 15 minutes)"},
-                  {"Memory", "not read"},
-                  {"Refused connections", "not read"}
-                ], [{"cloud-init status", "status: done\n"}, {"kubectl get nodes", "NAME\n"}]}
+      assert Server.status_report(
+               "cpus 2\n  \r\nload 1 2 3\n---\nstatus: done\n---\nNAME\n",
+               @now
+             ) ==
+               %Report{
+                 outcome: "",
+                 values: [
+                   {"CPU", "2, load 1 2 3 (1, 5 and 15 minutes)"},
+                   {"Memory", "not read"},
+                   {"Refused connections", "not read"}
+                 ],
+                 tool_output: [
+                   {"cloud-init status", "status: done\n"},
+                   {"kubectl get nodes", "NAME\n"}
+                 ]
+               }
 
       # eh-os D-229: none, and the bound of all addresses together, which Traefik logs as
       # loopback's.
@@ -6106,12 +6127,106 @@ defmodule EhosPlatform.ServerTest do
             {"refused 280 127.0.0.1",
              "at least 280 in the last hour, the last when all addresses together held the most"}
           ] do
-        assert {[_cpu, _memory, {"Refused connections", ^refused}], _tool_output} =
-                 Server.status_report(line <> "\n---\nstatus: done\n---\nNAME\n")
+        assert %Report{values: [_cpu, _memory, {"Refused connections", ^refused}]} =
+                 Server.status_report(line <> "\n---\nstatus: done\n---\nNAME\n", @now)
       end
 
       # Output in another form, as from a shell that printed before the script, is kept whole.
-      assert Server.status_report("Welcome\n") == {[], [{"the status script", "Welcome\n"}]}
+      assert Server.status_report("Welcome\n", @now) ==
+               %Report{outcome: "", tool_output: [{"the status script", "Welcome\n"}]}
+    end
+
+    test "gives each node's state as kubectl reads it, with each other condition that holds" do
+      printed =
+        "Warning: v1 ComponentStatus is deprecated in v1.19+\n" <>
+          nodes_json([
+            node("ip-10-0-0-1.eu-central-1.compute.internal", "2026-12-30T11:59:30Z",
+              ready: "True"
+            ),
+            node("second", "2026-12-30T10:30:00Z", ready: "False", pressure: "DiskPressure"),
+            node("third", "2026-12-28T12:00:00Z", ready: "Unknown")
+            |> put_in(["spec"], %{"unschedulable" => true}),
+            node("fourth", "2026-12-26T12:00:00Z", []),
+            node("fifth", "2026-12-25T07:00:00Z", ready: "True", pressure: "MemoryPressure"),
+            # Of a shape Kubernetes never gives, as from a server that is not what it seems.
+            %{"metadata" => "x", "spec" => [1], "status" => %{"conditions" => "y"}}
+          ])
+
+      assert Server.status_report("---\nstatus: done\n---\n" <> printed, @now) ==
+               %Report{
+                 outcome: "",
+                 values: [
+                   {"CPU", "not read"},
+                   {"Memory", "not read"},
+                   {"Refused connections", "not read"}
+                 ],
+                 tables: [
+                   {"Nodes", ~w(NAME STATE VERSION AGE),
+                    [
+                      [
+                        "ip-10-0-0-1.eu-central-1.compute.internal",
+                        "Ready",
+                        "v1.37.1+k3s1",
+                        "30s"
+                      ],
+                      ["second", "NotReady,DiskPressure", "v1.37.1+k3s1", "90m"],
+                      ["third", "NotReady,SchedulingDisabled", "v1.37.1+k3s1", "2d"],
+                      ["fourth", "Unknown", "v1.37.1+k3s1", "4d"],
+                      ["fifth", "Ready,MemoryPressure", "v1.37.1+k3s1", "5d5h"],
+                      ["not read", "Unknown", "not read", "not read"]
+                    ]}
+                 ],
+                 tool_output: [{"cloud-init status", "status: done\n"}]
+               }
+    end
+
+    test "gives each node's age as kubectl writes it" do
+      for {seconds, age} <- [
+            {-30, "0s"},
+            {0, "0s"},
+            {119, "119s"},
+            {120, "2m"},
+            {150, "2m30s"},
+            {599, "9m59s"},
+            {600, "10m"},
+            {3 * 3600 - 1, "179m"},
+            {3 * 3600, "3h"},
+            {3 * 3600 + 60, "3h1m"},
+            {8 * 3600, "8h"},
+            {48 * 3600 - 1, "47h"},
+            {48 * 3600, "2d"},
+            {4 * 86_400 + 5 * 3600, "4d5h"},
+            {8 * 86_400, "8d"},
+            {729 * 86_400, "729d"},
+            {730 * 86_400, "2y"},
+            {800 * 86_400, "2y70d"},
+            {8 * 365 * 86_400, "8y"}
+          ] do
+        created = @now |> DateTime.add(-seconds) |> DateTime.to_iso8601()
+        printed = nodes_json([node("ehos", created, ready: "True")])
+
+        assert Server.status_report("---\nstatus: done\n---\n" <> printed, @now).tables ==
+                 [{"Nodes", ~w(NAME STATE VERSION AGE), [["ehos", "Ready", "v1.37.1+k3s1", age]]}]
+      end
+    end
+
+    test "gives what kubectl printed in place of the nodes when Kubernetes does not answer" do
+      printed =
+        "The connection to the server 127.0.0.1:6443 was refused\nKubernetes did not answer.\n"
+
+      assert Server.status_report("---\nstatus: done\n---\n" <> printed, @now) ==
+               %Report{
+                 outcome: "",
+                 values: [
+                   {"CPU", "not read"},
+                   {"Memory", "not read"},
+                   {"Refused connections", "not read"}
+                 ],
+                 tool_output: [
+                   {"cloud-init status", "status: done\n"},
+                   {"kubectl get nodes", printed}
+                 ]
+               }
     end
 
     test "names the command the operator runs, as it is given" do
@@ -6972,6 +7087,36 @@ defmodule EhosPlatform.ServerTest do
   end
 
   # SSH run once, recorded as `{:ssh, args}`, answering `output` with `status`.
+  # What `kubectl get nodes -o json` prints for `nodes`.
+  defp nodes_json(nodes),
+    do:
+      Jason.encode!(%{"apiVersion" => "v1", "kind" => "List", "items" => nodes}, pretty: true) <>
+        "\n"
+
+  # A node as Kubernetes gives it: its condition Ready, and one pressure that holds.
+  defp node(name, created, opts) do
+    ready =
+      if opts[:ready],
+        do: [%{"type" => "Ready", "status" => opts[:ready]}],
+        else: []
+
+    pressures =
+      for type <- ~w(MemoryPressure DiskPressure PIDPressure),
+          do: %{
+            "type" => type,
+            "status" => if(type == opts[:pressure], do: "True", else: "False")
+          }
+
+    %{
+      "metadata" => %{"name" => name, "creationTimestamp" => created},
+      "spec" => %{},
+      "status" => %{
+        "conditions" => if(opts == [], do: [], else: pressures ++ ready),
+        "nodeInfo" => %{"kubeletVersion" => "v1.37.1+k3s1"}
+      }
+    }
+  end
+
   defp mock_ssh_once(output, status) do
     test = self()
 

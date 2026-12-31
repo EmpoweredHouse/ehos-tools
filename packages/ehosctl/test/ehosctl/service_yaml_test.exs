@@ -8,15 +8,23 @@ defmodule Ehosctl.ServiceYamlTest do
 
   doctest ServiceYaml
 
-  # eh-os D-111: every copy of a version of the schema is EHOS's file, held to its bytes. This is
-  # the SHA-256 of eh-os's `priv/schemas/ehos.yaml/v8.json`.
-  @v8_sha256 "b9d8a7ffcc287656ce9c5e14b1aa0abf826d4b432b35ab05a07e22ca151e66f8"
+  # eh-os D-111: every copy of a version of the schema is EHOS's file, held to its bytes. These are
+  # the SHA-256 of eh-os's `priv/schemas/ehos.yaml/v8.json` and `v9.json`.
+  @sha256 %{
+    "ehos.yaml/v8" => "b9d8a7ffcc287656ce9c5e14b1aa0abf826d4b432b35ab05a07e22ca151e66f8",
+    "ehos.yaml/v9" => "01c76e5391c7c39f409a4b6439bc52c89cbe3806a203f3933dc6b432b86186f5"
+  }
 
   @health "health: {port: 8081, ready: /ready, live: /live}\n"
 
-  test "the schema is EHOS's ehos.yaml/v8, byte for byte" do
-    assert :crypto.hash(:sha256, Schema.document()) |> Base.encode16(case: :lower) == @v8_sha256
-    assert JSON.decode!(Schema.document())["title"] == "ehos.yaml/v8"
+  test "the schemas are EHOS's ehos.yaml/v8 and v9, byte for byte" do
+    assert Schema.versions() == ["ehos.yaml/v8", "ehos.yaml/v9"]
+
+    for version <- Schema.versions() do
+      document = Schema.document(version)
+      assert :crypto.hash(:sha256, document) |> Base.encode16(case: :lower) == @sha256[version]
+      assert JSON.decode!(document)["title"] == version
+    end
   end
 
   describe "read/1" do
@@ -38,9 +46,38 @@ defmodule Ehosctl.ServiceYamlTest do
                {:ok,
                 %{
                   application: "invoice-pdf",
+                  version: "ehos.yaml/v8",
                   manifest:
                     ~s({"application":"invoice-pdf","ehos_yaml":"ehos.yaml/v8","health":{"live":"/live","port":8081,"ready":"/ready"},"kind":"service","needs":{"compute":{"cpu":"1.5","memory":"512Mi"},"egress":[{"host":"registry.example.org"},{"host":"api.example.org","port":8443}],"secrets":[{"name":"api_key"},{"name":"other_key","version":3}]},"schema":"ehos.manifest/v9","serves":[{"name":"http","port":8080},{"name":"grpc","port":9090,"public":false}]})
                 }}
+    end
+
+    # As eh-os's `EhosYaml.service_manifest/1` writes it from the same file.
+    test "writes a file in ehos.yaml/v9 as ehos.manifest/v11, the first that takes it" do
+      assert ServiceYaml.read(
+               "schema: ehos.yaml/v9\nkind: service\napplication: invoice-pdf\n" <> @health
+             ) ==
+               {:ok,
+                %{
+                  application: "invoice-pdf",
+                  version: "ehos.yaml/v9",
+                  manifest:
+                    ~s({"application":"invoice-pdf","ehos_yaml":"ehos.yaml/v9","health":{"live":"/live","port":8081,"ready":"/ready"},"kind":"service","schema":"ehos.manifest/v11"})
+                }}
+    end
+
+    test "refuses the people for a utility service in ehos.yaml/v9, and names that version" do
+      text =
+        "schema: ehos.yaml/v9\nkind: service\napplication: invoice-pdf\n" <>
+          @health <> "needs: {people: {list: application}}\nbogus: 1\n"
+
+      assert ServiceYaml.read(text) ==
+               {:error,
+                [
+                  "line 5, needs.people: is not for a utility service, which does not read the " <>
+                    "people directory: remove it",
+                  "line 6, bogus: is not a field of ehos.yaml/v9"
+                ]}
     end
 
     test "says each value of the wrong form in EHOS's words, at its line" do
@@ -90,7 +127,8 @@ defmodule Ehosctl.ServiceYamlTest do
                {:error,
                 [
                   "line 1, schema: is ehos.yaml/v7, and ehosctl reads a utility service's file " <>
-                    "in ehos.yaml/v8, the first version that says kind: service"
+                    "in ehos.yaml/v8 or ehos.yaml/v9: ehos.yaml/v8 is the first version that " <>
+                    "says kind: service"
                 ]}
 
       assert ServiceYaml.read(@health) ==

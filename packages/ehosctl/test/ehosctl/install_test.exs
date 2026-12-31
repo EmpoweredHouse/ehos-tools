@@ -55,6 +55,7 @@ defmodule Ehosctl.InstallTest do
            github_app_owner: nil,
            second_factor_key_secret: nil,
            own_secrets: %{},
+           own_database: [],
            warnings: [],
            failed_seal: nil,
            removed: nil,
@@ -457,6 +458,18 @@ defmodule Ehosctl.InstallTest do
       stub_env(Map.put(@env, "GHCR_USERNAME", "octocat"))
       {0, _stdout, ""} = ehosctl(~w(install --host ehos.acme.example.org), opts)
       assert_server(opts, %{host: "ehos.acme.example.org", username: "octocat"})
+    end
+
+    # eh-os D-268: the options of the installation local, a cluster on this computer, which the
+    # platform refuses for a server and needs for local, so install can install neither with them.
+    test "gives the platform none of the options of the installation local", %{opts: opts} do
+      {0, _stdout, ""} =
+        ehosctl(~w(install --host ehos.acme.example.org --public-certificates), opts)
+
+      assert_received {:server, server}
+
+      for option <- [:localhost, :local_registry, :license_server_url, :unchecked],
+          do: refute(Keyword.has_key?(server, option))
     end
 
     test "installs without GHCR_TOKEN, and gives the platform no token", %{opts: opts} do
@@ -2464,6 +2477,31 @@ defmodule Ehosctl.InstallTest do
     refute_received {:server, _server}
   end
 
+  # ehos-tools#1812: dropped, EHOS would start on the new, empty database its chart makes.
+  test "install refuses a governance database of the installation's own, and changes nothing",
+       %{opts: opts} do
+    own = ["governance.database.cloudnativepg.enabled", "governance.database.secretName"]
+    runs(%{running: @running, own_database: own})
+
+    assert ehosctl(~w(install --yes), opts) ==
+             {2, "",
+              "ehosctl: The Helm release ehos sets up EHOS's database with values that ehosctl " <>
+                "cannot keep: governance.database.cloudnativepg.enabled and " <>
+                "governance.database.secretName. ehosctl changed nothing.\n  Without them, EHOS " <>
+                "would use the database and the password that its chart makes. That database " <>
+                "can be new and empty.\nWhat to do:\n  If EHOS uses a database or a password of " <>
+                "your own, make this change with Helm, and give the chart every value that the " <>
+                "release has now. Helm can put a value that you leave out back to its default, " <>
+                "such as the name of the Secret of a key. For another version of EHOS, give " <>
+                "image.digest of that version, and leave out installed, which names the old " <>
+                "version. If EHOS already uses the database and " <>
+                "the password that its chart makes, remove these values alone with Helm, and " <>
+                "keep every other value. Then run this command again. Helm moves no data from " <>
+                "one database to another.\n"}
+
+    refute_received {:server, _server}
+  end
+
   # ehos-tools#1805: OpenBao may have moved to the key of the change that failed.
   test "install refuses after a failed change to OpenBao's key, and changes nothing", %{
     opts: opts
@@ -2776,6 +2814,7 @@ defmodule Ehosctl.InstallTest do
              github_app_owner: nil,
              second_factor_key_secret: nil,
              own_secrets: %{},
+             own_database: [],
              warnings: [],
              failed_seal: nil,
              removed: nil,

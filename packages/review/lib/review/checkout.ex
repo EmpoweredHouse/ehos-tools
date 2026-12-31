@@ -22,6 +22,9 @@ defmodule Review.Checkout do
   through (status 0), `:refused` when it refuses it (status 2), and `{:error, reason}` when it
   did not answer in time, could not start, or failed in any other way. Its output is not
   returned: it names commands built from another repository's settings (ehos-tools#848).
+
+  Where asdf or mise starts `mix` through its shims, the gate runs with the Elixir and Erlang
+  that `main` pins, not with those of this run.
   """
   @callback gate(main :: Path.t(), json :: String.t()) ::
               :ok | :refused | {:error, :timeout | :not_installed | {:exit, pos_integer()}}
@@ -71,17 +74,71 @@ defmodule Review.CheckoutImpl do
   end
 
   @impl true
-  def gate(main, json), do: gate(main, json, Review.Checkout.timeout_seconds() * 1000)
+  def gate(main, json),
+    do: gate(main, json, Review.Checkout.timeout_seconds() * 1000, System.get_env())
 
   @doc false
-  # The same, waiting `timeout` milliseconds.
-  @spec gate(Path.t(), String.t(), pos_integer()) ::
+  # The same, waiting `timeout` milliseconds, from a run whose environment is `variables`.
+  @spec gate(Path.t(), String.t(), pos_integer(), %{String.t() => String.t()}) ::
           :ok | :refused | {:error, :timeout | :not_installed | {:exit, pos_integer()}}
-  def gate(main, json, timeout) do
+  def gate(main, json, timeout, variables) do
     case System.find_executable("env") do
       nil -> {:error, :not_installed}
-      env -> with_input(json, &run(env, main, &1, timeout))
+      env -> with_input(json, &run(env, main, &1, timeout, toolchain(variables, installs())))
     end
+  end
+
+  @doc false
+  # The arguments of `env` that let the shims choose the versions. The shim that started this run
+  # put the directories of its Elixir and Erlang, installed in `installs`, first in `PATH`, before
+  # the shims, so the other checkout's `mix` would be this run's: it would build all of that
+  # checkout again with another version than its own, and time out (ehos-tools#1964). They go to
+  # the end, not away: an Elixir in `/usr/local` shares its directory with programs that eh-os's
+  # gate asks for. `MIX_HOME` and `MIX_ARCHIVES`, which asdf sets inside the Elixir it starts, go,
+  # or the other version would load this one's archives. With no shim to choose the version,
+  # nothing changes.
+  @spec toolchain(%{String.t() => String.t()}, [Path.t()]) :: [String.t()]
+  def toolchain(variables, installs) do
+    {own, rest} =
+      variables
+      |> Map.get("PATH", "")
+      |> String.split(":")
+      |> Enum.split_with(&inside?(&1, installs))
+
+    path = rest ++ own
+
+    if shim?(path) do
+      homes = for name <- ~w(MIX_HOME MIX_ARCHIVES), inside?(variables[name], installs), do: name
+      Enum.flat_map(homes, &["-u", &1]) ++ ["PATH=" <> Enum.join(path, ":")]
+    else
+      []
+    end
+  end
+
+  # Both asdf and mise keep their shims in a directory named `shims`.
+  defp shim?(path) do
+    case Enum.find(path, &executable?(Path.join(&1, "mix"))) do
+      nil -> false
+      dir -> Path.basename(dir) == "shims"
+    end
+  end
+
+  defp executable?(file) do
+    case File.stat(file) do
+      {:ok, %File.Stat{type: :regular, mode: mode}} -> Bitwise.band(mode, 0o111) != 0
+      _other -> false
+    end
+  end
+
+  defp inside?(nil, _installs), do: false
+
+  defp inside?(path, installs),
+    do: Enum.any?(installs, &(path == &1 or String.starts_with?(path, &1 <> "/")))
+
+  # Where this run's Erlang and Elixir are installed: `lib/elixir` is inside Elixir's.
+  defp installs do
+    [:code.root_dir(), Path.join(:code.lib_dir(:elixir), "../..")]
+    |> Enum.map(&Path.expand/1)
   end
 
   # The file is made in a directory of its own that only this user can enter, before the file
@@ -103,7 +160,7 @@ defmodule Review.CheckoutImpl do
     end
   end
 
-  defp run(env, main, input, timeout) do
+  defp run(env, main, input, timeout, toolchain) do
     unset = Enum.flat_map(@mix_variables, &["-u", &1])
 
     port =
@@ -112,7 +169,7 @@ defmodule Review.CheckoutImpl do
         :exit_status,
         :hide,
         :stderr_to_stdout,
-        args: unset ++ ["sh", "-c", @script, "sh", main, input]
+        args: unset ++ toolchain ++ ["sh", "-c", @script, "sh", main, input]
       ])
 
     deadline = System.monotonic_time(:millisecond) + timeout

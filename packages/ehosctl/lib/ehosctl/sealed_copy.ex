@@ -20,8 +20,8 @@ defmodule Ehosctl.SealedCopy do
           {:to, [{String.t(), String.t()}]} | :passphrase | :passphrase_on_stderr
 
   @doc """
-  The file to write: `given`, else `<default>-<date>.age` in this directory. A directory is
-  refused, and so is a file that is there, unless `force?`.
+  The file to write: `given`, else `<default>-<date>.age`, where `default` is a path, relative to
+  this directory or not. A directory is refused, and so is a file that is there, unless `force?`.
   """
   @spec output(Path.t() | nil, String.t(), boolean()) ::
           {:ok, Path.t()} | {:error, :invalid, Failure.message()}

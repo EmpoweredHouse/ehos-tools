@@ -108,13 +108,74 @@ defmodule Ehosctl.InstallationCopyTest do
     end
   end
 
-  # An ehosctl that did not know the backups exported them with the folder.
-  test "leaves out the backups of an earlier export, in any case of their letters" do
+  # An ehosctl that did not know the backups or the kits exported them with the folder.
+  test "leaves out the backups and the kits of an earlier export, in any case of their letters" do
     backups = member("office/backups/a.age", "a backup") <> member("office/Backups/b.age", "")
-    files = backups <> member("office/release/backups/x", "x") <> member("office/y", "y")
+    kits = member("office/recovery-kits/a.age", "a kit") <> member("office/Recovery-Kits/b", "")
+    files = backups <> kits <> member("office/release/backups/x", "x") <> member("office/y", "y")
 
     assert InstallationCopy.unpack(copy(files)) ==
              {:ok, @manifest, [{"release/backups/x", "x"}, {"y", "y"}]}
+  end
+
+  # APFS opens `installation.json` for `in\u017Ftallation.json`, and HFS+ for one with a zero-width
+  # joiner in it. A Linux directory that ignores case may do so for one with a soft hyphen.
+  test "refuses a record in letters that a file system which ignores case reads as its own" do
+    for name <- [
+          "INSTALLATION.JSON",
+          "in\u017Ftallation.json",
+          "in\u017FTALLATION.json",
+          "server.tfvar\u017F.json",
+          "terraform.tf\uFB06ate",
+          "install\u200Dation.json",
+          "\uFEFFinstallation.json",
+          "install\u00ADation.json"
+        ] do
+      assert InstallationCopy.unpack(copy(member("office/" <> name, "{}"))) ==
+               {:error,
+                "The copy holds a record of the installation spelled in other letters than " <>
+                  "export writes it. ehosctl imports nothing from it."}
+    end
+  end
+
+  test "refuses what export leaves out, in letters that a file system which ignores case reads as its own" do
+    for name <- ["\u212Aubeconfig", "kubecon\uFB01g", "kube\u200Cconfig", "tunne\u200Dl.json"] do
+      assert InstallationCopy.unpack(copy(member("office/" <> name, "x"))) ==
+               {:error,
+                "The copy holds a kubeconfig, a file of the tunnel or of OpenTofu, which " <>
+                  "`ehosctl server export` leaves out. ehosctl imports nothing from it."}
+    end
+  end
+
+  test "leaves out backups and kits in letters that macOS's file systems read as their own" do
+    files =
+      member("office/backup\u017F/a.age", "") <>
+        member("office/recovery-\u212Ait\u017F/a.age", "") <>
+        member("office/back\u200Dups/a.age", "") <> member("office/y", "y")
+
+    assert InstallationCopy.unpack(copy(files)) == {:ok, @manifest, [{"y", "y"}]}
+  end
+
+  test "packs and opens a file of the user's own whose name is not ASCII", %{dir: dir} do
+    for name <- [
+          "Stra\u00DFe.md",
+          "za\u017C\u00F3\u0142\u0107.txt",
+          "\u{1F469}\u200D\u{1F4BB}.md"
+        ],
+        do: File.write!(Path.join(dir, name), name)
+
+    {:ok, packed} = InstallationCopy.pack(dir, "office", @manifest)
+    assert {:ok, @manifest, files} = InstallationCopy.unpack(packed)
+
+    # In one normal form, since a file system may give a name back in another.
+    assert Enum.sort(for {path, contents} <- files, do: {String.normalize(path, :nfc), contents}) ==
+             Enum.sort([
+               {"Stra\u00DFe.md", "Stra\u00DFe.md"},
+               {"za\u017C\u00F3\u0142\u0107.txt", "za\u017C\u00F3\u0142\u0107.txt"},
+               {"\u{1F469}\u200D\u{1F4BB}.md", "\u{1F469}\u200D\u{1F4BB}.md"},
+               {"terraform.tfstate", "state"},
+               {"release/release.json", "{}"}
+             ])
   end
 
   test "refuses an earlier export whose backups pass a limit" do
@@ -123,6 +184,21 @@ defmodule Ehosctl.InstallationCopyTest do
 
     many = for n <- 1..1_000, into: "", do: member("office/backups/#{n}.age", "")
     assert InstallationCopy.unpack(copy(many)) == too_many()
+  end
+
+  test "packs a directory without its recovery kits", %{dir: dir} do
+    File.mkdir_p!(Path.join(dir, "recovery-kits"))
+    File.write!(Path.join(dir, "recovery-kits/ehos-office-recovery-kit-2026-12-28.age"), "kit")
+    {:ok, packed} = InstallationCopy.pack(dir, "office", @manifest)
+
+    # The archive itself, since `unpack/1` drops the kits too.
+    assert :erl_tar.table({:binary, :zlib.gunzip(packed)}) ==
+             {:ok,
+              [
+                ~c"ehos-export.json",
+                ~c"office/release/release.json",
+                ~c"office/terraform.tfstate"
+              ]}
   end
 
   test "packs a directory whose backups pass the limits, without them", %{dir: dir} do
@@ -136,9 +212,13 @@ defmodule Ehosctl.InstallationCopyTest do
   end
 
   # `ehosctl server backup` writes to a `Backups` that is there, where the file system ignores case.
-  test "packs a directory without its backups, in any case of their letters", %{dir: dir} do
+  test "packs a directory without its backups and kits, in any letters that name them", %{
+    dir: dir
+  } do
     File.mkdir_p!(Path.join(dir, "Backups"))
     File.write!(Path.join(dir, "Backups/a.age"), "a backup")
+    File.mkdir_p!(Path.join(dir, "recovery-\u212Ait\u017F"))
+    File.write!(Path.join(dir, "recovery-\u212Ait\u017F/a.age"), "a kit")
     {:ok, packed} = InstallationCopy.pack(dir, "office", @manifest)
 
     assert {:ok, files} = :erl_tar.table({:binary, :zlib.gunzip(packed)})
@@ -316,13 +396,15 @@ defmodule Ehosctl.InstallationCopyTest do
              ]
     end
 
-    test "leaves out the backups of the installation", %{dir: dir} do
+    test "leaves out the backups and the earlier kits of the installation", %{dir: dir} do
       File.mkdir_p!(Path.join(dir, "backups"))
       File.write!(Path.join(dir, "backups/a.age"), "a backup")
+      File.mkdir_p!(Path.join(dir, "recovery-kits"))
+      File.write!(Path.join(dir, "recovery-kits/an-earlier-kit.age"), "a kit")
       {:ok, packed} = InstallationCopy.pack_kit(dir, "office", kit_manifest(), kit_keys())
 
       assert {:ok, files} = :erl_tar.table({:binary, :zlib.gunzip(packed)})
-      assert Enum.filter(files, &(to_string(&1) =~ "backups")) == []
+      assert Enum.filter(files, &(to_string(&1) =~ ~r/backups|recovery-kits/)) == []
     end
 
     test "is not what export writes", %{dir: dir} do

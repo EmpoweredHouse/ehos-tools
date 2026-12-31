@@ -35,8 +35,8 @@ defmodule Ehosctl.Doctor do
       seconds, which bounds a request, not a whole run of gcloud;
     * **the GitHub token `server up` reads EHOS's releases with** (`Ehosctl.GitHub.token/1`), by
       the variable it is in, and `GHCR_TOKEN`, which `ehosctl install` pulls private packages
-      with, as set or not. Both are optional and count in no verdict: without a token, GitHub shows
-      public releases and allows 60 requests an hour from one address.
+      with, as set or not. Both are optional and count in no verdict: without a token, GitHub
+      allows 60 requests an hour from one address.
 
   With `--installation`, else `EHOSCTL_INSTALLATION`, it also reads that installation's server
   over SSH, as `ehosctl server admin list` does (eh-os D-199): its installation administrators,
@@ -720,8 +720,7 @@ defmodule Ehosctl.Doctor do
         do: "set in #{report.github_token_variable}, for the releases of EHOS",
         else:
           "not set. Recommended: without a token, GitHub allows 60 requests an hour from one " <>
-            "address. `ehosctl server up` needs one if the releases of EHOS are private. Set " <>
-            "MISE_GITHUB_TOKEN or GITHUB_TOKEN."
+            "address. Set MISE_GITHUB_TOKEN or GITHUB_TOKEN."
 
     [
       verdict(report.ready),

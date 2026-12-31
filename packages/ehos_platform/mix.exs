@@ -3,7 +3,7 @@ defmodule EhosPlatform.MixProject do
 
   # The last released version: only a release's pull request, which ehos_release opens, changes
   # it, and between releases the commit tells a build apart (eh-os D-205).
-  @version "0.30.0"
+  @version "0.31.0"
 
   def project do
     [
@@ -102,6 +102,14 @@ defmodule EhosPlatform.MixProject do
       skip_undefined_reference_warnings_on: ["CHANGELOG.md"],
       groups_for_modules: [
         Installing: [EhosPlatform.Install, EhosPlatform.Source],
+        "A local cluster": [
+          EhosPlatform.K3d,
+          EhosPlatform.K3d.Cluster,
+          EhosPlatform.K3d.Definition,
+          EhosPlatform.K3d.Ports,
+          EhosPlatform.K3d.Loopback,
+          EhosPlatform.K3d.LoopbackImpl
+        ],
         "The recovery kit": [EhosPlatform.RecoveryKey, EhosPlatform.RecoveryCheck],
         Server: [
           EhosPlatform.Server,

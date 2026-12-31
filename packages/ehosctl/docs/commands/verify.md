@@ -108,14 +108,17 @@ ehosctl verify
 In such a directory, `verify` runs no gate, because the language of the service is the choice of
 its author. It does not start the image either. `verify` does these steps:
 
-1. It reads `ehos.yaml` and checks it against `ehos.yaml/v8`, as EHOS reads a file. The check
-   works without the network: `ehosctl` holds a copy of the schema of EHOS.
+1. It reads `ehos.yaml` and checks it against the schema of its version, `ehos.yaml/v8` or
+   `ehos.yaml/v9`, as EHOS reads a file. The check works without the network: `ehosctl` holds a
+   copy of each schema of EHOS. For a utility service, the two versions take the same keys. A file
+   in `ehos.yaml/v8` also works with an earlier EHOS.
 2. It refuses each key that a utility service cannot give, with the reason of EHOS. For example,
    `needs.database` gets "is not for a utility service, which keeps no data of its own: remove
    it". Then `verify` writes no bundle, and exits with 2.
 3. It writes the bundle into `_build/ehos.bundle/`: `bundle.json` and `ehos.manifest.json`, with no
-   graph documents. The manifest holds each key of `ehos.yaml` as the file has it, `schema` set to
-   `ehos.manifest/v9`, and `ehos_yaml` set to `ehos.yaml/v8`. It is the manifest that EHOS writes
+   graph documents. The manifest holds each key of `ehos.yaml` as the file has it, and `ehos_yaml`
+   set to the version of the file. Its `schema` is `ehos.manifest/v9` for a file in `ehos.yaml/v8`,
+   and `ehos.manifest/v11` for a file in `ehos.yaml/v9`. It is the manifest that EHOS writes
    from the same file
    ([`docs/manifest.md`](https://github.com/EmpoweredHouse/eh-os/blob/main/docs/manifest.md) of
    eh-os).

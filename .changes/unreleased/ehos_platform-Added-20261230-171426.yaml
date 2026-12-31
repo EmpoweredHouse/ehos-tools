@@ -1,0 +1,10 @@
+project: ehos_platform
+kind: Added
+body: |-
+    `EhosPlatform.Install.stopped_release/1` reads the release of the last Helm revision of EHOS
+    when that revision is pending or failed, and `EhosPlatform.Install.stopped?/1` says whether a
+    revision is such a one.
+time: 2026-12-30T17:14:26.905344+01:00
+custom:
+    Breaking: "No"
+    Issue: EmpoweredHouse/eh-os#3045

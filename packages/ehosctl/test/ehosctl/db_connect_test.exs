@@ -211,7 +211,7 @@ defmodule Ehosctl.DbConnectTest do
                {0, "",
                 opened <>
                   "! ehosctl could not end the data session #{@id}. EHOS ends it at its time in " <>
-                  "any case.\n  To end it, run:\n    ehosctl db end #{@id} --installation local\n"}
+                  "any case.\n  To end it, run:\n    ehosctl db end #{@id} --installation localhost\n"}
     end
 
     test "starts psql in the schema EHOS names, quoted as an identifier", %{
@@ -272,12 +272,12 @@ defmodule Ehosctl.DbConnectTest do
 
       assert ehosctl(["db", "connect", "ledger", "--env", "staging"], opts) ==
                {1, "",
-                "ehosctl: local gives a gateway CA with another key than the one ehosctl " <>
+                "ehosctl: localhost gives a gateway CA with another key than the one ehosctl " <>
                   "keeps. ehosctl does not trust it, and refuses data sessions that use it.\n" <>
                   "What to do:\n" <>
                   "  If your installation's administrator told you that the key changed, and " <>
                   "gave you its fingerprint, run:\n" <>
-                  "  ehosctl db trust-ca FINGERPRINT --installation local\n"}
+                  "  ehosctl db trust-ca FINGERPRINT --installation localhost\n"}
 
       assert [_delete] = FakeProvider.requests(provider, "DELETE /api/v1/sessions/#{@id}")
     end
@@ -338,7 +338,7 @@ defmodule Ehosctl.DbConnectTest do
 
       assert ehosctl(["db", "connect", "ledger", "--env", "staging"], opts) ==
                {1, "",
-                "ehosctl: local gave a data CA that is not one certificate with its own " <>
+                "ehosctl: localhost gave a data CA that is not one certificate with its own " <>
                   "fingerprint, so ehosctl does not trust it.\n"}
 
       assert [_delete] = FakeProvider.requests(provider, "DELETE /api/v1/sessions/#{@id}")
@@ -423,10 +423,10 @@ defmodule Ehosctl.DbConnectTest do
                stderr,
                "use it. ehosctl could not end the data session #{@id}. EHOS ends it at its " <>
                  "time in any case. To end it, run: " <>
-                 "`ehosctl db end #{@id} --installation local`.\nWhat to do:\n" <>
+                 "`ehosctl db end #{@id} --installation localhost`.\nWhat to do:\n" <>
                  "  If your installation's administrator told you that the key changed, and " <>
                  "gave you its fingerprint, run:\n" <>
-                 "  ehosctl db trust-ca FINGERPRINT --installation local\n"
+                 "  ehosctl db trust-ca FINGERPRINT --installation localhost\n"
              )
     end
 
@@ -452,7 +452,7 @@ defmodule Ehosctl.DbConnectTest do
                "ehosctl cannot listen on the loopback address for the data session " <>
                  "(address already in use). ehosctl could not end the data session #{@id}. " <>
                  "EHOS ends it at its time in any case.\nWhat to do:\n  To end it, run:\n" <>
-                 "  ehosctl db end #{@id} --installation local\n"
+                 "  ehosctl db end #{@id} --installation localhost\n"
              )
     end
 
@@ -610,7 +610,7 @@ defmodule Ehosctl.DbConnectTest do
                 "ehosctl needs psql, the client of PostgreSQL, version 16 or later, to connect.\n" <>
                   "What to do:\n" <>
                   "  Install psql, or connect another client through a tunnel:\n" <>
-                  "  ehosctl db tunnel ledger --env staging --installation local\n"}
+                  "  ehosctl db tunnel ledger --env staging --installation localhost\n"}
 
       assert ehosctl(["db", "connect", "ledger", "--env", "staging", "--ttl", "30s"], opts) ==
                {2, "", "ehosctl: --ttl 30s is less than 1 minute. Give 1m or more.\n"}
@@ -628,22 +628,22 @@ defmodule Ehosctl.DbConnectTest do
                 "ehosctl starts psql on your terminal to connect, and finds none.\n" <>
                   "What to do:\n" <>
                   "  Connect another client through a tunnel:\n" <>
-                  "  ehosctl db tunnel ledger --env staging --installation local\n"}
+                  "  ehosctl db tunnel ledger --env staging --installation localhost\n"}
 
       stub(Ehosctl.TerminalMock, :input_terminal?, fn -> true end)
 
       {:ok, _read, _written} =
         Config.update(opts[:config_dir], fn config ->
-          {:ok, update_in(config.installations["local"], &Map.delete(&1, "data_ca"))}
+          {:ok, update_in(config.installations["localhost"], &Map.delete(&1, "data_ca"))}
         end)
 
       assert ehosctl(["db", "connect", "ledger", "--env", "staging"], opts) ==
                {1, "",
-                "ehosctl keeps no data CA for local, so it cannot check a data session there.\n" <>
+                "ehosctl keeps no data CA for localhost, so it cannot check a data session there.\n" <>
                   "  If the installation runs no data gateway, it opens no data session.\n" <>
                   "What to do:\n" <>
                   "  Sign in again, which keeps the CA:\n" <>
-                  "  ehosctl login --installation local\n"}
+                  "  ehosctl login --installation localhost\n"}
 
       assert FakeProvider.requests(provider, "POST #{@sessions}") == []
     end

@@ -1,0 +1,12 @@
+project: ehos_app
+kind: Changed
+body: |-
+    The pages of a generated application that use `Layouts.app/1` show the name of the
+      application and the theme toggle in their header, instead of the logo and version of Phoenix
+      and links to its site. An upgrade replaces the header too, while it is still as Phoenix wrote
+      it. It leaves a header that the developer changed, and says so if that header still links to
+      the site of Phoenix.
+time: 2026-12-26T23:07:48.000000Z
+custom:
+    Breaking: "No"
+    Issue: EmpoweredHouse/ehos-tools#198

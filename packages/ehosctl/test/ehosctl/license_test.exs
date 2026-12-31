@@ -359,7 +359,7 @@ defmodule Ehosctl.LicenseTest do
       assert ehosctl(["license", "install", file], opts) ==
                {0,
                 "! Installed the Enterprise license for Kestrow.\n  It is not in force now.\n\n" <>
-                  "Next:\n  ehosctl license show --installation local\n", ""}
+                  "Next:\n  ehosctl license show --installation localhost\n", ""}
     end
 
     test "reads the license from stdin with -", %{provider: provider, opts: opts} do
@@ -390,8 +390,8 @@ defmodule Ehosctl.LicenseTest do
       api(provider, "POST", "/api/v1/license", 502, %{})
 
       assert {_code, "", stderr} = ehosctl(["license", "install", file], opts)
-      assert stderr =~ "ehosctl license show --installation local\n"
-      refute stderr =~ "--installation local --installation"
+      assert stderr =~ "ehosctl license show --installation localhost\n"
+      refute stderr =~ "--installation localhost --installation"
     end
 
     test "refuses a license longer than EHOS keeps, its line break aside",
@@ -432,7 +432,7 @@ defmodule Ehosctl.LicenseTest do
       assert ehosctl(["license", "install", file], opts) ==
                {2, "",
                 "ehosctl: #{message}\nWhat to do:\n  To send a report from ehosctl, run:\n" <>
-                  "  ehosctl license refresh --installation local\n"}
+                  "  ehosctl license refresh --installation localhost\n"}
     end
 
     test "refuses a file it cannot read before anything is sent",
@@ -485,13 +485,13 @@ defmodule Ehosctl.LicenseTest do
     Code      KQTR-WMZB
     Ends      16 December 2026, 10:15 UTC
 
-    Compare the installation identifier on that page with the one that `ehosctl license show --installation local` prints.
+    Compare the installation identifier on that page with the one that `ehosctl license show --installation localhost` prints.
   """
 
   @again [
     "What to do:",
     "  To get a new code, run:",
-    "  ehosctl license register --installation local",
+    "  ehosctl license register --installation localhost",
     ""
   ]
 
@@ -594,7 +594,7 @@ defmodule Ehosctl.LicenseTest do
                  \e[2mCode   \e[0m   \e[1mKQTR-WMZB\e[0m
                  \e[2mEnds   \e[0m   \e[1m16 December 2026, 10:15 UTC\e[0m
 
-                 Compare the installation identifier on that page with the one that `ehosctl license show --installation local` prints.
+                 Compare the installation identifier on that page with the one that `ehosctl license show --installation localhost` prints.
                """
     end
 
@@ -615,7 +615,7 @@ defmodule Ehosctl.LicenseTest do
                  \e[2mCode   \e[0m   \e[1mKQTR-WMZB\e[0m
                  \e[2mEnds   \e[0m   \e[1m16 December 2026, 10:15 UTC\e[0m
 
-                 Compare the installation identifier on that page with the one that `ehosctl license show --installation local` prints.
+                 Compare the installation identifier on that page with the one that `ehosctl license show --installation localhost` prints.
                """
     end
 
@@ -1002,7 +1002,7 @@ defmodule Ehosctl.LicenseTest do
 
       assert String.ends_with?(
                stdout,
-               "\n\nNext:\n  ehosctl license request-enterprise --installation local\n"
+               "\n\nNext:\n  ehosctl license request-enterprise --installation localhost\n"
              )
 
       assert {0, json, ""} = ehosctl(~w(license show --json), opts)
@@ -1073,7 +1073,7 @@ defmodule Ehosctl.LicenseTest do
 
     Address   #{@url}
 
-  `ehosctl license show --installation local` shows the state of the request.
+  `ehosctl license show --installation localhost` shows the state of the request.
   """
 
   describe "license request-enterprise" do

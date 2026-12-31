@@ -32,13 +32,22 @@ ehosctl server recovery-kit --installation office
    redirect what it prints, the command refuses, because the passphrase can be in it. If you give none, age makes one and
    prints it. Keep the passphrase: without it, nobody can open the file.
 
-The command writes `ehos-office-recovery-kit-<date>.age` in this directory, readable by you alone.
-It prints the keys that the file holds. `--output` gives another path. The command does not write
-over a file unless you give `--force`.
+The command writes `ehos-office-recovery-kit-<date>.age` in `~/.ehos/office/recovery-kits/`. Only
+you can open this folder and the file. The command prints the full path of the file and the keys
+that it holds. `--output` gives another path. The command does not write over a file unless you
+give `--force`.
+
+> **Do not write the kit into a Git repository.** Git does not ignore the file, and one commit can
+> publish it. The default folder is outside each repository. If you give `--output`, give a path
+> outside a repository too.
+
+A new kit and `ehosctl server export` leave out `recovery-kits/`. So a kit does not hold an earlier
+kit. The folder is beside `backups/`, which holds copies of the database that the keys of the kit
+open. So remove the kit from this computer when the company has it.
 
 Then do these steps:
 
-1. Give the file to the company that owns the installation.
+1. Give the file to the company that owns the installation. The command prints where the file is.
 2. Tell the company the passphrase by another channel, such as a call.
 3. When the company has the file, remove it from this computer.
 

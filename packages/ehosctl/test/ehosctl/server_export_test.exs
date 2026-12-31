@@ -2416,6 +2416,31 @@ defmodule Ehosctl.ServerExportTest do
                "is not a file that `ehosctl server export` or `ehosctl server recovery-kit` wrote: it is not an age file."
     end
 
+    test "refuses a server named local, which ehosctl local's EHOS owns, and writes nothing", %{
+      receiver: receiver,
+      age: age
+    } do
+      stub_home(receiver)
+      tar = Path.join(receiver, "crafted.tgz")
+      manifest = {~c"ehos-export.json", JSON.encode!(%{"format" => 1, "installation" => "local"})}
+
+      :ok =
+        :erl_tar.create(
+          String.to_charlist(tar),
+          [manifest, {~c"local/terraform.tfstate", "state"}],
+          [:compressed]
+        )
+
+      file = crafted_from(receiver, age, File.read!(tar))
+
+      {code, "", stderr} = ehosctl(["server", "import", file, "--ssh-key", "/keys/anna"], [])
+
+      assert code == Ehosctl.Output.code(:invalid)
+      assert stderr =~ "The file holds a server named local, which ehosctl cannot import."
+      refute stderr =~ "--installation"
+      refute File.exists?(Path.join(receiver, ".ehos/local"))
+    end
+
     test "refuses a copy with a file outside the installation's directory", %{
       receiver: receiver,
       age: age

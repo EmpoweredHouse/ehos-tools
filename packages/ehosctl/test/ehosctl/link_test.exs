@@ -12,9 +12,9 @@ defmodule Ehosctl.LinkTest do
     :ok =
       Config.write(
         %Config{
-          current: "local",
+          current: "dev",
           installations: %{
-            "local" => %{"url" => "http://ehos.localhost"},
+            "dev" => %{"url" => "http://ehos.localhost"},
             "staging" => %{"url" => "https://ehos.staging.example.com"}
           }
         },
@@ -33,15 +33,15 @@ defmodule Ehosctl.LinkTest do
                   "Each command in this project uses staging, unless you name another " <>
                   "installation.\n", ""}
 
-      assert {:ok, %Config{current: "local", links: %{@shop => "staging"}}} = Config.read(dir)
+      assert {:ok, %Config{current: "dev", links: %{@shop => "staging"}}} = Config.read(dir)
     end
 
     test "links it to the current installation without --installation, and says so in JSON",
          %{tmp_dir: dir} do
       {0, stdout, ""} = ehosctl(["link", "--json"], config_dir: dir)
 
-      assert JSON.decode!(stdout) == %{"project" => @shop, "installation" => "local"}
-      assert {:ok, %Config{links: %{@shop => "local"}}} = Config.read(dir)
+      assert JSON.decode!(stdout) == %{"project" => @shop, "installation" => "dev"}
+      assert {:ok, %Config{links: %{@shop => "dev"}}} = Config.read(dir)
     end
 
     test "replaces the link the project had", %{tmp_dir: dir} do
@@ -49,6 +49,26 @@ defmodule Ehosctl.LinkTest do
       {0, _stdout, ""} = ehosctl(["link", "--installation", "staging"], config_dir: dir)
 
       assert {:ok, %Config{links: %{@shop => "staging"}}} = Config.read(dir)
+    end
+
+    test "does not take local for the current installation, which an older ehosctl could make it",
+         %{tmp_dir: dir} do
+      :ok =
+        Config.write(
+          %Config{
+            current: "local",
+            installations: %{"local" => %{"url" => "https://ehos.localhost"}}
+          },
+          dir
+        )
+
+      assert {2, "", stderr} = ehosctl(["link"], config_dir: dir)
+      assert stderr =~ "No installation is named or current."
+
+      assert {0, stdout, ""} = ehosctl(["link", "--show"], config_dir: dir)
+
+      assert stdout =~
+               "Commands here use the current installation, and no installation is current."
     end
 
     test "refuses an installation it does not know, and changes nothing", %{tmp_dir: dir} do
@@ -89,14 +109,17 @@ defmodule Ehosctl.LinkTest do
       holder =
         change_config_while_locked(dir, fn ->
           {:ok, config} = Config.read(dir)
-          Config.put(config, "dev", "https://ehos.dev.example.com")
+          Config.put(config, "qa", "https://ehos.qa.example.com")
         end)
 
       assert {0, _stdout, ""} = ehosctl(["link", "--installation", "staging"], config_dir: dir)
       assert Task.await(holder) == :ok
 
-      assert {:ok, %Config{installations: %{"dev" => _dev}, links: %{@shop => "staging"}}} =
-               Config.read(dir)
+      assert {:ok,
+              %Config{
+                installations: %{"qa" => %{"url" => "https://ehos.qa.example.com"}},
+                links: %{@shop => "staging"}
+              }} = Config.read(dir)
     end
 
     test "links to the installation another command made current while it waited",
@@ -155,7 +178,7 @@ defmodule Ehosctl.LinkTest do
       assert ehosctl(["link", "--show"], config_dir: dir) ==
                {0,
                 "Project        github.com/acme/shop\nInstallation   none linked. Commands here " <>
-                  "use the current installation, local.\nApplication    not known. ehosctl " <>
+                  "use the current installation, dev.\nApplication    not known. ehosctl " <>
                   "knows it after `ehosctl verify` ran in the application's directory.\n", ""}
 
       assert ehosctl(["link", "--show"], config_dir: Path.join(dir, "none")) ==

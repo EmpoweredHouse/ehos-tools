@@ -2,8 +2,9 @@ defmodule Ehosctl.PlatformReport do
   @moduledoc """
   Gives what `ehos_platform` says the shapes of
   [T-28](https://github.com/EmpoweredHouse/ehos-tools/blob/main/docs/adr/0028-ehosctl-says-everything-in-a-few-shared-shapes-built-as-tagged-data-and-colours-them-only-on-a-terminal-without-no-color.md):
-  an `EhosPlatform.Report` becomes an outcome, its values, what another program printed and the
-  next commands, and each `t:EhosPlatform.Report.event/0` of a long command a line on stderr.
+  an `EhosPlatform.Report` becomes an outcome, its values, its tables, what another program
+  printed and the next commands, and each `t:EhosPlatform.Report.event/0` of a long command a
+  line on stderr.
   """
 
   alias Ehosctl.Output
@@ -14,7 +15,8 @@ defmodule Ehosctl.PlatformReport do
   @doc """
   `report` as a command's text: the outcome, its values under it with the place of each secret,
   a warning for each secret a person must act on now and each of the report's own warnings,
-  what another program printed, and the commands to run next, each part after an empty line.
+  each table under its heading, what another program printed, and the commands to run next,
+  each part after an empty line.
 
       iex> %EhosPlatform.Report{
       ...>   outcome: "The server ehos-office is up, with k3s.",
@@ -41,6 +43,7 @@ defmodule Ehosctl.PlatformReport do
         if(values != [], do: Output.values(values))
       ] ++
         Enum.flat_map(warnings, &["", &1]) ++
+        Enum.flat_map(report.tables, &["", table(&1)]) ++
         Enum.flat_map(report.tool_output, fn {tool, printed} ->
           ["", Output.tool_output(tool, printed)]
         end) ++
@@ -78,6 +81,15 @@ defmodule Ehosctl.PlatformReport do
 
   def failure(%EhosPlatform.Failure{said: said, tool_output: tool_output}),
     do: Ehosctl.Failure.new(said, tool_output: tool_output)
+
+  # A heading as `Ehosctl.Output.fields/1` gives one, bold on a terminal, and the table under it
+  # at the left edge (T-60).
+  defp table({heading, _columns, []}), do: [Owl.Data.tag(heading, :bright), "\n", Output.none()]
+
+  defp table({heading, columns, rows}) do
+    table = rows |> Enum.map(&(columns |> Enum.zip(&1) |> Map.new())) |> Output.table(columns)
+    [Owl.Data.tag(heading, :bright), "\n", table]
+  end
 
   defp minutes(1), do: "1 minute"
   defp minutes(count), do: "#{count} minutes"

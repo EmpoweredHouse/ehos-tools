@@ -1816,6 +1816,40 @@ defmodule Ehosctl.ServerTest do
                 """, ""}
     end
 
+    test "down says to move the recovery kits and the backups before the folder is removed",
+         %{github: github, opts: opts, home: home, tmp_dir: dir} do
+      made(home, "acme")
+      write_state(home, "acme")
+      mock_no_question()
+      serve_releases(github, [release("0.5.0", modules(dir))])
+
+      for {folder, file} <- [
+            {"backups", "ehos-acme-0.48.0-20261226T100000Z.age"},
+            {"recovery-kits", "ehos-acme-recovery-kit-2026-12-28.age"}
+          ] do
+        File.mkdir_p!(Path.join([home, "acme", folder]))
+        File.write!(Path.join([home, "acme", folder, file]), "")
+      end
+
+      kept = {"The folder stays on this computer.", "To remove it: rm -r acme"}
+      answer_platform(:down, {:ok, %EhosPlatform.Report{outcome: "Removed.", warnings: [kept]}})
+
+      assert ehosctl(~w(server down --installation acme --yes), opts) ==
+               {0,
+                """
+                ✓ Removed.
+
+                ! If you remove the folder of the installation, you remove the backups of the database of EHOS in #{Path.join([home, "acme", "backups"])} with it.
+                  Move them to another place first. Keep the state passphrase, or the private key of --to, as long as you keep them.
+
+                ! If you remove the folder of the installation, you remove the recovery kits in #{Path.join([home, "acme", "recovery-kits"])} with it.
+                  Move them to another place first. Keep a kit as long as you keep a snapshot of OpenBao or a backup of the database from before the next kit.
+
+                ! The folder stays on this computer.
+                  To remove it: rm -r acme
+                """, ""}
+    end
+
     test "down says that the keychain keeps the state passphrase, and how to remove it with " <>
            "the folder",
          %{github: github, opts: opts, home: home, tmp_dir: dir} do
@@ -1870,6 +1904,21 @@ defmodule Ehosctl.ServerTest do
       stub_env(%{})
       mock_kept_passphrase("acme")
       assert ehosctl(command, Keyword.delete(opts, :passphrase)) == no_state
+
+      # The folder can hold kits, which removing it would remove.
+      kits = Path.join([home, "acme", "recovery-kits"])
+      File.mkdir_p!(kits)
+      File.write!(Path.join(kits, "ehos-acme-recovery-kit-2026-12-28.age"), "")
+      {1, "", said} = no_state
+
+      assert ehosctl(command, opts) ==
+               {1, "",
+                String.replace(
+                  said,
+                  "this installation, remove the folder.",
+                  "this installation, move the recovery kits in #{kits} to another place, then " <>
+                    "remove the folder."
+                )}
 
       # The file of 0 bytes that an apply which was killed leaves.
       File.write!(Path.join([home, "acme", "terraform.tfstate"]), "")
@@ -1963,6 +2012,10 @@ defmodule Ehosctl.ServerTest do
                   "What to do:\n" <>
                   "  Make one, where PROVIDER is one of aws, gcp, oci, ovh:\n" <>
                   "  ehosctl server up --provider PROVIDER --installation acme\n"}
+
+      # `server up` refuses the name local, so the advice does not give it.
+      assert {1, "", stderr} = ehosctl(~w(server status --installation local), opts)
+      assert stderr =~ "  ehosctl server up --provider PROVIDER --installation NAME\n"
 
       assert platform_calls() == []
     end
@@ -2332,7 +2385,7 @@ defmodule Ehosctl.ServerTest do
   end
 
   describe "what the platform says" do
-    test "is printed in its shapes: the outcome, its values, what a program printed, and next",
+    test "is printed in its shapes: the outcome, its values, a table, what a program printed, and next",
          %{opts: opts, home: home, github: github, tmp_dir: dir} do
       serve_releases(github, [release("0.6.0", modules(dir))])
       made(home, "trial")
@@ -2346,7 +2399,10 @@ defmodule Ehosctl.ServerTest do
              {"Address", "203.0.113.10"},
              {"SSH host key", "ssh-ed25519 SHA256:abc\nTrusted on first contact."}
            ],
-           tool_output: [{"kubectl get nodes", "NAME   STATUS\nehos   Ready\n"}],
+           tables: [
+             {"Nodes", ~w(NAME STATE VERSION AGE), [["ehos", "Ready", "v1.37.1+k3s1", "61d"]]}
+           ],
+           tool_output: [{"cloud-init status", "status: done\n"}],
            next: ["ehosctl server tunnel --installation trial"]
          }}
       )
@@ -2359,9 +2415,12 @@ defmodule Ehosctl.ServerTest do
                   SSH host key   ssh-ed25519 SHA256:abc
                                  Trusted on first contact.
 
-                kubectl get nodes printed:
-                  NAME   STATUS
-                  ehos   Ready
+                Nodes
+                NAME  STATE  VERSION       AGE
+                ehos  Ready  v1.37.1+k3s1  61d
+
+                cloud-init status printed:
+                  status: done
 
                 Next:
                   ehosctl server tunnel --installation trial

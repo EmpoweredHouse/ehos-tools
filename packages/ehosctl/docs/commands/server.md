@@ -88,7 +88,7 @@ machine is ready without it. `up` needs one cloud account: if doctor finds none,
 - The cloud accounts that it can see, one line for each provider.
 - The GitHub token that `up` reads the releases of EHOS with: `MISE_GITHUB_TOKEN`, else
   `GITHUB_TOKEN`. `doctor` recommends one, and does not count it in its exit code. Without a token,
-  GitHub shows no private repository, and allows 60 requests an hour from one address.
+  GitHub allows 60 requests an hour from one address.
 - `GHCR_TOKEN`, which `ehosctl install` needs later if a package is private. `doctor` does not count
   it in its exit code.
 - `psql`, version 16 or later, which `ehosctl db connect` starts. `doctor` does not count it in its
@@ -296,6 +296,18 @@ for 12 hours
 ([The certificate in the kubeconfig](server-admin.md#the-certificate-in-the-kubeconfig)). `status` reads the CPUs, the memory and the load of the node before it asks
 Kubernetes, so it shows them when EHOS is stopped.
 
+`status` then shows a table of the nodes: the name, the state, the version of Kubernetes and the
+age of each node. The state and the age are the ones that `kubectl get nodes` shows:
+
+- `Ready` when the node can run work, `NotReady` when it cannot, and `Unknown` when the node does
+  not say.
+- `SchedulingDisabled` after it when the node is cordoned.
+- After that, each problem that the node reports, such as `DiskPressure`. `kubectl` does not show
+  these problems.
+
+If Kubernetes does not answer, `status` says so and shows what `kubectl` printed in place of the
+table.
+
 `status` also gives the date of the last [recovery kit](server-recovery-kit.md), or says that none
 is recorded. It warns when the installation uses other keys than that kit holds. Of a key, only its
 SHA-256 leaves the server. `status` compares only the keys. No warning does not mean that the kit is
@@ -426,8 +438,8 @@ nothing until you type the name of the installation. A `y`, another name or no a
 If the folder of the installation holds no state, `down` refuses, and removes nothing: the state
 says what to remove. If you moved the folder or its state, move it back. If the console of the
 provider shows nothing of the installation, remove the folder. If the folder holds backups of the
-database of EHOS, in `backups/`, first move them to another place. `status` and `tunnel` refuse such
-a folder too.
+database of EHOS, in `backups/`, or recovery kits, in `recovery-kits/`, first move them to another
+place. `status` and `tunnel` refuse such a folder too.
 
 If the state is lost:
 
@@ -460,8 +472,8 @@ folder holds the encrypted state and the variables of the server. `ehosctl serve
 server again from them. `down` gives the place of the state, and a warning with the command that
 removes the folder. If you do not make the server again:
 
-1. If the folder holds backups of the database of EHOS, in `backups/`, move them to another place.
-   `down` warns you of them. Then remove the folder.
+1. If the folder holds backups of the database of EHOS, in `backups/`, or recovery kits, in
+   `recovery-kits/`, move them to another place. `down` warns you of them. Then remove the folder.
 2. Remove the copy of the folder and the state passphrase from the password manager that the
    installation administrators share. Keep the passphrase if another installation uses it, such as
    one in a folder that you moved. Keep it also while a backup of the database of EHOS opens with

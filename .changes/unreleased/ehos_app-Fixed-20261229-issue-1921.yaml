@@ -1,0 +1,13 @@
+project: ehos_app
+kind: Fixed
+body: |-
+    The example page at `/entries/new` says what the application recorded when a person sends
+      one form two times: "The entry was already recorded, with the amount 120. Nothing new was
+      recorded." Before, it said "The entry is recorded." also when the second submit had
+      another amount, which the application did not record. A new application gets the page and
+      its test. An upgrade does not change the page of an existing application: in a page that
+      copies the example, handle a receipt with `duplicate: true`.
+time: 2026-12-29T22:11:53.152482+01:00
+custom:
+    Breaking: "No"
+    Issue: EmpoweredHouse/ehos-tools#1921

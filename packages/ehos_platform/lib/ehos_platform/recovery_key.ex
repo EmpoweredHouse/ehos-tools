@@ -167,7 +167,8 @@ defmodule EhosPlatform.RecoveryKey do
 
   @doc """
   The error of a cluster with no Secret `name`, which holds OpenBao's key or the key of second
-  factors, with what to do first.
+  factors, with what to do first: `ehosctl server restore-keys` with the recovery kit, or the
+  installation guide with no kit.
   """
   @spec missing(String.t(), :openbao | :second_factor) :: String.t()
   # While OpenBao runs, its pod's file can be the last copy of its key.
@@ -175,15 +176,21 @@ defmodule EhosPlatform.RecoveryKey do
     do:
       "The cluster has no Secret #{@namespace}/#{name}, which holds OpenBao's key. Do not " <>
         "restart OpenBao: its pod can hold the last copy of the key. Put the Secret back " <>
-        "first, as the installation guide says: #{@guide}#backing-up-and-restoring-openbao"
+        "first. #{from_kit()}: #{@guide}#backing-up-and-restoring-openbao"
 
   def missing(name, :second_factor),
     do:
       "The cluster has no Secret #{@namespace}/#{name}, which holds the key of second factors. " <>
         "EHOS before 0.48.0 has no such key: first back up OpenBao's key by hand, as the " <>
         "installation guide says in \"Backing up and restoring OpenBao\", then upgrade EHOS. In a " <>
-        "later EHOS, put the Secret back first, as the same guide says: " <>
+        "later EHOS, put the Secret back first. #{from_kit()}: " <>
         "#{@guide}#back-up-the-key-of-second-factors"
+
+  # The command needs the Helm release, which names the Secret that is missing here.
+  defp from_kit,
+    do:
+      "If you have the recovery kit of the installation, run `ehosctl server restore-keys` " <>
+        "with it. If not, do it as the installation guide says"
 
   @typedoc "The record of the last kit: when it was written, and the hash of each key in it by name."
   @type recorded :: %{written_at: DateTime.t(), hashes: %{String.t() => String.t()}}

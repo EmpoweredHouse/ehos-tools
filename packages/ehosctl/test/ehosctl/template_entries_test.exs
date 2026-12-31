@@ -40,7 +40,7 @@ defmodule Ehosctl.TemplateEntriesTest do
 
   @done_otherwise "It answered that something was done, but not as what was asked.\n" <>
                     "What to do:\n  See what was done:\n" <>
-                    "  ehosctl env template role-entry list sandbox --app office --installation local"
+                    "  ehosctl env template role-entry list sandbox --app office --installation localhost"
 
   setup %{provider: provider, opts: opts} do
     login!(provider, opts)
@@ -344,7 +344,8 @@ defmodule Ehosctl.TemplateEntriesTest do
                {0,
                 "· The environment template sandbox holds no people agreement for office.\n" <>
                   "  A people agreement shows here when a person gives one in advance.\n\n" <>
-                  "Next:\n  ehosctl env template people agree sandbox --app office\n", ""}
+                  "Next:\n  ehosctl env template people agree sandbox --app office --list LIST\n",
+                ""}
     end
 
     test "says there is none without the command to give one when the environment template's name holds a character a terminal acts on",
@@ -387,6 +388,85 @@ defmodule Ehosctl.TemplateEntriesTest do
 
       {0, json, ""} = ehosctl(~w(env template people agree sandbox --app office --json), opts)
       assert JSON.decode!(json) == answer
+    end
+
+    test "gives a people agreement with the parts that a person names, and shows them",
+         %{provider: provider, opts: opts} do
+      knows_the_parts(provider)
+      parts = %{"list" => "application", "capabilities" => "check"}
+
+      answer = %{
+        "application" => "office",
+        "template" => "sandbox",
+        "people_agreement" => Map.merge(@agreement, parts)
+      }
+
+      api(provider, "POST", @people, 200, answer)
+      api(provider, "GET", @people, 200, answer)
+
+      said =
+        "✓ The environment template sandbox holds a people agreement for office, given in " <>
+          "advance by ada@example.com on 6 November 2026, 10:00 UTC. With it, the application " <>
+          "can list only the people with a role in it, and check which of its capabilities " <>
+          "people hold.\n"
+
+      agree =
+        ~w(env template people agree sandbox --app office --list application --capabilities check)
+
+      assert ehosctl(agree, opts) ==
+               {0,
+                said <>
+                  "  The ephemeral environments of office that EHOS makes from sandbox from now " <>
+                  "on get a people agreement. EHOS gives this list only to a request that names " <>
+                  "it.\n", ""}
+
+      assert json_requests(provider, "POST " <> @people) == [json_request(@people, parts)]
+
+      show = ~w(env template people show sandbox --app office)
+      assert ehosctl(show, opts) == {0, said, ""}
+
+      {0, json, ""} = ehosctl(show ++ ["--json"], opts)
+      assert JSON.decode!(json) == answer
+    end
+
+    # An older EHOS reads no body here, and would agree to everyone in the company.
+    test "sends no part to an EHOS that does not know them", %{provider: provider, opts: opts} do
+      describes(provider, "0.49.0", [
+        {"POST", "/api/v1/applications/:name/templates/:template/people"}
+      ])
+
+      assert ehosctl(
+               ~w(env template people agree sandbox --app office --list application),
+               opts
+             ) ==
+               {1, "",
+                "ehosctl: #{provider.issuer} runs EHOS 0.49.0, which does not know --list and " <>
+                  "--capabilities: it would agree to everyone in the company. ehosctl sent no " <>
+                  "agreement. The operator upgrades EHOS to have them.\n"}
+
+      assert FakeProvider.requests(provider, "POST " <> @people) == []
+    end
+
+    test "takes no people agreement answered with other parts than the ones named",
+         %{provider: provider, opts: opts} do
+      knows_the_parts(provider)
+
+      for parts <- [
+            %{},
+            %{"list" => "company", "capabilities" => nil},
+            %{"list" => "application"}
+          ] do
+        api(provider, "POST", @people, 200, %{
+          "application" => "office",
+          "template" => "sandbox",
+          "people_agreement" => Map.merge(@agreement, parts)
+        })
+
+        {1, "", stderr} =
+          ehosctl(~w(env template people agree sandbox --app office --list application), opts)
+
+        assert stderr =~ "It answered that something was done, but not as what was asked."
+      end
     end
 
     # Agreeing again keeps the people agreement there is, which another person may have given.
@@ -434,7 +514,7 @@ defmodule Ehosctl.TemplateEntriesTest do
       assert ehosctl(~w(env template people agree sandbox --app office), opts) ==
                {1, "",
                 "ehosctl: #{provider.issuer} answered with something ehosctl cannot read. It " <>
-                  "answered that something was done, but not as what was asked.\nWhat to do:\n  See what was done:\n  ehosctl env template people show sandbox --app office --installation local\n"}
+                  "answered that something was done, but not as what was asked.\nWhat to do:\n  See what was done:\n  ehosctl env template people show sandbox --app office --installation localhost\n"}
     end
 
     test "leaves out the command to see the people agreement when a name in it holds a character a terminal acts on",

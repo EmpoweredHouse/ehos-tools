@@ -222,7 +222,7 @@ defmodule Ehosctl.InstallationDomainTest do
                 "  The installer did not give them.\n" <>
                 "What to do:\n" <>
                 "  Install EHOS again with ehosctl 0.37.0 or later:\n" <>
-                "  ehosctl install --installation local\n"}
+                "  ehosctl install --installation localhost\n"}
   end
 
   test "refuses an answer it cannot read", %{provider: provider, opts: opts} do

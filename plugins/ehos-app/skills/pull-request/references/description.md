@@ -182,6 +182,12 @@ found. For each finding, what became of it: fixed, no change needed (with why), 
 the follow-up issue). For documentation alone, say so, and say how you checked each claim against the
 code. CI's `review section` check fails while this section is empty.
 
+In a public repository, leave out a finding that `pre-pr-review` keeps private: its procedure, "A
+finding that may be a security defect", says which. Until the fix is released, no section of the
+description, no comment and no commit message names that finding, or says that one was left out.
+Name the skills that each review used and list the other findings. Do not write "no findings", or a
+count, when it is not true. Tell the user in the session instead.
+
 ### The sections that the repository adds
 
 Put them where the repository's part says. Do not add a section that the part does not name.
@@ -198,6 +204,8 @@ Put them where the repository's part says. Do not add a section that the part do
 - [ ] The lines that the repository's part asks for are there, and only where it asks for them.
 - [ ] No token, secret, private address or personal data is in the description, in a command's
       output or in a screenshot.
+- [ ] In a public repository, no finding that `pre-pr-review` keeps private is in the description,
+      the title or a commit message.
 
 ## Open it
 
@@ -219,7 +227,7 @@ go: write the file, show it, and ask.
    Add `--draft` where the repository's part says so. Do not add `--head`, `--repo` or `GH_REPO`,
    and do not commit, check out or rebase in the same command: the gate refuses each of these.
 4. Where the work runs through an issue, put what the reviews found on the issue as a comment, with
-   the follow-ups filed.
+   the follow-ups filed. Leave out a finding kept private, as "Review" says.
 
 ## After new commits
 

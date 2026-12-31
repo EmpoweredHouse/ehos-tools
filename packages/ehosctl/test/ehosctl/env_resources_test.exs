@@ -271,7 +271,7 @@ defmodule Ehosctl.EnvResourcesTest do
                EHOS could not read how the applications here take their events. Try again later.
 
                Next:
-                 ehosctl env bind staging RESOURCE --installation local
+                 ehosctl env bind staging RESOURCE --installation localhost
                """
 
         {0, json, ""} = ehosctl(["env", "show", "staging", "--json"], opts)
@@ -335,7 +335,7 @@ defmodule Ehosctl.EnvResourcesTest do
       assert ehosctl(["env", "create", "staging", "--type", "production"], opts) ==
                {0,
                 "✓ Created staging.\n  Type   production\n\nNext:\n" <>
-                  "  ehosctl env bind staging RESOURCE --installation local\n", ""}
+                  "  ehosctl env bind staging RESOURCE --installation localhost\n", ""}
 
       assert json_requests(provider, "POST /api/v1/environments") == [
                json_request("/api/v1/environments", %{"name" => "staging", "type" => "production"})
@@ -439,7 +439,7 @@ defmodule Ehosctl.EnvResourcesTest do
 
       assert ehosctl(["env", "remove", "staging", "--confirm", "staging"], opts) ==
                {5, "",
-                "ehosctl: #{provider.issuer} is unavailable (HTTP 502). Try again later. EHOS possibly made the change.\nWhat to do:\n  See whether it did before you run the command again:\n  ehosctl env show staging --installation local\n"}
+                "ehosctl: #{provider.issuer} is unavailable (HTTP 502). Try again later. EHOS possibly made the change.\nWhat to do:\n  See whether it did before you run the command again:\n  ehosctl env show staging --installation localhost\n"}
     end
 
     test "refuses a name that would leave its place in the path, sending nothing",
@@ -454,7 +454,7 @@ defmodule Ehosctl.EnvResourcesTest do
             {["env", "remove", "..", "--confirm", ".."],
              ".. is not the name of an environment, a resource or a resource binding."},
             {["resources", "classify", "..", "production"],
-             ".. is not the name of a resource.\nWhat to do:\n  See the resources:\n  ehosctl resources list --installation local"}
+             ".. is not the name of a resource.\nWhat to do:\n  See the resources:\n  ehosctl resources list --installation localhost"}
           ] do
         assert ehosctl(args, opts) == {2, "", "ehosctl: #{refused}\n"}
       end
@@ -532,7 +532,7 @@ defmodule Ehosctl.EnvResourcesTest do
                {1, "",
                 @pr_warning <>
                   "ehosctl: #{provider.issuer} answered with something ehosctl cannot read. It " <>
-                  "answered that something was done, but not as what was asked.\nWhat to do:\n  See what was done:\n  ehosctl env show ledger-pr-12 --installation local\n"}
+                  "answered that something was done, but not as what was asked.\nWhat to do:\n  See what was done:\n  ehosctl env show ledger-pr-12 --installation localhost\n"}
     end
 
     test "--no-role-bindings warns when EHOS does not say it left them out",
@@ -549,7 +549,7 @@ defmodule Ehosctl.EnvResourcesTest do
                   "! EHOS did not confirm that it made ledger-pr-12 without the role entries and " <>
                   "the people agreement of the environment template.\n  This version of EHOS may " <>
                   "not know --no-role-bindings. Run `ehosctl role-bindings list --installation " <>
-                  "local` to see the role bindings in it.\n"}
+                  "localhost` to see the role bindings in it.\n"}
 
       # Under --json, the document says it by the key it lacks.
       {0, json, ""} = ehosctl(args ++ ["--json"], opts)
@@ -799,10 +799,10 @@ defmodule Ehosctl.EnvResourcesTest do
                 ledger-pr-12  ledger       5 November 2026, 09:00 UTC  pull request #12: Rooms by floor
                 ledger-main   ledger       5 November 2026, 10:00 UTC  refs/heads/main
                 ledger-ada    ledger       5 November 2026, 11:00 UTC  <none>
-                2 more that you can read also count. Run `ehosctl env list --installation local` to see all of them.
+                2 more that you can read also count. Run `ehosctl env list --installation localhost` to see all of them.
                 What to do:
                   To remove one, run:
-                  ehosctl env remove ENVIRONMENT --installation local
+                  ehosctl env remove ENVIRONMENT --installation localhost
                 """}
     end
 
@@ -824,7 +824,7 @@ defmodule Ehosctl.EnvResourcesTest do
                    held("ledger-ada", "2026-11-05T11:00:00Z", nil)
                  ],
                  "more" => 0,
-                 "what_to_do" => ["ehosctl env remove ENVIRONMENT --installation local"]
+                 "what_to_do" => ["ehosctl env remove ENVIRONMENT --installation localhost"]
                }
              }
     end
@@ -857,11 +857,11 @@ defmodule Ehosctl.EnvResourcesTest do
                 ENVIRONMENT    APPLICATION  EXPIRES                     BUILD
                 billing-pr-3   billing      5 November 2026, 08:00 UTC  <none>
                 release-check  <none>       never                       <none>
-                1 more that you can read also counts. Run `ehosctl env list --installation local` to see all of them.
+                1 more that you can read also counts. Run `ehosctl env list --installation localhost` to see all of them.
                 Other applications can hold ephemeral environments that you cannot remove. A person with the role ehos.platform_operator can remove any of them.
                 What to do:
                   To remove one, run:
-                  ehosctl env remove ENVIRONMENT --installation local
+                  ehosctl env remove ENVIRONMENT --installation localhost
                 """}
     end
 
@@ -926,7 +926,7 @@ defmodule Ehosctl.EnvResourcesTest do
                 ledger-pr-12  ledger       never    pull request #12: "Rooms\\e[2J by floor"
                 What to do:
                   To remove one, run:
-                  ehosctl env remove ENVIRONMENT --installation local
+                  ehosctl env remove ENVIRONMENT --installation localhost
                 """}
     end
   end
@@ -1205,7 +1205,7 @@ defmodule Ehosctl.EnvResourcesTest do
                {2, "",
                 "ehosctl: shared-1 is a database in the installation. EHOS checks only a " <>
                   "database outside the installation this way.\nWhat to do:\n" <>
-                  "  To see it, run:\n  ehosctl resources show shared-1 --installation local\n"}
+                  "  To see it, run:\n  ehosctl resources show shared-1 --installation localhost\n"}
 
       {2, "", stderr} = ehosctl(["resources", "check", "shared-1", "--json"], opts)
 
@@ -1215,8 +1215,8 @@ defmodule Ehosctl.EnvResourcesTest do
                  "message" =>
                    "shared-1 is a database in the installation. EHOS checks only a database " <>
                      "outside the installation this way. To see it, run: `ehosctl resources " <>
-                     "show shared-1 --installation local`.",
-                 "what_to_do" => ["ehosctl resources show shared-1 --installation local"]
+                     "show shared-1 --installation localhost`.",
+                 "what_to_do" => ["ehosctl resources show shared-1 --installation localhost"]
                }
              }
     end
@@ -1257,7 +1257,7 @@ defmodule Ehosctl.EnvResourcesTest do
                   "ehosctl: .. is not the name of a resource.\n" <>
                     "What to do:\n" <>
                     "  See the resources:\n" <>
-                    "  ehosctl resources list --installation local\n"}
+                    "  ehosctl resources list --installation localhost\n"}
       end
     end
 
@@ -1297,7 +1297,7 @@ defmodule Ehosctl.EnvResourcesTest do
                   "EHOS possibly made the change.\n" <>
                   "What to do:\n" <>
                   "  See whether it did:\n" <>
-                  "  ehosctl resources list --installation local\n"}
+                  "  ehosctl resources list --installation localhost\n"}
     end
   end
 
@@ -1403,7 +1403,7 @@ defmodule Ehosctl.EnvResourcesTest do
                   "  billing has no resource binding in production.\n" <>
                   "What to do:\n" <>
                   "  See the resource bindings:\n" <>
-                  "  ehosctl env show production --installation local\n"}
+                  "  ehosctl env show production --installation localhost\n"}
 
       assert FakeProvider.requests(provider, "DELETE " <> @forget) == []
     end
@@ -1567,7 +1567,7 @@ defmodule Ehosctl.EnvResourcesTest do
     do: %{"name" => name, "application" => "ledger", "expires_at" => expires_at, "build" => build}
 
   defp announced(provider),
-    do: "Installation: local (#{provider.issuer}), the current installation\n\n"
+    do: "Installation: localhost (#{provider.issuer}), the current installation\n\n"
 
   # A person at a terminal, who types `typed` when asked.
   defp mock_typed(typed) do
@@ -1593,7 +1593,7 @@ defmodule Ehosctl.EnvResourcesTest do
           {"Environment template", "small"},
           {"Expires", "17 October 2026, 15:00 UTC"}
         ]) <>
-        extra <> "\nNext:\n  ehosctl env extend ledger-pr-12 --ttl TTL --installation local\n"
+        extra <> "\nNext:\n  ehosctl env extend ledger-pr-12 --ttl TTL --installation localhost\n"
 
   # Labelled values as `Ehosctl.Output.values/1` aligns them.
   defp values(pairs) do
@@ -1622,5 +1622,5 @@ defmodule Ehosctl.EnvResourcesTest do
   # `env show`'s end for an environment with no resource bindings.
   defp no_bindings(name),
     do:
-      "\nNo resource bindings.\n\nNext:\n  ehosctl env bind #{name} RESOURCE --installation local\n"
+      "\nNo resource bindings.\n\nNext:\n  ehosctl env bind #{name} RESOURCE --installation localhost\n"
 end

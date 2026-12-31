@@ -39,7 +39,20 @@ defmodule Mix.Tasks.EhosApp.InstallTest.AgentHarness do
   <!-- usage-rules-end -->
   """
 
-  # What the installer writes and never rewrites, and what it keeps a section of.
+  # The operations on a stream, as Phoenix's rules list them, and with the prepend corrected.
+  @phoenix_streams """
+    - basic append of N items - `stream(socket, :messages, [new_msg])`
+    - prepend to stream - `stream(socket, :messages, [new_msg], at: -1)`
+    - deleting items - `stream_delete(socket, :messages, msg)`
+  """
+  @streams """
+    - basic append of N items - `stream(socket, :messages, [new_msg])`
+    - prepend to stream - `stream(socket, :messages, [new_msg], at: 0)`
+    - deleting items - `stream_delete(socket, :messages, msg)`
+  """
+
+  # What the installer writes and leaves alone once the developer changed it, and what it keeps a
+  # section of.
   @seeds [
     "CLAUDE.md",
     "lib/test/contracts/CLAUDE.md",
@@ -128,7 +141,11 @@ defmodule Mix.Tasks.EhosApp.InstallTest.AgentHarness do
 
   <!-- What each of the two reviews of the pre-pr-review skill found, with the skills each invoked,
   and what became of each finding: fixed, no change needed (why), or a follow-up issue. Or that the
-  change is documentation alone. CI's `review section` check fails while this section is empty. -->
+  change is documentation alone. CI's `review section` check fails while this section is empty.
+  In a public repository, a defect that may be a security one is not written here, or in an issue,
+  until its fix is released: report it privately to the repository that owns it. An assistant sends
+  that report only on the user's go. A defect that only this change had, and that it no longer has,
+  is written here as usual. -->
   """
 
   @license_notice """
@@ -159,8 +176,25 @@ defmodule Mix.Tasks.EhosApp.InstallTest.AgentHarness do
       assert item(content(igniter, "lib/test_web/AGENTS.md"), "**Phoenix's rules**") == """
              - **Phoenix's rules** for the version this project was generated with are in
                [docs/phoenix.md](../../docs/phoenix.md). Read them before changing a template, a component, a
-               LiveView or a route.\
+               LiveView or a route. On the look, the next rule wins: do not follow Phoenix's where they ask
+               for components of your own instead of daisyUI's, or for a unique design.\
              """
+    end
+
+    # `at: -1` is the default of `stream/4`, an append (ehos-tools#1930).
+    test "corrects the line of Phoenix's rules that calls an append a prepend" do
+      igniter =
+        project_with("AGENTS.md", @phoenix_agents <> @phoenix_streams) |> run_installer()
+
+      assert content(igniter, "docs/phoenix.md") == @phoenix_agents <> @streams
+    end
+
+    test "corrects that line on an upgrade, and leaves what the developer wrote beside it" do
+      own = "  - ours - `stream(socket, :rows, rows, at: -1)`\n"
+      igniter = project_with("docs/phoenix.md", @phoenix_streams <> own) |> run_installer()
+
+      assert content(igniter, "docs/phoenix.md") == @streams <> own
+      igniter |> apply_igniter!() |> run_installer() |> assert_unchanged("docs/phoenix.md")
     end
 
     test "puts the EHOS section on top of an AGENTS.md of the project's own",
@@ -616,8 +650,17 @@ defmodule Mix.Tasks.EhosApp.InstallTest.AgentHarness do
                ehosctl env create test-try --app test   # once, while it lives
                ehosctl deploy test --env test-try --manifest _build/deploy/ehos.bundle/ehos.manifest.json --preview
                ehosctl deploy test --env test-try --build latest --ref refs/heads/main
+               """,
+               """
+               ehosctl promotions test   # the id of the candidate
+               ehosctl promote test --candidate <deployment id> --env production
+               ehosctl promotions --waiting   # as the process owner: the id of the promotion
+               ehosctl approve <promotion id>
                """
              ]
+
+      # Both commands are out: the page does not wait for the issue that added them (#1923).
+      refute development =~ "ehos-tools/issues/246"
 
       assert lines_with(development, "**Promote to production**") == [
                "**Promote to production**. The process owner, someone the administrator bound `ehos.process_owner`"
@@ -1728,7 +1771,11 @@ defmodule Mix.Tasks.EhosApp.InstallTest.AgentHarness do
 
              <!-- What each of the two reviews of the pre-pr-review skill found, with the skills each invoked,
              and what became of each finding: fixed, no change needed (why), or a follow-up issue. Or that the
-             change is documentation alone. CI's `review section` check fails while this section is empty. -->
+             change is documentation alone. CI's `review section` check fails while this section is empty.
+             In a public repository, a defect that may be a security one is not written here, or in an issue,
+             until its fix is released: report it privately to the repository that owns it. An assistant sends
+             that report only on the user's go. A defect that only this change had, and that it no longer has,
+             is written here as usual. -->
              """
 
       assert EhosApp.Review.pull_request_body(template) ==
@@ -1740,7 +1787,7 @@ defmodule Mix.Tasks.EhosApp.InstallTest.AgentHarness do
       assert EhosApp.Review.pull_request_body(template <> "\nNothing found.\n") == :ok
     end
 
-    for version <- ["0.14.0", "0.21.0", "0.27.0", "0.46.0"] do
+    for version <- ["0.14.0", "0.21.0", "0.27.0", "0.46.0", "0.52.0"] do
       test "replaces the pull request template #{version} wrote", %{new_project: new_project} do
         upgraded =
           phx_test_project()
@@ -1755,7 +1802,7 @@ defmodule Mix.Tasks.EhosApp.InstallTest.AgentHarness do
       end
     end
 
-    for version <- ["0.21.0", "0.27.0", "0.46.0"] do
+    for version <- ["0.21.0", "0.27.0", "0.46.0", "0.52.0"] do
       test "leaves a pull request template #{version} wrote once the developer changed it" do
         edited =
           File.read!("test/fixtures/pull_request_template_#{unquote(version)}.md") <>

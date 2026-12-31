@@ -1,8 +1,0 @@
-project: ehos_app
-kind: Fixed
-body: |-
-    When a call to `claude` or `codex` in the review gate's plugin check runs past its time limit, the gate stops the programs that call started too, not only the call.
-time: 2026-12-28T00:47:09.254892+01:00
-custom:
-    Breaking: "No"
-    Issue: EmpoweredHouse/ehos-tools#1831

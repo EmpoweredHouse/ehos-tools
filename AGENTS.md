@@ -187,9 +187,10 @@ What a mistake here costs someone outside this repository.
   draws diagrams pins `ehos_diagrams`. Never move or delete a
   tag, never re-upload an asset, and never push a tag, publish a release or merge without the
   user's go.
-- **CI's secrets and the private repositories stay private.** eh-os is private; `ehos_contract`
-  and this repository are public, so a generated project reads them with no token, in CI and in
-  its image. No token in a commit, a log, an issue or a test's output.
+- **CI's secrets and the private repositories stay private.** eh-os, `ehos_contract` and this
+  repository are public, and a generated project reads the last two with no token, in CI and in
+  its image. An application's repository, a client's among them, is private: write nothing of
+  it here, in eh-os or in `ehos_contract`. No token in a commit, a log, an issue or a test's output.
 - **A generated project is someone's code.** What the installer writes into an existing project
   never overwrites what the developer owns, and what they removed or declined is not brought back.
 - **No push, issue, comment or pull request without the user's go**, and nothing sent to an

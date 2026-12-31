@@ -365,7 +365,7 @@ defmodule Ehosctl.AssistantsTest do
                   "ehosctl: #{id} is not the id of a sign-in.\n" <>
                     "What to do:\n" <>
                     "  See the ids:\n" <>
-                    "  ehosctl assistants --installation local\n"}
+                    "  ehosctl assistants --installation localhost\n"}
       end
 
       assert FakeProvider.requests(provider, "DELETE /api/v1/me/assistant-sign-ins/..") == []
@@ -380,7 +380,7 @@ defmodule Ehosctl.AssistantsTest do
       assert ehosctl(["assistants", "end", "fam-older"], opts) ==
                {1, "",
                 "ehosctl: #{provider.issuer} answered with something ehosctl cannot read. It " <>
-                  "answered that something was done, but not as what was asked.\nWhat to do:\n  See what was done:\n  ehosctl assistants --installation local\n"}
+                  "answered that something was done, but not as what was asked.\nWhat to do:\n  See what was done:\n  ehosctl assistants --installation localhost\n"}
     end
   end
 

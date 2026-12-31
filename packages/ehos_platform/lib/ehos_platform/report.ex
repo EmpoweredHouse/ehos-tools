@@ -6,12 +6,13 @@ defmodule EhosPlatform.Report do
 
   A `t:t/0` is what a command did: `outcome`, one short sentence; `ending`, `:done`, or
   `:unchanged` when there was nothing to do; `values`, the labels and values a person looks for,
-  in order; `next`, the commands to run next, each ready to copy; `tool_output`, what another
-  program printed, each with the name of that program, kept apart from this package's own words;
-  `secrets`, each secret the command made, kept or relied on, as an `EhosPlatform.Secret`
-  with its place and if the run is new for it, never with its value (ehos-tools T-30); and
-  `warnings`, what the operator must know about the result, each a head and its explanation,
-  the explanation `nil` when the head says it all.
+  in order; `tables`, rows of the same columns, each with a heading, its columns' names and its
+  rows, each row a text for each column; `next`, the commands to run next, each ready to copy;
+  `tool_output`, what another program printed, each with the name of that program, kept apart
+  from this package's own words; `secrets`, each secret the command made, kept or relied on, as
+  an `EhosPlatform.Secret` with its place and if the run is new for it, never with its value
+  (ehos-tools T-30); and `warnings`, what the operator must know about the result, each a head
+  and its explanation, the explanation `nil` when the head says it all.
 
   A `t:event/0` is what a long command says while it runs, given to the caller's `:progress`
   function:
@@ -29,6 +30,7 @@ defmodule EhosPlatform.Report do
   defstruct outcome: "",
             ending: :done,
             values: [],
+            tables: [],
             next: [],
             tool_output: [],
             secrets: [],
@@ -38,6 +40,7 @@ defmodule EhosPlatform.Report do
           outcome: String.t(),
           ending: :done | :unchanged,
           values: [{String.t(), String.t()}],
+          tables: [{String.t(), [String.t()], [[String.t()]]}],
           next: [String.t()],
           tool_output: [{String.t(), String.t()}],
           secrets: [EhosPlatform.Secret.t()],

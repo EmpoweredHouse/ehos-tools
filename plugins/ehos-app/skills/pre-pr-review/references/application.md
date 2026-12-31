@@ -40,7 +40,9 @@ data.
 
 ## A finding skipped
 
-An issue in the application's repository.
+An issue in the application's repository. If that repository is public, or the defect is another
+repository's, a finding that may be a security defect is never an issue: see the procedure, "A
+finding that may be a security defect".
 
 ## The pull request
 

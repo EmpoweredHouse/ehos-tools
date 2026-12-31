@@ -136,6 +136,53 @@ defmodule Ehosctl.PlatformReportTest do
     assert text(%Report{outcome: "Nothing to do.", ending: :unchanged}) == "· Nothing to do."
   end
 
+  test "renders each table under its heading at the left edge, before what a program printed" do
+    report = %Report{
+      outcome: "The server ehos-office answered.",
+      values: [{"Address", "203.0.113.10"}],
+      tables: [
+        {"Nodes", ~w(NAME STATE VERSION AGE),
+         [
+           ["ehos", "Ready", "v1.37.1+k3s1", "61d"],
+           ["second", "NotReady,DiskPressure", "v1.37.1+k3s1", "90m"]
+         ]}
+      ],
+      tool_output: [{"cloud-init status", "status: done\n"}]
+    }
+
+    assert text(report) ==
+             """
+             ✓ The server ehos-office answered.
+               Address   203.0.113.10
+
+             Nodes
+             NAME    STATE                  VERSION       AGE
+             ehos    Ready                  v1.37.1+k3s1  61d
+             second  NotReady,DiskPressure  v1.37.1+k3s1  90m
+
+             cloud-init status printed:
+               status: done\
+             """
+
+    assert %Report{report | tables: [{"Nodes", ~w(NAME STATE VERSION AGE), []}]} |> text() =~
+             "\n\nNodes\n<none>\n\n"
+  end
+
+  test "renders the nodes of a cloud server, whose name is long, in 100 columns" do
+    name = "instance-20261030-0912-ehos-office.subnet01.vcn01.oraclevcn.com"
+
+    lines =
+      %Report{
+        outcome: "The server ehos-office answered.",
+        tables: [{"Nodes", ~w(NAME STATE VERSION AGE), [[name, "Ready", "v1.37.1+k3s1", "61d"]]}]
+      }
+      |> text()
+      |> String.split("\n")
+
+    assert Enum.map(lines, &String.length/1) |> Enum.max() <= 100
+    assert "#{name}  Ready  v1.37.1+k3s1  61d" in lines
+  end
+
   defp text(report),
     do: report |> PlatformReport.text() |> Output.render(false) |> IO.chardata_to_string()
 end

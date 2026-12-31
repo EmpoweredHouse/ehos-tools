@@ -53,6 +53,12 @@ defmodule Ehosctl.Config do
   `EHOSCTL_INSTALLATION`, else the address `EHOSCTL_URL` gives, else the one the repository it runs
   in is linked to, else the current one (`select/4`).
 
+  The installation `local` is the EHOS that `ehosctl local` runs on this computer (eh-os D-268).
+  It is never the current one: a sign-in to it does not make it current, `ehosctl installations
+  use` refuses it, and a file that names it current is read as one where none is. A command
+  reaches it only when `--installation`, `EHOSCTL_INSTALLATION` or the link of a project names it,
+  so that a command meant for a company's installation never goes to it unasked.
+
   Every function that touches the disk takes the directory, so tests and callers decide where;
   `dir/1` is where `ehosctl` itself looks. Every command that changes the file changes it
   through `update/2`, which holds `config.json.lock` beside it, so two commands at once, such as
@@ -69,6 +75,9 @@ defmodule Ehosctl.Config do
   # What an installation keeps that `ehosctl` trusts, and that belongs to its address: the CA
   # `EHOSCTL_CA_FILE` named (T-14), and the data CA and the gateway CA (`Ehosctl.DataCa`).
   @trusted ["ca", "data_ca", "gateway_ca"]
+
+  # The installation of `ehosctl local` (eh-os D-268).
+  @local "local"
 
   # A name is typed after `--installation`, so it is kept to what a DNS label allows.
   @name ~r/\A[a-z]([a-z0-9-]{0,61}[a-z0-9])?\z/
@@ -284,11 +293,69 @@ defmodule Ehosctl.Config do
   defp trusts?(_installation), do: false
 
   @doc """
-  Makes the installation `name` the current one.
+  The name of the installation that `ehosctl local` runs on this computer, which is never the
+  current one (eh-os D-268).
+
+      iex> Ehosctl.Config.local()
+      "local"
+  """
+  @spec local() :: name()
+  def local, do: @local
+
+  @doc """
+  The address of the EHOS that `ehosctl local` runs on this computer, and of the developer's
+  cluster (eh-os D-268).
+
+      iex> Ehosctl.Config.local_url()
+      "https://ehos.localhost"
+  """
+  @spec local_url() :: String.t()
+  def local_url, do: "https://ehos.localhost"
+
+  @doc """
+  The name of the current installation, or `nil` when none is: `local` is never current, also
+  where `config.json` says it is (eh-os D-268).
+  """
+  @spec current_name(t()) :: name() | nil
+  def current_name(%__MODULE__{current: @local}), do: nil
+  def current_name(%__MODULE__{current: current}), do: current
+
+  @doc """
+  Makes the installation `name` the current one. `local` is refused: a command reaches it only
+  when it is named (eh-os D-268).
   """
   @spec make_current(t(), name()) :: {:ok, t()} | error()
+  def make_current(%__MODULE__{}, @local),
+    do:
+      {:error, :invalid,
+       Ehosctl.Failure.new(
+         "The installation local is never the current one: it is the EHOS that `ehosctl local` " <>
+           "runs on this computer, and a command reaches it only when it names it.",
+         advice: "Name it with --installation local, or link a project to it:",
+         to_do: ["ehosctl link local"]
+       )}
+
   def make_current(%__MODULE__{} = config, name) do
     with :ok <- known(config, name), do: {:ok, %{config | current: name}}
+  end
+
+  @doc """
+  Forgets what `ehosctl` trusts for the installation `name`: its CA and its data CAs (T-14). Its
+  address, its sign-in and the links to it stay. An installation that is not known is left as it
+  is.
+  """
+  @spec forget_trusted(t(), name()) :: t()
+  def forget_trusted(%__MODULE__{} = config, name) do
+    case config.installations[name] do
+      nil ->
+        config
+
+      installation ->
+        %{
+          config
+          | installations: Map.put(config.installations, name, Map.drop(installation, @trusted))
+        }
+    end
   end
 
   @doc """
@@ -534,6 +601,18 @@ defmodule Ehosctl.Config do
 
   defp from({:ok, installation}, from), do: {:ok, installation, from}
   defp from(error, _from), do: error
+
+  # eh-os D-268: a file that names `local` current, from an `ehosctl` before it, is not followed.
+  defp current(%__MODULE__{current: @local}),
+    do:
+      {:error, :not_signed_in,
+       Ehosctl.Failure.new("No installation is current.",
+         reason:
+           "The installation local is never the current one: it is the EHOS on this computer.",
+         advice:
+           "Name the installation with --installation, such as --installation local, or sign " <>
+             "in to another one with ehosctl login."
+       )}
 
   defp current(%__MODULE__{current: nil}),
     do:

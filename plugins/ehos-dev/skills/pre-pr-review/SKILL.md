@@ -66,4 +66,5 @@ says.
 When a review finds a new kind of problem, add it to "What reviews of this repository keep finding"
 in `.claude/review.md`, in the same pull request. A rule about the code itself belongs where the
 repository keeps its code rules (`AGENTS.md`, `CLAUDE.md`, `CONTRIBUTING.md`); the list keeps what a
-reviewer should look for.
+reviewer should look for. A finding that the procedure keeps private adds nothing to either in a
+public repository until its fix is released.

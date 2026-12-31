@@ -280,7 +280,7 @@ defmodule Ehosctl.AgreementsTest do
       assert ehosctl(["apps", "sign-in", "agree", "tax", "ledger", "--env", "production"], opts) ==
                {1, "",
                 "ehosctl: #{provider.issuer} answered with something ehosctl cannot read. EHOS said that it made the change.\nWhat to do:\n  See it:\n  ehosctl apps sign-in list tax --env " <>
-                  "production --installation local\n"}
+                  "production --installation localhost\n"}
     end
 
     test "a gateway's 5xx says it may have been done", %{provider: provider, opts: opts} do
@@ -443,6 +443,43 @@ defmodule Ehosctl.AgreementsTest do
       assert JSON.decode!(stdout) == %{"requests" => [@reading, templated]}
     end
 
+    # eh-os D-259: what is asked and what is agreed, each in two parts.
+    test "shows both parts of what each application asks and of what is agreed",
+         %{provider: provider, opts: opts} do
+      requests = [
+        Map.merge(@reading, %{
+          "asked" => %{"list" => "company", "capabilities" => "check"},
+          "agreement" => %{"list" => "application", "capabilities" => nil}
+        }),
+        Map.merge(@reading_asks, %{
+          "asked" => %{"list" => "application", "capabilities" => "check"},
+          "agreement" => nil
+        }),
+        Map.merge(@reading, %{
+          "environment" => "staging",
+          "asks" => false,
+          "asked" => nil,
+          "agreement" => %{"list" => "company", "capabilities" => nil}
+        })
+      ]
+
+      api(provider, "GET", "/api/v1/people-agreements", 200, %{
+        "requests" => Enum.map(requests, &with_a_key_not_read/1)
+      })
+
+      assert ehosctl(["people", "agreements"], opts) ==
+               {0,
+                """
+                APPLICATION  ENVIRONMENT  ASKS                                               AGREEMENT                          AGREED                      BY
+                ledger       production   everyone in the company, with the check            only the people with a role in it  11 October 2026, 14:02 UTC  ada@example.com
+                shop         staging      only the people with a role in it, with the check  not agreed                         <none>                      <none>
+                ledger       staging      no longer asks                                     everyone in the company            11 October 2026, 14:02 UTC  ada@example.com
+                """, ""}
+
+      {0, stdout, ""} = ehosctl(["people", "agreements", "--json"], opts)
+      assert JSON.decode!(stdout) == %{"requests" => requests}
+    end
+
     test "says when no application asks", %{provider: provider, opts: opts} do
       api(provider, "GET", "/api/v1/people-agreements", 200, %{"requests" => []})
 
@@ -477,6 +514,8 @@ defmodule Ehosctl.AgreementsTest do
       for body <- [
             %{"requests" => [Map.delete(@reading, "environment")]},
             %{"requests" => [%{@reading | "by" => 7}]},
+            %{"requests" => [Map.put(@reading, "asked", %{"list" => "everyone"})]},
+            %{"requests" => [Map.put(@reading, "agreement", "company")]},
             %{"requests" => nil},
             %{}
           ] do
@@ -514,6 +553,124 @@ defmodule Ehosctl.AgreementsTest do
       path = "/api/v1/applications/ledger/environments/production/people"
       assert requests(provider, "POST " <> path) == [post(path), post(path)]
       assert requests(provider, "DELETE " <> path) == [request(path), request(path)]
+    end
+
+    test "agree sends the parts that a person names, and says what now stands",
+         %{provider: provider, opts: opts} do
+      knows_the_parts(provider)
+      path = "/api/v1/applications/ledger/environments/production/people"
+
+      for {options, body, said} <- [
+            {~w(--list application), %{"list" => "application"},
+             "list only the people with a role in it, as far as its deployment there asks.\n" <>
+               "  EHOS gives this list only to a request that names it.\n"},
+            {~w(--list company --capabilities check),
+             %{"list" => "company", "capabilities" => "check"},
+             "list everyone in the company, and check which of its capabilities people hold, as " <>
+               "far as its deployment there asks.\n"}
+          ] do
+        answer = agreed_parts(body)
+        api(provider, "POST", @people, 200, Map.put(answer, "secret", "do-not-print"))
+        args = ["people", "agree", "ledger", "--env", "production"] ++ options
+
+        assert ehosctl(args, opts) == {0, "✓ Agreed: in production, ledger can " <> said, ""}
+        assert List.last(json_requests(provider, "POST " <> path)) == json_request(path, body)
+
+        {0, stdout, ""} = ehosctl(args ++ ["--json"], opts)
+        assert JSON.decode!(stdout) == answer
+      end
+    end
+
+    test "agree with no part leaves both to EHOS, and says what stands from its answer",
+         %{provider: provider, opts: opts} do
+      path = "/api/v1/applications/ledger/environments/production/people"
+      standing = agreed_parts(%{"list" => "application", "capabilities" => "check"})
+      api(provider, "POST", @people, 200, standing)
+
+      assert ehosctl(["people", "agree", "ledger", "--env", "production"], opts) ==
+               {0,
+                "✓ Agreed: in production, ledger can list only the people with a role in it, and " <>
+                  "check which of its capabilities people hold, as far as its deployment there " <>
+                  "asks.\n  EHOS gives this list only to a request that names it.\n", ""}
+
+      assert requests(provider, "POST " <> path) == [post(path)]
+    end
+
+    # An older EHOS reads no body here, and would agree to everyone in the company.
+    test "agree sends no part to an EHOS that does not know them, and says to upgrade it",
+         %{provider: provider, opts: opts} do
+      api(provider, "POST", @people, 200, agreed_parts(%{"list" => "company"}))
+      describes(provider, "0.49.0", [{"POST", @people}])
+      agree = ["people", "agree", "ledger", "--env", "production"]
+
+      for options <- [~w(--list application), ~w(--list company), ~w(--capabilities check)] do
+        assert ehosctl(agree ++ options, opts) ==
+                 {1, "",
+                  "ehosctl: #{provider.issuer} runs EHOS 0.49.0, which does not know --list and " <>
+                    "--capabilities: it would agree to everyone in the company. ehosctl sent no " <>
+                    "agreement. The operator upgrades EHOS to have them.\n"}
+      end
+
+      api(provider, "GET", "/api/v1", 404, %{"error" => "not_found"})
+      {1, "", stderr} = ehosctl(agree ++ ~w(--list application), opts)
+      assert stderr =~ "runs an EHOS older than this ehosctl, which does not know --list"
+
+      # And when EHOS does not say what it is, nothing is sent either.
+      api(provider, "GET", "/api/v1", 200, %{"component" => "ehos"})
+      assert ehosctl(agree ++ ~w(--list application), opts) == cannot_read(provider)
+
+      assert requests(
+               provider,
+               "POST /api/v1/applications/ledger/environments/production/people"
+             ) == []
+    end
+
+    test "agree takes no answer that says other parts than the ones named",
+         %{provider: provider, opts: opts} do
+      knows_the_parts(provider)
+
+      for answer <- [
+            agreed_parts(%{"list" => "company"}),
+            agreed_parts(%{"list" => "application", "capabilities" => "check"}),
+            Map.drop(agreed_parts(%{}), ["list", "capabilities"])
+          ] do
+        api(provider, "POST", @people, 200, answer)
+
+        assert ehosctl(
+                 ["people", "agree", "ledger", "--env", "production", "--list", "application"],
+                 opts
+               ) == not_as_asked(provider, "people agreements")
+      end
+    end
+
+    test "agree prints EHOS's refusal of the parts in its words",
+         %{provider: provider, opts: opts} do
+      knows_the_parts(provider)
+
+      path = "/api/v1/applications/ledger/environments/production/people"
+
+      for {options, sent, status, code, sentence, exit} <- [
+            {~w(--list company), %{"list" => "company"}, 409, "wider_than_asked",
+             "That application asks for less than that there. Agree to what it asks, or to less. To " <>
+               "agree to more, first deploy a version that asks for it. To agree to less, use the " <>
+               "console, or an ehosctl that can name the parts.", 1},
+            {~w(--capabilities check), %{"capabilities" => "check"}, 422, "invalid",
+             "A people agreement says whose people the application may list: company or " <>
+               "application. It can also say capabilities: check. Agree in the console, or use an " <>
+               "ehosctl that can name these parts.", 2},
+            # An empty value, such as an unset variable's, is sent: never read as no part.
+            {["--list", ""], %{"list" => ""}, 422, "invalid",
+             "A people agreement says whose people the application may list: company or " <>
+               "application. It can also say capabilities: check. Agree in the console, or use an " <>
+               "ehosctl that can name these parts.", 2}
+          ] do
+        api(provider, "POST", @people, status, %{"error" => code, "message" => sentence})
+
+        assert ehosctl(["people", "agree", "ledger", "--env", "production"] ++ options, opts) ==
+                 {exit, "", "ehosctl: #{sentence}\n"}
+
+        assert List.last(json_requests(provider, "POST " <> path)) == json_request(path, sent)
+      end
     end
 
     test "each refusal is printed in EHOS's words, with its kind's exit code",
@@ -909,16 +1066,37 @@ defmodule Ehosctl.AgreementsTest do
     do:
       {1, "",
        "ehosctl: #{provider.issuer} answered with something ehosctl cannot read. It answered " <>
-         "that something was done, but not as what was asked.\nWhat to do:\n  See what was done:\n  ehosctl #{command} --installation local\n"}
+         "that something was done, but not as what was asked.\nWhat to do:\n  See what was done:\n  ehosctl #{command} --installation localhost\n"}
 
   defp may_have_been_done(provider, command),
     do:
       {5, "",
-       "ehosctl: #{provider.issuer} is unavailable (HTTP 504). Try again later. EHOS possibly made the change.\nWhat to do:\n  See whether it did before you run the command again:\n  ehosctl #{command} --installation local\n"}
+       "ehosctl: #{provider.issuer} is unavailable (HTTP 504). Try again later. EHOS possibly made the change.\nWhat to do:\n  See whether it did before you run the command again:\n  ehosctl #{command} --installation localhost\n"}
 
   defp names_nothing(name),
     do:
       {2, "",
        ~s(ehosctl: "#{name}" is not the name of an application or an environment. ) <>
          "Give the name of each application and of the environment.\n"}
+
+  # EHOS's answer to an agreement to `parts`.
+  defp agreed_parts(parts),
+    do:
+      Map.merge(
+        %{
+          "application" => "ledger",
+          "environment" => "production",
+          "agreed" => true,
+          "list" => nil,
+          "capabilities" => nil
+        },
+        parts
+      )
+
+  defp with_a_key_not_read(request) do
+    Map.new(request, fn
+      {key, %{} = parts} -> {key, Map.put(parts, "id", "do-not-print")}
+      other -> other
+    end)
+  end
 end

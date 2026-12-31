@@ -116,9 +116,11 @@ defmodule Ehosctl.Link do
   end
 
   defp chosen(_config, name) when is_binary(name), do: {:ok, name}
-  defp chosen(%Config{current: current}, nil) when is_binary(current), do: {:ok, current}
+  defp chosen(config, nil), do: config |> Config.current_name() |> current_chosen()
 
-  defp chosen(_config, nil) do
+  defp current_chosen(current) when is_binary(current), do: {:ok, current}
+
+  defp current_chosen(nil) do
     {:error, :invalid,
      Failure.new("No installation is named or current.",
        advice: "Name the installation to link this project to:",
@@ -151,6 +153,8 @@ defmodule Ehosctl.Link do
     }
   end
 
-  defp current(%Config{current: nil}), do: ", and no installation is current"
-  defp current(%Config{current: current}), do: ", #{current}"
+  defp current(config), do: config |> Config.current_name() |> current_said()
+
+  defp current_said(nil), do: ", and no installation is current"
+  defp current_said(current), do: ", #{current}"
 end

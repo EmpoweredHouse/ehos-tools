@@ -264,7 +264,7 @@ jobs:
       # one for the template, the design system and the review gate, with
       # `packages/ehos_release/.tool-versions`' changie beside it for ehos_release's tests. The
       # CLI's has age too, for the tests of `server export` that run it.
-      - uses: jdx/mise-action@c2a87611a18de5b3828c5652fe268e992400cb5c # v4.3.0
+      - uses: jdx/mise-action@a5ec3d509d64a7ab52a24d42140b1d69468bb72d # v5.7.1
         with:
           working_directory: packages/${{ matrix.package }}
       # `test-ehos-app` restores ehos_app's under the same key and paths, copied there.
@@ -335,7 +335,7 @@ jobs:
           ref: ${{ inputs.commit }}
           fetch-depth: 0
           persist-credentials: false
-      - uses: jdx/mise-action@c2a87611a18de5b3828c5652fe268e992400cb5c # v4.3.0
+      - uses: jdx/mise-action@a5ec3d509d64a7ab52a24d42140b1d69468bb72d # v5.7.1
         with:
           working_directory: packages/ehos_app
       # `check (ehos_app)`'s cache, read and never written: that job saves it.
@@ -375,7 +375,7 @@ jobs:
         with:
           ref: ${{ inputs.commit }}
           persist-credentials: false
-      - uses: jdx/mise-action@c2a87611a18de5b3828c5652fe268e992400cb5c # v4.3.0
+      - uses: jdx/mise-action@a5ec3d509d64a7ab52a24d42140b1d69468bb72d # v5.7.1
         with:
           working_directory: packages/ehosctl
           # In a release the binaries are the release's, built with a toolchain installed now,
@@ -416,11 +416,10 @@ jobs:
     # `e2e`. A release of another package is called from a run that may be started by hand too.
     if: (inputs.release && inputs.component == 'ehosctl') || (!inputs.release && github.event_name == 'workflow_dispatch')
     runs-on: ${{ matrix.runner }}
-    # The slowest, macOS x64, took up to 69 minutes in the runs that finished in December 2026, and
-    # 75 stopped three others. Homebrew has no ready PostgreSQL for an Intel Mac, so that job
-    # compiles one, in 42 to 62 minutes, and once was not done after 74 (#1899). The timeout is
-    # about twice the longest, as T-04 says.
-    timeout-minutes: 150
+    # The slowest is macOS x64. With a PostgreSQL that is ready to use it took 18 minutes on
+    # December 29, 2026, and 15 to 37 before Homebrew had to compile one there (T-46, #1899). The
+    # timeout is about twice the longest, as T-04 says.
+    timeout-minutes: 75
     strategy:
       fail-fast: false
       matrix:
@@ -430,7 +429,7 @@ jobs:
           - { runner: ubuntu-24.04, target: linux_x64 }
           - { runner: ubuntu-24.04-arm, target: linux_arm64 }
     # The generated project's configuration reads the port of its PostgreSQL from `PGPORT`, as
-    # its own CI sets it: here, the one `action-setup-postgres` starts below.
+    # its own CI sets it: here, the one a step below starts.
     env:
       PGPORT: "5432"
     steps:
@@ -450,8 +449,11 @@ jobs:
           chmod +x "$RUNNER_TEMP/bin/ehosctl"
           echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
       # Only mise itself, as a developer would have it: `ehosctl init` installs the pinned
-      # Erlang and Elixir through it.
-      - uses: jdx/mise-action@c2a87611a18de5b3828c5652fe268e992400cb5c # v4.3.0
+      # Erlang and Elixir through it. The action keeps the job's token to its own step:
+      # third-party Hex packages compile and run in the later ones. Only `ehosctl init shop` needs
+      # one, for mise's Erlang, and sets it itself; the packages that step compiles can still read
+      # it.
+      - uses: jdx/mise-action@a5ec3d509d64a7ab52a24d42140b1d69468bb72d # v5.7.1
         with:
           install: false
           cache: false
@@ -465,7 +467,37 @@ jobs:
           path: ~/.hex/packages
           key: hex-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('packages/ehos_app/lib/**', 'packages/ehos_app/priv/pins.json', 'packages/ehosctl/lib/ehosctl/template.ex', 'packages/ehosctl/priv/pins.json') }}
           restore-keys: hex-${{ runner.os }}-${{ runner.arch }}-
-      - uses: ikalnytskyi/action-setup-postgres@c4dda34aae1c821e3a771b68b73b13af3198a7ee # v8
+      - if: matrix.target != 'macos_x64'
+        uses: ikalnytskyi/action-setup-postgres@c4dda34aae1c821e3a771b68b73b13af3198a7ee # v8
+        with:
+          # The next step's too.
+          postgres-version: "18"
+      # On macOS the action installs with Homebrew, which has no ready PostgreSQL for an Intel Mac
+      # and compiles one (#1899). Postgres.app, which postgresql.org lists, is built for both
+      # processors. The major version is the one above, and the user and the `initdb` settings
+      # are the action's, so that the four targets test against the same server. It goes when
+      # `macos-15-intel` does, in August 2027. To move it: the release's version, and the SHA-256
+      # GitHub shows for the file.
+      - name: PostgreSQL 18 from Postgres.app
+        if: matrix.target == 'macos_x64'
+        env:
+          VERSION: 2.9.7
+          SHA256: e00a4a45e322bb966253bab691c83fac06ec8eacf6833da27c98d4179f5052f6
+        run: |
+          dmg="$RUNNER_TEMP/postgres.dmg"
+          curl --fail --silent --show-error --location --retry 3 --retry-all-errors \
+            --connect-timeout 30 --max-time 300 --retry-max-time 900 --output "$dmg" \
+            "https://github.com/PostgresApp/PostgresApp/releases/download/v$VERSION/Postgres-$VERSION-18.dmg"
+          echo "$SHA256  $dmg" | shasum -a 256 --check --strict -
+          hdiutil attach "$dmg" -quiet -nobrowse -readonly -mountpoint "$RUNNER_TEMP/postgres"
+          ditto "$RUNNER_TEMP/postgres/Postgres.app" /Applications/Postgres.app
+          bin=/Applications/Postgres.app/Contents/Versions/18/bin
+          data="$RUNNER_TEMP/pgdata"
+          echo postgres > "$RUNNER_TEMP/pwfile"
+          "$bin/initdb" --pgdata="$data" --username=postgres --pwfile="$RUNNER_TEMP/pwfile" \
+            --auth=scram-sha-256 --encoding=UTF-8 --locale=en_US.UTF-8 --no-instructions
+          echo "unix_socket_directories = ''" >> "$data/postgresql.conf"
+          "$bin/pg_ctl" start --pgdata="$data" --options="-p $PGPORT"
       # `ehosctl init` makes the project's first commit.
       - run: git config --global user.name "ehos-tools CI" && git config --global user.email "ci@ehos-tools.invalid"
       # Git's own default branch, as on most Linux distributions, so that the check after `init`
@@ -479,8 +511,7 @@ jobs:
         env:
           EHOSCTL_TEMPLATE_SOURCE: path:${{ github.workspace }}/packages/ehos_app
           # mise fetches Erlang builds from GitHub on macOS; a token keeps it off the
-          # anonymous rate limit. Set on this step only: the later ones compile
-          # third-party Hex packages, whose code has no business with it.
+          # anonymous rate limit. On this step only.
           MISE_GITHUB_TOKEN: ${{ github.token }}
         run: ehosctl init shop
       # The first commit is on `main`, the branch the generated CI publishes from, whatever the
@@ -527,11 +558,624 @@ jobs:
         env:
           MIX_ENV: test
           EHOS_APP_GENERATED_PROJECT: ${{ runner.temp }}/shop
+          # `mise exec` would install the changie of the root `mise.toml` from GitHub, without a
+          # token, and these tests run none.
+          MISE_DISABLE_TOOLS: changie
         run: |
           mise trust --quiet "$GITHUB_WORKSPACE/.tool-versions"
           mise exec -- mix local.hex --force --if-missing
           mise exec -- mix deps.get
           mise exec -- mix test --warnings-as-errors --only generated_project
+
+  # `ehosctl local` from `up` to `down` on Linux x64, with the binary `build` made (eh-os D-268):
+  # the newest release of EHOS in a k3d cluster of its own, ports bound to this computer alone, a
+  # `GHCR_TOKEN` in the environment that reaches nothing in the cluster, a restart of Docker that
+  # leaves the cluster stopped until `start`, and the node's address taken: by the cluster's own
+  # load balancer, which `start` stops, and by another container, which `start` refuses and
+  # names. `~/.kube/config` is the same before and after. After `down`, a project linked to local
+  # reaches no other installation, and a second cluster is made with `up` killed twice on the way,
+  # then signed in to, deployed to and reached with `ehosctl db connect`. Where the killed Helm left
+  # its revision pending, the last `up` ends it once Helm's longest run has passed. It waits for a
+  # release of ehosctl or a run started by hand, as `e2e` does, and needs a release of EHOS that
+  # names the oldest Kubernetes it runs on.
+  e2e-local:
+    # Not `e2e (…)`: release-ehosctl.yml counts the four jobs of that name. `CI passed` holds a
+    # release to this one.
+    name: e2e-local (linux_x64)
+    needs: build
+    if: (inputs.release && inputs.component == 'ehosctl') || (!inputs.release && github.event_name == 'workflow_dispatch')
+    runs-on: ubuntu-24.04
+    # With the application that `ehosctl init` makes and Docker builds, which take about 20 minutes
+    # of their own, and the second cluster, made after up to two kills that each wait up to 15
+    # minutes for Helm to end, and the wait for a killed Helm's longest run, up to 35.
+    timeout-minutes: 120
+    env:
+      # A value no registry takes, that `ehosctl local` must not read: it is looked for below in
+      # the cluster's Secrets, ConfigMaps, pods and containers.
+      GHCR_TOKEN: ghp_ehosctl-local-e2e-must-not-reach-the-cluster
+      URL: https://ehos.localhost
+      # The runner has no keychain: the sign-in's refresh token is kept in a file.
+      EHOSCTL_TOKEN_STORE: file
+      EMAIL: ci@ehos-tools.invalid
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.commit }}
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: ehosctl
+          path: ${{ runner.temp }}/bin
+      - name: Put the Linux x64 binary on the path, as `ehosctl`
+        run: |
+          mv "$RUNNER_TEMP/bin/ehosctl_linux_x64" "$RUNNER_TEMP/bin/ehosctl"
+          chmod +x "$RUNNER_TEMP/bin/ehosctl"
+          echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
+      # Only mise itself: `ehosctl local up` installs k3d, Helm and kubectl through it.
+      - uses: jdx/mise-action@a5ec3d509d64a7ab52a24d42140b1d69468bb72d # v5.7.1
+        with:
+          install: false
+          cache: false
+      - run: ehosctl --version
+      - run: docker version
+      # A kubeconfig of the person's own, which `ehosctl local` must leave as it is.
+      - name: A ~/.kube/config that stays as it is
+        run: |
+          mkdir -p ~/.kube
+          printf 'apiVersion: v1\nkind: Config\nclusters: []\ncontexts: []\nusers: []\n' > ~/.kube/config
+          sha256sum ~/.kube/config > "$RUNNER_TEMP/kubeconfig.sha256"
+      - name: ehosctl local up
+        env:
+          # mise fetches k3d, Helm and kubectl from GitHub; a token keeps it off the anonymous
+          # rate limit. On this step only, as `e2e` does for `init`.
+          MISE_GITHUB_TOKEN: ${{ github.token }}
+        run: ehosctl local up --yes --email "$EMAIL"
+      # Every port a container of ehos-local publishes, the Kubernetes API's among them, and what
+      # listens on 443 and 5111.
+      - name: The ports are bound to this computer alone
+        run: |
+          docker ps --filter name=k3d-ehos-local --format '{{.Ports}}' | tr ',' '\n' | grep -- '->' | sed 's/^ *//' | tee "$RUNNER_TEMP/published"
+          grep --quiet -- '->6443/tcp' "$RUNNER_TEMP/published"
+          sudo ss -ltnH '( sport = :443 or sport = :5111 )' | awk '{print $4}' | tee "$RUNNER_TEMP/ports"
+          test -s "$RUNNER_TEMP/ports"
+          if grep -vE '^(127\.[0-9.]+|\[::1\]):' "$RUNNER_TEMP/published" "$RUNNER_TEMP/ports"; then
+            echo "::error::A port of ehos-local is bound beyond this computer."; exit 1
+          fi
+      # Which containers of the cluster k3d gives a fixed address, and which ones Docker chooses.
+      - name: The addresses of the cluster's containers after up
+        run: |
+          docker exec k3d-ehos-local-server-0 kubectl --namespace kube-system get configmap coredns --output jsonpath='{.data.NodeHosts}' || true
+          docker exec k3d-ehos-local-server-0 grep -n -A4 NodeHosts /var/lib/rancher/k3s/server/manifests/coredns.yaml || true
+          docker ps --all --filter name=k3d-ehos-local --format '{{.Names}}' | xargs docker inspect --format '{{.Name}} {{with index .NetworkSettings.Networks "k3d-ehos-local"}}{{.IPAddress}} fixed={{with .IPAMConfig}}{{.IPv4Address}}{{end}}{{end}}' | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: ~/.kube/config is as it was after up
+        run: sha256sum --check "$RUNNER_TEMP/kubeconfig.sha256"
+      - name: EHOS answers at https://ehos.localhost
+        run: curl --fail --silent --show-error --cacert ~/.ehos/local/ca.crt "$URL/.well-known/openid-configuration" > /dev/null
+      # Read with the node's own kubectl, which k3s carries. A token hides in base64 twice in a
+      # pull credential (`.auths[].auth`), and in base64 twice and gzip in Helm's record of a
+      # release, which holds the values: each is decoded as far as it goes before the search.
+      - name: GHCR_TOKEN reached nothing in the cluster
+        shell: bash
+        run: |
+          kube="docker exec k3d-ehos-local-server-0 kubectl"
+          $kube get secrets --all-namespaces -o json > "$RUNNER_TEMP/secrets.json"
+          pull=$(jq '[.items[] | select(.type == "kubernetes.io/dockerconfigjson" or .type == "kubernetes.io/dockercfg")] | length' "$RUNNER_TEMP/secrets.json")
+          echo "Pull credentials in the cluster: $pull" | tee -a "$GITHUB_STEP_SUMMARY"
+          # The images of EHOS are public, and `local up` installs without a pull credential.
+          if [ "$pull" -ne 0 ]; then
+            echo "::error::ehos-local holds $pull pull credentials."; exit 1
+          fi
+          {
+            jq -r '.items[].data // {} | .[]' "$RUNNER_TEMP/secrets.json" | while read -r value; do
+              echo "$value" | base64 -d; echo
+            done
+            jq -r '.items[] | select(.type == "kubernetes.io/dockerconfigjson") | .data[".dockerconfigjson"]' "$RUNNER_TEMP/secrets.json" |
+              while read -r value; do
+                echo "$value" | base64 -d | jq -r '.auths[]?.auth // empty' | base64 -d; echo
+              done
+            jq -r '.items[] | select(.type == "helm.sh/release.v1") | .data.release' "$RUNNER_TEMP/secrets.json" |
+              while read -r value; do
+                echo "$value" | base64 -d | base64 -d | gunzip; echo
+              done
+            $kube get configmaps,pods --all-namespaces -o json
+            docker ps --all --quiet --filter name=k3d-ehos-local | xargs docker inspect
+            docker exec k3d-ehos-local-server-0 cat /etc/rancher/k3s/registries.yaml || true
+          } > "$RUNNER_TEMP/cluster.txt"
+          # An `auth` of a Docker configuration in any other shape, such as an Opaque Secret's.
+          { grep -oE '"auth" *: *"[A-Za-z0-9+/=]+"' "$RUNNER_TEMP/cluster.txt" || true; } |
+            sed -E 's/.*"([^"]+)"$/\1/' |
+            while read -r value; do
+              echo "$value" | base64 -d; echo
+            done > "$RUNNER_TEMP/auths.txt"
+          cat "$RUNNER_TEMP/auths.txt" >> "$RUNNER_TEMP/cluster.txt"
+          # The search must find what it looks for: Helm's record of EHOS is among what was read.
+          grep --quiet --fixed-strings '"name":"ehos"' "$RUNNER_TEMP/cluster.txt"
+          if grep --quiet --fixed-strings "$GHCR_TOKEN" "$RUNNER_TEMP/cluster.txt"; then
+            echo "::error::GHCR_TOKEN reached the cluster ehos-local."; exit 1
+          fi
+      - run: ehosctl local status
+      # Not a terminal here, so `invite` prints no link and says why.
+      - name: ehosctl local invite prints no link where its output is not a terminal
+        run: |
+          if ehosctl local invite "$EMAIL" > "$RUNNER_TEMP/invite" 2>&1; then
+            cat "$RUNNER_TEMP/invite"; echo "::error::invite ran where its output is not a terminal."; exit 1
+          fi
+          grep --quiet "not a terminal" "$RUNNER_TEMP/invite"
+          if grep --quiet "https://ehos.localhost/" "$RUNNER_TEMP/invite"; then
+            echo "::error::invite printed a link."; exit 1
+          fi
+      # Before the application's image is built, so the figures are ehos-local's alone.
+      - name: The room EHOS takes
+        run: |
+          {
+            echo "### The room ehos-local takes"
+            echo '```'
+            docker system df
+            docker system df --verbose | sed -n '/^Local Volumes/,/^$/p'
+            docker ps --all --size --filter name=k3d-ehos-local --format 'table {{.Names}}\t{{.Size}}'
+            echo '```'
+          } | tee -a "$GITHUB_STEP_SUMMARY"
+      # The sign-in a person makes (eh-os D-89), with curl as their browser: the link of
+      # `ehosctl local invite`, which signs the administrator in, the password they then set in
+      # their account, then `ehosctl login`'s request through EHOS's log-in page, as eh-os's
+      # `Ehos.ClusterBrowser` plays it. Nothing printed here holds the link, the password or a
+      # code: each failure names its step, the status, the path it was sent to with no query and
+      # no token, and EHOS's own words on that page.
+      - &sign-in
+        name: ehosctl login to local, as the invited administrator
+        shell: bash
+        run: |
+          set -euo pipefail
+          work="$RUNNER_TEMP/browser"
+          mkdir -p "$work/bin"
+          chmod 700 "$work"
+          # The password, the jars and the link stay in $work, on every way out of the step.
+          trap 'rm -rf "$work"' EXIT
+          ca=~/.ehos/local/ca.crt
+          # The password stays in a file, as the token does once it is posted: a program's
+          # arguments are read by any process here. The link's own GET holds the token in its URL.
+          openssl rand -hex 24 | tr -d '\n' > "$work/password"
+          password="person[password]@$work/password"
+          fail() { echo "::error::$1"; exit 1; }
+          # A navigation: its page in $work/page, and "status location" on stdout.
+          page() {
+            curl --silent --show-error --cacert "$ca" --cookie "$2" --cookie-jar "$2" \
+              --header 'accept: text/html' --header 'sec-fetch-mode: navigate' \
+              --output "$work/page" --write-out '%{http_code} %{redirect_url}\n' "$1"
+          }
+          # A form posted to a path of EHOS's, with the jar $2 and curl's other arguments.
+          post() {
+            local path=$1 jar=$2
+            shift 2
+            curl --silent --show-error --cacert "$ca" --cookie "$jar" --cookie-jar "$jar" \
+              --output "$work/page" --write-out '%{http_code} %{redirect_url}\n' "$@" "$URL$path"
+          }
+          csrf() { grep -oE '<meta name="csrf-token" content="[^"]+"' "$work/page" | sed -E 's/.*content="([^"]+)"/\1/'; }
+          # Where a redirect went, with no query and no token: a failure says it.
+          went() { local path=${1#"$URL"}; echo "${path%%\?*}" | sed -E 's|/people/log-in/[^/?#]+|/people/log-in/<token>|'; }
+          # EHOS's own words on the last page, such as why it did not sign the person in.
+          said() { grep -oE '(EHOS|You) [^<]{0,200}' "$work/page" | head -n 5 || true; }
+          # The redirects of a navigation within EHOS, at most 3, each path said; the last page is
+          # in $work/page.
+          follow() {
+            local to=$1 status
+            for _ in 1 2 3; do
+              [[ "$to" == "$URL/"* ]] || return 0
+              read -r status to < <(page "$to" "$2")
+              echo "  -> $status $(went "$to")"
+              [[ "$status" =~ ^30[1237]$ ]] || return 0
+            done
+          }
+
+          # `invite` prints the link only at a terminal, which `script` gives it.
+          script --quiet --return --command "ehosctl local invite $EMAIL" /dev/null > "$work/invite" 2>&1 ||
+            fail "ehosctl local invite failed at a terminal."
+          link=$(grep -oE "$URL/people/log-in/[A-Za-z0-9_-]+" "$work/invite" | head -n 1 || true)
+          test -n "$link" || fail "ehosctl local invite printed no link at a terminal."
+          printf '%s' "${link##*/}" > "$work/token"
+          read -r status _ < <(page "$link" "$work/invited")
+          test "$status" = 200 || fail "The page of the link answered $status."
+          # The link signs the person in and confirms the account, through its page's own form.
+          action=$(grep -oE '<form[^>]*id="(confirmation_form|login_form)"[^>]*>' "$work/page" |
+            grep -oE 'action="[^"]+"' | head -n 1 | sed -E 's/action="([^"]+)"/\1/' || true)
+          test -n "$action" || fail "The link's page has no form that signs the person in."
+          read -r status to < <(post "$action" "$work/invited" \
+            --data-urlencode "_csrf_token=$(csrf)" --data-urlencode "person[token]@$work/token")
+          test "$status" = 302 || fail "Signing in with the link answered $status."
+          echo "The link sent the browser to $(went "$to")."
+          follow "$to" "$work/invited"
+          grep --quiet -E 'You (confirmed your account and signed in|are signed in)' "$work/page" ||
+            { said; fail "EHOS did not say that the link signed the person in."; }
+
+          # `ehosctl login` asks for a password, which the link sets none of: the person sets one
+          # in their account, in the sudo mode the sign-in just gave.
+          read -r status _ < <(page "$URL/account/profile" "$work/invited")
+          test "$status" = 200 || fail "The account's page answered $status."
+          read -r status to < <(post "/people/update-password" "$work/invited" \
+            --data-urlencode "_csrf_token=$(csrf)" --data-urlencode "person[email]=$EMAIL" \
+            --data-urlencode "$password" \
+            --data-urlencode "person[password_confirmation]@$work/password")
+          test "$status" = 302 || fail "Setting the password answered $status."
+          follow "$to" "$work/invited"
+          grep --quiet 'You changed your password.' "$work/page" ||
+            { said; fail "EHOS did not say that it changed the password."; }
+
+          # The browser `ehosctl login` opens on Linux (Ehosctl.Browser): an xdg-open that writes
+          # the address down and returns at once.
+          printf '#!/bin/sh\nprintf "%%s\\n" "$1" > "%s/opened"\n' "$work" > "$work/bin/xdg-open"
+          chmod 700 "$work/bin/xdg-open"
+          PATH="$work/bin:$PATH" ehosctl login "$URL" --installation local > "$work/login" 2>&1 &
+          login=$!
+          for _ in $(seq 120); do
+            test -s "$work/opened" && break
+            sleep 1
+          done
+          authorize=$(cat "$work/opened" 2>/dev/null || true)
+          case "$authorize" in
+            "$URL/oauth/authorize?"*) ;;
+            *) kill "$login" || true; fail "ehosctl login opened no browser at EHOS's authorization endpoint." ;;
+          esac
+          # A browser where nobody is signed in to EHOS: its log-in page asks for the password.
+          jar="$work/signing-in"
+          read -r status to < <(page "$authorize" "$jar")
+          [[ "$status" =~ ^30[23]$ && "$to" == "$URL/people/log-in"* ]] || fail "The terminal's request answered $status, not EHOS's log-in page."
+          read -r status _ < <(page "$to" "$jar")
+          test "$status" = 200 || fail "EHOS's log-in page answered $status."
+          grep --quiet 'id="terminal-sign-in"' "$work/page" || fail "EHOS's log-in page did not say that a terminal asks to sign in."
+          read -r status to < <(post "/people/log-in" "$jar" --data-urlencode "_csrf_token=$(csrf)" \
+            --data-urlencode "person[email]=$EMAIL" --data-urlencode "$password")
+          if ! [[ "$status" =~ ^30[23]$ && "$to" == "$URL/oauth/authorize/continue"* ]]; then
+            echo "The log-in sent the browser to $(went "$to")."
+            follow "$to" "$jar"
+            said
+            fail "Logging in with the password answered $status, not EHOS's continue page."
+          fi
+          read -r status _ < <(page "$to" "$jar")
+          test "$status" = 200 || fail "EHOS's returning page answered $status."
+          again=$(grep -oiE '<meta http-equiv="refresh" content="[0-9]+; *url=[^"]+"' "$work/page" | sed -E 's/.*url=([^"]+)"/\1/I; s/&amp;/\&/g' || true)
+          test -n "$again" || fail "EHOS's returning page sends the browser nowhere."
+          case "$again" in /*) again="$URL$again" ;; esac
+          read -r status to < <(page "$again" "$jar")
+          [[ "$status" =~ ^30[23]$ && "$to" == http://127.0.0.1:*/callback* ]] || fail "The request made again answered $status, not the terminal's loopback address."
+          curl --silent --show-error --fail --max-time 60 --output /dev/null "$to" || fail "ehosctl's loopback address did not answer."
+          wait "$login" || { sed -E 's#https?://[^ ]+#<address>#g' "$work/login"; fail "ehosctl login failed."; }
+      # eh-os D-268: `local` is never the current installation, also where config.json says so.
+      - name: No command without a name reaches local
+        shell: bash
+        run: |
+          ehosctl whoami --installation local
+          config=~/.config/ehosctl/config.json
+          jq '.current = "local"' "$config" > "$RUNNER_TEMP/config.json"
+          cp "$RUNNER_TEMP/config.json" "$config"
+          if ehosctl whoami > "$RUNNER_TEMP/whoami" 2>&1; then
+            cat "$RUNNER_TEMP/whoami"; echo "::error::whoami with no name reached local."; exit 1
+          fi
+          cat "$RUNNER_TEMP/whoami"
+      - &setup-twice
+        name: ehosctl local setup, twice
+        shell: bash
+        run: |
+          set -euo pipefail
+          ehosctl local setup
+          ehosctl local setup | tee "$RUNNER_TEMP/setup"
+          if grep --quiet '^✓' "$RUNNER_TEMP/setup"; then
+            echo "::error::A second local setup changed something."; exit 1
+          fi
+      # The application a person deploys: the project `ehosctl init` makes, its image built in this
+      # computer's Docker, sent with `local push`, and deployed with its bundle to an ephemeral
+      # environment made from the template `setup` made.
+      - run: git config --global user.name "ehos-tools CI" && git config --global user.email "ci@ehos-tools.invalid"
+      - name: ehosctl init shop
+        working-directory: ${{ runner.temp }}
+        env:
+          EHOSCTL_TEMPLATE_SOURCE: path:${{ github.workspace }}/packages/ehos_app
+          MISE_GITHUB_TOKEN: ${{ github.token }}
+        run: ehosctl init shop
+      - name: The image and the bundle of shop
+        working-directory: ${{ runner.temp }}/shop
+        run: |
+          docker build --tag shop:local .
+          mise exec -- mix ehos_contract.bundle --output-dir _build/ehos.bundle
+      - &deploy-shop
+        name: ehosctl local push, and a deployment of shop
+        working-directory: ${{ runner.temp }}/shop
+        shell: bash
+        run: |
+          set -euo pipefail
+          ehosctl local push shop:local --json > "$RUNNER_TEMP/pushed.json"
+          image=$(jq -r .reference "$RUNNER_TEMP/pushed.json")
+          case "$image" in
+            k3d-ehos-local-registry.localhost:5111/shop@sha256:*) ;;
+            *) echo "::error::local push printed $image, not a reference in the cluster's registry."; exit 1 ;;
+          esac
+          ehosctl apps register _build/ehos.bundle/ehos.manifest.json --installation local
+          ehosctl env create shop-try --app shop --installation local
+          ehosctl deploy shop --env shop-try --image "$image" --bundle _build/ehos.bundle --installation local
+          ehosctl apps show shop --installation local | tee -a "$GITHUB_STEP_SUMMARY"
+          # The link the step between the two clusters reads, which `down` keeps.
+          ehosctl link --installation local
+      # D-268's test upgrades from the release before, once a second release names its oldest
+      # Kubernetes. Only 0.51.0 does on 30 December 2026, so here `upgrade` runs only to the release
+      # that runs, which reads the release, the cluster's Kubernetes and Helm's revisions, and
+      # changes nothing. The unit tests hold the rest (eh-os#3045).
+      - name: ehosctl local upgrade, to the release that runs
+        env:
+          # `upgrade` reads EHOS's newest release from GitHub, whose limit without a token the
+          # runner's address may have reached.
+          MISE_GITHUB_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          echo "::warning::ehosctl local upgrade from the release before is not tested: no second release of EHOS names oldest_kubernetes yet."
+          echo "**Not tested:** \`ehosctl local upgrade\` from the release before: no second release of EHOS names \`oldest_kubernetes\` yet." >> "$GITHUB_STEP_SUMMARY"
+          ehosctl local upgrade --yes | tee "$RUNNER_TEMP/upgrade"
+          grep --quiet "runs on this computer already. ehosctl changed nothing." "$RUNNER_TEMP/upgrade"
+      - name: After a restart of Docker, the cluster waits for start
+        run: |
+          sudo systemctl restart docker
+          sleep 10
+          running=$(docker ps --quiet --filter name=k3d-ehos-local | wc -l)
+          if [ "$running" -ne 0 ]; then
+            docker ps --filter name=k3d-ehos-local
+            echo "::error::Docker started $running containers of ehos-local again."; exit 1
+          fi
+          ehosctl local status
+          ehosctl local start
+          curl --fail --silent --show-error --cacert ~/.ehos/local/ca.crt "$URL/.well-known/openid-configuration" > /dev/null
+          echo "After a restart of Docker and local start:" | tee -a "$GITHUB_STEP_SUMMARY"
+          docker ps --all --filter name=k3d-ehos-local --format '{{.Names}}' | xargs docker inspect --format '{{.Name}} {{with index .NetworkSettings.Networks "k3d-ehos-local"}}{{.IPAddress}} fixed={{with .IPAMConfig}}{{.IPv4Address}}{{end}}{{end}}' | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: ehosctl local stop stops every container of ehos-local
+        run: |
+          ehosctl local stop
+          docker ps --all --filter name=k3d-ehos-local --format 'table {{.Names}}\t{{.Status}}' | tee -a "$GITHUB_STEP_SUMMARY"
+          running=$(docker ps --quiet --filter name=k3d-ehos-local | wc -l)
+          if [ "$running" -ne 0 ]; then
+            echo "::error::$running containers of ehos-local still run after stop."; exit 1
+          fi
+      # k3d fixes the node's address, so another container on the network that holds it keeps the
+      # node from starting: start refuses before it starts anything, and names that container.
+      - name: start names a container that holds the node's address, and starts nothing
+        shell: bash
+        run: |
+          node=k3d-ehos-local-server-0
+          network=k3d-ehos-local
+          address=$(docker inspect "$node" --format "{{(index .NetworkSettings.Networks \"$network\").IPAMConfig.IPv4Address}}")
+          test -n "$address"
+          # registry:2, which the cluster's registry already pulled, holds a `sleep`.
+          docker run --detach --name ehos-local-squatter --network "$network" --ip "$address" --entrypoint sleep registry:2 3600
+          if ehosctl local start > "$RUNNER_TEMP/taken" 2>&1; then
+            cat "$RUNNER_TEMP/taken"; echo "::error::start ran while another container held the node's address."; exit 1
+          fi
+          cat "$RUNNER_TEMP/taken"
+          grep --quiet "The container ehos-local-squatter holds $address" "$RUNNER_TEMP/taken"
+          grep --quiet "docker network disconnect $network ehos-local-squatter" "$RUNNER_TEMP/taken"
+          running=$(docker ps --quiet --filter name=k3d-ehos-local | wc -l)
+          if [ "$running" -ne 0 ]; then
+            docker ps --filter name=k3d-ehos-local
+            echo "::error::start refused, but started $running containers of ehos-local."; exit 1
+          fi
+          docker network disconnect "$network" ehos-local-squatter
+          docker rm --force ehos-local-squatter
+          ehosctl local start
+          curl --fail --silent --show-error --cacert ~/.ehos/local/ca.crt "$URL/.well-known/openid-configuration" > /dev/null
+          ehosctl local stop
+      # The registry and the load balancer have no fixed address. Started while the node is
+      # stopped, registry first, Docker may give one of them the node's: start must come back all
+      # the same, with no refusal that names a container of ehos-local's own.
+      - name: The cluster's own containers started before the node leave it its address
+        shell: bash
+        run: |
+          docker start k3d-ehos-local-registry.localhost
+          docker start k3d-ehos-local-serverlb || true
+          sleep 5
+          echo "The registry and the load balancer started before the node:" | tee -a "$GITHUB_STEP_SUMMARY"
+          docker ps --all --filter name=k3d-ehos-local --format '{{.Names}}' | xargs docker inspect --format '{{.Name}} {{.State.Status}} {{with index .NetworkSettings.Networks "k3d-ehos-local"}}{{.IPAddress}} fixed={{with .IPAMConfig}}{{.IPv4Address}}{{end}}{{end}}' | tee -a "$GITHUB_STEP_SUMMARY"
+          address=$(docker inspect k3d-ehos-local-server-0 --format '{{(index .NetworkSettings.Networks "k3d-ehos-local").IPAMConfig.IPv4Address}}')
+          holder=$(docker network inspect k3d-ehos-local --format '{{range .Containers}}{{.Name}} {{.IPv4Address}}{{"\n"}}{{end}}' | awk -v a="$address" '{ split($2, ip, "/"); if (ip[1] == a) print $1 }')
+          echo "The node's address $address is held by: ${holder:-nobody}" | tee -a "$GITHUB_STEP_SUMMARY"
+          case "$holder" in
+            k3d-ehos-local-serverlb|k3d-ehos-local-registry.localhost) ;;
+            *) echo "::error::No container of the cluster's own took the node's address: the step proves nothing."; exit 1 ;;
+          esac
+          ehosctl local start 2>&1 | tee "$RUNNER_TEMP/own"
+          grep --quiet "$holder holds $address, the node's address: stopping it" "$RUNNER_TEMP/own"
+          curl --fail --silent --show-error --cacert ~/.ehos/local/ca.crt "$URL/.well-known/openid-configuration" > /dev/null
+          echo "After local start:" | tee -a "$GITHUB_STEP_SUMMARY"
+          after=$(docker inspect k3d-ehos-local-server-0 --format '{{(index .NetworkSettings.Networks "k3d-ehos-local").IPAddress}}')
+          test "$after" = "$address"
+          for own in k3d-ehos-local-serverlb k3d-ehos-local-registry.localhost; do
+            test "$(docker inspect --format '{{.State.Running}}' "$own")" = true
+          done
+          docker ps --all --filter name=k3d-ehos-local --format '{{.Names}}' | xargs docker inspect --format '{{.Name}} {{.State.Status}} {{with index .NetworkSettings.Networks "k3d-ehos-local"}}{{.IPAddress}} fixed={{with .IPAMConfig}}{{.IPv4Address}}{{end}}{{end}}' | tee -a "$GITHUB_STEP_SUMMARY"
+          ehosctl local stop
+      - &down
+        name: ehosctl local down
+        shell: bash
+        run: |
+          set -euo pipefail
+          ehosctl local down --yes | tee "$RUNNER_TEMP/down"
+          if docker ps --all --quiet --filter name=k3d-ehos-local | grep --quiet .; then
+            echo "::error::Containers of ehos-local are left after down."; exit 1
+          fi
+          if [ -e ~/.ehos/local ]; then
+            ls -la ~/.ehos/local; echo "::error::~/.ehos/local is left after down."; exit 1
+          fi
+          sha256sum --check "$RUNNER_TEMP/kubeconfig.sha256"
+      # eh-os D-268: `down` keeps local's address and the projects' links, so that a linked
+      # project's next command does not go to the current installation. Here the current one is
+      # office, a listener that counts each connection, and shop is linked to local, which is gone.
+      - name: Between two clusters, a project linked to local reaches neither
+        working-directory: ${{ runner.temp }}/shop
+        shell: bash
+        run: |
+          set -euo pipefail
+          hits="$RUNNER_TEMP/office-hits"
+          : > "$hits"
+          python3 -c 'import socket, sys
+          s = socket.socket()
+          s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+          s.bind(("127.0.0.1", 18443))
+          s.listen()
+          while True:
+              c, _ = s.accept()
+              open(sys.argv[1], "a").write("a connection\n")
+              c.close()' "$hits" &
+          office=$!
+          trap 'kill "$office" || true' EXIT
+          for _ in $(seq 50); do
+            (exec 3<>/dev/tcp/127.0.0.1/18443) 2>/dev/null || true
+            sleep 0.1
+            test -s "$hits" && break
+          done
+          test -s "$hits" || { echo "::error::The listener for office did not answer."; exit 1; }
+          sleep 0.5
+          before=$(wc -l < "$hits")
+          ehosctl link --show | tee "$RUNNER_TEMP/link"
+          grep --quiet 'local, linked' "$RUNNER_TEMP/link" ||
+            { echo "::error::down did not keep the link of shop to local."; exit 1; }
+          config=~/.config/ehosctl/config.json
+          jq '.installations.office = {"url": "https://127.0.0.1:18443"} | .current = "office"' "$config" > "$RUNNER_TEMP/config.json"
+          cp "$RUNNER_TEMP/config.json" "$config"
+          if ehosctl apps show shop > "$RUNNER_TEMP/between" 2>&1; then
+            cat "$RUNNER_TEMP/between"; echo "::error::A command in shop ran with local gone."; exit 1
+          fi
+          cat "$RUNNER_TEMP/between"
+          # office has no sign-in, so a command that chose it would refuse before it connects:
+          # its name in the refusal shows that too.
+          if grep --quiet -E 'office|18443' "$RUNNER_TEMP/between"; then
+            echo "::error::A command in a project linked to local chose the current installation."; exit 1
+          fi
+          kill -0 "$office" || { echo "::error::The listener for office stopped: the step proves nothing."; exit 1; }
+          sleep 0.5
+          if [ "$(wc -l < "$hits")" -ne "$before" ]; then
+            echo "::error::A command in a project linked to local reached the current installation."; exit 1
+          fi
+      # eh-os D-268: `up` killed once the cluster is made, and during EHOS's Helm, with nobody
+      # invited. Each point is a line of ehos_platform's progress that `up` prints on stderr as it
+      # goes. The run waits for any Helm left to end, at most 15 minutes, which this chart needs,
+      # and for the Lease of the killed run, which ends 120 seconds after its last renewal. Helm may
+      # outlive the kill and deploy EHOS: the last `up` then finds EHOS running, and keeps local and
+      # its CA for `login`. Or it dies with `up` (run 52831025210), and its revision stays pending:
+      # no Helm can then be told to have stopped, so the next `up` refuses until Helm's longest run
+      # has passed, and names the time. The run waits until then, and the last `up` ends the
+      # change, and restarts any Deployment that waited past its deadline for what
+      # the killed Helm had not applied (#1981), before it installs.
+      - name: A second cluster, with ehosctl local up killed twice
+        timeout-minutes: 80
+        env:
+          MISE_GITHUB_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          node=k3d-ehos-local-server-0
+          releases() {
+            docker exec "$node" kubectl get secret --namespace ehos-system -l owner=helm,name=ehos \
+              -o jsonpath='{.items[*].metadata.labels.status}' 2>/dev/null || true
+          }
+          said() { grep --quiet -- "$1" "$out"; }
+          made() { said 'Installing CloudNativePG'; }
+          helming() { said 'Installing EHOS and waiting until it is ready' && releases | grep --quiet pending-install; }
+          for point in made helming; do
+            out="$RUNNER_TEMP/up-$point"
+            setsid ehosctl local up --yes --email "$EMAIL" > "$out" 2>&1 &
+            up=$!
+            reached=false
+            deadline=$((SECONDS + 1200))
+            while (( SECONDS < deadline )); do
+              if "$point"; then reached=true; break; fi
+              kill -0 "$up" 2>/dev/null || break
+              sleep 0.2
+            done
+            if [ "$reached" != true ] || ! kill -0 "$up" 2>/dev/null; then
+              cat "$out"; echo "::error::local up ended, or ran 20 minutes, before the point $point."; exit 1
+            fi
+            kill -KILL -- "-$up"
+            wait "$up" || true
+            killed=$SECONDS
+            deadline=$((SECONDS + 900))
+            while pgrep -x helm > /dev/null; do
+              (( SECONDS < deadline )) || { echo "::error::Helm still ran 15 minutes after local up was killed."; exit 1; }
+              sleep 2
+            done
+            (( SECONDS - killed >= 125 )) || sleep $((125 - (SECONDS - killed)))
+            echo "Killed local up at the point $point. Helm's revisions of EHOS once its Helm ended: $(releases)" | tee -a "$GITHUB_STEP_SUMMARY"
+          done
+          pending=false
+          case " $(releases) " in
+            *" deployed "*) echo "Helm outlived the kill and deployed EHOS." | tee -a "$GITHUB_STEP_SUMMARY" ;;
+            *" pending-install "*)
+              pending=true
+              before=$(releases)
+              if ehosctl local up --yes --email "$EMAIL" > "$RUNNER_TEMP/up-early" 2>&1; then
+                cat "$RUNNER_TEMP/up-early"; echo "::error::local up went on while the killed Helm's revision was pending."; exit 1
+              fi
+              cat "$RUNNER_TEMP/up-early"
+              until=$(grep -oE 'may still run until [0-9]{2}:[0-9]{2} UTC on [0-9]+ [A-Za-z]+ [0-9]{4}' "$RUNNER_TEMP/up-early" |
+                sed -E 's/may still run until ([0-9:]+) UTC on (.*)/\2 \1 UTC/' || true)
+              test -n "$until" || { echo "::error::local up did not say until when the killed Helm may run."; exit 1; }
+              end=$(date -d "$until" +%s)
+              ahead=$(( end - $(date +%s) ))
+              (( ahead > 0 && ahead <= 2100 )) || { echo "::error::local up names $until, not within the next 35 minutes."; exit 1; }
+              [ "$(releases)" = "$before" ] || { echo "::error::The refused local up changed Helm's revisions: $before, now $(releases)"; exit 1; }
+              echo "Helm died with local up; a later local up refuses while its revision is pending, until $until." | tee -a "$GITHUB_STEP_SUMMARY"
+              sleep $(( end - $(date +%s) + 5 ))
+              ;;
+            *) echo "::error::After the kill during Helm, Helm's revisions of EHOS are: $(releases)"; exit 1 ;;
+          esac
+          ehosctl local up --yes --email "$EMAIL" 2>&1 | tee "$RUNNER_TEMP/up-last"
+          if [ "$pending" = true ]; then
+            # A rollback where Helm had applied a Deployment, else an uninstall.
+            ended=$(grep -m 1 -E '^==> (Ending|Removing) revision [0-9]+ of Helm, which stopped' "$RUNNER_TEMP/up-last" ||
+              { echo "::error::The last local up did not end the killed Helm's revision." >&2; exit 1; })
+            # Helm applies the Certificates after the Deployments: a kill between the two leaves
+            # Deployments that wait past their deadline, and a later kill none.
+            restarted=$(grep -m 1 -E '^==> Restarting what passed its progress deadline' "$RUNNER_TEMP/up-last" || echo "no Deployment was past its deadline")
+            echo "The last local up: $ended; $restarted." | tee -a "$GITHUB_STEP_SUMMARY"
+          fi
+          curl --fail --silent --show-error --cacert ~/.ehos/local/ca.crt "$URL/.well-known/openid-configuration" > /dev/null
+          jq -e '.installations.local.ca | type == "string"' ~/.config/ehosctl/config.json > /dev/null ||
+            { echo "::error::The last local up did not keep the CA of local for login."; exit 1; }
+          echo "After the last local up, Helm's revisions of EHOS: $(releases)" | tee -a "$GITHUB_STEP_SUMMARY"
+      - *sign-in
+      - *setup-twice
+      - *deploy-shop
+      # eh-os D-268: the data tunnel of the second cluster, with the CAs its sign-in kept. psql
+      # runs at the terminal `script` gives it, of no size, so its pager is cat.
+      - name: ehosctl db connect on the second cluster
+        timeout-minutes: 5
+        env:
+          PSQL_PAGER: cat
+        working-directory: ${{ runner.temp }}/shop
+        shell: bash
+        run: |
+          set -euo pipefail
+          psql --version
+          printf 'select 41 + 1 as answer;\n\\q\n' > "$RUNNER_TEMP/psql-in"
+          script --quiet --return --command "ehosctl db connect shop --env shop-try --installation local" /dev/null \
+            < "$RUNNER_TEMP/psql-in" | tee "$RUNNER_TEMP/connect"
+          tr -d '\r' < "$RUNNER_TEMP/connect" | grep --quiet -E '^ *42 *$' ||
+            { echo "::error::psql through ehosctl db connect did not answer 42."; exit 1; }
+      - *down
+      - name: What ran when a step failed
+        if: failure()
+        run: |
+          docker ps --all --filter name=k3d-ehos-local
+          docker inspect k3d-ehos-local-server-0 --format '{{json .State}}' || true
+          docker logs --tail 60 k3d-ehos-local-server-0 2>&1 || true
+          docker logs k3d-ehos-local-server-0 2>&1 | grep -E '^(F|E)[0-9]{4} |level=(fatal|error)' | tail -30 || true
+          docker exec k3d-ehos-local-server-0 kubectl get pods --all-namespaces || true
+          docker exec k3d-ehos-local-server-0 kubectl get deployments --all-namespaces || true
+          docker exec k3d-ehos-local-server-0 kubectl --namespace kube-system get configmap coredns --output yaml || true
+          docker exec k3d-ehos-local-server-0 ls -la /var/lib/rancher/k3s/server/manifests || true
+          docker exec k3d-ehos-local-server-0 grep -n -A4 NodeHosts /var/lib/rancher/k3s/server/manifests/coredns.yaml || true
+          docker logs k3d-ehos-local-server-0 2>&1 | grep -i -E 'coredns|nodehosts' | tail -40 || true
+      # `down` names the images it leaves; each must be one Docker holds, or its command fails.
+      - name: The images down names are Docker's
+        run: |
+          images=$(grep -oE 'docker image rm .*' "$RUNNER_TEMP/down" | sed 's/^docker image rm //')
+          test -n "$images"
+          docker image ls --format '{{.Repository}}:{{.Tag}}' | tee -a "$GITHUB_STEP_SUMMARY"
+          for image in $images; do docker image inspect "$image" > /dev/null; done
 
   # eh-os D-205, "Between releases": every pin a pull request adds or moves into eh-os, ehos-tools
   # or ehos_contract names a commit of the producer's `main` (`mix ehos_release.pins`). This
@@ -551,7 +1195,7 @@ jobs:
   ci-passed:
     name: CI passed
     if: always()
-    needs: [changes, check, test-ehos-app, build, e2e, pins]
+    needs: [changes, check, test-ehos-app, build, e2e, e2e-local, pins]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions: {}
@@ -562,6 +1206,7 @@ jobs:
           REQUIRED: >-
             ${{ needs.changes.result }} ${{ needs.check.result }} ${{ needs.test-ehos-app.result }}
             ${{ needs.build.result }} ${{ inputs.component == 'ehosctl' && needs.e2e.result || 'success' }}
+            ${{ inputs.component == 'ehosctl' && needs.e2e-local.result || 'success' }}
         run: |
           echo "Results: $RESULTS"
           for result in $RESULTS; do

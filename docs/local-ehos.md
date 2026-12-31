@@ -28,8 +28,7 @@ It has a dash for each underscore in the name of the project: the project `field
 
 ## Prerequisites
 
-- A checkout of [eh-os](https://github.com/EmpoweredHouse/eh-os), which is a private repository:
-  your GitHub account must be able to read it.
+- A checkout of [eh-os](https://github.com/EmpoweredHouse/eh-os), which is a public repository.
 - The tools that the
   [DEVELOPMENT.md of eh-os](https://github.com/EmpoweredHouse/eh-os/blob/main/docs/DEVELOPMENT.md),
   "Once per machine", names: Docker, and the tools that asdf installs, k3d among them. Run
@@ -66,8 +65,8 @@ it acts only on the local cluster.
 3. Open the link within 15 minutes. It signs you in one time. The browser warns about the
    certificate: add an exception for this site only.
 
-4. Right after you open the link, set a password on **Account settings**,
-   `https://ehos.localhost/people/settings`. `ehosctl login` asks for it, and the cluster sends no
+4. Right after you open the link, set a password on the **Profile** page of your account,
+   `https://ehos.localhost/account/profile`. `ehosctl login` asks for it, and the cluster sends no
    mail to reset it.
 
 The administrator holds each capability of EHOS. The local EHOS thus refuses you nothing that a
@@ -84,8 +83,8 @@ Do these steps one time for each cluster.
    EHOSCTL_CA_FILE=<eh-os>/_build/k3d/ca.crt ehosctl login https://ehos.localhost --installation local
    ```
 
-   This sign-in makes `local` the current installation of `ehosctl`, also for your other projects.
-   To go back to another installation, run `ehosctl installations use <name>`.
+   This sign-in does not change the current installation of `ehosctl`: `local` is never the
+   current one.
 
    Each command below has `--installation local`, so it goes to the local EHOS whatever the current
    installation is. The option also wins over the variable `EHOSCTL_INSTALLATION`.
@@ -138,10 +137,11 @@ same commit, and EHOS cannot check that they do. Do not change the code between 
    The environment expires after 1 day, and EHOS removes it with its data.
 
 5. If `needs.secrets` in `ehos.yaml` names secrets, set each one. A new application names none.
-   `read -rs` waits for the value without showing it, and keeps it out of the history of your shell.
+   Paste the command. If `Value:` does not show, press Enter. When it shows, paste the value, then
+   press Enter. The terminal does not show the value, and the shell does not keep it in its history.
 
    ```sh
-   IFS= read -rs v && printf %s "$v" | ehosctl secrets set <secret> --app <app> --env <app>-try --installation local
+   (unset v; set +ax; printf 'Value: ' && IFS= read -rs v && echo && printf %s "$v" | ehosctl secrets set <secret> --app <app> --env <app>-try --installation local)
    ```
 
    If a secret has no value, EHOS refuses the deployment with `secret_unresolved`.
@@ -198,15 +198,37 @@ This way needs more than the first one:
   token can read each package that you can see, and EHOS copies it into each environment of the
   cluster.
 
-1. In the checkout of eh-os, give the cluster the token, then deploy EHOS again. Do this one time
-   for each cluster. `read -rs` waits for the token without showing it, and keeps it out of the
-   history of your shell. `kubectl` reads the token from its standard input. So other users of the
-   computer do not see it in the list of processes, and no program gets it in its environment.
+1. In the checkout of eh-os, give the cluster the token. Do this one time for each cluster.
+
+   - Replace `<your GitHub user>` in the command below.
+   - Paste the command. If `GitHub token:` does not show, press Enter.
+   - When `GitHub token:` shows, paste the token, then press Enter. The terminal does not show the
+     token.
 
    ```sh
-   (unset v; set +ax; IFS= read -rs v &&
-     printf '{"auths":{"ghcr.io":{"username":"%s","password":"%s"}}}' '<your GitHub user>' "$v" |
+   (unset v; set +ax; printf 'GitHub token: ' && IFS= read -rs v && echo && [ -n "$v" ] &&
+     printf '%s:%s' '<your GitHub user>' "$v" | base64 | tr -d '\n' |
+     sed 's/.*/{"auths":{"ghcr.io":{"auth":"&"}}}/' |
      kubectl --context k3d-ehos -n ehos-system create secret docker-registry ehos-pull-credential --from-file=.dockerconfigjson=/dev/stdin)
+   ```
+
+   `kubectl` then prints `secret/ehos-pull-credential created`. If `kubectl` prints nothing, the
+   token was empty and the cluster got no credential: run the command again.
+
+   If `kubectl` prints `AlreadyExists`, the cluster has a credential already. To replace it, delete
+   it, then run the command above again:
+
+   ```sh
+   kubectl --context k3d-ehos -n ehos-system delete secret ehos-pull-credential
+   ```
+
+   The shell does not keep the token in its history. `kubectl` reads the token from its standard
+   input. So other users of the computer do not see it in the list of processes, and no program
+   gets it in its environment.
+
+   Then deploy EHOS again:
+
+   ```sh
    mix ehos.cluster deploy
    ```
 

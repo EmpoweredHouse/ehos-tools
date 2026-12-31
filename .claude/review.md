@@ -79,6 +79,14 @@ of one provider this machine can reach, as #1475 did on Oracle Cloud:
 A GitHub issue labelled `follow-up`, naming the pull request that found it. The
 `ehos-dev:triage-follow-ups` skill works through the open ones.
 
+A skipped finding that may be a security one is never an issue, and the pull request does not name
+it. Show it to the user and, on their go, send it through the private vulnerability report of the
+repository it is about, ehos-tools, eh-os or ehos_contract:
+`https://github.com/EmpoweredHouse/<repository>/security/advisories/new`. In doubt whether it is
+one, ask the user (`CONTRIBUTING.md`, "From an issue to `main`"). The same holds for a finding that
+is not skipped, when the defect is on `main` or in a release (the procedure, "A finding that may be
+a security defect").
+
 ## The pull request
 
 The `ehos-dev:pull-request` skill writes the description and opens the pull request. This section
@@ -276,6 +284,11 @@ Paths: `packages/ehos_platform/`, and `packages/ehosctl/lib/ehosctl/server*.ex`.
   (`v=$(…) || exit`), which otherwise reads as an empty value. And since sh has no pipefail, it
   captures what a command printed, with its own status, before any pipeline reads it (#1157,
   eh-os#1836).
+- A step of `EhosPlatform.Install.server/1` that changes the cluster runs after every check that
+  can still refuse, the chart's pull and GHCR's answers included: a refusal after it leaves the
+  cluster changed, and an uninstall leaves it with no release (eh-os#3003). A step for one
+  installation alone, such as `local`, says what that installation needs, never a server's
+  remedy such as GHCR_TOKEN or a tunnel.
 - A new step of `EhosPlatform.Install.server/1` that changes the cluster asks `held(opts, …)`
   first, and is added to the list under `:held` in its `@doc`, in T-58 and in the test that asks `:held`
   before each step in order. Without it, a run that lost the installation's Lease changes the

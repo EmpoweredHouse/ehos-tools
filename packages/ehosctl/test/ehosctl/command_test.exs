@@ -48,6 +48,7 @@ defmodule Ehosctl.CommandTest do
     domains: :governed,
     verify: :governed,
     doctor: :platform,
+    local: :platform,
     server: :platform,
     install: :platform,
     upgrade: :platform,
@@ -62,6 +63,15 @@ defmodule Ehosctl.CommandTest do
     [:resources, :"mark-gone"] => :platform,
     [:resources, :"remove-database"] => :platform,
     [:resources, :"prepare-sql"] => :local,
+    [:local, :up] => :platform,
+    [:local, :invite] => :platform,
+    [:local, :setup] => :governed,
+    [:local, :push] => :platform,
+    [:local, :upgrade] => :platform,
+    [:local, :status] => :platform,
+    [:local, :stop] => :platform,
+    [:local, :start] => :platform,
+    [:local, :down] => :platform,
     [:server, :admin] => :platform,
     [:server, :admin, :key] => :local,
     [:server, :allow] => :platform,
@@ -120,6 +130,7 @@ defmodule Ehosctl.CommandTest do
     versions: :installation,
     changelog: :installation,
     doctor: :installation,
+    local: :installation,
     server: :installation,
     install: :installation,
     upgrade: :installation
@@ -131,7 +142,7 @@ defmodule Ehosctl.CommandTest do
 
   # A governed command acts only with what EHOS issued. These tools act with accounts EHOS
   # does not issue, so a governed command that calls one is a way around EHOS (eh-os D-87).
-  @platform_tools ~w(kubectl helm tofu ssh)
+  @platform_tools ~w(kubectl helm tofu ssh docker k3d)
 
   test "lists every command with its plane" do
     assert Map.new(Ehosctl.CLI.commands(), &{&1.name(), &1.plane()}) == @planes
@@ -200,7 +211,9 @@ defmodule Ehosctl.CommandTest do
 
   test "no command outside the governed plane reaches the token store" do
     reaching =
-      for command <- Ehosctl.CLI.every_command(), command.plane() != :governed do
+      for command <- Ehosctl.CLI.every_command(),
+          command.plane() != :governed,
+          not lists_only?(command) do
         source = Path.relative_to_cwd(to_string(command.module_info(:compile)[:source]))
 
         # Every file the command's file refers to, directly or through others; xref's own
@@ -209,6 +222,31 @@ defmodule Ehosctl.CommandTest do
         assert reached =~ source
 
         {command, Enum.filter(@sign_in_files, &(reached =~ &1))}
+      end
+
+    assert Enum.reject(reaching, &match?({_command, []}, &1)) == []
+  end
+
+  # eh-os D-268: a governed command acts through EHOS's API alone, so none reaches the code that
+  # makes, starts or pushes to the cluster on this computer: `local setup` and `deploy` call neither
+  # `EhosPlatform.K3d` nor a file of ehosctl's that does.
+  test "no governed command reaches the module of the cluster" do
+    cluster_files =
+      for path <- Path.wildcard("lib/**/*.ex"),
+          File.read!(path) =~ ~r/EhosPlatform\.K3d\b/,
+          do: path
+
+    assert cluster_files != []
+
+    reaching =
+      for command <- Ehosctl.CLI.every_command(),
+          command.plane() == :governed,
+          not lists_only?(command) do
+        source = Path.relative_to_cwd(to_string(command.module_info(:compile)[:source]))
+        reached = capture_io(fn -> Mix.Task.rerun("xref", ["graph", "--source", source]) end)
+        assert reached =~ source
+
+        {command, Enum.filter(cluster_files, &(reached =~ &1))}
       end
 
     assert Enum.reject(reaching, &match?({_command, []}, &1)) == []
@@ -262,5 +300,15 @@ defmodule Ehosctl.CommandTest do
       at = path ++ [mounted.name()]
       [{at, mounted.plane()} | mounted_planes(at, mounted)]
     end)
+  end
+
+  # eh-os D-268: a group that holds commands of two planes, as `ehosctl local` does, is a file that
+  # lists them and runs none: its test looks at each command it lists, not at that file.
+  defp lists_only?(command) do
+    Code.ensure_loaded!(command)
+
+    function_exported?(command, :mounted, 0) and command.mounted() != [] and
+      Keyword.get(command.spec(), :subcommands, []) == [] and
+      not (function_exported?(command, :runs_bare?, 0) and command.runs_bare?())
   end
 end

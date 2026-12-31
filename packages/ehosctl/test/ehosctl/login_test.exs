@@ -25,17 +25,17 @@ defmodule Ehosctl.LoginTest do
     assert Config.read(opts[:config_dir]) ==
              {:ok,
               %Config{
-                current: "local",
-                installations: %{"local" => installation(provider)}
+                current: "localhost",
+                installations: %{"localhost" => installation(provider)}
               }}
 
     # The refresh token is in the keychain, the one EHOS has live, and nowhere in a file.
     [refresh_token] = MapSet.to_list(FakeProvider.refresh_tokens(provider))
-    assert FakeKeychain.items(opts[:state_dir]) == [{"local", provider.issuer, refresh_token}]
-    refute File.exists?(Path.join(opts[:state_dir], "local.token"))
+    assert FakeKeychain.items(opts[:state_dir]) == [{"localhost", provider.issuer, refresh_token}]
+    refute File.exists?(Path.join(opts[:state_dir], "localhost.token"))
 
     # EHOS's API's credential, kept for its ten minutes, is new to each sign-in.
-    {:ok, session} = TokenStore.read(opts[:state_dir], "local")
+    {:ok, session} = TokenStore.read(opts[:state_dir], "localhost")
     %{token: "credential-" <> _ = credential} = session.credentials[provider.issuer]
 
     assert session == kept_session(provider, :keychain, credential)
@@ -109,7 +109,7 @@ defmodule Ehosctl.LoginTest do
 
     assert {code, stdout} ==
              {0,
-              "✓ Signed in to local as grace@example.com.\n" <>
+              "✓ Signed in to localhost as grace@example.com.\n" <>
                 values([
                   {"Address", provider.issuer},
                   {"Until", "31 October 2026, 12:03 UTC"},
@@ -153,17 +153,19 @@ defmodule Ehosctl.LoginTest do
     :ok =
       Config.write(
         %Config{
-          current: "local",
-          installations: %{"local" => %{"url" => provider.issuer, "ca" => "not a certificate"}}
+          current: "localhost",
+          installations: %{
+            "localhost" => %{"url" => provider.issuer, "ca" => "not a certificate"}
+          }
         },
         opts[:config_dir]
       )
 
     assert ehosctl(["login"], opts) ==
              {1, "",
-              "ehosctl: The CA that ehosctl keeps for local holds no certificate that ehosctl " <>
+              "ehosctl: The CA that ehosctl keeps for localhost holds no certificate that ehosctl " <>
                 "can read. Set EHOSCTL_CA_FILE to the CA of the installation, and sign in to " <>
-                "local again.\n"}
+                "localhost again.\n"}
 
     assert kept(opts) == "not a certificate"
 
@@ -185,7 +187,7 @@ defmodule Ehosctl.LoginTest do
     stub_browser(fn url ->
       :ok =
         Config.write(
-          %Config{installations: %{"local" => %{"url" => provider.issuer, "ca" => "pem"}}},
+          %Config{installations: %{"localhost" => %{"url" => provider.issuer, "ca" => "pem"}}},
           opts[:config_dir]
         )
 
@@ -203,12 +205,12 @@ defmodule Ehosctl.LoginTest do
     :ok =
       Config.write(
         %Config{
-          installations: %{"local" => %{"url" => "https://ehos.example.com", "ca" => "pem"}}
+          installations: %{"localhost" => %{"url" => "https://ehos.example.com", "ca" => "pem"}}
         },
         opts[:config_dir]
       )
 
-    login!(provider, opts, ["--installation", "local"])
+    login!(provider, opts, ["--installation", "localhost"])
     assert kept(opts) == nil
   end
 
@@ -253,13 +255,13 @@ defmodule Ehosctl.LoginTest do
       assert login!(provider, opts) ==
                signed_in(
                  provider,
-                 "local",
+                 "localhost",
                  "the system keychain",
                  "office"
                )
 
       assert {:ok, %Config{installations: installations}} = Config.read(opts[:config_dir])
-      assert Map.keys(installations) == ["local"]
+      assert Map.keys(installations) == ["localhost"]
     end
 
     test "is not kept under its own name when another installation here has it",
@@ -273,17 +275,17 @@ defmodule Ehosctl.LoginTest do
       assert login!(provider, opts) ==
                signed_in(
                  provider,
-                 "local",
+                 "localhost",
                  "the system keychain",
                  "office"
                )
 
-      assert {:ok, %Config{current: "local", installations: installations}} =
+      assert {:ok, %Config{current: "localhost", installations: installations}} =
                Config.read(opts[:config_dir])
 
       assert installations == %{
                "office" => %{"url" => "https://ehos.example.com"},
-               "local" => installation(provider)
+               "localhost" => installation(provider)
              }
     end
 
@@ -291,7 +293,7 @@ defmodule Ehosctl.LoginTest do
          %{provider: provider, opts: opts} do
       :ok =
         Config.write(
-          %Config{installations: %{"local" => %{"url" => "https://ehos.example.com"}}},
+          %Config{installations: %{"localhost" => %{"url" => "https://ehos.example.com"}}},
           opts[:config_dir]
         )
 
@@ -334,7 +336,7 @@ defmodule Ehosctl.LoginTest do
 
     # The first sign-in's token was replaced in the keychain.
     [token] = MapSet.to_list(FakeProvider.refresh_tokens(provider)) -- [first]
-    assert FakeKeychain.items(opts[:state_dir]) == [{"local", provider.issuer, token}]
+    assert FakeKeychain.items(opts[:state_dir]) == [{"localhost", provider.issuer, token}]
   end
 
   test "without a URL, in a linked project, signs in to its link and keeps the current one", %{
@@ -345,14 +347,14 @@ defmodule Ehosctl.LoginTest do
     {:ok, config} = Config.read(opts[:config_dir])
     config = Config.put(config, "acme", "https://ehos.acme.example")
     {:ok, config} = Config.make_current(config, "acme")
-    {:ok, config} = Config.link(config, "github.com/acme/shop", "local")
+    {:ok, config} = Config.link(config, "github.com/acme/shop", "localhost")
     :ok = Config.write(config, opts[:config_dir])
     stub(Ehosctl.HereMock, :here, fn -> %{project: "github.com/acme/shop", application: nil} end)
 
     assert {0, stdout, _stderr} = ehosctl(["login"], opts)
     assert stdout == signed_in(provider)
 
-    assert {:ok, %Config{current: "acme", links: %{"github.com/acme/shop" => "local"}}} =
+    assert {:ok, %Config{current: "acme", links: %{"github.com/acme/shop" => "localhost"}}} =
              Config.read(opts[:config_dir])
   end
 
@@ -389,7 +391,7 @@ defmodule Ehosctl.LoginTest do
     {code, "", stderr} = ehosctl(["login", provider.issuer], opts)
     File.chmod!(dir, 0o700)
 
-    file = Path.join(opts[:state_dir], "local.token")
+    file = Path.join(opts[:state_dir], "localhost.token")
     assert code == 1
     assert File.exists?(file)
 
@@ -408,8 +410,8 @@ defmodule Ehosctl.LoginTest do
     stub_env(%{"EHOSCTL_TOKEN_STORE" => "file"})
     {code, stdout, stderr} = ehosctl(["login", provider.issuer], opts)
 
-    file = Path.join(opts[:state_dir], "local.token")
-    assert {code, stdout} == {0, signed_in(provider, "local", file)}
+    file = Path.join(opts[:state_dir], "localhost.token")
+    assert {code, stdout} == {0, signed_in(provider, "localhost", file)}
 
     assert stderr =~
              opening(
@@ -441,18 +443,18 @@ defmodule Ehosctl.LoginTest do
     {code, stdout, stderr} = ehosctl(["login", provider.issuer], opts)
 
     assert {code, stdout} ==
-             {0, signed_in(provider, "local", Path.join(opts[:state_dir], "local.token"))}
+             {0, signed_in(provider, "localhost", Path.join(opts[:state_dir], "localhost.token"))}
 
     assert stderr =~
              opening(
                provider,
                "! ehosctl found no system keychain, so it keeps your sign-in in a file.\n" <>
-                 "  The file is #{opts[:state_dir]}/local.token. Only you can read it.\n  " <>
+                 "  The file is #{opts[:state_dir]}/localhost.token. Only you can read it.\n  " <>
                  @in_a_file
              )
 
     assert MapSet.to_list(FakeProvider.refresh_tokens(provider)) ==
-             [File.read!(Path.join(opts[:state_dir], "local.token"))]
+             [File.read!(Path.join(opts[:state_dir], "localhost.token"))]
   end
 
   test "keeps the token in a file when the keychain does not take it", %{
@@ -463,17 +465,17 @@ defmodule Ehosctl.LoginTest do
     {code, stdout, stderr} = ehosctl(["login", provider.issuer], opts)
 
     assert {code, stdout} ==
-             {0, signed_in(provider, "local", Path.join(opts[:state_dir], "local.token"))}
+             {0, signed_in(provider, "localhost", Path.join(opts[:state_dir], "localhost.token"))}
 
     assert stderr =~
              opening(
                provider,
                "! ehosctl could not keep your sign-in in the system keychain, so it keeps it in " <>
                  "a file.\n  Why: the keychain is locked. The file is " <>
-                 "#{opts[:state_dir]}/local.token. Only you can read it.\n  " <> @in_a_file
+                 "#{opts[:state_dir]}/localhost.token. Only you can read it.\n  " <> @in_a_file
              )
 
-    {:ok, session} = TokenStore.read(opts[:state_dir], "local")
+    {:ok, session} = TokenStore.read(opts[:state_dir], "localhost")
     %{token: "credential-" <> _ = credential} = session.credentials[provider.issuer]
     assert session == kept_session(provider, :file, credential)
   end
@@ -481,7 +483,7 @@ defmodule Ehosctl.LoginTest do
   test "a sign-in moved to a file forgets its keychain item", %{provider: provider, opts: opts} do
     login!(provider, opts)
     [token] = MapSet.to_list(FakeProvider.refresh_tokens(provider))
-    assert FakeKeychain.items(opts[:state_dir]) == [{"local", provider.issuer, token}]
+    assert FakeKeychain.items(opts[:state_dir]) == [{"localhost", provider.issuer, token}]
 
     stub_env(%{"EHOSCTL_TOKEN_STORE" => "file"})
     login!(provider, opts)
@@ -583,8 +585,8 @@ defmodule Ehosctl.LoginTest do
   } do
     login!(provider, opts)
     {:ok, config} = Config.read(opts[:config_dir])
-    :ok = config |> Config.put_ca("local", "pem") |> Config.write(opts[:config_dir])
-    {:ok, session} = TokenStore.read(opts[:state_dir], "local")
+    :ok = config |> Config.put_ca("localhost", "pem") |> Config.write(opts[:config_dir])
+    {:ok, session} = TokenStore.read(opts[:state_dir], "localhost")
 
     tokens = %{
       claims: %{"sub" => "0b9f6c1e-person", "email" => "grace@example.com", "auth_time" => 1},
@@ -595,7 +597,7 @@ defmodule Ehosctl.LoginTest do
 
     endpoints = %{token: session.endpoints["token"], revocation: nil}
 
-    assert Ehosctl.Credentials.keep("local", provider.issuer, tokens, endpoints, opts) ==
+    assert Ehosctl.Credentials.keep("localhost", provider.issuer, tokens, endpoints, opts) ==
              {:ok,
               %{
                 "subject" => "0b9f6c1e-person",
@@ -615,16 +617,16 @@ defmodule Ehosctl.LoginTest do
   test "keep/5 keeps the CA the sign-in trusted when config.json lost it, and a newer one",
        %{provider: provider, opts: opts} do
     login!(provider, opts)
-    {:ok, session} = TokenStore.read(opts[:state_dir], "local")
+    {:ok, session} = TokenStore.read(opts[:state_dir], "localhost")
     endpoints = %{token: session.endpoints["token"], revocation: nil}
-    trusted = Keyword.put(opts, :ca, {"local", "trusted"})
+    trusted = Keyword.put(opts, :ca, {"localhost", "trusted"})
 
     keep = fn ->
       {:ok, sign_in, _until, _secret, []} =
-        Ehosctl.Credentials.keep("local", provider.issuer, tokens(), endpoints, trusted)
+        Ehosctl.Credentials.keep("localhost", provider.issuer, tokens(), endpoints, trusted)
 
       {:ok, config} = Config.read(opts[:config_dir])
-      {config.installations["local"], %{"url" => provider.issuer, "sign_in" => sign_in}}
+      {config.installations["localhost"], %{"url" => provider.issuer, "sign_in" => sign_in}}
     end
 
     # Removed while the person signed in, as `installations remove` would.
@@ -635,8 +637,8 @@ defmodule Ehosctl.LoginTest do
     # Moved to another address with its own CA, as `ehosctl install` would.
     :ok =
       %Config{}
-      |> Config.put("local", "https://ehos.elsewhere.example.com")
-      |> Config.put_ca("local", "elsewhere")
+      |> Config.put("localhost", "https://ehos.elsewhere.example.com")
+      |> Config.put_ca("localhost", "elsewhere")
       |> Config.write(opts[:config_dir])
 
     {installation, kept} = keep.()
@@ -644,7 +646,7 @@ defmodule Ehosctl.LoginTest do
 
     # Kept anew at this address meanwhile, as `ehosctl install` would.
     {:ok, config} = Config.read(opts[:config_dir])
-    :ok = config |> Config.put_ca("local", "newer") |> Config.write(opts[:config_dir])
+    :ok = config |> Config.put_ca("localhost", "newer") |> Config.write(opts[:config_dir])
     {installation, kept} = keep.()
     assert installation == Map.put(kept, "ca", "newer")
   end
@@ -671,7 +673,7 @@ defmodule Ehosctl.LoginTest do
                provider,
                "ehosctl: The ID token of EHOS gives a time of sign-in that is not valid.\n" <>
                  "What to do:\n" <>
-                 "  ehosctl login #{provider.issuer} --installation local\n"
+                 "  ehosctl login #{provider.issuer} --installation localhost\n"
              )
   end
 
@@ -713,13 +715,64 @@ defmodule Ehosctl.LoginTest do
   test "keeps a name that is another installation's for it", %{provider: provider, opts: opts} do
     :ok =
       Config.write(
-        %Config{installations: %{"local" => %{"url" => "https://ehos.example.com"}}},
+        %Config{installations: %{"localhost" => %{"url" => "https://ehos.example.com"}}},
         opts[:config_dir]
       )
 
     assert ehosctl(["login", provider.issuer], opts) ==
              {2, "",
-              "ehosctl: The installation local is already at https://ehos.example.com. Give " <>
+              "ehosctl: The installation localhost is already at https://ehos.example.com. Give " <>
+                "this installation another name with --installation NAME.\n"}
+  end
+
+  describe "the name local (eh-os D-268)" do
+    test "is not taken from an installation at another address that names itself so",
+         %{provider: provider, opts: opts} do
+      FakeProvider.put_discovery(provider, %{"ehos_installation_name" => "local"})
+
+      assert login!(provider, opts) ==
+               signed_in(provider, "localhost", "the system keychain", "local")
+
+      assert {:ok, %Config{current: "localhost", installations: installations}} =
+               Config.read(opts[:config_dir])
+
+      assert Map.keys(installations) == ["localhost"]
+    end
+
+    test "is refused for another address with --installation, naming the command to run",
+         %{provider: provider, opts: opts} do
+      assert ehosctl(["login", provider.issuer, "--installation", "local"], opts) ==
+               {2, "",
+                "ehosctl: The name local is for the EHOS at https://ehos.localhost.\n" <>
+                  "  `ehosctl local up` runs it on this computer. ehosctl changed nothing.\n" <>
+                  "What to do:\n" <>
+                  "  Give the installation at #{provider.issuer} another name, such as " <>
+                  "localhost:\n" <>
+                  "  ehosctl login #{provider.issuer} --installation localhost\n"}
+
+      assert Config.read(opts[:config_dir]) == {:ok, %Config{}}
+    end
+
+    test "kept at another address before, stays there and can be signed in to again",
+         %{provider: provider, opts: opts} do
+      :ok =
+        Config.write(
+          %Config{installations: %{"local" => %{"url" => provider.issuer}}},
+          opts[:config_dir]
+        )
+
+      assert login!(provider, opts) == signed_in(provider, "local")
+    end
+  end
+
+  test "names a second address on this computer localhost too, and refuses it as taken",
+       %{provider: provider, opts: opts} do
+    login!(provider, opts)
+    other = FakeProvider.start()
+
+    assert ehosctl(["login", other.issuer], opts) ==
+             {2, "",
+              "ehosctl: The installation localhost is already at #{provider.issuer}. Give " <>
                 "this installation another name with --installation NAME.\n"}
   end
 
@@ -752,7 +805,7 @@ defmodule Ehosctl.LoginTest do
                "ehosctl: The answer to this sign-in did not come from #{provider.issuer}.\n" <>
                  "What to do:\n" <>
                  "  Sign in again:\n" <>
-                 "  ehosctl login #{provider.issuer} --installation local\n"
+                 "  ehosctl login #{provider.issuer} --installation localhost\n"
              )
 
     assert FakeProvider.calls(provider, :exchange) == []
@@ -770,7 +823,7 @@ defmodule Ehosctl.LoginTest do
                "ehosctl: The answer to this sign-in did not come from #{provider.issuer}.\n" <>
                  "What to do:\n" <>
                  "  Sign in again:\n" <>
-                 "  ehosctl login #{provider.issuer} --installation local\n"
+                 "  ehosctl login #{provider.issuer} --installation localhost\n"
              )
   end
 
@@ -824,7 +877,7 @@ defmodule Ehosctl.LoginTest do
   # days.
   # The refresh token in `place`, the system keychain unless a test keeps it in a file.
   # `own`, the name the installation gives itself, when it is another.
-  defp signed_in(provider, name \\ "local", place \\ "the system keychain", own \\ nil),
+  defp signed_in(provider, name \\ "localhost", place \\ "the system keychain", own \\ nil),
     do:
       "✓ Signed in to #{name} as grace@example.com.\n" <>
         values(
@@ -879,7 +932,7 @@ defmodule Ehosctl.LoginTest do
   # What `login --json` prints of a sign-in to `provider` that lasts `until`.
   defp login_json(provider, until) do
     %{
-      "installation" => "local",
+      "installation" => "localhost",
       "url" => provider.issuer,
       "subject" => "0b9f6c1e-person",
       "email" => "grace@example.com",
@@ -905,7 +958,7 @@ defmodule Ehosctl.LoginTest do
 
   # What `login` says on stderr when it opens the browser, followed by `then`: the URL it opens
   # holds a state, a nonce, a challenge and a port new to each sign-in.
-  defp opening(provider, then \\ "", name \\ "local") do
+  defp opening(provider, then \\ "", name \\ "localhost") do
     opening =
       "==> Opening the browser to sign in to #{name} (#{provider.issuer})\n" <>
         "  If the browser does not open, go to this address:\n\n" <>
@@ -926,7 +979,7 @@ defmodule Ehosctl.LoginTest do
   defp not_finished(provider),
     do:
       "ehosctl: You did not finish the sign-in in the browser in time.\nWhat to do:\n" <>
-        "  ehosctl login #{provider.issuer} --installation local\n"
+        "  ehosctl login #{provider.issuer} --installation localhost\n"
 
   # Another installation's EHOS, which the browser signs in to, at `@now`.
   defp start_provider do
@@ -940,7 +993,7 @@ defmodule Ehosctl.LoginTest do
     :public_key.pem_encode([{:Certificate, der, :not_encrypted}])
   end
 
-  defp kept(opts, name \\ "local") do
+  defp kept(opts, name \\ "localhost") do
     {:ok, config} = Config.read(opts[:config_dir])
     config.installations[name]["ca"]
   end

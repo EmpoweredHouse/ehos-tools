@@ -41,7 +41,7 @@ defmodule Ehosctl.PromotionsTest do
              #{@older}  production  ledger-try  approved   ada@example.com  ada@example.com (self-approved)
 
              Next:
-               ehosctl promotions show PROMOTION --installation local
+               ehosctl promotions show PROMOTION --installation localhost
              """
     end
 
@@ -69,7 +69,7 @@ defmodule Ehosctl.PromotionsTest do
              #{@older}  production  ledger-try  approved   ada@example.com  ada@example.com (self-approved)
 
              Next:
-               ehosctl promotions show PROMOTION --installation local
+               ehosctl promotions show PROMOTION --installation localhost
              """
     end
 
@@ -178,7 +178,7 @@ defmodule Ehosctl.PromotionsTest do
              #{@promotion}  ledger       production  ledger-try  12 November 2026, 08:00 UTC
 
              Next:
-               ehosctl promotions show PROMOTION --installation local
+               ehosctl promotions show PROMOTION --installation localhost
              """
 
       {0, json, ""} = ehosctl(["promotions", "--waiting", "--json"], opts)
@@ -239,7 +239,7 @@ defmodule Ehosctl.PromotionsTest do
                                                    Guidance after: Ask for the amount and the account.
 
              Next:
-               ehosctl refuse #{@promotion} --reason REASON --installation local
+               ehosctl refuse #{@promotion} --reason REASON --installation localhost
              """
     end
 
@@ -368,8 +368,8 @@ defmodule Ehosctl.PromotionsTest do
                Guidance after: Ask for the amount and the account.
 
                Next:
-                 ehosctl approve #{@promotion} --installation local
-                 ehosctl refuse #{@promotion} --reason REASON --installation local
+                 ehosctl approve #{@promotion} --installation localhost
+                 ehosctl refuse #{@promotion} --reason REASON --installation localhost
                """
              )
 
@@ -392,7 +392,7 @@ defmodule Ehosctl.PromotionsTest do
 
       assert String.ends_with?(
                stdout,
-               "\n\nNext:\n  ehosctl refuse #{@promotion} --reason REASON --installation local\n"
+               "\n\nNext:\n  ehosctl refuse #{@promotion} --reason REASON --installation localhost\n"
              )
     end
 
@@ -676,7 +676,7 @@ defmodule Ehosctl.PromotionsTest do
              What it changes   It adds or removes no host outside the installation.
 
              Next:
-               ehosctl refuse #{@promotion} --reason REASON --installation local
+               ehosctl refuse #{@promotion} --reason REASON --installation localhost
              """
 
       {0, json, ""} = ehosctl(["promotions", "show", @promotion, "--json"], opts)
@@ -714,7 +714,7 @@ defmodule Ehosctl.PromotionsTest do
              What it changes   hosts outside the installation added: api.office.example:443
 
              Next:
-               ehosctl refuse #{@promotion} --reason REASON --installation local
+               ehosctl refuse #{@promotion} --reason REASON --installation localhost
              """
     end
 

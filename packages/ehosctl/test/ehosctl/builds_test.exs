@@ -51,7 +51,7 @@ defmodule Ehosctl.BuildsTest do
                Stated   nothing
 
              Next:
-               ehosctl deploy ledger --env ENVIRONMENT --build #{@id} --installation local
+               ehosctl deploy ledger --env ENVIRONMENT --build #{@id} --installation localhost
              """
 
       assert registered(provider) == [[{"build", %{"image" => @image}} | bundle_parts(index)]]
@@ -71,7 +71,7 @@ defmodule Ehosctl.BuildsTest do
                   Stated   nothing
 
                 Next:
-                  ehosctl deploy ledger --env ENVIRONMENT --build #{@id} --installation local
+                  ehosctl deploy ledger --env ENVIRONMENT --build #{@id} --installation localhost
                 """, ""}
 
       assert registered(provider) == [
@@ -98,7 +98,7 @@ defmodule Ehosctl.BuildsTest do
                   Stated   nothing
 
                 Next:
-                  ehosctl deploy ledger --env ENVIRONMENT --build #{@id} --installation local
+                  ehosctl deploy ledger --env ENVIRONMENT --build #{@id} --installation localhost
                 """, "! #{left_out_head(provider)}\n  #{@left_out}\n"}
 
       assert registered(provider) == [[{"build", %{"image" => @image}} | bundle_parts(v1)]]
@@ -130,7 +130,7 @@ defmodule Ehosctl.BuildsTest do
                     Stated   nothing
 
                   Next:
-                    ehosctl deploy ledger --env ENVIRONMENT --build #{@id} --installation local
+                    ehosctl deploy ledger --env ENVIRONMENT --build #{@id} --installation localhost
                   """, ""}
       end
 
@@ -163,7 +163,7 @@ defmodule Ehosctl.BuildsTest do
                   Stated   nothing
 
                 Next:
-                  ehosctl deploy ledger --env ENVIRONMENT --build #{@id} --installation local
+                  ehosctl deploy ledger --env ENVIRONMENT --build #{@id} --installation localhost
                 """, "! #{left_out_head(provider)}\n  #{@left_out}\n"}
 
       v2 =
@@ -283,7 +283,7 @@ defmodule Ehosctl.BuildsTest do
                 "ehosctl: After its manifest, a build's body holds parts named graph alone. " <>
                   "#{provider.issuer} runs EHOS 0.40.0, which takes no OpenAPI file with a " <>
                   "build. Until the operator upgrades EHOS, remove the OpenAPI file from the " <>
-                  "directory of the service and run `ehosctl verify --installation local` again.\n"}
+                  "directory of the service and run `ehosctl verify --installation localhost` again.\n"}
     end
 
     test "leaves EHOS's refusal of a bundle with an OpenAPI file as it is where EHOS takes one",
@@ -330,7 +330,7 @@ defmodule Ehosctl.BuildsTest do
                Stated   nothing
 
              Next:
-               ehosctl deploy ledger --env ENVIRONMENT --build #{@id} --installation local
+               ehosctl deploy ledger --env ENVIRONMENT --build #{@id} --installation localhost
              """
 
       assert registered(provider) == [[{"build", %{"image" => @image}} | bundle_parts(index)]]
@@ -361,7 +361,7 @@ defmodule Ehosctl.BuildsTest do
                Stated   the commit's title, its author, its time, 1 commit before it
 
              Next:
-               ehosctl deploy ledger --env ENVIRONMENT --build #{@id} --installation local
+               ehosctl deploy ledger --env ENVIRONMENT --build #{@id} --installation localhost
              """
 
       stated = %{
@@ -389,7 +389,7 @@ defmodule Ehosctl.BuildsTest do
                Stated   nothing
 
              Next:
-               ehosctl deploy ledger --env ENVIRONMENT --build #{@id} --installation local
+               ehosctl deploy ledger --env ENVIRONMENT --build #{@id} --installation localhost
              """
 
       {0, stdout, ""} = ehosctl(["builds", "register", bundle, "--image", @image, "--json"], opts)
@@ -450,7 +450,7 @@ defmodule Ehosctl.BuildsTest do
                Stated   nothing
 
              Next:
-               ehosctl deploy ledger --env ENVIRONMENT --build #{@id} --installation local
+               ehosctl deploy ledger --env ENVIRONMENT --build #{@id} --installation localhost
              """
 
       {0, stdout, ""} = ehosctl(["builds", "register", bundle, "--image", @image, "--json"], opts)
@@ -539,7 +539,7 @@ defmodule Ehosctl.BuildsTest do
              1c7e0f2a-0000-4000-8000-000000000001  27 October 2026, 09:31 UTC  refs/heads/try (stated)  abababababab (stated)  <none>
 
              Next:
-               ehosctl deploy ledger --env ENVIRONMENT --build BUILD --installation local
+               ehosctl deploy ledger --env ENVIRONMENT --build BUILD --installation localhost
              """
 
       assert FakeProvider.requests(provider, "GET #{@builds}") == [listing(%{})]
@@ -604,7 +604,7 @@ defmodule Ehosctl.BuildsTest do
              0b6f4c1e-6a8e-4f3e-9d61-2c1a7c2f9e10  27 October 2026, 09:31 UTC  refs/heads/main  c0ffee12c0ff  "Lend \u202Ea book"
 
              Next:
-               ehosctl deploy ledger --env ENVIRONMENT --build BUILD --installation local
+               ehosctl deploy ledger --env ENVIRONMENT --build BUILD --installation localhost
              """
     end
 
@@ -687,7 +687,7 @@ defmodule Ehosctl.BuildsTest do
                 "ehosctl: latest is not the id of a build.\n" <>
                   "What to do:\n" <>
                   "  See the ids of the builds:\n" <>
-                  "  ehosctl builds list ledger --installation local\n"}
+                  "  ehosctl builds list ledger --installation localhost\n"}
     end
   end
 

@@ -207,9 +207,9 @@ defmodule Ehosctl.GovernedTest do
     :ok =
       Config.write(
         %Config{
-          current: "local",
+          current: "localhost",
           installations: %{
-            "local" => %{"url" => "u1"},
+            "localhost" => %{"url" => "u1"},
             "staging" => %{"url" => "u2", "ca" => "staging pem"}
           }
         },
@@ -219,7 +219,7 @@ defmodule Ehosctl.GovernedTest do
 
   describe "a governed command" do
     test "talks to the current installation", %{tmp_dir: dir} do
-      assert governed(["whoami"], dir) == {0, "local at u1\n"}
+      assert governed(["whoami"], dir) == {0, "localhost at u1\n"}
     end
 
     test "talks to the one --installation names", %{tmp_dir: dir} do
@@ -267,7 +267,7 @@ defmodule Ehosctl.GovernedTest do
     test "leaves --installation given twice where it is, so the line is refused", %{tmp_dir: dir} do
       stderr =
         capture_io(:stderr, fn ->
-          argv = ["people", "--installation", "local", "list", "--installation", "staging"]
+          argv = ["people", "--installation", "localhost", "list", "--installation", "staging"]
           assert {2, ""} = governed(argv, dir, [People])
         end)
 
@@ -276,7 +276,7 @@ defmodule Ehosctl.GovernedTest do
 
     test "a command that runs bare takes --installation itself, as its subcommands do",
          %{tmp_dir: dir} do
-      assert governed(["apps"], dir, [Apps]) == {0, "[] local\n"}
+      assert governed(["apps"], dir, [Apps]) == {0, "[] localhost\n"}
       assert governed(["apps", "--installation", "staging"], dir, [Apps]) == {0, "[] staging\n"}
 
       assert governed(["apps", "show", "--installation", "staging"], dir, [Apps]) ==
@@ -331,12 +331,12 @@ defmodule Ehosctl.GovernedTest do
 
       stderr = capture_io(:stderr, fn -> assert {0, _stdout} = governed(["whoami"], dir) end)
 
-      assert stderr == "Installation: local (u1), the current installation\n\n"
+      assert stderr == "Installation: localhost (u1), the current installation\n\n"
 
       stderr =
         capture_io(:stderr, fn ->
           assert governed(["whoami", "--json"], dir) ==
-                   {0, ~s({"installation":"local"}\n)}
+                   {0, ~s({"installation":"localhost"}\n)}
         end)
 
       assert stderr == ""
@@ -360,7 +360,7 @@ defmodule Ehosctl.GovernedTest do
       stderr =
         capture_io(:stderr, fn -> assert {0, _stdout} = governed(["chooser"], dir, [Chooser]) end)
 
-      assert stderr == "Installation: local (u1), the current installation\n\n"
+      assert stderr == "Installation: localhost (u1), the current installation\n\n"
 
       stderr =
         capture_io(:stderr, fn ->
@@ -391,10 +391,10 @@ defmodule Ehosctl.GovernedTest do
 
       stderr =
         capture_io(:stderr, fn ->
-          assert governed(["switched"], dir, [Switched]) == {0, ~s("local" nil\n)}
+          assert governed(["switched"], dir, [Switched]) == {0, ~s("localhost" nil\n)}
         end)
 
-      assert stderr == "Installation: local (u1), the current installation\n\n"
+      assert stderr == "Installation: localhost (u1), the current installation\n\n"
 
       # With none current when the CLI read, the command acts on none, as no line named one.
       {:ok, config} = Config.read(dir)
@@ -493,17 +493,18 @@ defmodule Ehosctl.GovernedTest do
 
       stderr =
         capture_io(:stderr, fn ->
-          assert governed(["whoami", "--installation", "local"], dir) == {0, "local at u1\n"}
+          assert governed(["whoami", "--installation", "localhost"], dir) ==
+                   {0, "localhost at u1\n"}
         end)
 
-      assert stderr == "Installation: local (u1), from --installation\n\n"
+      assert stderr == "Installation: localhost (u1), from --installation\n\n"
 
-      stub(Ehosctl.SystemEnvMock, :all, fn -> %{"EHOSCTL_INSTALLATION" => "local"} end)
+      stub(Ehosctl.SystemEnvMock, :all, fn -> %{"EHOSCTL_INSTALLATION" => "localhost"} end)
 
       stderr =
-        capture_io(:stderr, fn -> assert {0, "local at u1\n"} = governed(["whoami"], dir) end)
+        capture_io(:stderr, fn -> assert {0, "localhost at u1\n"} = governed(["whoami"], dir) end)
 
-      assert stderr == "Installation: local (u1), from EHOSCTL_INSTALLATION\n\n"
+      assert stderr == "Installation: localhost (u1), from EHOSCTL_INSTALLATION\n\n"
     end
 
     test "in a repository with no link, talks to the current installation and says how to link",
@@ -511,10 +512,10 @@ defmodule Ehosctl.GovernedTest do
       here("github.com/acme/notes", nil)
 
       stderr =
-        capture_io(:stderr, fn -> assert governed(["whoami"], dir) == {0, "local at u1\n"} end)
+        capture_io(:stderr, fn -> assert governed(["whoami"], dir) == {0, "localhost at u1\n"} end)
 
       assert stderr ==
-               "Installation: local (u1), the current installation\nThis project has no link " <>
+               "Installation: localhost (u1), the current installation\nThis project has no link " <>
                  "to an installation; `ehosctl link` makes one.\n\n"
     end
 

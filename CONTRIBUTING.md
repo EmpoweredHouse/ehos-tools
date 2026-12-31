@@ -46,7 +46,7 @@ The rest of this page is the full set of rules, for the maintainers and for each
 | `plugins/ehos-core/` | `ehos-core`, the way of working every EHOS repository and every application shares, beside the plugin of its domain ([T-33](docs/adr/0033-one-way-of-working-for-ehos-s-repositories-and-its-applications-a-method-plugin-they-pull-plugins-by-domain-and-lessons-sent-to-their-owner.md)): `plan` plans a piece of work by its outcome, the judge that shows it and what is expected, `red-team` attacks a plan or a decision record before it is approved, `retro` looks back on finished work and sends each lesson to whoever can fix it, keeping a private repository's code private, `changemap` maps someone else's pull request before it is reviewed, and `socratic-tutor`, from Jane Street's `agent_skills` under the MIT License kept beside it, teaches a topic when the user asks. Its agent `reader` only reads the files it is given: `red-team` and `changemap` start their subagents as it. Each skill reads the repository's own part (here, this file and `.claude/review.md`). Listed in all three marketplaces, so a repository takes it through the `ref` it already pins and enables it beside its domain plugin; released by a tag `ehos-core-vX.Y.Z` ("Versions and releases"). `pre-pr-review` and `pull-request` stay in both domain plugins until they move one at a time, each judged by the benchmark in `packages/bench` (#1507). `ehos_app`'s installer enables it in applications, from the `ehos-app` marketplace, and an application's part of `plan` is the `docs/planning.md` it writes |
 | `plugins/ehos-app/`, `.claude-plugin/ehos-app.json` | `ehos-app`, the plugin every application `ehos_app` generates enables in its `.claude/settings.json`, at the tag `Mix.Tasks.EhosApp.Install` pins ([T-15](docs/adr/0015-an-application-s-skills-are-the-ehos-app-plugin-its-claude-code-settings-enable-not-copies-in-the-project.md)), from the marketplace `ehos-app` that `.claude-plugin/ehos-app.json` declares, a name of its own beside `ehos-tools` ([T-16](docs/adr/0016-applications-take-the-ehos-app-plugin-from-a-marketplace-of-its-own-name.md)): `ship`, `pre-pr-review`, `pull-request`, `review`, `elixir`, `elixir-anti-patterns-review`, `sample-data` and `golden-path`, the map of the steps from GitHub to a deployed application and of the pages of `ehosctl`'s commands, for working on an application, beside `ehos-core`, which plans a change and looks back on it. Released by a tag `ehos-app-vX.Y.Z` ("Versions and releases") |
 | `plugins/ehos-dev/`, `.claude-plugin/` | `ehos-dev`, a Claude Code plugin in this repository's marketplace, with the skills eh-os, ehos-tools and ehos_contract share: `release` says how a changelog line is written and a component released, `stage-issue` how a planned piece of work is run through a GitHub issue, `pre-pr-review` how a change is reviewed before its pull request, `pull-request` how its description is written and it is opened, from the template every EHOS repository and application shares, `write-adr` how a decision record is written in eh-os and here, not in ehos_contract, which keeps dated amendments instead, `architecture` how eh-os's architecture pages are kept current with a change in any of the three, `elixir` how Elixir and its tests are written in the three, `elixir-anti-patterns-review` how their Elixir is reviewed for anti-patterns, `voice` how any text a person reads about EHOS is written, in the docs and the console: as technical documentation, with the sentence rules of ASD-STE100 and the words of the glossary of the component that owns each word, `diagrams` how a diagram in that documentation is drawn and generated with `ehos_diagrams`. All three enable it in `.claude/settings.json`, and Claude Code offers to install it from GitHub, at the tag their `ref` names, once the folder is trusted; a change to it is released by a tag `ehos-dev-vX.Y.Z` ("Versions and releases"). A machine without a GitHub SSH key sets `CLAUDE_CODE_PLUGIN_PREFER_HTTPS=1` |
-| `packaging/homebrew/` | the draft Homebrew formula, published to a tap once the repository is public |
+| `packaging/homebrew/` | the draft Homebrew formula, which no tap holds yet. What is left before it is published: [`docs/spike.md`](docs/spike.md#not-done-yet), "Not done yet" |
 | `packaging/acme-dns/` | acme-dns's image for amd64 and arm64, which its project publishes for amd64 alone; `.github/workflows/acme-dns.yml` builds it, scans both architectures and publishes it from `main`, for `ehos_platform`'s installer to pin by digest, `acme-dns-scan.yml` scans the pinned digest every week, Renovate (`.github/renovate.json5`, `renovate.yml`) opens the pull requests that move its pins (eh-os D-158, T-24), and `acme-dns-node.yml` runs acme-dns through the installer on k3s on an Ubuntu runner, whose resolver is a stub on `127.0.0.53`, on a pull request that changes acme-dns's manifest or how it is applied (T-25) |
 | `docs/` | how `init` builds a project (`how-it-works.md`), the guides for a user (`golden-path.md`, `deploy-from-the-console.md`, `local-ehos.md`, `windows.md`), why the stack is what it is (`research.md`), the first spike (`spike.md`), and the decisions since (`adr/`, numbered `T-xx`) |
 
@@ -131,11 +131,12 @@ record's "More information" links it. This repository's part of a retro is as fo
   public repository:
   - A defect of ehos-tools goes through its private report, as `SECURITY.md` says.
   - A defect of ehos_contract goes through the private report of ehos_contract.
-  - A defect of eh-os, which is private, is an issue in eh-os.
+  - A defect of eh-os goes through the private report of eh-os.
 
   An assistant does not decide alone that a defect is not a security one: in doubt, it asks the
   user. Until the fix is released, no file, commit, issue or pull request description here names
-  the defect. The fix is made in the private fork of its advisory.
+  the defect. The fix is made in the private fork of its advisory. A defect that only an unmerged
+  change had is fixed in that change, and its pull request can name it once the fix is pushed.
 
 ## Code
 
@@ -295,8 +296,8 @@ T-04 made `e2e` wait for a release because a macOS runner cost ten times as much
 on a private repository. This repository is public, and GitHub does not bill the standard hosted
 runners `ci.yml` uses, but `e2e` still waits, for the time it takes
 ([T-46](docs/adr/0046-on-a-public-repository-e2e-still-waits-for-a-release-because-of-the-time-it-takes-not-its-cost.md)):
-on macOS x64 it took 56 to 69 minutes in the runs that finished between 13 and 28 December 2026,
-and a limit of 75 stopped three others, because Homebrew compiles PostgreSQL there
+on macOS x64, the slowest, it took 15 to 37 minutes. That job takes PostgreSQL from
+Postgres.app, because Homebrew compiles it there, which took 42 to 62 minutes
 ([#1899](https://github.com/EmpoweredHouse/ehos-tools/issues/1899)).
 A pull request that changes what goes into a binary (`packages/ehosctl`'s `lib/`, `config/`,
 `rel/`, `priv/`, `mix.exs`, `mix.lock` or `.tool-versions`, `packages/ehos_platform`'s `lib/`,
@@ -317,6 +318,7 @@ proves one thing:
 | `test-ehos-app` | when `changes` lists `ehos_app`: the tests of its `mix check` pass. 6 jobs, `test (ehos_app, 1/6)` to `test (ehos_app, 6/6)`, each run one part of `mix test --partitions 6`. With the tests in 1 job, `check (ehos_app)` took up to 24 minutes |
 | `build` | in a release run, a run started by hand, or a pull request that changes what goes into a binary: Linux builds all four binaries in one job (Burrito cross-compiles with Zig, macOS included), on the versions `mix.lock` holds, and `mix ehosctl.release_file` writes their `release.json`. In the release run of `ehosctl`, the binaries are built as a release's (`EHOSCTL_RELEASE`), of the release's commit (`EHOSCTL_COMMIT`) |
 | `e2e` | after `build`, in the release run of `ehosctl` or a run started by hand only: on macOS arm64, macOS x64, Linux x64 and Linux arm64, the binary built for it runs `ehosctl init shop` with only mise installed, and the generated project passes `mix ecto.setup` and `mix precommit` against PostgreSQL |
+| `e2e-local` | after `build`, when `e2e` runs, on Linux x64: the binary runs `ehosctl local` from `up` to `down` with the newest release of EHOS. Its ports are bound to the computer alone, a `GHCR_TOKEN` in the environment reaches nothing in the cluster, the cluster waits for `start` after a restart of Docker, `start` refuses another container that holds the node's address and stops the cluster's own one that holds it, and `~/.kube/config` stays as it was |
 | `pins` | on a pull request: `ehos-pins.yml`, below |
 | `ci-passed` | every job above that ran passed: none failed or was cancelled, and a job its `if` skipped counts as passed. The protection of `main` requires its check `CI passed`, `changelog`, `review section`, and `Markdown` and `Links` of `docs.yml`, below. It cannot require `check` and `test-ehos-app`: they run, each under its package's name, only for the packages a pull request touches. In a release run, a job the release needs also fails it when it was skipped, since the caller sees only this workflow's result |
 
@@ -346,7 +348,7 @@ pull request cannot merge. Both take about 20 seconds:
 | Job | Proves |
 | --- | --- |
 | `Markdown` | the pages pass markdownlint-cli2 with [`.markdownlint-cli2.jsonc`](.markdownlint-cli2.jsonc). Run it locally with `npx markdownlint-cli2` |
-| `Links` | each link and each `#fragment` in the pages resolves, as [`lychee.toml`](lychee.toml) says. The links to eh-os are left out while it is private. A link passes when its site answers 429, too many requests, or 502, 503 or 504, which a site answers while it is down. A request that times out or loses its connection gets up to 4 more tries, after 2, 4, 8 and 16 seconds. Any other failure fails `Links` at once, also a site that refuses the connection or a name that DNS does not find. If that site is down for a short time, run the job again. If the page is gone, change or remove the link. Run it locally with `lychee --include-fragments '*.md' 'docs/*.md' 'packages/*/*.md' 'packages/*/docs/**/*.md'` |
+| `Links` | each link and each `#fragment` in the pages resolves, as [`lychee.toml`](lychee.toml) says. A link passes when its site answers 429, too many requests, or 502, 503 or 504, which a site answers while it is down. A request that times out or loses its connection gets up to 4 more tries, after 2, 4, 8 and 16 seconds. Any other failure fails `Links` at once, also a site that refuses the connection or a name that DNS does not find. If that site is down for a short time, run the job again. If the page is gone, change or remove the link. Run it locally with `lychee --include-fragments '*.md' 'docs/*.md' 'packages/*/*.md' 'packages/*/docs/**/*.md'` |
 
 [`.github/workflows/release-ehosctl.yml`](.github/workflows/release-ehosctl.yml) publishes
 `ehosctl` on its tag `vX.Y.Z`, which the release workflow makes. It builds and tests nothing:
@@ -406,8 +408,9 @@ workflow that passes the release App's secrets:
 | --- | --- |
 | `open` | started by hand with the action `open` and a component (and a `version` above the one the fragments give): the stage `open` |
 | `merged` | on a push to `main`, or started by hand with the action `tag` and a merge commit: the stage `merged`. On a push that is no release's merge, every job after it is skipped |
+| `merged-fails` | when `merged` fails or reaches its time limit before it decides on the commit: an issue that names the commit and the run, or a comment on the open one that a workflow opened, with the job's own token |
 | `checks` | for a release's merge that `merged` did not refuse: `ci.yml` on the merge commit, with `e2e` for `ehosctl` |
-| `tag` | after `checks`, whatever it ended as: the stage `tag`, which tags the merge commit when nothing was refused and `checks` passed, and otherwise opens an issue |
+| `tag` | after `checks`, whatever it ended as, when `merged` found a release and decided on it: the stage `tag`, which tags the merge commit when nothing was refused and `checks` passed, and otherwise opens an issue |
 
 `ehos-pins.yml` has one job, `pins`: on a pull request, `mix ehos_release.pins` finds that every pin
 the pull request adds or moves names a commit its producer's `main` contains. It holds no key.
@@ -441,7 +444,11 @@ then add the two secrets. GitHub creates an environment a workflow names with no
 secret added before the limit can be read from any branch. It is not *ehos-tools CI*, whose key stays read-only. `.github/renovate.json5`
 reads every third-party pin but Mix's: acme-dns's image and the installer's pin of it, every
 workflow's actions, the toolchains in `.tool-versions`, changie, the browser test's Playwright,
-`Ehosctl.Template`'s pins, and ehos_contract's in `ehos_app`'s `priv/pins.json`
+`Ehosctl.Template`'s pins, ehos_contract's in `ehos_app`'s `priv/pins.json`, and the mise that
+the generated CI and review workflows name. It does not read the actions in those two
+([#1334](https://github.com/EmpoweredHouse/ehos-tools/issues/1334)). mise releases almost every
+day, so Renovate only lists a newer one on its Dependency Dashboard. Ask for its pull request there
+before a release of `ehos_app`, and when mise fixes a security defect
 ([T-41](docs/adr/0041-renovate-moves-every-third-party-pin-of-ehos-tools-but-mix-whose-manager-waits-until-main-requires-an-approving-review.md)).
 Its Mix manager stays off while `main` requires no approving review: it would run a new release's
 code next to the App's token. Renovate keeps a Dependency Dashboard issue listing what it found.
@@ -468,6 +475,9 @@ request that moves `phx_new` says how to move the lock:
    `@phoenix_home_pages` in `ehos_app.install.ex`. Do the same in the welcome page's row of
    `packages/ehos_app/README.md`. If the page changed, add its hash to `@phoenix_home_pages`.
    Then say in that comment and that row which versions write each page.
+5. Do the same for the header of `Layouts.app/1` in `layouts.ex` and for `logo.svg`. Their hashes
+   are `@phoenix_headers` and `@phoenix_logos` in `ehos_app.install.ex`. The range is in the
+   comment above `@phoenix_headers`, and in "The header" of `packages/ehos_app/docs/installer.md`.
 
 The pull request needs a fragment of `ehosctl`. It needs one of `ehos_app` only when a hash was
 added. Otherwise its description has the line `No changelog (ehos_app): <why>`.
@@ -486,7 +496,8 @@ added. Otherwise its description has the line `No changelog (ehos_app): <why>`.
   reviews, one for correctness and one for security and performance, and what they find is fixed,
   answered or filed as a `follow-up` issue (the `ehos-dev:pre-pr-review` skill, with this
   repository's part in `.claude/review.md`). The pull request
-  lists the findings and what became of each. `mix review record`, in `packages/review`, marks the
+  lists the findings and what became of each, except one that may be a security defect and that
+  the skill's procedure keeps private. `mix review record`, in `packages/review`, marks the
   reviewed commit; a Claude Code hook (`.claude/settings.json`) refuses `gh pr create` from a
   commit without the mark, and any new commit needs a new review. The description's `## Review`
   section (the pull request template has it) says what the reviews found, or that the change is

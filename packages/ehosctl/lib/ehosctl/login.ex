@@ -210,14 +210,30 @@ defmodule Ehosctl.Login do
        when is_binary(given_itself) do
     new? = is_nil(Config.named_at(config, url))
     free? = is_nil(config.installations[given_itself])
-    if new? and free?, do: given_itself, else: proposed
+    if new? and free? and not reserved?(given_itself, url), do: given_itself, else: proposed
   end
 
   defp named(_config, name, _url, _flag, _given_itself), do: name
 
+  # The name local is the EHOS at https://ehos.localhost (eh-os D-268); one kept at another address
+  # before that keeps its name, and can be signed in to again.
+  defp reserved?(name, url), do: name == Config.local() and url != Config.local_url()
+
   # Without --installation, a name another installation here is at is not taken from it: checked
   # once the name the installation gives itself is known, which may be free where the host's is not.
-  defp free(config, name, url, nil = _flag) do
+  defp free(config, name, url, flag) do
+    if reserved?(name, url) and Config.named_at(config, url) != name,
+      do:
+        {:error, :invalid,
+         Failure.new("The name local is for the EHOS at #{Config.local_url()}.",
+           reason: "`ehosctl local up` runs it on this computer. ehosctl changed nothing.",
+           advice: "Give the installation at #{url} another name, such as localhost:",
+           to_do: ["ehosctl login #{Shell.word(url)} --installation localhost"]
+         )},
+      else: not_taken(config, name, url, flag)
+  end
+
+  defp not_taken(config, name, url, nil = _flag) do
     case config.installations[name] do
       %{"url" => other} when other != url ->
         {:error, :invalid,
@@ -229,7 +245,7 @@ defmodule Ehosctl.Login do
     end
   end
 
-  defp free(_config, name, _url, _flag), do: {:ok, name}
+  defp not_taken(_config, name, _url, _flag), do: {:ok, name}
 
   defp also_named(name, given_itself) when is_binary(given_itself) and given_itself != name,
     do: [{"Its own name", given_itself}]
@@ -320,34 +336,43 @@ defmodule Ehosctl.Login do
   end
 
   @doc """
-  The name proposed for the installation at `url`, from its host: `local` on this machine, else
-  the host's first label that is not a generic one.
+  The name proposed for the installation at `url`, from its host: `local` at
+  `https://ehos.localhost`, where `ehosctl local` and the developer's cluster serve EHOS (eh-os
+  D-268), `localhost` at any other address on this machine, else the host's first label that is
+  not a generic one.
 
       iex> Ehosctl.Login.propose("https://ehos.staging.example.com")
       "staging"
 
       iex> Ehosctl.Login.propose("https://ehos.localhost")
       "local"
+
+      iex> Ehosctl.Login.propose("https://localhost:4000")
+      "localhost"
   """
   @spec propose(String.t()) :: Config.name()
   def propose(url) do
     host = URI.parse(url).host
 
-    if SignIn.loopback?(host) do
-      "local"
-    else
-      label =
-        host
-        |> String.split(".")
-        |> Enum.reject(&(&1 in @generic_labels))
-        |> List.first("ehos")
-        |> String.replace(~r/[^a-z0-9-]/, "-")
-        |> String.trim("-")
-
-      label = if label =~ ~r/\A[a-z]/, do: label, else: "ehos-" <> label
-      label = label |> String.slice(0, 63) |> String.trim_trailing("-")
-      if Config.valid_name?(label), do: label, else: "ehos"
+    cond do
+      url == Config.local_url() -> Config.local()
+      SignIn.loopback?(host) -> "localhost"
+      true -> named_from(host)
     end
+  end
+
+  defp named_from(host) do
+    label =
+      host
+      |> String.split(".")
+      |> Enum.reject(&(&1 in @generic_labels))
+      |> List.first("ehos")
+      |> String.replace(~r/[^a-z0-9-]/, "-")
+      |> String.trim("-")
+
+    label = if label =~ ~r/\A[a-z]/, do: label, else: "ehos-" <> label
+    label = label |> String.slice(0, 63) |> String.trim_trailing("-")
+    if Config.valid_name?(label), do: label, else: "ehos"
   end
 
   # The browser's part: send it to EHOS, and wait for it on the loopback address.
