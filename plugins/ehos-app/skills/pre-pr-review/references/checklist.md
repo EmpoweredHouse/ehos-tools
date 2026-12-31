@@ -75,7 +75,8 @@ truth; the reasoning lives in the doc named in the heading, not here.
       migration of its own, with `concurrently: true`: `create index` holds back every write. That
       migration sets `@disable_ddl_transaction true` and `@disable_migration_lock true`, and drops
       the index before it creates it, as `data.md` of `ehos-app:elixir` shows. Without the second
-      attribute the migration never ends.
+      attribute the migration never ends. A repo with `migration_lock: :pg_advisory_lock` needs the
+      first alone.
 - [ ] New columns are nullable or defaulted; constraints land after the data is clean.
 - [ ] Migrations run **before** the new release starts, so the old release must survive the new
       schema: a drop of a column or a table (`remove`, `drop`, `drop_if_exists`) ships in two

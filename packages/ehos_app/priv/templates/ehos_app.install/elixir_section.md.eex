@@ -67,7 +67,9 @@ an example; this file is what holds here.
   none. On a table that already has many rows, an index gets a migration of its own, with
   `concurrently: true`, or writes to the table wait for it. That migration sets
   `@disable_ddl_transaction true` and `@disable_migration_lock true`; without the second it never
-  ends. It drops the index before it creates it, since a build that was stopped leaves one behind.
+  ends. Where the repo has `migration_lock: :pg_advisory_lock`, it sets the first alone and keeps
+  the lock. It drops the index before it creates it, since a build that was stopped leaves one
+  behind.
 - **An id from a URL or an event is cast first**, where the column is a UUID or a number. One that is
   no id is a row that is not there, not a crash.
 - **A job's answer says what Oban does next**: `:ok` when it is done or its row is gone,
