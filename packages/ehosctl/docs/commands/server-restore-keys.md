@@ -200,16 +200,17 @@ the right key back.
      open its data with the new key. Go to step 5.
    - If not, nothing shows that the new key is wrong. Do not change the Secret.
      `kubectl describe pod` and the log of OpenBao say why it does not start.
-5. Put the replaced key back in the Secret of OpenBao's key. First find the name of the replaced
-   Secret. This command lists the replaced Secrets with their age:
+5. Put the replaced key back in the Secret of OpenBao's key. First choose the replaced Secret. This
+   command lists the replaced Secrets of OpenBao's key:
 
    ```sh
-   kubectl --kubeconfig ~/.ehos/office/kubeconfig --context ehos-office -n ehos-system get secrets | grep -e -replaced-
+   kubectl --kubeconfig ~/.ehos/office/kubeconfig --context ehos-office -n ehos-system get secrets | grep ehos-openbao-seal-replaced-
    ```
 
-   Use a Secret whose name starts with the name of the Secret of OpenBao's key. OpenBao uses the key
-   that its Secret held when OpenBao last started. If ehosctl replaced OpenBao's key more than once
-   since then, that key is in the oldest of those Secrets.
+   OpenBao read its key when it started before the restart of step 2. Each run of
+   `ehosctl server restore-keys` names the Secrets that it kept. Start with the first Secret that
+   ehosctl named after that start. Do not choose by the age in the list: ehosctl uses a Secret again
+   when it holds the same key.
 
    Replace `NAME` in the command below with that name, and run it:
 
@@ -225,8 +226,8 @@ the right key back.
 
    Then do steps 2 and 3 again. If OpenBao is unsealed then, the replaced key is the right one. Keep
    the kit, and do not put its key of OpenBao back. If OpenBao is still sealed, try the other
-   replaced Secrets of OpenBao's key the same way. If no key opens the data, restore the kit of the
-   installation that the data is from.
+   replaced Secrets of OpenBao's key the same way, and a Secret that you made by hand from the file
+   of the pod. If no key opens the data, restore the kit of the installation that the data is from.
 
 Run the command in bash or zsh, while no `ehosctl server restore-keys` runs. It writes no key to a file. If
 kubectl cannot read the replaced Secret, or it holds no key, the command changes nothing.
