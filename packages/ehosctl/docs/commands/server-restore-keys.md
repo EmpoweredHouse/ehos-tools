@@ -152,12 +152,15 @@ them.
   and `ehos-governance-second-factor-key`, and the id `ehos-1`.
 - ehosctl makes a Secret that is missing with the labels of Helm. The next install takes the
   Secret over and keeps its key.
-- ehosctl restarts nothing, and does not ask OpenBao or governance about the key. Nothing tests the
-  keys before EHOS starts.
+- ehosctl restarts nothing. If OpenBao or governance still runs, ehosctl asks it, as where EHOS
+  is installed. Nothing tests the keys before EHOS starts.
 - ehosctl compares the kit with the record of the last recovery kit in the cluster, and says the
   result. If a Secret holds the key that the record names and the kit holds another key, ehosctl
   refuses that key. The kit is then most likely not the last one.
 - If governance still runs, because the uninstall did not end, ehosctl keeps its key first.
+- If a change after the uninstall failed or did not end, such as a rollback, ehosctl uses its
+  Secrets. If they are not the Secrets of `ehosctl install`, ehosctl refuses, and you end that
+  change with Helm first.
 
 At the end, ehosctl says the next step:
 

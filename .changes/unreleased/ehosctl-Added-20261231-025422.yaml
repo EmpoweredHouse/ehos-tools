@@ -1,6 +1,7 @@
 project: ehosctl
 kind: Added
-body: '`ehosctl server restore-keys` puts the keys of a recovery kit back where EHOS is not installed, as after an uninstall that removed their Secrets: it writes each key where EHOS reads it when it is installed again, restarts nothing, refuses a key that the cluster''s record of the last kit contradicts, and names the next step.'
+body: |-
+    `ehosctl server restore-keys` puts the keys of a recovery kit back where EHOS is not installed, as after an uninstall that removed their Secrets: it writes each key where EHOS reads it when it is installed again, restarts nothing, refuses a key that the cluster's record of the last kit contradicts, and names the next step.
 time: 2026-12-31T02:54:22.970573+01:00
 custom:
     Breaking: "No"
