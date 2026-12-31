@@ -434,9 +434,7 @@ defmodule EhosPlatform.Install do
       is ended, after the checks, the chart's pull and GHCR's answers, and before anything else
       changes, by a rollback to that same revision, never to the deployed one, whose older EHOS
       could fail on a database the newer one migrated: Helm writes a new revision from its
-      manifest and marks that one deployed, and each Deployment whose pods waited past its
-      progress deadline for that revision is restarted, so that the install waits for a new
-      rollout rather than failing on the old deadline. Where no revision was ever deployed and no
+      manifest and marks that one deployed. Where no revision was ever deployed and no
       Deployment of EHOS is there (`installed/1`'s `:applied` is `false`), it is uninstalled
       instead, waiting until what its objects own is deleted, since no EHOS ran on its database;
       the chart keeps that database and OpenBao's volume through an uninstall.
@@ -458,6 +456,11 @@ defmodule EhosPlatform.Install do
       computer, such as `ehosctl local`.
 
   A server is left as it is: a stopped change refuses `ehosctl install`, which says how to end it.
+
+  For a server and for `local`, each Deployment in `ehos-system` that passed its progress deadline
+  is restarted before the chart is installed, after a stopped change is ended: its pods may have
+  waited for what that change had not yet applied, and Helm's wait would read the old deadline as
+  a failure, where it waits for the new rollout.
   """
   @spec server(keyword()) :: result()
   def server(opts) do
@@ -594,6 +597,9 @@ defmodule EhosPlatform.Install do
          :ok <- untold(dir, :pull_credential, pull_new?),
          # After the chart's pull and GHCR's answers, which `local`'s credential only checks.
          :ok <- end_stopped(target, stopped, opts),
+         # ehos-tools#2004: whatever ended a stopped change, this run, an operator or a run whose
+         # restart failed after its rollback.
+         :ok <- restart_past_deadline(target, opts),
          # ehos-tools#887: before anything pulls an image, which the earlier Service can stop.
          :ok <- held(opts, "the removal of an earlier Service"),
          :ok <- PublicCertificates.earlier_service_removed(target),
@@ -2469,8 +2475,7 @@ defmodule EhosPlatform.Install do
 
   defp end_stopped(target, {verb, revision}, opts) do
     with :ok <- held(opts, "the end of the stopped change"),
-         :ok <- end_revision(target, verb, revision),
-         do: restart_past_deadline(target, verb, opts)
+         do: end_revision(target, verb, revision)
   end
 
   defp end_revision(target, verb, revision) do
@@ -2484,11 +2489,14 @@ defmodule EhosPlatform.Install do
   # applied what they waited for, and the install's wait, which starts at once, reads the condition
   # as a failure while they start. A restart begins a new rollout, which Helm then waits for. A
   # Deployment within its deadline is left running.
+  #
+  # ehos-tools#2004: read on each run, for a server and for `local`, not only after this run ended
+  # the change: an operator ends a server's by hand, and a restart that failed after a rollback
+  # leaves no pending revision to the next run. A restart chooses no revision, database or key,
+  # which is what a server leaves to its operator, and the old pods serve until the new are ready.
   @past_deadline "ProgressDeadlineExceeded"
 
-  defp restart_past_deadline(_target, :uninstall, _opts), do: :ok
-
-  defp restart_past_deadline(target, :rollback, opts) do
+  defp restart_past_deadline(target, opts) do
     with {:ok, items} <-
            kubectl_items(target, [
              "get",
@@ -2518,10 +2526,10 @@ defmodule EhosPlatform.Install do
   defp restart_deployments(_target, [], _opts), do: :ok
 
   defp restart_deployments(target, deployments, opts) do
-    with :ok <- held(opts, "the restart of what waited for the stopped change") do
+    with :ok <- held(opts, "the restart of what passed its progress deadline") do
       target.progress.(
         {:step,
-         "Restarting what passed its progress deadline while the change was stopped: " <>
+         "Restarting what passed its progress deadline, which Helm would read as a failure: " <>
            Enum.join(deployments, ", ")}
       )
 
