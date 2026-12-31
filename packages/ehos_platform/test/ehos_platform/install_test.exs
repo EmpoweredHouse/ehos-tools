@@ -11821,6 +11821,11 @@ defmodule EhosPlatform.InstallTest do
               "The last change to EHOS, revision 1 of Helm, did not end (pending-install), and " <>
                 _rest} = Install.next_key_secrets(opts)
 
+      assert {:error, message} = Install.next_key_secrets([{:name_in_commands, true} | opts])
+
+      assert message =~
+               "Run `ehosctl install --name acme`, which says what to do with that change"
+
       mock_history([{1, "pending-install", @next_chart_values}])
       assert Install.next_key_secrets(opts) == {:ok, @next_chart, :install}
     end
