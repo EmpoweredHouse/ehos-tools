@@ -1,0 +1,13 @@
+project: ehos_app
+kind: Changed
+body: |-
+    The generated CI builds the image beside `ehosctl verify`, not after it, so a run takes the
+    longer of the two instead of their sum. PostgreSQL also starts beside the other steps of
+    `check`. The image of a commit that fails a gate can now be in `ghcr.io`, with no tag: the
+    workflow publishes and registers a build only after the gates and both images pass. An upgrade
+    replaces a `ci.yml` that is still as an earlier version wrote it, and shows the difference for
+    one that the developer changed.
+time: 2026-12-31T10:19:10.876645+01:00
+custom:
+    Breaking: "No"
+    Issue: EmpoweredHouse/ehos-tools#1546

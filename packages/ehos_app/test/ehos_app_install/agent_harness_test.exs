@@ -399,6 +399,7 @@ defmodule Mix.Tasks.EhosApp.InstallTest.AgentHarness do
                "# Testing",
                "## Running",
                "## Dependency advisories",
+               "## Splitting the suite in CI",
                "## The loop",
                "## Testing a contract",
                "## Tests the template wrote",

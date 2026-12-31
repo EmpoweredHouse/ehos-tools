@@ -74,6 +74,13 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      # PostgreSQL starts in the background, beside the toolchain, the cache and the dependencies,
+      # which wait on the network more than on the runner's cores; `wait` below joins it before
+      # the gates. It installs with apt: a step of your own that runs `apt-get` goes after `wait`,
+      # or the two race for apt's locks.
+      - id: postgres
+        uses: ikalnytskyi/action-setup-postgres@c4dda34aae1c821e3a771b68b73b13af3198a7ee # v8
+        background: true
       # The Erlang and Elixir in `.tool-versions`, by the mise `version` names, whose signature the
       # action checks. mise downloads with the job's token, which stays in this step: the steps
       # after it run the code of dependencies, which could read the repository with it.
@@ -94,7 +101,6 @@ jobs:
             deps
             _build
           key: check-${{ hashFiles('.tool-versions', 'mix.lock') }}
-      - uses: ikalnytskyi/action-setup-postgres@c4dda34aae1c821e3a771b68b73b13af3198a7ee # v8
       # The newest Hex, even where mise-action's cache restores an older one with the toolchain:
       # the audit below needs Hex 2.6.0 or later.
       - run: mix local.hex --force
@@ -119,6 +125,8 @@ jobs:
         run: |
           echo "$PINNED_EHOSCTL_SHA256  $(mise which ehosctl)" |
             sha256sum --check --strict -
+      # A PostgreSQL that did not start fails the job here.
+      - wait: postgres
       # The gates, in order, stopping at the first that fails: the lock, the dependency audit
       # (TESTING.md, "Dependency advisories"; it needs Hex 2.6.0 or later, which `mix local.hex`
       # above installs over any older one), the format, the compile with warnings as
@@ -149,8 +157,13 @@ jobs:
   # One image per platform, each built on a runner of its own architecture: the release holds
   # native code, and Erlang/OTP does not start under x86-64 emulation on Apple silicon, so an
   # image for amd64 alone cannot run on a developer's Mac or on a local cluster there.
+  #
+  # Built beside `check`, not after it, so a run takes the longer of the two rather than their sum.
+  # The image of a commit that fails `check` is still built, and pushed by its digest, untagged,
+  # wherever it is pushed (below): `publish`, which tags it, writes `ehos-deployment` and registers
+  # the build, waits for both.
   image:
-    needs: check
+    if: github.event.action != 'closed'
     strategy:
       matrix:
         include:
@@ -195,13 +208,17 @@ jobs:
         env:
           DIGEST: ${{ steps.build.outputs.digest }}
         run: mkdir -p digests && touch "digests/${DIGEST#sha256:}"
+      # Kept for the 30 days in which GitHub re-runs a workflow's jobs: a re-run of a failed
+      # `check`, or of `publish` alone, leaves this job as it was, and `publish` reads the digests
+      # it uploaded then. A re-run of this job replaces its own.
       - if: (github.event_name == 'push' || (github.event.pull_request.head.repo.full_name == github.repository && !endsWith(github.actor, '[bot]') && vars.EHOSCTL_URL != ''))
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: digests-${{ matrix.arch }}
           path: digests/*
           if-no-files-found: error
-          retention-days: 1
+          retention-days: 30
+          overwrite: true
 
   # One index over both platforms' images, whose digest is what EHOS deploys: a node pulls the
   # image for its own architecture from it. Then, where the repository names its installation, the
@@ -222,7 +239,7 @@ jobs:
   # name an installation, and passes: `image` pushed nothing then, so there is nothing to publish.
   # On a push it publishes `ehos-deployment` and says the same.
   publish:
-    needs: image
+    needs: [check, image]
     if: (github.event_name == 'push' || (github.event.pull_request.head.repo.full_name == github.repository && !endsWith(github.actor, '[bot]')))
     runs-on: ubuntu-24.04
     permissions:
@@ -278,6 +295,17 @@ jobs:
           pattern: digests-*
           path: digests
           merge-multiple: true
+      # One digest for each platform `image` builds, or the index would name one architecture
+      # alone, whose image half the nodes cannot run, and EHOS would register it.
+      - if: steps.installation.outputs.publishes == 'true'
+        name: Check both platforms' digests are here
+        run: |
+          shopt -s nullglob
+          digests=(digests/*)
+          if [ "${#digests[@]}" != 2 ]; then
+            echo "::error::${#digests[@]} of the 2 platforms' image digests are here, so there is no index to publish. Re-run all jobs of this run, which builds both images again."
+            exit 1
+          fi
       # The runner's own Docker, rather than the BuildKit container the action starts by default
       # from a tag: `imagetools` builds nothing, and this job may ask for a token EHOS accepts.
       - if: steps.installation.outputs.publishes == 'true'
@@ -383,7 +411,7 @@ jobs:
               echo "step lists every cause; the two likeliest, most likely first:"
               echo
               echo "1. The GitHub account that started this run is not linked to a person in EHOS yet. Its person runs"
-              echo "   \`ehosctl github link\` and signs in with GitHub as that account. Then rerun this run's jobs, if"
+              echo "   \`ehosctl github link\` and signs in with GitHub as that account. Then re-run all jobs of this run, if"
               echo "   nothing has reached \`$GITHUB_REF\` since: a later run registers a build of its own."
               echo "2. The trust is made for pull requests alone, and does not accept \`$GITHUB_REF\`. To have it"
               echo "   accept \`$GITHUB_REF\`, first protect the ref with a ruleset that lets nothing onto it but a"

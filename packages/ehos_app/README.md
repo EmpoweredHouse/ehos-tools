@@ -40,7 +40,7 @@ shop/
 ├── VISION.md, ARCHITECTURE.md, TESTING.md   what it is for, how it is built, how it is tested
 ├── AGENTS.md, CLAUDE.md              the rules for coding agents, with nested ones for the contracts and the web layer
 ├── .claude/settings.json             enables the ehos-core and ehos-app plugins: /ehos-core:plan, /ehos-app:ship, …
-├── .github/workflows/ci.yml          ehosctl verify, then the image by digest beside the manifest
+├── .github/workflows/ci.yml          ehosctl verify beside the image's build, then both published
 ├── Dockerfile, rel/                  a release image, built with no build secret
 ├── test/harness_test.exs             keeps the docs honest: links, line budgets, no ADRs
 ├── .tool-versions                    the Erlang and Elixir everything was built with
@@ -222,11 +222,11 @@ The generated `.github/workflows/ci.yml` needs no secret
 It checks the project with `ehosctl verify`, which mise installs from ehos-tools' releases with the
 job's own token, and runs only once its SHA-256 is the one the workflow pins.
 
-On `main`, the workflow builds the image for amd64 and arm64, pushes it to `ghcr.io` by digest, and
-publishes it beside the bundle `ehosctl verify` wrote (the manifest and the graph documents, with
-`bundle.json`) as the artifact `ehos-deployment`. Once the repository names its EHOS installation,
-it also registers the two there as a build, with the commit it came from (`ehosctl builds
-register`, eh-os D-146).
+On `main`, the workflow builds the image for amd64 and arm64 while `ehosctl verify` runs, and pushes
+it to `ghcr.io` by digest. Once both pass, it publishes the image beside the bundle `ehosctl verify`
+wrote (the manifest and the graph documents, with `bundle.json`) as the artifact `ehos-deployment`.
+Once the repository names its EHOS installation, it also registers the two there as a build, with
+the commit it came from (`ehosctl builds register`, eh-os D-146).
 
 Where the repository names its installation, a pull request of the repository, not a bot's, is
 published and registered the same way. CI deploys no build: a person deploys the one they want to

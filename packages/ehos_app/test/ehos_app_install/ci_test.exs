@@ -14,16 +14,18 @@ defmodule Mix.Tasks.EhosApp.InstallTest.CI do
   @template "priv/templates/ehos_app.install/ci.yml.eex"
   @review_template "priv/templates/ehos_app.install/review.yml.eex"
 
-  # The check job's steps, each by its name, else its id, its action or its command.
+  # The check job's steps, each by its name, else its id, its action, its command or the step it
+  # waits for.
   @check_steps [
     "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1",
+    "postgres",
     "jdx/mise-action@a5ec3d509d64a7ab52a24d42140b1d69468bb72d",
     "Install ehosctl",
     "actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9",
-    "ikalnytskyi/action-setup-postgres@c4dda34aae1c821e3a771b68b73b13af3198a7ee",
     "mix local.hex --force",
     "mix deps.get",
     "Check ehosctl is ${{ env.PINNED_EHOSCTL_VERSION }}'s binary",
+    {:wait, "postgres"},
     "mise exec -- ehosctl verify",
     "Check ehosctl verify wrote the bundle",
     "actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9"
@@ -52,7 +54,7 @@ defmodule Mix.Tasks.EhosApp.InstallTest.CI do
       assert unpinned == []
     end
 
-    test "gates the project with ehosctl verify, then builds the image by digest beside the bundle" do
+    test "gates the project with ehosctl verify, and builds the image by digest beside it" do
       workflow = workflow()
       check = workflow["jobs"]["check"]["steps"]
 
@@ -64,6 +66,14 @@ defmodule Mix.Tasks.EhosApp.InstallTest.CI do
       assert step(check, "run", "mise exec -- ehosctl verify") == %{
                "run" => "mise exec -- ehosctl verify"
              }
+
+      # PostgreSQL starts beside the steps that do not need it, and the gates wait for it.
+      assert step(check, "id", "postgres") ==
+               yaml(~S'''
+               id: postgres
+               uses: ikalnytskyi/action-setup-postgres@c4dda34aae1c821e3a771b68b73b13af3198a7ee # v8
+               background: true
+               ''')
 
       # The bundle `verify` writes, the manifest and every graph document with `bundle.json`
       # (eh-os D-146), is the artifact, and nothing beside it. With an `ehos_contract` before
@@ -94,8 +104,10 @@ defmodule Mix.Tasks.EhosApp.InstallTest.CI do
 
       image = workflow["jobs"]["image"]
 
-      assert Map.take(image, ["needs", "permissions"]) == %{
-               "needs" => "check",
+      # Beside `check`, so a pull request waits for the longer of the two, not for their sum
+      # (ehos-tools#1546). Without `needs`, the job carries `check`'s condition itself.
+      assert Map.take(image, ["needs", "if", "permissions"]) == %{
+               "if" => workflow["jobs"]["check"]["if"],
                "permissions" => %{"contents" => "read", "packages" => "write"}
              }
 
@@ -112,8 +124,9 @@ defmodule Mix.Tasks.EhosApp.InstallTest.CI do
 
       publish = workflow["jobs"]["publish"]
 
+      # Nothing is tagged, published or registered until the gates and both images passed.
       assert Map.take(publish, ["needs", "permissions"]) == %{
-               "needs" => "image",
+               "needs" => ["check", "image"],
                "permissions" => %{
                  "contents" => "read",
                  "packages" => "write",
@@ -321,6 +334,51 @@ defmodule Mix.Tasks.EhosApp.InstallTest.CI do
                },
                "runs-on" => "${{ matrix.runner }}"
              }
+    end
+
+    # GitHub re-runs a run's jobs up to 30 days after it, and a re-run of `check` or of `publish`
+    # alone reads the digests an earlier attempt of `image` uploaded (ehos-tools#1548). A re-run
+    # of `image` uploads under a name that attempt may still hold.
+    test "keeps each platform's digest for as long as GitHub re-runs a job, and replaces it in a re-run" do
+      upload =
+        Enum.find(
+          workflow()["jobs"]["image"]["steps"],
+          &(&1["with"]["name"] == "digests-${{ matrix.arch }}")
+        )
+
+      assert upload["with"] == %{
+               "name" => "digests-${{ matrix.arch }}",
+               "path" => "digests/*",
+               "if-no-files-found" => "error",
+               "retention-days" => 30,
+               "overwrite" => true
+             }
+    end
+
+    # The step as a runner runs it, with the digests `image` left: an index made of one would name
+    # one architecture, and EHOS would register it (ehos-tools#1548).
+    @tag :tmp_dir
+    test "publishes no index without a digest for each platform it builds", %{tmp_dir: dir} do
+      jobs = workflow()["jobs"]
+
+      script =
+        step(jobs["publish"]["steps"], "name", "Check both platforms' digests are here")["run"]
+
+      platforms = length(jobs["image"]["strategy"]["matrix"]["include"])
+
+      run = fn count ->
+        digests = Path.join(dir, "digests")
+        File.rm_rf!(digests)
+        if count > 0, do: File.mkdir_p!(digests)
+        for n <- 1..count//1, do: File.touch!(Path.join(digests, "digest#{n}"))
+
+        "bash"
+        |> System.cmd(["--noprofile", "--norc", "-eo", "pipefail", "-c", script], cd: dir)
+        |> elem(1)
+      end
+
+      assert Map.new(0..3, &{&1, run.(&1)}) ==
+               Map.new(0..3, &{&1, if(&1 == platforms, do: 0, else: 1)})
     end
 
     # With the test environment's dependencies alone, `deps.unlock --check-unused` reports the
@@ -635,7 +693,7 @@ defmodule Mix.Tasks.EhosApp.InstallTest.CI do
       # the job.
       assert workflow["jobs"]["publish"] ==
                yaml(~S'''
-               needs: image
+               needs: [check, image]
                if: (github.event_name == 'push' || (github.event.pull_request.head.repo.full_name == github.repository && !endsWith(github.actor, '[bot]')))
                runs-on: ubuntu-24.04
                permissions:
@@ -682,6 +740,15 @@ defmodule Mix.Tasks.EhosApp.InstallTest.CI do
                      pattern: digests-*
                      path: digests
                      merge-multiple: true
+                 - if: steps.installation.outputs.publishes == 'true'
+                   name: Check both platforms' digests are here
+                   run: |
+                     shopt -s nullglob
+                     digests=(digests/*)
+                     if [ "${#digests[@]}" != 2 ]; then
+                       echo "::error::${#digests[@]} of the 2 platforms' image digests are here, so there is no index to publish. Re-run all jobs of this run, which builds both images again."
+                       exit 1
+                     fi
                  - if: steps.installation.outputs.publishes == 'true'
                    uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
                    with:
@@ -770,7 +837,7 @@ defmodule Mix.Tasks.EhosApp.InstallTest.CI do
                          echo "step lists every cause; the two likeliest, most likely first:"
                          echo
                          echo "1. The GitHub account that started this run is not linked to a person in EHOS yet. Its person runs"
-                         echo "   \`ehosctl github link\` and signs in with GitHub as that account. Then rerun this run's jobs, if"
+                         echo "   \`ehosctl github link\` and signs in with GitHub as that account. Then re-run all jobs of this run, if"
                          echo "   nothing has reached \`$GITHUB_REF\` since: a later run registers a build of its own."
                          echo "2. The trust is made for pull requests alone, and does not accept \`$GITHUB_REF\`. To have it"
                          echo "   accept \`$GITHUB_REF\`, first protect the ref with a ruleset that lets nothing onto it but a"
@@ -1247,6 +1314,11 @@ defmodule Mix.Tasks.EhosApp.InstallTest.CI do
   # The first step whose `key` is `value`.
   defp step(steps, key, value), do: Enum.find(steps, &(&1[key] == value))
 
-  # Each step by its name, else its id, its action or its command, in order.
-  defp outline(steps), do: Enum.map(steps, &(&1["name"] || &1["id"] || &1["uses"] || &1["run"]))
+  # Each step by its name, else its id, its action, its command or the step it waits for, in order.
+  defp outline(steps) do
+    Enum.map(
+      steps,
+      &(&1["name"] || &1["id"] || &1["uses"] || &1["run"] || {:wait, &1["wait"]})
+    )
+  end
 end

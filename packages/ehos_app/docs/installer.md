@@ -332,6 +332,12 @@ PostgreSQL uses.
 
 A project made before, or a project with a Compose file of its own, keeps its configuration.
 
+In a new project, `config/runtime.exs` names the test database, by `MIX_TEST_PARTITION`. Phoenix
+names it in `config/test.exs`. There, each part of a suite that CI splits compiles the whole
+application again. The `TESTING.md` of the application says how to split a slow suite in CI. A
+project made before keeps the name where it is. A new project does too, if the developer changed
+what Phoenix wrote there.
+
 ## The queue `:events`
 
 The engine runs two kinds of job in the queue `:events`: effects delivered `:at_least_once`, and
@@ -537,6 +543,9 @@ only while they are the steps of Phoenix.
 - The workflow names the version of mise. mise gets the job's GitHub token to install the
   toolchain and `ehosctl`. The steps that run the code of dependencies do not get it.
 - It fetches with `--check-locked`, so it tests the commits that `mix.lock` names.
+- The gates and the build of the image run side by side, so a run takes the longer of the two. If a
+  gate fails, the workflow publishes and registers nothing. An image that it already pushed stays in
+  `ghcr.io` with no tag.
 - On `main`, it builds the image for amd64 and arm64 and pushes it to `ghcr.io` as one index, by
   its digest. It does the same for a pull request of the repository, if a bot did not push the
   change. The repository must name its installation of EHOS.
