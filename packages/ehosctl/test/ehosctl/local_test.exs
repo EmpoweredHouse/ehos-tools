@@ -465,18 +465,25 @@ defmodule Ehosctl.LocalTest do
 
     test "refuses while another Docker network holds a part of the subnet, before it writes anything",
          %{opts: opts} do
-      Process.put({Subnet, :taken}, [{"k3d-old", "10.249.0.0/24"}, {"vpn$(id)", "10.0.0.0/8"}])
+      Process.put({Subnet, :taken}, [
+        {"k3d-old", "10.249.0.0/24"},
+        {"vpn$(id)", "10.0.0.0/8"},
+        {"-x", "10.249.0.0/25"}
+      ])
 
       assert {1, "", stderr} = ehosctl(~w(local up --yes), opts)
 
       assert plain(stderr) =~
                "`ehosctl local` needs the subnet 10.249.0.0/24 for its Docker network, and " <>
                  "another network holds a part of it: k3d-old (10.249.0.0/24), vpn$(id) " <>
-                 "(10.0.0.0/8). ehosctl changed nothing."
+                 "(10.0.0.0/8), -x (10.249.0.0/25). ehosctl changed nothing."
 
       assert plain(stderr) =~ "only if you no longer need what runs on it: that can delete data."
-      # Docker allows the shell's syntax in a name: the command quotes it.
-      assert stderr =~ "docker network inspect k3d-old 'vpn$(id)'"
+      # Docker allows the shell's syntax in a name: the command quotes it, and leaves out one
+      # that no command can hold, such as an option's dash, alone.
+      assert stderr =~ "docker network inspect k3d-old\n"
+      assert stderr =~ "docker network inspect 'vpn$(id)'\n"
+      refute stderr =~ "inspect '-x'"
       refute_received {:create, _cluster, _opts}
       assert Process.get(:mise_installed) == nil
       refute File.exists?(Path.join([opts[:home], "local", "k3d.yaml"]))

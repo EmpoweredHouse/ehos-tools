@@ -344,10 +344,6 @@ defmodule Ehosctl.Local do
   end
 
   defp subnet_taken(taken, cluster) do
-    # A name is Docker's, which may hold the shell's syntax, in a command the person pastes.
-    names =
-      Enum.map_join(taken, " ", fn {network, _subnet} -> EhosPlatform.Shell.word(network) end)
-
     said = Enum.map_join(taken, ", ", fn {network, subnet} -> "#{network} (#{subnet})" end)
 
     Ehosctl.Failure.new(
@@ -359,7 +355,13 @@ defmodule Ehosctl.Local do
       advice:
         "See what uses that network. Remove it, or the cluster that it belongs to, only if " <>
           "you no longer need what runs on it: that can delete data. Then run the command again.",
-      to_do: ["docker network inspect #{names}"]
+      # A name is Docker's, which may hold the shell's syntax: quoted, one command each, so that
+      # a name no command can hold leaves out its own alone.
+      to_do:
+        for(
+          {network, _subnet} <- taken,
+          do: "docker network inspect #{EhosPlatform.Shell.word(network)}"
+        )
     )
   end
 
