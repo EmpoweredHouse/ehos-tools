@@ -95,7 +95,7 @@ defmodule Ehosctl.ServerHandoverTest do
              Then the person signs in on their machine:
                gcloud auth application-default login
              Do not share your own access to the cloud account.
-             A GitHub token for the releases of EHOS, as GITHUB_TOKEN. Without a token, GitHub shows only public releases, and allows 60 requests an hour from one address.
+             A GitHub token for the releases of EHOS, as GITHUB_TOKEN. Without a token, GitHub allows 60 requests an hour from one address.
 
              Let the person into EHOS
              Invite the person, and give them the role ehos.administrator on the whole platform:

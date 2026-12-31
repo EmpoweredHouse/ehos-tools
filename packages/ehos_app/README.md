@@ -226,7 +226,7 @@ On `main`, the workflow builds the image for amd64 and arm64, pushes it to `ghcr
 publishes it beside the bundle `ehosctl verify` wrote (the manifest and the graph documents, with
 `bundle.json`) as the artifact `ehos-deployment`. Once the repository names its EHOS installation,
 it also registers the two there as a build, with the commit it came from (`ehosctl builds
-register`, eh-os D-146). Once both repositories are public, the token step and the secrets go.
+register`, eh-os D-146).
 
 Where the repository names its installation, a pull request of the repository, not a bot's, is
 published and registered the same way. CI deploys no build: a person deploys the one they want to
@@ -448,8 +448,8 @@ about. A project an earlier version made starts from the files that version wrot
 [`test/fixtures/`](https://github.com/EmpoweredHouse/ehos-tools/tree/main/packages/ehos_app/test/fixtures).
 The generated `ehos.yaml` is checked against EHOS's schema, as ehos_contract's release carries
 it, with [JSV](https://hexdocs.pm/jsv), and its ports against the generated configuration. The
-tests that hold the pinned commits to ehos_contract's tags need the network and read access to
-ehos_contract, so `mix check` leaves them out and CI runs them with a token:
+tests that hold the pinned commits to ehos_contract's tags need the network, so `mix check`
+leaves them out and CI runs them:
 `mix test --only ehos_contract` runs them locally.
 
 Run the tests from a checkout whose path has no directory starting with a dot: Igniter's globs

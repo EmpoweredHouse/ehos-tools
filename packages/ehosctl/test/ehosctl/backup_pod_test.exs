@@ -198,20 +198,29 @@ defmodule Ehosctl.BackupPodTest do
     test "gives the pod its signs of life while it waits for the database", %{
       platform: platform
     } do
-      watchers = watchers()
+      test = self()
 
       stub_kubectl(fn
+        ["exec", _job, "--", "bash", "-c", "touch /tmp/alive"] ->
+          send(test, {:sign, self()})
+          {"", 0}
+
         ["wait" | _rest] ->
-          # The process that gives them watches this one, which it gives them for.
-          assert watched_by?(watchers + 1, 100)
+          assert_receive {:sign, signing}, 1_000
+          # It watches this process, which it gives the signs for, so as to end with it.
+          assert signing in watchers()
+          send(test, {:signing, signing})
           {"", 0}
 
         _args ->
           {"", 0}
       end)
 
-      assert BackupPod.with_pod(platform, @image, &held/0, fn _job -> :copied end) == :copied
-      assert watchers() == watchers
+      work = fn _job -> :copied end
+      assert BackupPod.with_pod(platform, @image, &held/0, work, sign_every: 10) == :copied
+
+      assert_received {:signing, signing}
+      refute Process.alive?(signing)
     end
 
     test "waits no longer for a pod once the run may not go on, and removes it", %{
@@ -532,17 +541,10 @@ defmodule Ehosctl.BackupPodTest do
     end
   end
 
-  # How many processes watch this one. ExUnit's own is among them.
+  # The processes that watch this one. Others come and go, such as that of a file it writes.
   defp watchers do
     {:monitored_by, watchers} = Process.info(self(), :monitored_by)
-    length(watchers)
-  end
-
-  defp watched_by?(_count, 0), do: false
-
-  defp watched_by?(count, tries) do
-    Process.sleep(10)
-    watchers() == count or watched_by?(count, tries - 1)
+    watchers
   end
 
   defp job do

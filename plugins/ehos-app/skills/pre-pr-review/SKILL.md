@@ -54,4 +54,6 @@ The root `AGENTS.md` has a section, **Review-proven rules**, for the defects rev
 application keep finding. When a finding is of a kind an earlier pull request's review found too
 (its `## Review` section, or its review threads: `gh pr list --state merged --search "<words>"`),
 propose a rule to the user: one bold sentence, then how to apply it, then the pull requests it came
-from. Once they agree, add it in the same pull request. A rule is not style, and not a one-off.
+from. Once they agree, add it in the same pull request. A rule is not style, and not a one-off. A
+finding that the procedure keeps private gives no rule in a public repository until its fix is
+released.

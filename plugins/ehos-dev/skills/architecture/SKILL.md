@@ -16,8 +16,7 @@ by the session that makes the change.
 
 Read the section "Keeping the architecture current" in eh-os's `CONTRIBUTING.md`: in eh-os, on the
 branch the change is on. From another repository, read it from a local eh-os checkout of
-`origin/main`, which the change needs anyway, or with the command below; eh-os is private, so a
-plain web fetch of it fails.
+`origin/main`, which the change needs anyway, or with this command:
 
 ```bash
 gh api repos/EmpoweredHouse/eh-os/contents/CONTRIBUTING.md -H "Accept: application/vnd.github.raw"

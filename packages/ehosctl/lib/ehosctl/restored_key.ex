@@ -204,7 +204,7 @@ defmodule Ehosctl.RestoredKey do
 
   @doc """
   `:ok` while this run holds the Lease, asked before each step that changes the cluster. It asks the
-  cluster too: after a Mac slept, the clock of this computer alone can still say yes.
+  cluster too: the clocks of this computer alone can say yes for a Lease that another run took.
   """
   @spec still_held(Ehosctl.InstallLease.t()) :: :ok | {:error, String.t()}
   def still_held(lease) do

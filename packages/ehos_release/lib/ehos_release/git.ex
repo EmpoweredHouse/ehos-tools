@@ -33,8 +33,8 @@ defmodule EhosRelease.GitImpl do
   @moduledoc """
   The `EhosRelease.Git` that runs git on this machine.
 
-  A producer's tags are read over HTTPS from GitHub. eh-os is private, so when `GH_TOKEN` is set
-  it goes to git as an HTTP header through `GIT_CONFIG_*` variables, never on the command line,
+  A producer's tags are read over HTTPS from GitHub. When `GH_TOKEN` is set, it goes
+  to git as an HTTP header through `GIT_CONFIG_*` variables, never on the command line,
   where any user of the machine could read it. That call alone gets it: git runs in the caller's
   checkout with no token in its environment, and with neither an fsmonitor nor hooks, so nothing
   the checkout configures runs with the job's token.

@@ -55,4 +55,8 @@ short" has the problem; do not repeat it. -->
 
 <!-- What each of the two reviews of the pre-pr-review skill found, with the skills each invoked,
 and what became of each finding: fixed, no change needed (why), or a follow-up issue. Or that the
-change is documentation alone. CI's `review section` check fails while this section is empty. -->
+change is documentation alone. CI's `review section` check fails while this section is empty.
+In a public repository, a defect that may be a security one is not written here, or in an issue,
+until its fix is released: report it privately to the repository that owns it. An assistant sends
+that report only on the user's go. A defect that only this change had, and that it no longer has,
+is written here as usual. -->

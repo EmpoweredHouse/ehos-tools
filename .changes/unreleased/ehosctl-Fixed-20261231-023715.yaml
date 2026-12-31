@@ -1,0 +1,8 @@
+project: ehosctl
+kind: Fixed
+body: |-
+    `ehosctl install`, `ehosctl upgrade` and the commands that add or remove a database notice when their lock of the installation ran out while the computer slept. They stop at the next change to the cluster if they have not renewed the lock by then. Before, such a command could go on for a short time after the computer woke, while a command on another computer changed the same installation. `ehosctl server backup` ends its copy in the same case.
+time: 2026-12-31T02:37:15.04053+01:00
+custom:
+    Breaking: "No"
+    Issue: EmpoweredHouse/ehos-tools#1688

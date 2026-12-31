@@ -310,11 +310,16 @@ defmodule ReleaseWorkflowTest do
     end
   end
 
-  test "the refusal's issue follows the tag job, and opens when that job fails too" do
+  # GitHub gives a job that its time limit ends the result `cancelled`, not `failure` (#1966).
+  # `!cancelled()` reads the run, so it still leaves out a run that a person cancels.
+  test "the refusal's issue follows the tag job, and opens when that job fails or reaches its " <>
+         "time limit" do
     refuse = release_jobs()["refuse"]
     assert refuse["needs"] == "tag"
-    assert refuse["if"] =~ "!cancelled()"
-    assert refuse["if"] =~ "needs.tag.result == 'failure'"
+
+    assert refuse["if"] ==
+             "${{ !cancelled() && (inputs.refused != '' || inputs.checks != 'success' || " <>
+               "needs.tag.result == 'failure' || needs.tag.result == 'cancelled') }}"
   end
 
   test "the check of pins names no secret and no environment" do
@@ -335,6 +340,43 @@ defmodule ReleaseWorkflowTest do
     assert caller["permissions"] == %{}
   end
 
+  # On a `merged` that ends early, it runs exactly when `tag`, which reports a verdict, does not
+  # (#1980). It is no called stage, so its keys are held here: no environment, secret or action.
+  test "release-pull-request.yml opens an issue when merged fails or reaches its time limit " <>
+         "before it decides" do
+    report = jobs(@caller)["merged-fails"]
+
+    assert report["needs"] == "merged"
+
+    assert report["if"] ==
+             "${{ !cancelled() && (needs.merged.result == 'failure' || " <>
+               "needs.merged.result == 'cancelled') && (needs.merged.outputs.release != 'true' || " <>
+               "needs.merged.outputs.refused == '') }}"
+
+    assert jobs(@caller)["tag"]["if"] ==
+             "${{ !cancelled() && needs.merged.outputs.release == 'true' && " <>
+               "(needs.merged.result == 'success' || needs.merged.outputs.refused != '') }}"
+
+    assert Enum.sort(Map.keys(report)) ==
+             ["if", "name", "needs", "permissions", "runs-on", "steps", "timeout-minutes"]
+
+    assert report["permissions"] == %{"issues" => "write"}
+    assert [%{"env" => env, "run" => run} = step] = report["steps"]
+    assert Enum.sort(Map.keys(step)) == ["env", "name", "run"]
+
+    assert env == %{
+             "GH_TOKEN" => "${{ github.token }}",
+             "GH_REPO" => "${{ github.repository }}",
+             "COMMIT" => "${{ inputs.commit || github.sha }}"
+           }
+
+    refute run =~ "${{"
+    assert run =~ ~S([[ "$COMMIT" =~ ^[0-9a-f]{40}$ ]])
+    assert run =~ "app/github-actions"
+    assert run =~ ~s(gh issue comment "$number")
+    assert run =~ ~s(gh issue create --title "$title")
+  end
+
   test "release-pull-request.yml calls each stage's workflow, passes the key by name to open and " <>
          "tag, and checks reads alone" do
     key = %{
@@ -344,7 +386,9 @@ defmodule ReleaseWorkflowTest do
 
     stages = %{"contents" => "read", "pull-requests" => "read", "issues" => "write"}
 
-    for {name, job} <- jobs(@caller) do
+    calls = Map.delete(jobs(@caller), "merged-fails")
+
+    for {name, job} <- calls do
       {uses, secrets, permissions} =
         case name do
           "checks" ->
@@ -362,10 +406,10 @@ defmodule ReleaseWorkflowTest do
              name
     end
 
-    assert Enum.sort(Map.keys(jobs(@caller))) == ["checks", "merged", "open", "tag"]
+    assert Enum.sort(Map.keys(calls)) == ["checks", "merged", "open", "tag"]
     assert jobs(@caller)["tag"]["with"]["checks"] == "${{ needs.checks.result }}"
 
-    for {name, job} <- jobs(@caller),
+    for {name, job} <- calls,
         do: refute(Map.has_key?(job["with"], "stage"), "#{name} passes an input stage")
   end
 
@@ -379,7 +423,7 @@ defmodule ReleaseWorkflowTest do
     assert open["if"] =~ "inputs.action == 'refresh'"
     assert open["with"]["refresh"] == "${{ inputs.action == 'refresh' }}"
 
-    for {name, job} <- jobs(@caller),
+    for {name, job} <- Map.delete(jobs(@caller), "merged-fails"),
         name != "open",
         do: refute(Map.has_key?(job["with"], "refresh"), "#{name} passes refresh")
 

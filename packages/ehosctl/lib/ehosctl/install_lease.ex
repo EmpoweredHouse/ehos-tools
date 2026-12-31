@@ -10,7 +10,8 @@ defmodule Ehosctl.InstallLease do
   `held/3` takes the Lease, runs the command's work and frees it, however the work ends. While
   the work runs, a process of its own renews the Lease every 30 seconds for 120. The platform
   asks `check/1` before each step that changes the cluster: it answers no once the last renewal
-  that passed is 90 seconds old, before any other run can take the expired Lease.
+  that passed is 90 seconds old, before any other run can take the expired Lease. The time the
+  computer slept counts too.
   """
 
   alias Ehosctl.Refusal
@@ -25,8 +26,8 @@ defmodule Ehosctl.InstallLease do
 
   @typedoc """
   A Lease this run holds: its holder, the process that renews it, the time of the last renewal
-  that passed (on the monotonic clock, in an atomic the renewer writes), and the platform's
-  options.
+  that passed (on the monotonic clock and as the time of day, both in milliseconds, in an atomics
+  the renewer writes), and the platform's options.
   """
   @type t :: %__MODULE__{
           holder: String.t(),
@@ -46,7 +47,7 @@ defmodule Ehosctl.InstallLease do
     platform = Ehosctl.Install.platform_options(name, opts)
     every = Keyword.get(opts, :renew_every, @renew_every)
     # The deadline counts from before the Lease is written, as the cluster's expiry does.
-    at = clock().monotonic()
+    at = reading()
     platform |> taken(holder(), {name, opts}) |> working(platform, {name, every, at}, work)
   end
 
@@ -65,23 +66,39 @@ defmodule Ehosctl.InstallLease do
 
   @doc """
   `:ok` while this run still holds the Lease, `{:error, message}` once it lost it: its renewer
-  stopped, or its last renewal that passed is 90 seconds old.
+  stopped, or its last renewal that passed is 90 seconds old. It asks only the clocks of this
+  computer; `confirm/1` asks the cluster.
   """
   @spec check(t()) :: :ok | {:error, String.t()}
   def check(%__MODULE__{} = lease) do
-    if Process.alive?(lease.renewer) and
-         clock().monotonic() - :atomics.get(lease.renewed, 1) < @deadline,
-       do: :ok,
-       else:
-         {:error,
-          "This run lost the installation's Lease: it could not renew it in time, and another " <>
-            "ehosctl command may run now."}
+    if Process.alive?(lease.renewer) and age(lease.renewed) < @deadline,
+      do: :ok,
+      else:
+        {:error,
+         "This run lost the installation's Lease: it could not renew it in time, and another " <>
+           "ehosctl command may run now."}
+  end
+
+  # The monotonic clock stops while the computer sleeps, on macOS and Linux, and the time of day can
+  # be set back: the larger of the two ages counts, so neither alone keeps a lost Lease.
+  defp age(renewed) do
+    {monotonic, time} = reading()
+    max(monotonic - :atomics.get(renewed, 1), time - :atomics.get(renewed, 2))
+  end
+
+  defp reading,
+    do: {clock().monotonic(), DateTime.to_unix(clock().now(), :millisecond)}
+
+  defp put_renewed(renewed, {monotonic, time}) do
+    :atomics.put(renewed, 1, monotonic)
+    :atomics.put(renewed, 2, time)
   end
 
   @doc """
   `:ok` when the cluster's Lease names this run now and has not expired. It asks the cluster, which
-  `check/1` does not: the clock of `check/1` stops while a Mac sleeps, so after the sleep it can
-  answer yes for a Lease that another run took, or can take.
+  `check/1` does not: `check/1` trusts the clocks of this computer, so it can answer yes for a
+  Lease that another run took, when the clocks of the two computers differ or a person deleted
+  the Lease.
   """
   @spec confirm(t()) ::
           :ok | {:error, Ehosctl.Output.kind(), Ehosctl.Failure.message()}
@@ -226,8 +243,8 @@ defmodule Ehosctl.InstallLease do
   defp spec(holder), do: %{holder: holder, renewed: clock().now(), duration: @duration}
 
   defp started(platform, holder, version, {every, at}) do
-    renewed = :atomics.new(1, signed: true)
-    :atomics.put(renewed, 1, at)
+    renewed = :atomics.new(2, signed: true)
+    put_renewed(renewed, at)
     run = self()
 
     # Not linked: a renewer that fails leaves the run to be refused at its next step, and a run
@@ -265,7 +282,7 @@ defmodule Ehosctl.InstallLease do
   defp renewing_on(:lost), do: :lost
 
   defp renewed(state) do
-    at = clock().monotonic()
+    at = reading()
     spec = spec(state.holder)
 
     case lease().replace(state.platform, spec, state.version) do
@@ -295,7 +312,7 @@ defmodule Ehosctl.InstallLease do
 
   # Once only: a write that fails again is tried at the next renewal.
   defp renewed_again(state, version) do
-    at = clock().monotonic()
+    at = reading()
 
     case lease().replace(state.platform, spec(state.holder), version) do
       {:ok, version} -> renewal_passed(state, version, at)
@@ -307,7 +324,7 @@ defmodule Ehosctl.InstallLease do
   defp written?(lease, spec), do: DateTime.compare(lease.renewed, spec.renewed) == :eq
 
   defp renewal_passed(state, version, at) do
-    :atomics.put(state.renewed, 1, at)
+    put_renewed(state.renewed, at)
     {:ok, %{state | version: version}}
   end
 

@@ -1,0 +1,8 @@
+project: ehosctl
+kind: Security
+body: |-
+    `ehosctl server import` compares the names of the files in a copy as a file system that ignores case does, such as those of macOS. It refuses a name such as `inſtallation.json`, which macOS opens as `installation.json`. The same holds for a kubeconfig, a file of the tunnel and a file of OpenTofu. Before, the import wrote such a file, and did not mark such a record as a copy. `ehosctl server export` and `ehosctl server recovery-kit` refuse a folder that holds such a name. A folder that macOS reads as `backups` or `recovery-kits` stays out of the copy.
+time: 2026-12-31T02:47:09.485472+01:00
+custom:
+    Breaking: "No"
+    Issue: EmpoweredHouse/ehos-tools#1105

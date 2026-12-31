@@ -210,6 +210,36 @@ defmodule EhosPlatform.RecoveryCheckTest do
       end
     end
 
+    # The Helm release that names the Secret is there, so `restore-keys` can put it back.
+    test "name `ehosctl server restore-keys` and the guide when the Secret of a key is gone",
+         context do
+      guide = "https://github.com/EmpoweredHouse/eh-os/blob/main/docs/INSTALLING.md"
+
+      for {secret, said} <- [
+            {@seal,
+             "The cluster has no Secret ehos-system/#{@seal}, which holds OpenBao's key. Do " <>
+               "not restart OpenBao: its pod can hold the last copy of the key. Put the Secret " <>
+               "back first. If you have the recovery kit of the installation, run `ehosctl " <>
+               "server restore-keys` with it. If not, do it as the installation guide says: " <>
+               "#{guide}#backing-up-and-restoring-openbao"},
+            {@factors,
+             "The cluster has no Secret ehos-system/#{@factors}, which holds the key of second " <>
+               "factors. EHOS before 0.48.0 has no such key: first back up OpenBao's key by " <>
+               "hand, as the installation guide says in \"Backing up and restoring OpenBao\", " <>
+               "then upgrade EHOS. In a later EHOS, put the Secret back first. If you have the " <>
+               "recovery kit of the installation, run `ehosctl server restore-keys` with it. If " <>
+               "not, do it as the installation guide says: " <>
+               "#{guide}#back-up-the-key-of-second-factors"}
+          ] do
+        check = both(cluster(secrets: Map.delete(@secrets, secret)), context)
+
+        assert RecoveryCheck.warnings(check, "acme") == [
+                 {"ehosctl did not compare the keys of the installation with the last recovery kit.",
+                  "#{said}. A key can have changed since the last kit."}
+               ]
+      end
+    end
+
     # The chart reads a number or a boolean as text where it is a name or an id, and an id of the
     # previous key that is 0 or false as none.
     test "read null, numbers and booleans in the Helm values as the chart does", context do

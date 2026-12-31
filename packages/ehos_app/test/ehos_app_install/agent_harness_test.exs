@@ -141,7 +141,11 @@ defmodule Mix.Tasks.EhosApp.InstallTest.AgentHarness do
 
   <!-- What each of the two reviews of the pre-pr-review skill found, with the skills each invoked,
   and what became of each finding: fixed, no change needed (why), or a follow-up issue. Or that the
-  change is documentation alone. CI's `review section` check fails while this section is empty. -->
+  change is documentation alone. CI's `review section` check fails while this section is empty.
+  In a public repository, a defect that may be a security one is not written here, or in an issue,
+  until its fix is released: report it privately to the repository that owns it. An assistant sends
+  that report only on the user's go. A defect that only this change had, and that it no longer has,
+  is written here as usual. -->
   """
 
   @license_notice """
@@ -1762,7 +1766,11 @@ defmodule Mix.Tasks.EhosApp.InstallTest.AgentHarness do
 
              <!-- What each of the two reviews of the pre-pr-review skill found, with the skills each invoked,
              and what became of each finding: fixed, no change needed (why), or a follow-up issue. Or that the
-             change is documentation alone. CI's `review section` check fails while this section is empty. -->
+             change is documentation alone. CI's `review section` check fails while this section is empty.
+             In a public repository, a defect that may be a security one is not written here, or in an issue,
+             until its fix is released: report it privately to the repository that owns it. An assistant sends
+             that report only on the user's go. A defect that only this change had, and that it no longer has,
+             is written here as usual. -->
              """
 
       assert EhosApp.Review.pull_request_body(template) ==
@@ -1774,7 +1782,7 @@ defmodule Mix.Tasks.EhosApp.InstallTest.AgentHarness do
       assert EhosApp.Review.pull_request_body(template <> "\nNothing found.\n") == :ok
     end
 
-    for version <- ["0.14.0", "0.21.0", "0.27.0", "0.46.0"] do
+    for version <- ["0.14.0", "0.21.0", "0.27.0", "0.46.0", "0.52.0"] do
       test "replaces the pull request template #{version} wrote", %{new_project: new_project} do
         upgraded =
           phx_test_project()
@@ -1789,7 +1797,7 @@ defmodule Mix.Tasks.EhosApp.InstallTest.AgentHarness do
       end
     end
 
-    for version <- ["0.21.0", "0.27.0", "0.46.0"] do
+    for version <- ["0.21.0", "0.27.0", "0.46.0", "0.52.0"] do
       test "leaves a pull request template #{version} wrote once the developer changed it" do
         edited =
           File.read!("test/fixtures/pull_request_template_#{unquote(version)}.md") <>

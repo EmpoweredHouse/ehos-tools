@@ -91,8 +91,9 @@ with the pins of the base. For each pin that the pull request adds or moves, Git
 commit on the main branch of the pinned repository. If a pin fails, the check prints why and exits
 with 1.
 
-The check reads `GH_TOKEN` for GitHub, if it is set. eh-os is private. A check of a pin into eh-os
-needs a token that can read eh-os, or it refuses the pin.
+The check reads `GH_TOKEN` for GitHub, if it is set. eh-os, ehos-tools and ehos_contract are public,
+so the check needs no token to read them. Without a token, GitHub allows 60 requests an hour from
+one address.
 
 ## Describe the components of a repository
 

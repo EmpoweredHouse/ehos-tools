@@ -1,0 +1,12 @@
+project: ehos_app
+kind: Changed
+body: |-
+    The pull request template says that in a public repository, a defect that may be a security
+      one is not written in the description or in an issue until its fix is released. The author
+      reports it privately to the repository that owns it. A defect that only the change itself
+      had, and no longer has, is written as usual. An upgrade replaces the template that `ehos_app`
+      wrote, and leaves one that the developer changed.
+time: 2026-12-31T10:00:00+01:00
+custom:
+    Breaking: "No"
+    Issue: EmpoweredHouse/ehos-tools#763
