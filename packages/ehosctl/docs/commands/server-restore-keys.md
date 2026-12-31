@@ -187,9 +187,20 @@ the right key back.
    ```
 
    If kubectl says that the deployment rolled out, OpenBao is unsealed, and the new key is right.
-4. If kubectl stops after 3 minutes, OpenBao stays sealed, and the replaced key can be the right one.
-   Put it back in the Secret of OpenBao's key with the command below. Then do steps 2 and 3 again.
-   Do not put the key of this kit back afterwards: it is the wrong key.
+4. If kubectl stops after 3 minutes, find the cause before you change a Secret. Ask OpenBao whether it
+   is sealed:
+
+   ```sh
+   kubectl --kubeconfig ~/.ehos/office/kubeconfig --context ehos-office -n ehos-system exec deployment/ehos-openbao -c openbao -- bao status -format=json
+   ```
+
+   If it prints `"sealed": true`, OpenBao started and cannot open its data with the new key.
+5. Only in that case, the replaced key can be the right one. Put it back in the Secret of OpenBao's
+   key with the command below. Then do steps 2 and 3 again. Do not put the key of this kit back
+   after that: it is the wrong key.
+
+If kubectl cannot reach OpenBao, or OpenBao is not sealed, the key is not the cause. Do not change the
+Secret. `kubectl describe pod` says why the pod does not start.
 
 ```sh
 (

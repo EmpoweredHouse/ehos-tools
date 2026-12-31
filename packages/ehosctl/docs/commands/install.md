@@ -437,16 +437,16 @@ tunnel open, run the command in bash or zsh. Replace `acme` with the name of you
 (
   unset key; set +ax
   printf 'The key of second factors: ' >&2
-  read -rs key; echo >&2
-  [ -n "$key" ] && printf '%s' "$key" |
+  read -rs key; read_ok=$?; echo >&2
+  [ "$read_ok" -eq 0 ] && [ -n "$key" ] && printf '%s' "$key" |
     kubectl --kubeconfig ~/.ehos/acme/kubeconfig --context ehos-acme -n ehos-system \
       create secret generic ehos-second-factor-key-restored \
       --from-file=second-factor-key=/dev/stdin
 )
 ```
 
-The terminal does not show the key, and the command writes it to no file. If you type no key, the
-command creates no Secret. The parentheses keep the key out of your shell.
+The terminal does not show the key, and the command writes it to no file. If you type no key, or
+the input ends before you press Enter, the command creates no Secret. The parentheses keep the key out of your shell.
 
 kubectl says that it created the Secret. Make sure that the recovery kit of the company that owns the
 installation also holds the key: if you lose the server, that copy is the only one. Do not keep the
