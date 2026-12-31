@@ -107,7 +107,7 @@ jobs:
           [[ "$COMMIT" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::The commit is not a full commit"; exit 1; }
           title="The release workflow ended before it decided whether to tag a commit"
           run="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
-          body="The stage \`merged\` failed or reached its time limit on $COMMIT before it decided whether to tag the commit: $run. If the commit is the merge of a release, this run did not tag it. Repair the cause, make sure that the tag does not exist, then run \`release-pull-request.yml\` by hand on \`main\`, with the action \`tag\` and this commit. If the commit is not the merge of a release, that run does nothing."
+          body="The stage \`merged\` failed or reached its time limit on $COMMIT before it decided whether to tag the commit: $run. If the commit is the merge of a release, this run did not tag it. Repair the cause. Make sure that the tag of the release does not exist. Then run \`release-pull-request.yml\` by hand on \`main\`, with the action \`tag\` and this commit. If the commit is not the merge of a release, that run does nothing."
           # Only an issue that a workflow opened counts: anyone can open one with this title in a public
           # repository. A search that fails gives a second issue, not none.
           number=$(gh issue list --state open --search "in:title \"$title\"" --json number,title,author \

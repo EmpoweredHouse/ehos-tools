@@ -243,7 +243,7 @@ are:
 | --- | --- | --- | --- | --- |
 | `open` | `ehos-release-open.yml` | A maintainer starts the workflow on `main` with the action `open` or `refresh` | `component`; `version` to release a higher version than the fragments give; `refresh`, `true` for the action `refresh` | none |
 | `merged` | `ehos-release-merged.yml` | A push to `main`, or a run by hand with the action `tag` | `commit`, the merge commit of the release | `release`, `component`, `version`, `refused` |
-| `tag` | `ehos-release-tag.yml` | After the costly checks of the repository, when `release` is `true` | `commit`, `component`, `version`, `refused`, and `checks`, the result of those checks | none |
+| `tag` | `ehos-release-tag.yml` | After the costly checks of the repository, when `release` is `true` and `merged` decided on the commit | `commit`, `component`, `version`, `refused`, and `checks`, the result of those checks | none |
 
 A run shows the jobs of the stages that ran, and one box for each stage that did not run.
 
@@ -333,7 +333,7 @@ jobs:
           [[ "$COMMIT" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::The commit is not a full commit"; exit 1; }
           title="The release workflow ended before it decided whether to tag a commit"
           run="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
-          body="The stage \`merged\` failed or reached its time limit on $COMMIT before it decided whether to tag the commit: $run. If the commit is the merge of a release, this run did not tag it. Repair the cause, make sure that the tag does not exist, then run \`release-pull-request.yml\` by hand on \`main\`, with the action \`tag\` and this commit. If the commit is not the merge of a release, that run does nothing."
+          body="The stage \`merged\` failed or reached its time limit on $COMMIT before it decided whether to tag the commit: $run. If the commit is the merge of a release, this run did not tag it. Repair the cause. Make sure that the tag of the release does not exist. Then run \`release-pull-request.yml\` by hand on \`main\`, with the action \`tag\` and this commit. If the commit is not the merge of a release, that run does nothing."
           # Only an issue that a workflow opened counts: anyone can open one with this title in a public
           # repository. A search that fails gives a second issue, not none.
           number=$(gh issue list --state open --search "in:title \"$title\"" --json number,title,author \
