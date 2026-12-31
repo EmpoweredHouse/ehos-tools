@@ -225,8 +225,8 @@ gh run watch
 
 It works when the run on `main` passes every job (`check`, `image` for each architecture, and
 `publish`) and has the artifact `ehos-deployment`: `image`, the image's name with its digest, and
-`ehos.bundle/`, the manifest with the graph documents. About five to seven minutes, most of it
-building the image.
+`ehos.bundle/`, the manifest with the graph documents. About five minutes: `check` and the image
+run side by side.
 
 - **The run published no image and no `ehos-deployment`:** it ran on a pull request from a fork,
   which builds the image to check it. A pull request of the repository publishes too. EHOS knows

@@ -131,18 +131,19 @@ on port <%= @web_port %> and its health checks on <%= @health_port %>.
 
 ## Building
 
-On every push to `main`, CI (`.github/workflows/ci.yml`) runs `ehosctl verify`, builds the release
-image for amd64 and arm64, pushes it to `ghcr.io` as one index named by its digest, and publishes
-the artifact `ehos-deployment`: `image`, the image's name with its digest, and `ehos.bundle/`, the
-bundle of the same commit: `ehos.manifest.json`, the manifest; `graph/`, its graph documents, its
-domain's, which EHOS draws in the environment's landscape of applications, and each contract's and
-process module's, which the console shows inside the application; and `bundle.json`, which names
-each by its SHA-256. Once the repository names its EHOS installation and EHOS trusts it on `main`
-(below), CI also registers the image and the bundle there as a **build**, with the commit it came
-from, its title, author and the commits before it, so EHOS knows each version before anyone deploys
-it (eh-os D-146). A pull request of this repository is registered once the installation is named;
-a fork's builds the image and publishes nothing. CI deploys no build: a person deploys the one they
-want to try ("Deploying", below), unless the repository turns on previews of pull requests (below).
+On every push to `main`, CI (`.github/workflows/ci.yml`) runs `ehosctl verify` and, beside it,
+builds the release image for amd64 and arm64. Once both pass, it pushes the image to `ghcr.io` as
+one index named by its digest, and publishes the artifact `ehos-deployment`: `image`, the image's
+name with its digest, and `ehos.bundle/`, the bundle of the same commit: `ehos.manifest.json`, the
+manifest; `graph/`, its graph documents, its domain's, which EHOS draws in the environment's
+landscape of applications, and each contract's and process module's, which the console shows
+inside the application; and `bundle.json`, which names each by its SHA-256. Once the repository
+names its EHOS installation and EHOS trusts it on `main` (below), CI also registers the image and
+the bundle there as a **build**, with the commit it came from, its title, author and the commits
+before it, so EHOS knows each version before anyone deploys it (eh-os D-146). A pull request of
+this repository is registered once the installation is named; a fork's builds the image and
+publishes nothing. CI deploys no build: a person deploys the one they want to try ("Deploying",
+below), unless the repository turns on previews of pull requests (below).
 
 CI reads `ehos_contract`<%= if @design_system_dep do %> and `ehos_design` from public repositories<% else %> from a public repository<% end %>, and installs `ehosctl` from
 the public releases of ehos-tools, with no secret. The Dockerfile needs no secret either:

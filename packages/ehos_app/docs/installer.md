@@ -537,6 +537,9 @@ only while they are the steps of Phoenix.
 - The workflow names the version of mise. mise gets the job's GitHub token to install the
   toolchain and `ehosctl`. The steps that run the code of dependencies do not get it.
 - It fetches with `--check-locked`, so it tests the commits that `mix.lock` names.
+- The gates and the build of the image run side by side, so a run takes the longer of the two. If a
+  gate fails, the image stays in `ghcr.io` with no tag, and the workflow does not publish or
+  register it.
 - On `main`, it builds the image for amd64 and arm64 and pushes it to `ghcr.io` as one index, by
   its digest. It does the same for a pull request of the repository, if a bot did not push the
   change. The repository must name its installation of EHOS.

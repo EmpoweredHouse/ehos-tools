@@ -14,16 +14,18 @@ defmodule Mix.Tasks.EhosApp.InstallTest.CI do
   @template "priv/templates/ehos_app.install/ci.yml.eex"
   @review_template "priv/templates/ehos_app.install/review.yml.eex"
 
-  # The check job's steps, each by its name, else its id, its action or its command.
+  # The check job's steps, each by its name, else its id, its action, its command or the step it
+  # waits for.
   @check_steps [
     "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1",
+    "postgres",
     "jdx/mise-action@a5ec3d509d64a7ab52a24d42140b1d69468bb72d",
     "Install ehosctl",
     "actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9",
-    "ikalnytskyi/action-setup-postgres@c4dda34aae1c821e3a771b68b73b13af3198a7ee",
     "mix local.hex --force",
     "mix deps.get",
     "Check ehosctl is ${{ env.PINNED_EHOSCTL_VERSION }}'s binary",
+    {:wait, "postgres"},
     "mise exec -- ehosctl verify",
     "Check ehosctl verify wrote the bundle",
     "actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9"
@@ -52,7 +54,7 @@ defmodule Mix.Tasks.EhosApp.InstallTest.CI do
       assert unpinned == []
     end
 
-    test "gates the project with ehosctl verify, then builds the image by digest beside the bundle" do
+    test "gates the project with ehosctl verify, and builds the image by digest beside it" do
       workflow = workflow()
       check = workflow["jobs"]["check"]["steps"]
 
@@ -64,6 +66,14 @@ defmodule Mix.Tasks.EhosApp.InstallTest.CI do
       assert step(check, "run", "mise exec -- ehosctl verify") == %{
                "run" => "mise exec -- ehosctl verify"
              }
+
+      # PostgreSQL starts beside the steps that do not need it, and the gates wait for it.
+      assert step(check, "id", "postgres") ==
+               yaml(~S'''
+               id: postgres
+               uses: ikalnytskyi/action-setup-postgres@c4dda34aae1c821e3a771b68b73b13af3198a7ee # v8
+               background: true
+               ''')
 
       # The bundle `verify` writes, the manifest and every graph document with `bundle.json`
       # (eh-os D-146), is the artifact, and nothing beside it. With an `ehos_contract` before
@@ -94,8 +104,10 @@ defmodule Mix.Tasks.EhosApp.InstallTest.CI do
 
       image = workflow["jobs"]["image"]
 
-      assert Map.take(image, ["needs", "permissions"]) == %{
-               "needs" => "check",
+      # Beside `check`, so a pull request waits for the longer of the two, not for their sum
+      # (ehos-tools#1546). Without `needs`, the job carries `check`'s condition itself.
+      assert Map.take(image, ["needs", "if", "permissions"]) == %{
+               "if" => workflow["jobs"]["check"]["if"],
                "permissions" => %{"contents" => "read", "packages" => "write"}
              }
 
@@ -112,8 +124,9 @@ defmodule Mix.Tasks.EhosApp.InstallTest.CI do
 
       publish = workflow["jobs"]["publish"]
 
+      # Nothing is tagged, published or registered until the gates and both images passed.
       assert Map.take(publish, ["needs", "permissions"]) == %{
-               "needs" => "image",
+               "needs" => ["check", "image"],
                "permissions" => %{
                  "contents" => "read",
                  "packages" => "write",
@@ -635,7 +648,7 @@ defmodule Mix.Tasks.EhosApp.InstallTest.CI do
       # the job.
       assert workflow["jobs"]["publish"] ==
                yaml(~S'''
-               needs: image
+               needs: [check, image]
                if: (github.event_name == 'push' || (github.event.pull_request.head.repo.full_name == github.repository && !endsWith(github.actor, '[bot]')))
                runs-on: ubuntu-24.04
                permissions:
@@ -1247,6 +1260,11 @@ defmodule Mix.Tasks.EhosApp.InstallTest.CI do
   # The first step whose `key` is `value`.
   defp step(steps, key, value), do: Enum.find(steps, &(&1[key] == value))
 
-  # Each step by its name, else its id, its action or its command, in order.
-  defp outline(steps), do: Enum.map(steps, &(&1["name"] || &1["id"] || &1["uses"] || &1["run"]))
+  # Each step by its name, else its id, its action, its command or the step it waits for, in order.
+  defp outline(steps) do
+    Enum.map(
+      steps,
+      &(&1["name"] || &1["id"] || &1["uses"] || &1["run"] || {:wait, &1["wait"]})
+    )
+  end
 end

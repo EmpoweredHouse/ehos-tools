@@ -74,6 +74,13 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      # PostgreSQL starts in the background, beside the toolchain, the cache and the dependencies,
+      # which wait on the network more than on the runner's cores; `wait` below joins it before
+      # the gates. It installs with apt: a step of your own that runs `apt-get` goes after `wait`,
+      # or the two race for apt's locks.
+      - id: postgres
+        uses: ikalnytskyi/action-setup-postgres@c4dda34aae1c821e3a771b68b73b13af3198a7ee # v8
+        background: true
       # The Erlang and Elixir in `.tool-versions`, by the mise `version` names, whose signature the
       # action checks. mise downloads with the job's token, which stays in this step: the steps
       # after it run the code of dependencies, which could read the repository with it.
@@ -94,7 +101,6 @@ jobs:
             deps
             _build
           key: check-${{ hashFiles('.tool-versions', 'mix.lock') }}
-      - uses: ikalnytskyi/action-setup-postgres@c4dda34aae1c821e3a771b68b73b13af3198a7ee # v8
       # The newest Hex, even where mise-action's cache restores an older one with the toolchain:
       # the audit below needs Hex 2.6.0 or later.
       - run: mix local.hex --force
@@ -119,6 +125,8 @@ jobs:
         run: |
           echo "$PINNED_EHOSCTL_SHA256  $(mise which ehosctl)" |
             sha256sum --check --strict -
+      # A PostgreSQL that did not start fails the job here.
+      - wait: postgres
       # The gates, in order, stopping at the first that fails: the lock, the dependency audit
       # (TESTING.md, "Dependency advisories"; it needs Hex 2.6.0 or later, which `mix local.hex`
       # above installs over any older one), the format, the compile with warnings as
@@ -149,8 +157,13 @@ jobs:
   # One image per platform, each built on a runner of its own architecture: the release holds
   # native code, and Erlang/OTP does not start under x86-64 emulation on Apple silicon, so an
   # image for amd64 alone cannot run on a developer's Mac or on a local cluster there.
+  #
+  # Built beside `check`, not after it, so a run takes the longer of the two rather than their sum.
+  # The image of a commit that fails `check` is still built, and pushed by its digest, untagged,
+  # wherever it is pushed (below): `publish`, which tags it, writes `ehos-deployment` and registers
+  # the build, waits for both.
   image:
-    needs: check
+    if: github.event.action != 'closed'
     strategy:
       matrix:
         include:
@@ -222,7 +235,7 @@ jobs:
   # name an installation, and passes: `image` pushed nothing then, so there is nothing to publish.
   # On a push it publishes `ehos-deployment` and says the same.
   publish:
-    needs: image
+    needs: [check, image]
     if: (github.event_name == 'push' || (github.event.pull_request.head.repo.full_name == github.repository && !endsWith(github.actor, '[bot]')))
     runs-on: ubuntu-24.04
     permissions:
