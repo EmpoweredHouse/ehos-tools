@@ -335,7 +335,8 @@ A project made before, or a project with a Compose file of its own, keeps its co
 In a new project, `config/runtime.exs` names the test database, by `MIX_TEST_PARTITION`. Phoenix
 names it in `config/test.exs`. There, each part of a suite that CI splits compiles the whole
 application again. The `TESTING.md` of the application says how to split a slow suite in CI. A
-project made before keeps the name where it is.
+project made before keeps the name where it is. A new project does too, if the developer changed
+what Phoenix wrote there.
 
 ## The queue `:events`
 
