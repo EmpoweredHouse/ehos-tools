@@ -119,8 +119,8 @@ defmodule Ehosctl.InstallationCopyTest do
   end
 
   # APFS opens `installation.json` for `in\u017Ftallation.json`, and HFS+ for one with a zero-width
-  # joiner in it.
-  test "refuses a record in letters that macOS's file systems read as its own" do
+  # joiner in it. A Linux directory that ignores case may do so for one with a soft hyphen.
+  test "refuses a record in letters that a file system which ignores case reads as its own" do
     for name <- [
           "INSTALLATION.JSON",
           "in\u017Ftallation.json",
@@ -138,7 +138,7 @@ defmodule Ehosctl.InstallationCopyTest do
     end
   end
 
-  test "refuses what export leaves out, in letters that macOS's file systems read as its own" do
+  test "refuses what export leaves out, in letters that a file system which ignores case reads as its own" do
     for name <- ["\u212Aubeconfig", "kubecon\uFB01g", "kube\u200Cconfig", "tunne\u200Dl.json"] do
       assert InstallationCopy.unpack(copy(member("office/" <> name, "x"))) ==
                {:error,

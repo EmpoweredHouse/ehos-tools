@@ -228,8 +228,8 @@ The command reads the file as a file from another person. It imports nothing whe
   exception, as are `backups/` and `recovery-kits/`: `import` leaves them out of the copy that it
   writes;
 - `installation.json`, `server.tfvars.json` or `terraform.tfstate` in other letters than `export`
-  writes them. In this check and the one before it, `import` compares names as the file systems of
-  macOS do. For them, `inſtallation.json` is `installation.json`;
+  writes them. In this check and the one before it, `import` compares names as a file system that
+  ignores case does, such as those of macOS. For them, `inſtallation.json` is `installation.json`;
 - a state passphrase with a NUL character, which no state passphrase can have;
 - more than 64 MiB, or more than 1000 files. A folder of an installation without `tofu/` is less
   than 1 MB. The backups that an earlier version of `ehosctl` exported count too. If they pass a
