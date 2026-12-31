@@ -582,18 +582,24 @@ describes. The `ehos-dev:release` skill says how to apply it.
   says.
 - **A release that was merged and not tagged.** If the reason is in the merge commit, such as a
   fragment that merged after the release opened, a new tagging run refuses it again. The version
-  on `main` then has no tag and no GitHub release. Release the same version again, in this order:
-  1. A maintainer opens a pull request that reverts the merge: `git revert -m 1 <merge commit>`.
+  on `main` then has no tag and no GitHub release. Release it again, in this order:
+  1. Wait for the issue that says the release was not tagged. While the stage `tag` runs, it can
+     still tag and publish the release, so a revert before the issue can leave a published
+     release that `main` no longer holds.
+  2. A maintainer opens a pull request that reverts the merge: `git revert -m 1 <merge commit>`.
      It removes the version's section and its `.changes/<package>/X.Y.Z.md`, sets the version in
      `mix.exs` back to the one of the section below, and adds the fragments back.
-  2. The `changelog` check passes the revert while no tag of that version exists. If the check
-     fails, do not merge over it: the revert changes more than the release, or the tag exists.
-  3. If the cause is still on `main`, a pull request fixes it.
-  4. The pull requests merge after their review and checks, as any other.
-  5. A maintainer starts the release again with `action=open`. The workflow takes over the branch
+  3. The `changelog` check passes the revert while no tag of that version exists, and the revert
+     adds back at least one fragment of the package. If the check fails, do not merge over it:
+     the revert changes more than the release, or the tag exists.
+  4. If the cause is still on `main`, a pull request fixes it.
+  5. The pull requests merge after their review and checks, as any other.
+  6. A maintainer starts the release again with `action=open`. The fragments give the version,
+     usually the same one. For the same version, the workflow takes over the branch
      `release/<package>-X.Y.Z` of the merged pull request. It refuses the branch when the branch
      has an open pull request, a commit that the merged pull request did not have, or no merged
-     pull request. Then a maintainer closes that pull request, deletes the branch and starts again.
+     pull request. Then a maintainer closes its open pull request, if it has one, deletes the
+     branch, and starts again.
 - **Releasing `ehosctl`.** The same: its release run runs `e2e` on the merge commit on all four
   platforms, and the tag publishes the binaries that run built (`release-ehosctl.yml`), then
   installs them back through mise. The binary exists only after the tag, so the release cannot

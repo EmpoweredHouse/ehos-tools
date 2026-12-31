@@ -1,6 +1,11 @@
 project: ehos_release
 kind: Changed
-body: The stage `open` takes over the branch `release/<component>-X.Y.Z` of a merged pull request whose head that pull request holds, so a release merged and not tagged can be opened again after its revert. It still refuses a branch with an open pull request, with a commit after the merge, or with no merged pull request, and its push replaces the branch only at the head it checked.
+body: |-
+    The stage `open` takes over the branch `release/<component>-X.Y.Z` when a merged pull request
+      into main holds its head, so a release that was merged and not tagged can open again after
+      its revert. It still refuses a branch with an open pull request, with a commit after the
+      merge, or with no merged pull request, and its push replaces the branch only at the head it
+      checked.
 time: 2026-12-31T17:19:09.32343+01:00
 custom:
     Breaking: "No"

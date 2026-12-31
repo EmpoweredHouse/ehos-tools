@@ -18,7 +18,8 @@ defmodule Review.Changelog do
 
   A release merged and not tagged published nothing, and its revert may remove what it added:
   the section at the top of the changelog and its `.changes/<package>/X.Y.Z.md`, with `X.Y.Z`
-  in `mix.exs` set back to the version of the section below. It passes only while the tag of
+  in `mix.exs` set back to the version of the section below, and at least one fragment of the
+  package added back, as `git revert` does. It passes only while the tag of
   `X.Y.Z`, by the tag prefix `.github/ehos-release.json` gives the changelog, does not exist.
   Any other change that means to edit released notes, a repair among them, fails: it is merged
   over the failure, with the reason in its description.
@@ -35,7 +36,9 @@ defmodule Review.Changelog do
   to `main` is one for each pull request it merges, so each is judged alone.
 
   Returns `:ok`, or one message for each changelog whose released sections a commit changes.
-  Raises when git fails. `:git` replaces `Review.GitImpl`, for a test.
+  Raises when git fails, and, for a commit that reverts a release, when the checkout has no tag
+  or the first parent's `.github/ehos-release.json` is not JSON. `:git` replaces
+  `Review.GitImpl`, for a test.
   """
   @spec check(Path.t(), String.t(), String.t(), [{:git, module()}]) ::
           :ok | {:error, [String.t()]}
@@ -96,7 +99,7 @@ defmodule Review.Changelog do
 
     withdrawn =
       Map.new(changelogs, fn {_path, package} = changelog ->
-        {package, withdrawn(git, dir, commit, changelog)}
+        {package, withdrawn(git, dir, commit, changelog, files)}
       end)
 
     # The notes of a release taken back go with its section, which package_errors/5 checks.
@@ -109,9 +112,11 @@ defmodule Review.Changelog do
 
   # The version of the release `commit` takes back in `package`, or `nil`: the release its first
   # parent holds, at the top of the changelog, in `mix.exs` and in its `.changes` notes, no tag
-  # names, and `commit` removes its section and notes and sets the version of the section below.
-  # The configuration is the first parent's, so the change cannot name another tag prefix.
-  defp withdrawn(git, dir, commit, {path, package}) do
+  # names, and `commit` removes its section and notes, sets the version of the section below, and
+  # adds back at least one fragment of the package, as `git revert` does: without them the next
+  # release would have no lines for those changes. The configuration is the first parent's, so
+  # the change cannot name another tag prefix.
+  defp withdrawn(git, dir, commit, {path, package}, files) do
     parent = "#{commit}^1"
     version = version(git.file(dir, parent, mix(package)))
     notes = ".changes/#{package}/#{version}.md"
@@ -122,6 +127,7 @@ defmodule Review.Changelog do
          true <- below?(version(git.file(dir, commit, mix(package))), older),
          false <- (git.file(dir, commit, path) || "") =~ "\n## [#{version}]",
          true <- git.file(dir, parent, notes) != nil and git.file(dir, commit, notes) == nil,
+         true <- Enum.any?(files, &fragment_added?(git, dir, parent, package, &1)),
          prefix when is_binary(prefix) <- tag_prefix(git.file(dir, parent, @config), path),
          false <- "#{prefix}#{version}" in tags!(git.tags(dir)) do
       version
@@ -129,6 +135,11 @@ defmodule Review.Changelog do
       _not_withdrawn -> nil
     end
   end
+
+  defp fragment_added?(git, dir, parent, package, path),
+    do:
+      String.starts_with?(path, ".changes/unreleased/#{package}-") and
+        String.ends_with?(path, ".yaml") and git.file(dir, parent, path) == nil
 
   # The version goes back to the one of the section below the release's.
   defp below?(version, older) when is_binary(version) do

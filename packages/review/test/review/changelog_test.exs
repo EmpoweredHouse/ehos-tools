@@ -316,6 +316,7 @@ defmodule Review.ChangelogTest do
   # again. The revert removes notes that no tag published.
   describe "check/4 on the revert of a release no tag names" do
     @notes ".changes/ehos_platform/0.13.0.md"
+    @fragment ".changes/unreleased/ehos_platform-Added-20261030.yaml"
 
     test "passes: the release's section and notes go, and the version goes back to the one below" do
       mock_revert(%{})
@@ -345,6 +346,12 @@ defmodule Review.ChangelogTest do
         assert check("base", "merge") == {:error, [removed(@platform), removed(@notes)]},
                version
       end
+    end
+
+    test "fails when no fragment of the package comes back" do
+      mock_revert(%{}, [@notes, @platform, @platform_mix, ".changes/unreleased/ehosctl-a.yaml"])
+
+      assert check("base", "merge") == {:error, [removed(@platform), removed(@notes)]}
     end
 
     test "fails when the release's notes in .changes are kept" do
@@ -407,9 +414,9 @@ defmodule Review.ChangelogTest do
         "were released, and add the change as a fragment."
 
   # The revert of ehos_platform 0.13.0, with `changes` over the files it reads.
-  defp mock_revert(changes) do
+  defp mock_revert(changes, files \\ [@notes, @platform, @platform_mix, @fragment]) do
     mock_first_parents("base", "merge", ["merge"])
-    mock_changed_files("merge", [@notes, @platform, @platform_mix])
+    mock_changed_files("merge", files)
 
     %{
       {"merge^1", ".github/ehos-release.json"} => config(@platform),
