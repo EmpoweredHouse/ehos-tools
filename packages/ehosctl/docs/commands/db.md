@@ -199,10 +199,15 @@ If `ehosctl` fails before it prints the values, the loop ends, and the script ex
 When the script exits, the first trap removes the file and stops `ehosctl`, if it still runs. This
 also occurs when a command fails in a script with `set -e`. The other traps make SIGHUP, SIGINT
 and SIGTERM to the script an exit, with the code a shell gives for each, so that the first trap
-runs. The traps come before the start of `ehosctl`, so the file goes whenever the script ends. A
-stop while `ehosctl` starts can still leave the data session open: check it with
-`ehosctl db sessions --mine`, and end it with `ehosctl db end <ID>`. The shell runs a trap after
-the command that the script waits on ends, so a long command delays the cleanup.
+runs. The traps come before the start of `ehosctl`, so the file goes whenever the script ends.
+
+A stop while `ehosctl` starts can go unseen. Then `ehosctl` goes on in the background, opens the
+data session after the stop, and keeps it open. So a check right after the stop can show no data
+session. Wait as long as `ehosctl` needs to print the values, and then run
+`ehosctl db sessions --mine`. End a data session that it shows with `ehosctl db end <ID>`.
+
+The shell runs a trap after the command that the script waits on ends, so a long command delays
+the cleanup.
 
 In bash and sh, a script that a non-interactive shell starts in the background ignores SIGINT.
 Its trap for SIGINT then has no effect. Stop such a script with SIGTERM.
