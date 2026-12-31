@@ -667,6 +667,48 @@ defmodule Ehosctl.LocalTest do
       refute_received {:server, _server}
     end
 
+    test "keeps local with its CA again where EHOS runs, as after an up killed before it kept it",
+         %{opts: opts, ca: ca} do
+      installed_tools()
+      Process.put({K3d, :presence}, :present)
+      ca_kept(opts, ca)
+      Process.put({Install, :running}, @running)
+
+      :ok =
+        Config.write(Config.put(%Config{}, "local", "https://ehos.localhost"), opts[:config_dir])
+
+      assert {0, _stdout, _stderr} = ehosctl(~w(local up --yes), opts)
+      refute_received {:server, _server}
+
+      {:ok, config} = Config.read(opts[:config_dir])
+
+      assert config.installations == %{
+               "local" => %{"url" => "https://ehos.localhost", "ca" => ca}
+             }
+    end
+
+    test "keeps a name local that another address has, and says so", %{opts: opts, ca: ca} do
+      installed_tools()
+      Process.put({K3d, :presence}, :present)
+      ca_kept(opts, ca)
+      Process.put({Install, :running}, @running)
+
+      config =
+        %Config{}
+        |> Config.put("local", "https://localhost:4000")
+        |> Config.put_ca("local", "theirs")
+
+      :ok = Config.write(config, opts[:config_dir])
+
+      assert {0, _stdout, stderr} = ehosctl(~w(local start), opts)
+
+      assert plain(stderr) =~
+               "ehosctl could not keep the installation local in its configuration.\n" <>
+                 "  ehosctl knows the installation local at https://localhost:4000, and keeps it."
+
+      assert Config.read(opts[:config_dir]) == {:ok, config}
+    end
+
     test "names the developer's cluster and the command that stops it, when it holds a port",
          %{opts: opts} do
       installed_tools()

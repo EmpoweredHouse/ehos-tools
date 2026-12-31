@@ -572,9 +572,12 @@ jobs:
   # `GHCR_TOKEN` in the environment that reaches nothing in the cluster, a restart of Docker that
   # leaves the cluster stopped until `start`, and the node's address taken: by the cluster's own
   # load balancer, which `start` stops, and by another container, which `start` refuses and
-  # names. `~/.kube/config` is the same before and after. It waits for a release of ehosctl or
-  # a run started by hand, as `e2e` does, and needs a release of EHOS that names the oldest
-  # Kubernetes it runs on.
+  # names. `~/.kube/config` is the same before and after. After `down`, a project linked to local
+  # reaches no other installation, and a second cluster is made with `up` killed twice on the way,
+  # then signed in to, deployed to and reached with `ehosctl db connect`. Where the killed Helm left
+  # its revision pending, that cluster is made again from nothing first (#1981). It waits for a
+  # release of ehosctl or a run started by hand, as `e2e` does, and needs a release of EHOS that
+  # names the oldest Kubernetes it runs on.
   e2e-local:
     # Not `e2e (…)`: release-ehosctl.yml counts the four jobs of that name. `CI passed` holds a
     # release to this one.
@@ -582,9 +585,10 @@ jobs:
     needs: build
     if: (inputs.release && inputs.component == 'ehosctl') || (!inputs.release && github.event_name == 'workflow_dispatch')
     runs-on: ubuntu-24.04
-    # With the application that `ehosctl init` makes and Docker builds, which take about 20
-    # minutes of their own.
-    timeout-minutes: 90
+    # With the application that `ehosctl init` makes and Docker builds, which take about 20 minutes
+    # of their own, and the second cluster, made after up to two kills that each wait up to 15
+    # minutes for Helm to end.
+    timeout-minutes: 120
     env:
       # A value no registry takes, that `ehosctl local` must not read: it is looked for below in
       # the cluster's Secrets, ConfigMaps, pods and containers.
@@ -717,7 +721,8 @@ jobs:
       # `Ehos.ClusterBrowser` plays it. Nothing printed here holds the link, the password or a
       # code: each failure names its step, the status, the path it was sent to with no query and
       # no token, and EHOS's own words on that page.
-      - name: ehosctl login to local, as the invited administrator
+      - &sign-in
+        name: ehosctl login to local, as the invited administrator
         shell: bash
         run: |
           set -euo pipefail
@@ -846,7 +851,8 @@ jobs:
             cat "$RUNNER_TEMP/whoami"; echo "::error::whoami with no name reached local."; exit 1
           fi
           cat "$RUNNER_TEMP/whoami"
-      - name: ehosctl local setup, twice
+      - &setup-twice
+        name: ehosctl local setup, twice
         shell: bash
         run: |
           set -euo pipefail
@@ -870,7 +876,8 @@ jobs:
         run: |
           docker build --tag shop:local .
           mise exec -- mix ehos_contract.bundle --output-dir _build/ehos.bundle
-      - name: ehosctl local push, and a deployment of shop
+      - &deploy-shop
+        name: ehosctl local push, and a deployment of shop
         working-directory: ${{ runner.temp }}/shop
         shell: bash
         run: |
@@ -885,11 +892,17 @@ jobs:
           ehosctl env create shop-try --app shop --installation local
           ehosctl deploy shop --env shop-try --image "$image" --bundle _build/ehos.bundle --installation local
           ehosctl apps show shop --installation local | tee -a "$GITHUB_STEP_SUMMARY"
+          # The link the step between the two clusters reads, which `down` keeps.
+          ehosctl link --installation local
       # D-268's test upgrades from the release before, once a second release names its oldest
       # Kubernetes. Only 0.51.0 does on 30 December 2026, so here `upgrade` runs only to the release
       # that runs, which reads the release, the cluster's Kubernetes and Helm's revisions, and
       # changes nothing. The unit tests hold the rest (eh-os#3045).
       - name: ehosctl local upgrade, to the release that runs
+        env:
+          # `upgrade` reads EHOS's newest release from GitHub, whose limit without a token the
+          # runner's address may have reached.
+          MISE_GITHUB_TOKEN: ${{ github.token }}
         shell: bash
         run: |
           set -euo pipefail
@@ -975,7 +988,8 @@ jobs:
           done
           docker ps --all --filter name=k3d-ehos-local --format '{{.Names}}' | xargs docker inspect --format '{{.Name}} {{.State.Status}} {{with index .NetworkSettings.Networks "k3d-ehos-local"}}{{.IPAddress}} fixed={{with .IPAMConfig}}{{.IPv4Address}}{{end}}{{end}}' | tee -a "$GITHUB_STEP_SUMMARY"
           ehosctl local stop
-      - name: ehosctl local down
+      - &down
+        name: ehosctl local down
         shell: bash
         run: |
           set -euo pipefail
@@ -987,6 +1001,154 @@ jobs:
             ls -la ~/.ehos/local; echo "::error::~/.ehos/local is left after down."; exit 1
           fi
           sha256sum --check "$RUNNER_TEMP/kubeconfig.sha256"
+      # eh-os D-268: `down` keeps local's address and the projects' links, so that a linked
+      # project's next command does not go to the current installation. Here the current one is
+      # office, a listener that counts each connection, and shop is linked to local, which is gone.
+      - name: Between two clusters, a project linked to local reaches neither
+        working-directory: ${{ runner.temp }}/shop
+        shell: bash
+        run: |
+          set -euo pipefail
+          hits="$RUNNER_TEMP/office-hits"
+          : > "$hits"
+          python3 -c 'import socket, sys
+          s = socket.socket()
+          s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+          s.bind(("127.0.0.1", 18443))
+          s.listen()
+          while True:
+              c, _ = s.accept()
+              open(sys.argv[1], "a").write("a connection\n")
+              c.close()' "$hits" &
+          office=$!
+          trap 'kill "$office" || true' EXIT
+          for _ in $(seq 50); do
+            (exec 3<>/dev/tcp/127.0.0.1/18443) 2>/dev/null || true
+            sleep 0.1
+            test -s "$hits" && break
+          done
+          test -s "$hits" || { echo "::error::The listener for office did not answer."; exit 1; }
+          sleep 0.5
+          before=$(wc -l < "$hits")
+          ehosctl link --show | tee "$RUNNER_TEMP/link"
+          grep --quiet 'local, linked' "$RUNNER_TEMP/link" ||
+            { echo "::error::down did not keep the link of shop to local."; exit 1; }
+          config=~/.config/ehosctl/config.json
+          jq '.installations.office = {"url": "https://127.0.0.1:18443"} | .current = "office"' "$config" > "$RUNNER_TEMP/config.json"
+          cp "$RUNNER_TEMP/config.json" "$config"
+          if ehosctl apps show shop > "$RUNNER_TEMP/between" 2>&1; then
+            cat "$RUNNER_TEMP/between"; echo "::error::A command in shop ran with local gone."; exit 1
+          fi
+          cat "$RUNNER_TEMP/between"
+          # office has no sign-in, so a command that chose it would refuse before it connects:
+          # its name in the refusal shows that too.
+          if grep --quiet -E 'office|18443' "$RUNNER_TEMP/between"; then
+            echo "::error::A command in a project linked to local chose the current installation."; exit 1
+          fi
+          kill -0 "$office" || { echo "::error::The listener for office stopped: the step proves nothing."; exit 1; }
+          sleep 0.5
+          if [ "$(wc -l < "$hits")" -ne "$before" ]; then
+            echo "::error::A command in a project linked to local reached the current installation."; exit 1
+          fi
+      # eh-os D-268: `up` killed once the cluster is made, and during EHOS's Helm, with nobody
+      # invited. Each point is a line of ehos_platform's progress that `up` prints on stderr as it
+      # goes. The run waits for any Helm left to end, at most 15 minutes, which this chart needs,
+      # and for the Lease of the killed run, which ends 120 seconds after its last renewal. Helm may
+      # outlive the kill and deploy EHOS: the last `up` then finds EHOS running, and keeps local and
+      # its CA for `login`. Or it dies with `up` (run 52831025210), and its revision stays pending:
+      # no Helm can then be told to have stopped, so the next `up` refuses until Helm's longest run
+      # has passed, and names the time. The end of that change fails (#1981), so the run proves the
+      # refusal, then `down` and the last `up` make the cluster from nothing.
+      - name: A second cluster, with ehosctl local up killed twice
+        timeout-minutes: 60
+        env:
+          MISE_GITHUB_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          node=k3d-ehos-local-server-0
+          releases() {
+            docker exec "$node" kubectl get secret --namespace ehos-system -l owner=helm,name=ehos \
+              -o jsonpath='{.items[*].metadata.labels.status}' 2>/dev/null || true
+          }
+          said() { grep --quiet -- "$1" "$out"; }
+          made() { said 'Installing CloudNativePG'; }
+          helming() { said 'Installing EHOS and waiting until it is ready' && releases | grep --quiet pending-install; }
+          for point in made helming; do
+            out="$RUNNER_TEMP/up-$point"
+            setsid ehosctl local up --yes --email "$EMAIL" > "$out" 2>&1 &
+            up=$!
+            reached=false
+            deadline=$((SECONDS + 1200))
+            while (( SECONDS < deadline )); do
+              if "$point"; then reached=true; break; fi
+              kill -0 "$up" 2>/dev/null || break
+              sleep 0.2
+            done
+            if [ "$reached" != true ] || ! kill -0 "$up" 2>/dev/null; then
+              cat "$out"; echo "::error::local up ended, or ran 20 minutes, before the point $point."; exit 1
+            fi
+            kill -KILL -- "-$up"
+            wait "$up" || true
+            killed=$SECONDS
+            deadline=$((SECONDS + 900))
+            while pgrep -x helm > /dev/null; do
+              (( SECONDS < deadline )) || { echo "::error::Helm still ran 15 minutes after local up was killed."; exit 1; }
+              sleep 2
+            done
+            (( SECONDS - killed >= 125 )) || sleep $((125 - (SECONDS - killed)))
+            echo "Killed local up at the point $point. Helm's revisions of EHOS once its Helm ended: $(releases)" | tee -a "$GITHUB_STEP_SUMMARY"
+          done
+          case " $(releases) " in
+            *" deployed "*) echo "Helm outlived the kill and deployed EHOS." | tee -a "$GITHUB_STEP_SUMMARY" ;;
+            *" pending-install "*)
+              before=$(releases)
+              if ehosctl local up --yes --email "$EMAIL" > "$RUNNER_TEMP/up-early" 2>&1; then
+                cat "$RUNNER_TEMP/up-early"; echo "::error::local up went on while the killed Helm's revision was pending."; exit 1
+              fi
+              cat "$RUNNER_TEMP/up-early"
+              until=$(grep -oE 'may still run until [0-9]{2}:[0-9]{2} UTC on [0-9]+ [A-Za-z]+ [0-9]{4}' "$RUNNER_TEMP/up-early" |
+                sed -E 's/may still run until ([0-9:]+) UTC on (.*)/\2 \1 UTC/' || true)
+              test -n "$until" || { echo "::error::local up did not say until when the killed Helm may run."; exit 1; }
+              end=$(date -d "$until" +%s)
+              ahead=$(( end - $(date +%s) ))
+              (( ahead > 0 && ahead <= 2100 )) || { echo "::error::local up names $until, not within the next 35 minutes."; exit 1; }
+              [ "$(releases)" = "$before" ] || { echo "::error::The refused local up changed Helm's revisions: $before, now $(releases)"; exit 1; }
+              echo "Helm died with local up; a later local up refuses while its revision is pending." | tee -a "$GITHUB_STEP_SUMMARY"
+              # After that time, ending the pending revision leaves OpenBao's Deployment without the
+              # Secrets its Certificates make, and Helm's next install fails on it (#1981).
+              # Until it is fixed, the cluster is made again from nothing.
+              echo "::warning::The end of a change that a killed Helm left pending is not tested: EmpoweredHouse/ehos-tools#1981." |
+                tee -a "$GITHUB_STEP_SUMMARY"
+              ehosctl local down --yes
+              ;;
+            *) echo "::error::After the kill during Helm, Helm's revisions of EHOS are: $(releases)"; exit 1 ;;
+          esac
+          ehosctl local up --yes --email "$EMAIL" 2>&1 | tee "$RUNNER_TEMP/up-last"
+          curl --fail --silent --show-error --cacert ~/.ehos/local/ca.crt "$URL/.well-known/openid-configuration" > /dev/null
+          jq -e '.installations.local.ca | type == "string"' ~/.config/ehosctl/config.json > /dev/null ||
+            { echo "::error::The last local up did not keep the CA of local for login."; exit 1; }
+          echo "After the last local up, Helm's revisions of EHOS: $(releases)" | tee -a "$GITHUB_STEP_SUMMARY"
+      - *sign-in
+      - *setup-twice
+      - *deploy-shop
+      # eh-os D-268: the data tunnel of the second cluster, with the CAs its sign-in kept. psql
+      # runs at the terminal `script` gives it, of no size, so its pager is cat.
+      - name: ehosctl db connect on the second cluster
+        timeout-minutes: 5
+        env:
+          PSQL_PAGER: cat
+        working-directory: ${{ runner.temp }}/shop
+        shell: bash
+        run: |
+          set -euo pipefail
+          psql --version
+          printf 'select 41 + 1 as answer;\n\\q\n' > "$RUNNER_TEMP/psql-in"
+          script --quiet --return --command "ehosctl db connect shop --env shop-try --installation local" /dev/null \
+            < "$RUNNER_TEMP/psql-in" | tee "$RUNNER_TEMP/connect"
+          tr -d '\r' < "$RUNNER_TEMP/connect" | grep --quiet -E '^ *42 *$' ||
+            { echo "::error::psql through ehosctl db connect did not answer 42."; exit 1; }
+      - *down
       - name: What ran when a step failed
         if: failure()
         run: |
