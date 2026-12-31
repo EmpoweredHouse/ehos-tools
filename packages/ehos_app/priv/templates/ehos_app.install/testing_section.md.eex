@@ -39,12 +39,50 @@ it. The fix is usually a patch release inside the requirement `mix.exs` already 
   with a comment saying why: an advisory by any ID `mix hex.audit` prints for it, never its
   package (`ignore_advisories: ["GHSA-…"]`), a retired package under
   `ignore_retirements: [:package]`.
-- **A new advisory fails `main` and a hotfix too**, since the image is built only once `check`
+- **A new advisory fails `main` and a hotfix too**, since the image is published only once `check`
   passes: the hotfix carries the update or the acknowledgement.
 - **It needs the network.** Hex 2.6 fails when it cannot fetch the registry, where 2.5 audits
   against its cache without saying so; `HEX_OFFLINE=1 mix precommit` audits against the cache.
 - `precommit` runs it through `hex_audit/1` in `mix.exs`, as a process of its own: as a task of
   the alias it is not found after `compile`, and a finding would not stop the steps after it.
+
+## Splitting the suite in CI
+
+CI (`.github/workflows/ci.yml`) runs the gates, the suite among them, beside the image's build, so
+a run takes the longer of the two. The tests that dispatch run one at a time ("Testing a contract",
+below), so a large suite becomes the longest part of a run. The lock they wait for is their
+database's: parts of the suite with a database each run side by side. Once the tests take minutes
+longer than the image:
+
+1. **The test database's name is runtime configuration**: `config/runtime.exs` names it, under
+   `if config_env() == :test do`, by `MIX_TEST_PARTITION`. A project made before `ehos_app` wrote it
+   there moves `database:` from `config/test.exs`, where each part would compile the whole
+   application again.
+2. **`check` runs `mise exec -- ehosctl verify --no-test`**, without its two PostgreSQL steps,
+   `postgres` and `wait: postgres`.
+3. **A job `test` beside it** takes `check`'s `if`, `runs-on` and `permissions`, and its steps from
+   the checkout to `wait: postgres`, without the two about `ehosctl`. It only restores the cache
+   (`actions/cache/restore`), which `check` saves. It adds:
+
+   ```yaml
+   timeout-minutes: 20
+   strategy:
+     fail-fast: false
+     matrix:
+       partition: [1, 2, 3, 4]
+   env:
+     MIX_ENV: test
+     PGPORT: "5432"
+     MIX_TEST_PARTITION: ${{ matrix.partition }}
+   # and as its last step:
+   - run: mix test --partitions ${{ strategy.job-total }}
+   ```
+
+4. **`publish` waits for it**: `needs: [check, test, image]`.
+
+Each part sets up a runner of its own, about a minute, so a suite of seconds gains nothing. The
+workflow is the application's own from then on: an upgrade of the template no longer replaces it,
+and shows the difference instead.
 
 ## The loop
 

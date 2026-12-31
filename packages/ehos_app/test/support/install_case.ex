@@ -100,9 +100,10 @@ defmodule Mix.Tasks.EhosApp.InstallCase do
     Config.Reader.read!(Path.join(dir, "config/config.exs"), env: env)
   end
 
-  # The configuration `script` makes in production with exactly `env` of the variables it reads,
-  # read from a map in place of the process's environment, which the other tests share.
-  def read_runtime(script, env) do
+  # The configuration `script` makes in `config_env`, production's unless given, with exactly `env`
+  # of the variables it reads, read from a map in place of the process's environment, which the
+  # other tests share.
+  def read_runtime(script, env, config_env \\ :prod) do
     script =
       script
       |> String.replace("System.get_env(", "Map.get(env, ")
@@ -111,7 +112,7 @@ defmodule Mix.Tasks.EhosApp.InstallCase do
     if script =~ "System.", do: raise(ArgumentError, "the script reads the environment otherwise")
 
     Config.Reader.eval!("config/runtime.exs", "import Config\nenv = #{inspect(env)}\n" <> script,
-      env: :prod
+      env: config_env
     )
   end
 

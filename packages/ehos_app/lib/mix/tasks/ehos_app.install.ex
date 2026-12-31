@@ -217,6 +217,20 @@ if Code.ensure_loaded?(Igniter) do
     # The names `docker compose` reads a project's file from.
     @compose_files ~w(compose.yaml compose.yml docker-compose.yaml docker-compose.yml)
 
+    # Where phx.new starts production's configuration in config/runtime.exs.
+    @runtime_prod "\nif config_env() == :prod do\n"
+    # What phx.new says in config/test.exs of the test database's name, and what is said there
+    # once `test_database/4` moved it.
+    @partition_comment """
+    # The MIX_TEST_PARTITION environment variable can be used
+    # to provide built-in test partitioning in CI environment.
+    # Run `mix help test` for more information.
+    """
+    @partition_comment_moved """
+    # Its name is in config/runtime.exs, by the MIX_TEST_PARTITION environment variable:
+    # read here, each part of a suite that CI splits would compile the application again.
+    """
+
     # How many of the engine's jobs Oban runs at once, as ehos_contract's getting-started.md
     # configures its queue `:events`.
     @events_queue_limit 10
@@ -555,6 +569,7 @@ if Code.ensure_loaded?(Igniter) do
       )
       |> dependency_audit()
       |> test_warnings(fresh?)
+      |> test_database(app, repo, fresh?)
       |> development_database(app, repo, fresh?)
       |> create_module(health, "health.ex", module: health, app: app)
       |> create_test(health, "health_test.exs", module: health)
@@ -723,6 +738,50 @@ if Code.ensure_loaded?(Igniter) do
           mix precommit now runs test --warnings-as-errors, so a test that compiles with a
           warning fails it, as code does: run it, and fix what it reports.
           """)
+    end
+
+    # A new project names its test database in config/runtime.exs, not in config/test.exs as
+    # phx.new does. MIX_TEST_PARTITION, which gives each part of `mix test --partitions` a database
+    # of its own, is then no compile-time configuration. As one, it has each part compile the whole
+    # application again in CI: a checkout makes every file of config/ newer than the `_build` the
+    # cache restored, so Mix compares the values, and the name differs (ehos-tools#1546). Only the
+    # lines phx.new wrote are moved: any other project's configuration is the developer's, and
+    # TESTING.md says how to move the name there.
+    defp test_database(igniter, _app, _repo, false = _fresh?), do: igniter
+
+    defp test_database(igniter, app, repo, true = _fresh?) do
+      name = ~s|"#{app}_test\#{System.get_env("MIX_TEST_PARTITION")}"|
+      line = "  database: #{name},\n"
+
+      if file_content(igniter, "config/test.exs") =~ line and
+           file_content(igniter, "config/runtime.exs") =~ @runtime_prod do
+        igniter
+        |> replace_text("config/test.exs", line, "")
+        |> replace_text("config/test.exs", @partition_comment, @partition_comment_moved)
+        |> replace_text("config/runtime.exs", @runtime_prod, """
+
+        # The test database's name, read as the tests start: CI can split the suite with
+        # `mix test --partitions`, which gives each part a MIX_TEST_PARTITION, and so a database, of
+        # its own (TESTING.md, "Splitting the suite in CI").
+        if config_env() == :test do
+          config #{inspect(app)}, #{inspect(repo)}, database: #{name}
+        end
+        #{@runtime_prod}\
+        """)
+      else
+        igniter
+      end
+    end
+
+    # The first `text` of the file, replaced, where it has one.
+    defp replace_text(igniter, path, text, replacement) do
+      Igniter.update_file(igniter, path, fn source ->
+        Rewrite.Source.update(
+          source,
+          :content,
+          &String.replace(&1, text, replacement, global: false)
+        )
+      end)
     end
 
     # T-26: a new project starts its development PostgreSQL with Docker Compose, on a port of its

@@ -1,0 +1,10 @@
+project: ehos_app
+kind: Changed
+body: |-
+    A new application names its test database in `config/runtime.exs`, by `MIX_TEST_PARTITION`, so
+    the parts of a test suite that CI splits do not each compile the whole application again.
+    `TESTING.md` says how to split a slow suite.
+time: 2026-12-31T10:18:57.133024+01:00
+custom:
+    Breaking: "No"
+    Issue: EmpoweredHouse/ehos-tools#1546
