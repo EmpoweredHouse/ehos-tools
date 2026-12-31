@@ -1,0 +1,11 @@
+project: ehosctl
+kind: Fixed
+body: |-
+    "Keep the key of second factors in a Secret of your own" no longer puts the key in a plain file:
+    it takes it from the recovery kit or from the terminal. "The keys that ehosctl replaced" says
+    what shows that the new key is right before you remove a replaced one, which can be the only
+    copy of the right key.
+time: 2026-12-31T01:48:11.400636+01:00
+custom:
+    Breaking: "No"
+    Issue: EmpoweredHouse/ehos-tools#1962

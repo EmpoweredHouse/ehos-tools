@@ -141,8 +141,26 @@ ehosctl keeps each key that it replaces in a Secret of `ehos-system`. The name i
 Secret, `-replaced-` and 12 characters. ehosctl does not write over such a Secret, and does not
 remove it.
 
-A replaced key still opens the snapshots of OpenBao and the copies of the governance database from its
-time. When the company keeps none of them, the installation administrator removes the Secret:
+A replaced key can be the only copy of the right key. If the kit was the wrong one, EHOS can show this
+late:
+
+- An unsealed OpenBao does not test the key that ehosctl wrote. OpenBao shows a wrong key only at its
+  next restart.
+- If nobody has a phone, or this EHOS cannot check the key of second factors, nothing proves that key.
+
+Do not remove a replaced key before EHOS shows that the new key is right:
+
+- **OpenBao's key.** OpenBao restarted after ehosctl wrote the key, and is unsealed. If ehosctl did not
+  restart OpenBao, first make sure that the Secret of the replaced key is in the cluster. Then restart
+  OpenBao ([Put the keys back](#put-the-keys-back)), and run `ehosctl server restore-keys` again. It
+  says whether OpenBao is unsealed. If OpenBao stays sealed, the replaced key can be the right one.
+- **The key of second factors.** Run `ehosctl server restore-keys` again. It asks governance, and
+  says "The key is right" when the key reads the phone that was added last. If it says that nothing
+  proves the key, keep the replaced key.
+
+A replaced key also opens the snapshots of OpenBao and the copies of the governance database from its
+time. When EHOS shows that the new key is right, and the company keeps none of them, the installation
+administrator removes the Secret:
 
 ```sh
 kubectl --kubeconfig ~/.ehos/office/kubeconfig --context ehos-office -n ehos-system delete secret NAME

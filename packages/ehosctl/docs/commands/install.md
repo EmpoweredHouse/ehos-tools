@@ -424,19 +424,33 @@ cause before you write a kit: the old kit can hold the only copy of the right ke
 If you restore a copy of the governance database, EHOS needs the key that wrote the copy.
 With another key, EHOS refuses every code from an app that people added before.
 
-To give EHOS that key, first make a Secret from the file that holds it. The file holds 32 bytes in
-Base64, as EHOS made them. EHOS does not start with another form of the key. With the tunnel open,
-run this command. Replace `acme` with the name of your installation, and `PATH` with the full path
-of the file, without `~`:
+To give EHOS that key, first make a Secret that holds it. If the key is in the recovery kit, make
+the Secret from the kit
+([Take a key from the file without ehosctl](server-recovery-kit.md#take-a-key-from-the-file-without-ehosctl)).
+That command writes no file.
+
+If the key is in another place, such as a password manager, type it into the command below. The key
+is 32 bytes in Base64, as EHOS made them. EHOS does not start with another form of the key. With the
+tunnel open, run the command in bash or zsh. Replace `acme` with the name of your installation:
 
 ```sh
-kubectl --kubeconfig ~/.ehos/acme/kubeconfig --context ehos-acme -n ehos-system create secret generic ehos-second-factor-key-restored --from-file=second-factor-key=PATH
+(
+  unset key; set +ax
+  printf 'The key of second factors: ' >&2
+  IFS= read -rs key; echo >&2
+  [ -n "$key" ] && printf '%s' "$key" |
+    kubectl --kubeconfig ~/.ehos/acme/kubeconfig --context ehos-acme -n ehos-system \
+      create secret generic ehos-second-factor-key-restored \
+      --from-file=second-factor-key=/dev/stdin
+)
 ```
 
+The terminal does not show the key, and the command writes it to no file. If you type no key, the
+command creates no Secret. The parentheses keep the key out of your shell.
+
 kubectl says that it created the Secret. Make sure that the recovery kit of the company that owns the
-installation also holds the key: if you lose the server, that copy is the only one. Then delete the
-file from your computer. Do not keep the key beside a copy of the governance database: together,
-they give the secrets of the phones.
+installation also holds the key: if you lose the server, that copy is the only one. Do not keep the
+key beside a copy of the governance database: together, they give the secrets of the phones.
 
 After the Secret exists, name it in the chart's `governance.secondFactorKey.existingSecret` with
 Helm. `install` and `upgrade` have no option for the name. They keep the name that the installation
