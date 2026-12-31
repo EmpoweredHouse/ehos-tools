@@ -168,7 +168,7 @@ defmodule Ehosctl.InstallationCopyTest do
     assert {:ok, @manifest, files} = InstallationCopy.unpack(packed)
 
     # In one normal form, since a file system may give a name back in another.
-    assert Enum.sort(for {path, name} <- files, do: {String.normalize(path, :nfc), name}) ==
+    assert Enum.sort(for {path, contents} <- files, do: {String.normalize(path, :nfc), contents}) ==
              Enum.sort([
                {"Stra\u00DFe.md", "Stra\u00DFe.md"},
                {"za\u017C\u00F3\u0142\u0107.txt", "za\u017C\u00F3\u0142\u0107.txt"},
