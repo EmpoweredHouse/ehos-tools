@@ -1,0 +1,10 @@
+project: ehosctl
+kind: Fixed
+body: |-
+    `ehosctl local up` installs EHOS again after a change that stopped while Helm made it, such as a
+    first install. It restarts each Deployment that waited past its deadline for that change, such
+    as OpenBao's, so that Helm waits for it to start rather than failing at once.
+time: 2026-12-31T04:58:18.936121+01:00
+custom:
+    Breaking: "No"
+    Issue: EmpoweredHouse/ehos-tools#1981

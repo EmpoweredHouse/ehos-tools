@@ -575,7 +575,7 @@ jobs:
   # names. `~/.kube/config` is the same before and after. After `down`, a project linked to local
   # reaches no other installation, and a second cluster is made with `up` killed twice on the way,
   # then signed in to, deployed to and reached with `ehosctl db connect`. Where the killed Helm left
-  # its revision pending, that cluster is made again from nothing first (#1981). It waits for a
+  # its revision pending, the last `up` ends it once Helm's longest run has passed. It waits for a
   # release of ehosctl or a run started by hand, as `e2e` does, and needs a release of EHOS that
   # names the oldest Kubernetes it runs on.
   e2e-local:
@@ -587,7 +587,7 @@ jobs:
     runs-on: ubuntu-24.04
     # With the application that `ehosctl init` makes and Docker builds, which take about 20 minutes
     # of their own, and the second cluster, made after up to two kills that each wait up to 15
-    # minutes for Helm to end.
+    # minutes for Helm to end, and the wait for a killed Helm's longest run, up to 35.
     timeout-minutes: 120
     env:
       # A value no registry takes, that `ehosctl local` must not read: it is looked for below in
@@ -1057,10 +1057,11 @@ jobs:
       # outlive the kill and deploy EHOS: the last `up` then finds EHOS running, and keeps local and
       # its CA for `login`. Or it dies with `up` (run 52831025210), and its revision stays pending:
       # no Helm can then be told to have stopped, so the next `up` refuses until Helm's longest run
-      # has passed, and names the time. The end of that change fails (#1981), so the run proves the
-      # refusal, then `down` and the last `up` make the cluster from nothing.
+      # has passed, and names the time. The run waits until then, and the last `up` ends the
+      # change, and restarts any Deployment that waited past its deadline for what
+      # the killed Helm had not applied (#1981), before it installs.
       - name: A second cluster, with ehosctl local up killed twice
-        timeout-minutes: 60
+        timeout-minutes: 80
         env:
           MISE_GITHUB_TOKEN: ${{ github.token }}
         shell: bash
@@ -1099,9 +1100,11 @@ jobs:
             (( SECONDS - killed >= 125 )) || sleep $((125 - (SECONDS - killed)))
             echo "Killed local up at the point $point. Helm's revisions of EHOS once its Helm ended: $(releases)" | tee -a "$GITHUB_STEP_SUMMARY"
           done
+          pending=false
           case " $(releases) " in
             *" deployed "*) echo "Helm outlived the kill and deployed EHOS." | tee -a "$GITHUB_STEP_SUMMARY" ;;
             *" pending-install "*)
+              pending=true
               before=$(releases)
               if ehosctl local up --yes --email "$EMAIL" > "$RUNNER_TEMP/up-early" 2>&1; then
                 cat "$RUNNER_TEMP/up-early"; echo "::error::local up went on while the killed Helm's revision was pending."; exit 1
@@ -1114,17 +1117,21 @@ jobs:
               ahead=$(( end - $(date +%s) ))
               (( ahead > 0 && ahead <= 2100 )) || { echo "::error::local up names $until, not within the next 35 minutes."; exit 1; }
               [ "$(releases)" = "$before" ] || { echo "::error::The refused local up changed Helm's revisions: $before, now $(releases)"; exit 1; }
-              echo "Helm died with local up; a later local up refuses while its revision is pending." | tee -a "$GITHUB_STEP_SUMMARY"
-              # After that time, ending the pending revision leaves OpenBao's Deployment without the
-              # Secrets its Certificates make, and Helm's next install fails on it (#1981).
-              # Until it is fixed, the cluster is made again from nothing.
-              echo "::warning::The end of a change that a killed Helm left pending is not tested: EmpoweredHouse/ehos-tools#1981." |
-                tee -a "$GITHUB_STEP_SUMMARY"
-              ehosctl local down --yes
+              echo "Helm died with local up; a later local up refuses while its revision is pending, until $until." | tee -a "$GITHUB_STEP_SUMMARY"
+              sleep $(( end - $(date +%s) + 5 ))
               ;;
             *) echo "::error::After the kill during Helm, Helm's revisions of EHOS are: $(releases)"; exit 1 ;;
           esac
           ehosctl local up --yes --email "$EMAIL" 2>&1 | tee "$RUNNER_TEMP/up-last"
+          if [ "$pending" = true ]; then
+            # A rollback where Helm had applied a Deployment, else an uninstall.
+            ended=$(grep -m 1 -E '^==> (Ending|Removing) revision [0-9]+ of Helm, which stopped' "$RUNNER_TEMP/up-last" ||
+              { echo "::error::The last local up did not end the killed Helm's revision." >&2; exit 1; })
+            # Helm applies the Certificates after the Deployments: a kill between the two leaves
+            # Deployments that wait past their deadline, and a later kill none.
+            restarted=$(grep -m 1 -E '^==> Restarting deployment/' "$RUNNER_TEMP/up-last" || echo "no Deployment was past its deadline")
+            echo "The last local up: $ended; $restarted." | tee -a "$GITHUB_STEP_SUMMARY"
+          fi
           curl --fail --silent --show-error --cacert ~/.ehos/local/ca.crt "$URL/.well-known/openid-configuration" > /dev/null
           jq -e '.installations.local.ca | type == "string"' ~/.config/ehosctl/config.json > /dev/null ||
             { echo "::error::The last local up did not keep the CA of local for login."; exit 1; }

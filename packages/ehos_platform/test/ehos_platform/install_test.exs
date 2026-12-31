@@ -3516,6 +3516,60 @@ defmodule EhosPlatform.InstallTest do
       refute Enum.any?(calls.(), &match?({"helm", ["rollback" | _]}, &1))
     end
 
+    test "restarts each Deployment past its progress deadline after the rollback, before it installs, and no other",
+         %{opts: opts, dir: dir} do
+      waited =
+        deployment([@pending_digest], "ehos-openbao", progressing("ProgressDeadlineExceeded"))
+
+      running =
+        deployment([@pending_digest], "ehos-egress-proxy", progressing("NewReplicaSetAvailable"))
+
+      calls =
+        stopped_calls([{1, "pending-install"}], %{1 => local_values("0.50.0", @pending_digest)}, [
+          waited,
+          running
+        ])
+
+      assert {:ok, _report} = Install.server(opts)
+
+      calls = calls.()
+      rollback = index(calls, &match?({"helm", ["rollback", "ehos", "1" | _]}, &1))
+
+      restart =
+        index(calls, fn
+          {"kubectl", args} -> step(args) == restart_of(["deployment/ehos-openbao"])
+          _call -> false
+        end)
+
+      assert rollback < restart
+      assert restart < index(calls, &upgrade?/1)
+
+      assert [_one] =
+               Enum.filter(calls, fn
+                 {"kubectl", args} -> match?(["rollout", "restart" | _], step(args))
+                 _call -> false
+               end)
+
+      assert {"kubectl",
+              ["--kubeconfig", kubeconfig(dir), "--context", "ehos-local"] ++
+                restart_of(["deployment/ehos-openbao"])} in calls
+    end
+
+    test "restarts nothing after an uninstall, nor after a rollback where no Deployment is past its deadline",
+         %{opts: opts} do
+      values = %{1 => local_values("0.50.0", @pending_digest)}
+
+      for deployments <- [[], [deployment([@pending_digest])]] do
+        calls = stopped_calls([{1, "pending-install"}], values, deployments)
+        assert {:ok, _report} = Install.server(opts)
+
+        refute Enum.any?(calls.(), fn
+                 {"kubectl", args} -> match?(["rollout", "restart" | _], step(args))
+                 _call -> false
+               end)
+      end
+    end
+
     test "rolls back a stopped first install where a Deployment runs another image, and where a revision ran before",
          %{opts: opts, dir: dir} do
       values = Map.new(1..3, &{&1, local_values("0.50.0", @pending_digest)})
@@ -9833,7 +9887,7 @@ defmodule EhosPlatform.InstallTest do
 
   # A Deployment of `ehos-system` as kubectl gives it, its pods running `images`, an image of
   # EHOS named by digest as the chart names it.
-  defp deployment(images) do
+  defp deployment(images, name \\ "d", status \\ %{}) do
     named =
       for image <- images,
           do:
@@ -9843,7 +9897,8 @@ defmodule EhosPlatform.InstallTest do
             )
 
     %{
-      "metadata" => %{"name" => "d"},
+      "metadata" => %{"name" => name},
+      "status" => status,
       "spec" => %{
         "replicas" => 2,
         "template" => %{
@@ -9855,6 +9910,13 @@ defmodule EhosPlatform.InstallTest do
       }
     }
   end
+
+  # A Deployment's status whose condition Progressing has `reason`.
+  defp progressing(reason),
+    do: %{"conditions" => [%{"type" => "Progressing", "status" => "False", "reason" => reason}]}
+
+  defp restart_of(deployments),
+    do: ["rollout", "restart"] ++ deployments ++ ["-n", "ehos-system", "--request-timeout=10s"]
 
   defp pending_values(home, revision),
     do:
