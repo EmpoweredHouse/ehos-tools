@@ -54,7 +54,8 @@ your own.
 does not name the oldest Kubernetes it runs on. It also refuses a release that needs a later
 Kubernetes than this `ehosctl` makes.
 
-If `up` stops before it ends, run it again. It continues with the cluster that it made.
+If `up` stops before it ends, run it again. It continues with the cluster that it made. To stop
+it yourself, read [Stop a command before it ends](#stop-a-command-before-it-ends).
 
 ## Reach the EHOS on your computer
 
@@ -155,6 +156,21 @@ one.
 
 `ehosctl local status` shows the cluster, if it runs, the release of EHOS, the pods of EHOS and
 the disk that its containers use. It changes nothing.
+
+## Stop a command before it ends
+
+Ctrl-C stops `ehosctl` at once, with exit code 130. `ehosctl` says nothing after Ctrl-C. So
+before `up`, `upgrade` or `start` installs EHOS, it tells you what to do after Ctrl-C: run the
+same command again to finish it.
+
+Helm, the tool that installs EHOS, runs apart from `ehosctl`. After Ctrl-C, Helm can continue and
+finish the install, or stop before it ends. The command that you run next does this:
+
+- It refuses for 2 minutes at most, while the stopped command still holds the Lease of the
+  installation. The Lease lets one install run at a time. The message says when it expires.
+- If the change of Helm is not finished, it refuses until the time that it names. Then no Helm
+  of the stopped command can still run.
+- Then it ends the change that stopped. If Helm finished the install, it keeps that EHOS.
 
 ## Remove it
 

@@ -18,12 +18,18 @@ defmodule Ehosctl.Local.Installing do
   alias EhosPlatform.K3d.Cluster
   alias EhosPlatform.Source
 
+  # Ctrl-C ends ehosctl at once, with no word after it (T-70), so the way on is said before. The
+  # same command ends the change that stopped: `up` and `start` end it with its own release, and
+  # `upgrade` with that release or a later one.
+  @again "If you stop this with Ctrl-C, run the same command again to finish it"
+
   @doc """
   Installs `wanted`, a release as `Ehosctl.EhosRelease.installable/2` gives it, on `local`, and
   keeps `local` in `config.json` for `login` (`Ehosctl.Local.keep/1`). `parsed`'s `--yes` answers
   the question about revisions that could not be read. `opts`' `:before_install`, where given,
   runs once the Lease is held and before anything changes, and its refusal stops the install.
-  Returns the report's text, as a result with no JSON, or why it stopped.
+  Then it says what to do after Ctrl-C, which stops the command with no word after it. Returns
+  the report's text, as a result with no JSON, or why it stopped.
   """
   @spec install(%{String.t() => term()}, Optimus.ParseResult.t(), keyword()) ::
           Ehosctl.Command.result() | :not_confirmed
@@ -63,8 +69,10 @@ defmodule Ehosctl.Local.Installing do
   end
 
   defp held(wanted, unchecked, lease, opts) do
-    with :ok <- Keyword.get(opts, :before_install, fn -> :ok end).(),
-         do: server(wanted, unchecked, lease, opts)
+    with :ok <- Keyword.get(opts, :before_install, fn -> :ok end).() do
+      Ehosctl.Output.progress(@again)
+      server(wanted, unchecked, lease, opts)
+    end
   end
 
   defp server(wanted, unchecked, lease, opts) do

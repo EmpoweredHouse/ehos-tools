@@ -170,11 +170,11 @@ defmodule Ehosctl.RunnerImpl do
 
   # Under Burrito, `ehosctl`'s standard output is a pipe to its launcher, and `psql` writes no
   # prompt when its output is not a terminal. And Ctrl-C sends SIGINT to the terminal's
-  # foreground process group: the launcher, which then ends, and the VM, which then stops in its
-  # break menu, with every tunnel. A port cannot give its program the person's terminal: OTP's
-  # `erl_child_setup` calls `setsid()` for every program it starts, so the program has no
-  # controlling terminal, cannot open `/dev/tty`, and cannot join the terminal's foreground, and
-  # no new session can take a terminal that is already another session's (ehos-tools#976).
+  # foreground process group: the launcher and the VM, which both end at once (T-70), with every
+  # tunnel. A port cannot give its program the person's terminal: OTP's `erl_child_setup` calls
+  # `setsid()` for every program it starts, so the program has no controlling terminal, cannot
+  # open `/dev/tty`, and cannot join the terminal's foreground, and no new session can take a
+  # terminal that is already another session's (ehos-tools#976).
   # So the program runs under `script`, which opens a new pseudo-terminal, makes it the program's
   # controlling terminal, and copies between it and the person's terminal, which it puts in raw
   # mode: Ctrl-C comes to it as a key, and reaches the program alone. `script` comes with macOS

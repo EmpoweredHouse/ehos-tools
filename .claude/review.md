@@ -422,6 +422,12 @@ Paths: `packages/ehosctl/` and `packages/ehos_platform/`.
 
   In 0.75.0 the data sessions test of eh-os read the old lines of `db tunnel`, and only the
   review of eh-os's pin move found it (#1754, #1802).
+- **A check of a signal on the binary reads the VM, not the launcher.** Burrito's launcher
+  installs no handler: SIGINT or SIGTERM to the group ends it with the signal's code whatever the
+  VM does, and what the VM prints on stdout then goes to the launcher's ended pipe. A test that
+  reads only the status of `$!` or that output passes with the VM still running, or stopped in
+  OTP's break menu. Find the VM (`pgrep -s "$session" -x beam.smp`) and check that it ended, with
+  a standard input that stays open, where a menu would wait (#2000).
 
 ### Pins, releases and workflows
 

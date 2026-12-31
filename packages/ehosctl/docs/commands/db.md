@@ -168,6 +168,14 @@ terminal, have the same result:
 2. It asks EHOS to end the data session.
 3. It exits with code 143, as a shell gives for a program that SIGTERM stopped.
 
+Use SIGTERM, not SIGINT. A shell starts a command in the background of a script with SIGINT
+ignored, so `kill -INT $!` does nothing there. A SIGINT to the process group of `ehosctl`, as
+Ctrl-C sends outside `psql` and the wait, stops `ehosctl` at once, with code 130. The data
+session then stays open until it expires. The password file and the CA file stay until the next
+`ehosctl db connect` or `ehosctl db tunnel` removes them. If `psql` or the wait ran at a terminal,
+it can continue after `ehosctl` and keep that terminal. Close the terminal, or end the `script`
+process that runs it. Then run `stty sane` to restore a terminal without echo.
+
 `ehosctl` cleans up when SIGTERM reaches the `ehosctl` process. A signal to a program that started
 `ehosctl` does not reach it. If `$!` is another program, `kill $!` stops that program, and
 `ehosctl` keeps the tunnel and the data session open. `$!` is another program in these cases:
