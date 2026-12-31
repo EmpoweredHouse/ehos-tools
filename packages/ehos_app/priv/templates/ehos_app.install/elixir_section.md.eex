@@ -70,8 +70,8 @@ an example; this file is what holds here.
   `@disable_ddl_transaction true` and `@disable_migration_lock true`; without the second it never
   ends. Where the repo has `migration_lock: :pg_advisory_lock`, it sets the first alone and keeps
   the lock. It drops the index before it creates it, since a build that was stopped leaves one
-  behind. Look first that no earlier migration made an index on the same columns: a unique one has
-  the same name, and would be lost.
+  behind. Look first that no earlier index has its name: Ecto gives a unique index on the same
+  columns the same one, and that index would be lost.
 - **An id from a URL or an event is cast first**, where the column is a UUID or a number. One that is
   no id is a row that is not there, not a crash.
 - **A job's answer says what Oban does next**: `:ok` when it is done or its row is gone,
