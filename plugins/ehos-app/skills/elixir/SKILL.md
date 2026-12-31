@@ -93,9 +93,11 @@ Each is explained, with an example, in its reference.
     unit (`@link_ttl_seconds`).
 15. **The database sorts, limits, filters and counts**, in the owner's query, not `Enum` after
     `Repo.all/1`. **Rows that arrive together are written together**, a page or a file in one
-    `Repo.insert_all/3`, not one `Repo.insert/2` for each row; its error quotes the row, so rows
-    from outside pass a changeset that checks what the table checks. A filter on the rows that
-    belong to a row asks `exists/1`, not a `join` with `distinct`; an export of a table is a stream.
+    `Repo.insert_all/3`, not one `Repo.insert/2` for each row. One statement takes 65,535
+    parameters, one for each field of each row: more rows go through `Enum.chunk_every/2`. An
+    `insert_all` that fails quotes the row, so rows from outside pass a changeset that checks what
+    the table checks. A filter on the rows that belong to a row asks `exists/1`, not a `join` with
+    `distinct`; an export of a table is a stream.
     In a transaction that goes on after a refusal, the statement that may be refused has
     `on_conflict:` or `mode: :savepoint`.
 16. **A migration is made by its generator**: `mix ecto.gen.migration <name>`, or
