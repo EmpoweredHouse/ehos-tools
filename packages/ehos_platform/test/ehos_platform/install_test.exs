@@ -11801,9 +11801,15 @@ defmodule EhosPlatform.InstallTest do
 
       assert Install.next_key_secrets(opts) ==
                {:error,
-                "The last change to EHOS, revision 2 of Helm, is pending-rollback, and names " <>
-                  "other Secrets or ids of keys than `ehosctl install` gives. End that change " <>
-                  "with Helm first, and run this command again."}
+                "The last change to EHOS, revision 2 of Helm, did not end (pending-rollback), and " <>
+                  "names other Secrets or ids of keys than `ehosctl install` gives. Run " <>
+                  "`ehosctl install`, which says what to do with that change, and run this " <>
+                  "command again."}
+
+      mock_history([{1, "uninstalled", @next_own_values}, {2, "failed", @next_own_values}])
+
+      assert {:error, "The last change to EHOS, revision 2 of Helm, failed, and names" <> _rest} =
+               Install.next_key_secrets(opts)
     end
 
     test "refuses names that the chart could not have read", %{opts: opts} do

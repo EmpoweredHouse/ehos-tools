@@ -2229,11 +2229,14 @@ defmodule EhosPlatform.Install do
         do: {:ok, named, :install},
         else:
           {:error,
-           "The last change to EHOS, revision #{revision} of Helm, is #{status}, and names other " <>
-             "Secrets or ids of keys than `ehosctl install` gives. End that change with Helm " <>
-             "first, and run this command again."}
+           "The last change to EHOS, revision #{revision} of Helm, #{unended(status)}, and names " <>
+             "other Secrets or ids of keys than `ehosctl install` gives. Run `ehosctl install`, " <>
+             "which says what to do with that change, and run this command again."}
     end
   end
+
+  defp unended("failed"), do: "failed"
+  defp unended(status), do: "did not end (#{status})"
 
   defp removed_readers("uninstalling", revision, _named), do: {:uninstall, revision}
 

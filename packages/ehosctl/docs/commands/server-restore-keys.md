@@ -159,8 +159,8 @@ them.
   refuses that key. The kit is then most likely not the last one.
 - If governance still runs, because the uninstall did not end, ehosctl keeps its key first.
 - If a change after the uninstall failed or did not end, such as a rollback, ehosctl uses its
-  Secrets. If they are not the Secrets of `ehosctl install`, ehosctl refuses, and you end that
-  change with Helm first.
+  Secrets. If they are not the Secrets of `ehosctl install`, ehosctl refuses. Run `ehosctl install`,
+  which says what to do with that change.
 
 At the end, ehosctl says the next step:
 
