@@ -202,7 +202,5 @@ These stay on your computer, and `down` gives the command that removes each:
 
 ## Background
 
-- [T-69](https://github.com/EmpoweredHouse/ehos-tools/blob/main/docs/adr/0069-ctrl-c-ends-ehosctl-at-once-with-the-vm-s-break-handler-off.md):
-  why Ctrl-C stops `ehosctl` at once.
 - [eh-os D-268](https://github.com/EmpoweredHouse/eh-os/blob/main/docs/adr/0268-ehosctl-local-runs-a-released-ehos-in-a-k3d-cluster-of-its-own-on-a-person-s-computer-with-the-code-that-mix-ehos-cluster-uses.md):
   why `ehosctl local` runs a released EHOS in a cluster of its own.

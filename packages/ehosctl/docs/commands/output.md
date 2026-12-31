@@ -164,7 +164,5 @@ It also says what it leaves behind, and under `What to do:` the commands that yo
 
 ## Background
 
-- [T-69](https://github.com/EmpoweredHouse/ehos-tools/blob/main/docs/adr/0069-ctrl-c-ends-ehosctl-at-once-with-the-vm-s-break-handler-off.md):
-  why Ctrl-C stops `ehosctl` at once, with 130.
 - [eh-os D-91](https://github.com/EmpoweredHouse/eh-os/blob/main/docs/adr/0091-every-component-releases-the-same-way-and-says-which-interfaces-it-produces-and-accepts.md):
   why each call goes to the versioned API.
