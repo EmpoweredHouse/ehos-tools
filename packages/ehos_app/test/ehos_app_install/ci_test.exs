@@ -21,12 +21,13 @@ defmodule Mix.Tasks.EhosApp.InstallTest.CI do
     "postgres",
     "jdx/mise-action@a5ec3d509d64a7ab52a24d42140b1d69468bb72d",
     "Install ehosctl",
-    "actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9",
+    "cache",
     "mix local.hex --force",
     "mix deps.get",
     "Check ehosctl is ${{ env.PINNED_EHOSCTL_VERSION }}'s binary",
     {:wait, "postgres"},
     "mise exec -- ehosctl verify",
+    "actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9",
     "Check ehosctl verify wrote the bundle",
     "actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9"
   ]
@@ -334,6 +335,48 @@ defmodule Mix.Tasks.EhosApp.InstallTest.CI do
                },
                "runs-on" => "${{ matrix.runner }}"
              }
+    end
+
+    # A pull request reads its own caches and its base branch's, never another pull request's: a
+    # copy each one saved filled the repository's 10 GB, and GitHub evicted the ones CI builds with
+    # (ehos-tools#1547).
+    test "restores what it compiled in every run, and saves it from a push alone" do
+      steps = workflow()["jobs"]["check"]["steps"]
+
+      assert step(steps, "id", "cache") ==
+               yaml(~S'''
+               id: cache
+               uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+               with:
+                 path: |
+                   deps
+                   _build
+                 key: check-${{ hashFiles('.tool-versions') }}-${{ hashFiles('mix.exs') }}-${{ hashFiles('mix.lock') }}-${{ hashFiles('config/config.exs', 'config/test.exs') }}
+                 restore-keys: |
+                   check-${{ hashFiles('.tool-versions') }}-${{ hashFiles('mix.exs') }}-${{ hashFiles('mix.lock') }}-
+                   check-${{ hashFiles('.tool-versions') }}-${{ hashFiles('mix.exs') }}-
+               ''')
+
+      assert step(steps, "uses", "actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9") ==
+               yaml(~S'''
+               if: github.event_name == 'push' && steps.cache.outputs.cache-hit != 'true'
+               uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+               with:
+                 path: |
+                   deps
+                   _build
+                 key: check-${{ hashFiles('.tool-versions') }}-${{ hashFiles('mix.exs') }}-${{ hashFiles('mix.lock') }}-${{ hashFiles('config/config.exs', 'config/test.exs') }}
+               ''')
+    end
+
+    # Mix does not compile again what a compiler added to `mix.exs` has not seen. On the `_build` of
+    # another `mix.exs`, Boundary takes each such module for unknown, and fails a sound project
+    # (ehos-tools#456).
+    test "restores no build of another mix.exs into the job that compiles the project" do
+      cache = step(workflow()["jobs"]["check"]["steps"], "id", "cache")["with"]
+      keys = [cache["key"] | String.split(cache["restore-keys"], "\n", trim: true)]
+
+      assert Enum.reject(keys, &(&1 =~ "${{ hashFiles('mix.exs') }}-")) == []
     end
 
     # GitHub re-runs a run's jobs up to 30 days after it, and a re-run of `check` or of `publish`

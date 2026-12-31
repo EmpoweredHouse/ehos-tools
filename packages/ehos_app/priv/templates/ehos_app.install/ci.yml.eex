@@ -95,12 +95,23 @@ jobs:
         env:
           MISE_GITHUB_TOKEN: ${{ github.token }}
         run: mise use -g "github:EmpoweredHouse/ehos-tools@$PINNED_EHOSCTL_VERSION"
-      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      # What a push to `main` compiled and saved, below. A pull request reads the caches of the
+      # branch it goes to, and never another pull request's, so a copy of its own would only fill
+      # the 10 GB GitHub keeps for a repository. Where no cache has the key, the newest that has a
+      # fallback's: Mix compiles again each dependency that `mix.lock` or the configuration
+      # changed, and what depends on it. Every fallback names `mix.exs`, since Mix does not compile
+      # again what a compiler added there has not seen, and Boundary then fails a sound project
+      # (ehos-tools#456).
+      - id: cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
             deps
             _build
-          key: check-${{ hashFiles('.tool-versions', 'mix.lock') }}
+          key: check-${{ hashFiles('.tool-versions') }}-${{ hashFiles('mix.exs') }}-${{ hashFiles('mix.lock') }}-${{ hashFiles('config/config.exs', 'config/test.exs') }}
+          restore-keys: |
+            check-${{ hashFiles('.tool-versions') }}-${{ hashFiles('mix.exs') }}-${{ hashFiles('mix.lock') }}-
+            check-${{ hashFiles('.tool-versions') }}-${{ hashFiles('mix.exs') }}-
       # The newest Hex, even where mise-action's cache restores an older one with the toolchain:
       # the audit below needs Hex 2.6.0 or later.
       - run: mix local.hex --force
@@ -140,6 +151,14 @@ jobs:
       # token. Nothing here is signed in to EHOS, so EHOS's own check of `ehos.yaml` and the
       # manifest is left out, and `verify` says so.
       - run: mise exec -- ehosctl verify
+      # For the pull requests, and the pushes after this one (above). A key is saved once.
+      - if: github.event_name == 'push' && steps.cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            deps
+            _build
+          key: check-${{ hashFiles('.tool-versions') }}-${{ hashFiles('mix.exs') }}-${{ hashFiles('mix.lock') }}-${{ hashFiles('config/config.exs', 'config/test.exs') }}
       # With an `ehos_contract` before v0.12.0, which has no `mix ehos_contract.bundle`, `verify`
       # writes `_build/ehos.manifest.json` alone, which EHOS cannot register as a build.
       - name: Check ehosctl verify wrote the bundle
