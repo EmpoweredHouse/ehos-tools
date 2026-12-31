@@ -2885,7 +2885,7 @@ if Code.ensure_loaded?(Igniter) do
       end)
     end
 
-    # Credo's configuration as each earlier version wrote it, by SHA-256: 0.22.0 to 0.51.0. A
+    # Credo's configuration as each earlier version wrote it, by SHA-256: 0.22.0 to 0.52.0. A
     # change to `credo.exs` adds the hash of the one the last release wrote.
     @earlier_credo ["8379a7019c163bb5fa2bca74ac2aac9d1af1ef4fb4edd4eae31666aa2276b199"]
 
