@@ -1,9 +1,9 @@
 project: ehos_platform
 kind: Fixed
 body: |-
-    `ehosctl local up`, `start` and `upgrade` no longer start pods of an older EHOS for a moment
-    when they end a stopped move to an older release. Where the release that ran is later than the
-    stopped one, they end the move with a rollback to the release that ran.
+    `ehosctl local up`, `start` and `upgrade` start no pods of an older EHOS for a moment when they
+    end a stopped move to an older release, where the release that ran is later than the stopped one
+    and than each change since. They end such a move with a rollback to the release that ran.
 time: 2026-12-31T13:00:00.000000+01:00
 custom:
     Breaking: "No"

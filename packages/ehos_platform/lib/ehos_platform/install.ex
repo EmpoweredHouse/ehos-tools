@@ -2686,8 +2686,8 @@ defmodule EhosPlatform.Install do
   defp ending_step(:uninstall, revision),
     do: "Removing revision #{revision} of Helm, which stopped before any EHOS ran"
 
-  # A rollback to the stopped revision writes a new revision with its manifest, marked deployed,
-  # and does not wait; the install then waits for what it asks. The uninstall waits until what
+  # A rollback, to the stopped revision or to the deployed one, writes a new revision with the
+  # manifest of the revision it names, marked deployed, and does not wait; the install then waits for what it asks. The uninstall waits until what
   # the release's objects own is deleted too (`--cascade foreground`), such as their pods, so the
   # install meets nothing of the stopped one. The chart keeps the governance database and
   # OpenBao's volume through an uninstall (`helm.sh/resource-policy: keep`).

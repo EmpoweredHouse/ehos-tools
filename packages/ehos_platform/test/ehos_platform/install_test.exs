@@ -3556,9 +3556,9 @@ defmodule EhosPlatform.InstallTest do
                          "deployed one, whose release is later"}
     end
 
-    test "ends a stopped move to an older release by a rollback to itself where a revision between has a later release, or one that cannot be told",
+    test "ends a stopped move to an older release by a rollback to itself where a revision between has the deployed release, or one that cannot be told",
          %{opts: opts, dir: dir} do
-      for between <- [local_values("0.51.0", @digest), {Jason.encode!(%{"image" => %{}}), 0}] do
+      for between <- [local_values("0.50.0", @digest), {Jason.encode!(%{"image" => %{}}), 0}] do
         calls =
           stopped_calls(
             [{4, "deployed"}, {5, "failed"}, {6, "pending-upgrade"}],
@@ -3927,28 +3927,32 @@ defmodule EhosPlatform.InstallTest do
       refute Enum.any?(calls.(), &changes?/1)
     end
 
+    # ehos-tools#2006: also where the deployed release is the later one, which would otherwise be
+    # rolled back to.
     test "refuses to end a stopped change whose revisions have other keys of OpenBao",
          %{opts: opts} do
       other_key = %{"secrets" => %{"seal" => %{"existingSecret" => "other-seal"}}}
 
-      calls =
-        stopped_calls(
-          [{4, "deployed"}, {5, "pending-upgrade"}],
-          %{
-            4 => local_values("0.49.0", @digest),
-            5 => local_values("0.50.0", @pending_digest, other_key)
-          },
-          [deployment([@pending_digest])]
-        )
+      for {deployed, pending} <- [{"0.49.0", "0.50.0"}, {"0.50.0", "0.49.0"}] do
+        calls =
+          stopped_calls(
+            [{4, "deployed"}, {5, "pending-upgrade"}],
+            %{
+              4 => local_values(deployed, @digest),
+              5 => local_values(pending, @pending_digest, other_key)
+            },
+            [deployment([@pending_digest])]
+          )
 
-      assert Install.server(opts) ==
-               {:error,
-                "The last change, revision 5 of Helm, which stopped before it ended, or a change " <>
-                  "between it and the revision that runs, may give OpenBao another key of " <>
-                  "OpenBao than its data is under. A rollback to end it could take the needed " <>
-                  "key out, so nothing chooses that key here. Nothing was changed"}
+        assert Install.server(opts) ==
+                 {:error,
+                  "The last change, revision 5 of Helm, which stopped before it ended, or a " <>
+                    "change between it and the revision that runs, may give OpenBao another " <>
+                    "key of OpenBao than its data is under. A rollback to end it could take the " <>
+                    "needed key out, so nothing chooses that key here. Nothing was changed"}
 
-      refute Enum.any?(calls.(), &changes?/1)
+        refute Enum.any?(calls.(), &changes?/1)
+      end
     end
 
     test "refuses to install over a failed revision that gave OpenBao another key, or one not read unless agreed",
