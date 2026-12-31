@@ -202,20 +202,10 @@ and SIGTERM to the script an exit, with the code a shell gives for each, so that
 runs. The traps come before the start of `ehosctl`, so the file goes whenever the script ends.
 
 A stop while `ehosctl` starts can go unseen. Then `ehosctl` can open the data session after the
-stop, and leave it open. `ehosctl` waits up to 2 minutes for EHOS to open a data session, so a
-check right after the stop can show none. To end such a data session:
-
-1. Wait 2 minutes after the stop.
-2. Run `ehosctl db sessions --mine`. It lists your data sessions in each application and
-   environment.
-3. Find the data session of this application and environment that opened in the minutes after the
-   stop. If a new run of the script is open, leave the data session whose ID is in its values
-   file, under `session.id`.
-4. Run `ehosctl db end <ID>` with its ID. If `ehosctl` ended it already, EHOS refuses with
-   `already_ended`, and `ehosctl` exits with 1. Nothing is left to do then.
-
-An `ehosctl` that still runs exits when the data session would have expired. The next
-`ehosctl db connect` or `ehosctl db tunnel` removes its files.
+stop, and keep it open until the data session expires. The values file is gone by then, so the
+script does not know its ID. `ehosctl db sessions --mine` lists your open data sessions, and
+`ehosctl db end <ID>` ends one. End a data session only if you know that it is the one of the
+stopped run, and not the one of another run.
 
 The shell runs a trap after the command that the script waits on ends, so a long command delays
 the cleanup.
