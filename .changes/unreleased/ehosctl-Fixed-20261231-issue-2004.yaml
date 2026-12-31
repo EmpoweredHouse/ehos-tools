@@ -1,11 +1,11 @@
 project: ehosctl
 kind: Fixed
 body: |-
-    `ehosctl install` installs EHOS on a server again after a stopped change that the operator
-    ended with Helm. Before it installs the chart, it restarts each Deployment that passed its
-    progress deadline, such as OpenBao's, so that Helm waits for it to start rather than failing at
-    once. `ehosctl local up`, `start` and `upgrade` do this on each run too, also after a restart
-    that failed.
+    A command that installs EHOS's chart on a server, such as `ehosctl install` or `ehosctl upgrade`,
+    works again after a stopped change that the operator ended with Helm. Before it installs the
+    chart, it restarts each Deployment that passed its progress deadline, such as OpenBao's, so that
+    Helm waits for it to start rather than failing at once. `ehosctl local up`, `start` and
+    `upgrade` do this on each run too, also after a restart that failed.
 time: 2026-12-31T12:00:00.000000+01:00
 custom:
     Breaking: "No"

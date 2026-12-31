@@ -458,9 +458,10 @@ defmodule EhosPlatform.Install do
   A server is left as it is: a stopped change refuses `ehosctl install`, which says how to end it.
 
   On each run, for a server and for `local`, each Deployment in `ehos-system` that passed its
-  progress deadline is restarted before the chart is installed, whatever ended a stopped change
-  before it: its pods may have waited for what that change had not yet applied, and Helm's wait
-  would read the old deadline as a failure, where it waits for the new rollout.
+  progress deadline is restarted before the chart is installed, also where an operator, or an
+  earlier run whose restart failed, ended a stopped change: its pods may have waited for what that
+  change had not yet applied, and Helm's wait would read the old deadline as a failure, where it
+  waits for the new rollout.
   """
   @spec server(keyword()) :: result()
   def server(opts) do
