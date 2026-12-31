@@ -918,7 +918,8 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          ehosctl local upgrade --yes | tee "$RUNNER_TEMP/upgrade"
+          # The sentence that names the two releases comes before the question, on stderr.
+          ehosctl local upgrade --yes 2>&1 | tee "$RUNNER_TEMP/upgrade"
           grep --quiet "moves the EHOS on this computer from $EHOS_BEFORE to $EHOS_NEWEST" "$RUNNER_TEMP/upgrade"
           ehosctl local status | tee "$RUNNER_TEMP/status"
           grep --quiet -E "^EHOS +$EHOS_NEWEST\$" "$RUNNER_TEMP/status"
