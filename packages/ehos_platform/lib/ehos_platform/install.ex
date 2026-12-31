@@ -391,8 +391,8 @@ defmodule EhosPlatform.Install do
     * `:held` — a function that answers `:ok` while the caller still holds the installation's
       Lease (`EhosPlatform.InstallLease`, ehos-tools T-58), or `{:error, message}` once it lost
       it. It is asked before each step that changes the cluster: the pull credential, for
-      `local` the end of a change that stopped and the restart of what waited for it, the removal
-      of an earlier Service, the Traefik switch, the prerequisites, the installation's authority,
+      `local` the end of a change that stopped, the restart of what passed its progress deadline,
+      the removal of an earlier Service, the Traefik switch, the prerequisites, the installation's authority,
       the public certificates' accounts, the Secrets' write, the cluster's name, the console's
       certificate, Helm, the removal of the installation's CA, and the restarts, again before each
       PostgreSQL cluster's restart, the governance plane's restart and the removal of the
