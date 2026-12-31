@@ -28,7 +28,8 @@ defmodule Ehosctl.Local.Installing do
   keeps `local` in `config.json` for `login` (`Ehosctl.Local.keep/1`). `parsed`'s `--yes` answers
   the question about revisions that could not be read. `opts`' `:before_install`, where given,
   runs once the Lease is held and before anything changes, and its refusal stops the install.
-  Then it says what to do after Ctrl-C, which stops the command with no word after it. Returns the report's text, as a result with no JSON, or why it stopped.
+  Then it says what to do after Ctrl-C, which stops the command with no word after it. Returns
+  the report's text, as a result with no JSON, or why it stopped.
   """
   @spec install(%{String.t() => term()}, Optimus.ParseResult.t(), keyword()) ::
           Ehosctl.Command.result() | :not_confirmed

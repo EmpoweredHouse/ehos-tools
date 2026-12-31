@@ -170,8 +170,8 @@ defmodule Ehosctl.RunnerImpl do
 
   # Under Burrito, `ehosctl`'s standard output is a pipe to its launcher, and `psql` writes no
   # prompt when its output is not a terminal. And Ctrl-C sends SIGINT to the terminal's
-  # foreground process group: the launcher, which then ends, and the VM, which then stops in its
-  # break menu, with every tunnel. A port cannot give its program the person's terminal: OTP's
+  # foreground process group: the launcher and the VM, which both end at once (T-69), with every
+  # tunnel. A port cannot give its program the person's terminal: OTP's
   # `erl_child_setup` calls `setsid()` for every program it starts, so the program has no
   # controlling terminal, cannot open `/dev/tty`, and cannot join the terminal's foreground, and
   # no new session can take a terminal that is already another session's (ehos-tools#976).

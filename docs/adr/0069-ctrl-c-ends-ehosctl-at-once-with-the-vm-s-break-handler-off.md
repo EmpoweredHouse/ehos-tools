@@ -99,6 +99,16 @@ What Ctrl-C does now, by where it comes:
 - Bad, because a script that starts `ehosctl` in the background and sends it SIGINT stops nothing:
   the shell ignored SIGINT for it. Before, the break menu ended it with 0. The e2e of `local`
   resets the disposition with `env --default-signal=INT`.
+- Bad, because a SIGINT to the process group while `script` runs `psql`, the wait of `db tunnel`
+  or `age`, such as from `kill -INT` or an editor's stop button, ends the VM before
+  `Ehosctl.RunnerImpl` ends `script`, which leaves the terminal raw. Ctrl-C typed at that terminal
+  is a key and does not do this. `docs/commands/db.md` names `stty sane`.
+- Bad, because the temporary directories that `ehos_platform` renders Secrets and values into for
+  Helm (`EhosPlatform.TmpDir`) stay after Ctrl-C, readable by the user alone, until a later command
+  removes those older than a day. Before, only SIGKILL or the break menu left them.
+- Bad, because eh-os's reference traffic tool ends the `db tunnel` it started with SIGINT, and
+  expects the data session to end. It did not end behind the break menu either; SIGTERM ends it
+  (T-62). Filed for eh-os.
 - Bad, because a program `ehosctl` started, such as `mise` in `init` or Helm in `local up`, can
   outlive Ctrl-C. That was true before too, behind the menu.
 - Neutral: `+Bd` also turns off the menu for a person who wanted it to inspect a hung VM; SIGQUIT
@@ -109,9 +119,13 @@ What Ctrl-C does now, by where it comes:
 - `Ehosctl.VmArgsTest`: a VM with the flags of `rel/vm.args.eex` and empty standard input ends
   with 130 on SIGINT and prints nothing; one whose parent ignores SIGINT halts by itself with its
   own code. Each fails without `+Bd`, with 0 and the menu.
+- `Ehosctl.LocalTest`: `up`, `start` and `upgrade` print the hint before they install, and not
+  when they refuse once the Lease is held.
 - The `e2e-local` job of `.github/workflows/ci.yml`, step "A second cluster, with ehosctl local up
-  killed twice": SIGINT to the process group of the real binary during Helm ends it with 130, with
-  no `BREAK:` in its output, after it printed the hint; the next `up` then finishes the install.
+  killed twice": SIGINT to the process group of the real binary during Helm, with a standard
+  input that stays open, ends the launcher with 130 and the VM within 10 seconds, with no
+  `BREAK:` in its output, after it printed the hint; the next `up` then finishes the install.
+  The launcher alone would end with 130 under the break menu too, so the step checks the VM.
 
 ## Pros and cons of the options
 
@@ -134,5 +148,8 @@ What Ctrl-C does now, by where it comes:
 ## More information
 
 Decided under [#2000](https://github.com/EmpoweredHouse/ehos-tools/issues/2000), with the
-maintainer, before the change was built. Revisit when OTP lets an application handle SIGINT, or
-when Burrito's launcher passes signals on to the VM.
+maintainer, before the change was built. Revisit when OTP lets an application handle SIGINT,
+when Burrito's launcher passes signals on to the VM, or when every command watches for a stop
+([#1821](https://github.com/EmpoweredHouse/ehos-tools/issues/1821)): then `+Bi` would make Ctrl-C
+the launcher's end, which that stop sees, so a command could clean up, at the cost of its words
+coming after the shell's prompt.

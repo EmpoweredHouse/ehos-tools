@@ -13,6 +13,7 @@ defmodule Ehosctl.Output do
   | 3 | `:refused` | EHOS refused the request |
   | 4 | `:not_signed_in` | No installation is signed in to, or its sign-in has expired |
   | 5 | `:unreachable` | The installation did not answer, or what a command waited for may still change |
+  | 130 | | Ctrl-C, or SIGINT to its process group, ended the VM at once, with no cleanup (T-69); the shell gives the code, not `ehosctl` |
   | 143 | | `ehosctl db tunnel` or `ehosctl db connect` was stopped, by SIGTERM or the end of the process that started it, and ended its data session first; or `ehosctl server backup` was, and made no copy (`stopped/0`) |
 
   `ehosctl init` is the exception it was before: when a step fails, it exits with that step's

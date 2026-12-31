@@ -1,6 +1,7 @@
 project: ehosctl
 kind: Fixed
-body: Ctrl-C stops every `ehosctl` command at once, with exit code 130, in place of the Erlang BREAK menu, which also exited with 0 without a terminal. Before `ehosctl local up`, `upgrade` or `start` installs EHOS, it says to run the same command again after Ctrl-C. A command started in the background of a script keeps SIGINT ignored, as the shell set it.
+body: |-
+    Ctrl-C stops an `ehosctl` command at once, with exit code 130, in place of the Erlang BREAK menu, which also exited with 0 without a terminal. Ctrl-C in `psql`, in the wait of `ehosctl db tunnel` or at a question of `age` still goes to that program. Before `ehosctl local up`, `upgrade` or `start` installs EHOS, it says to run the same command again after Ctrl-C. A command started in the background of a script keeps SIGINT ignored, as the shell set it.
 time: 2026-12-31T17:56:23.437294+01:00
 custom:
     Breaking: "No"
