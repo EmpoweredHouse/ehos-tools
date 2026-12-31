@@ -342,7 +342,10 @@ defmodule Ehosctl.Local do
   end
 
   defp subnet_taken(taken, cluster) do
-    names = Enum.map_join(taken, " ", fn {network, _subnet} -> network end)
+    # A name is Docker's, which may hold the shell's syntax, in a command the person pastes.
+    names =
+      Enum.map_join(taken, " ", fn {network, _subnet} -> EhosPlatform.Shell.word(network) end)
+
     said = Enum.map_join(taken, ", ", fn {network, subnet} -> "#{network} (#{subnet})" end)
 
     Ehosctl.Failure.new(

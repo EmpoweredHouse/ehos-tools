@@ -88,7 +88,7 @@ defmodule EhosPlatform.K3d.SubnetTest do
       assert Subnet.said([{"a", "10.249.0.0/24"}, {"b", "10.0.0.0/8"}], local) ==
                "The Docker networks a (10.249.0.0/24), b (10.0.0.0/8) overlap 10.249.0.0/24, " <>
                  "the subnet the network of the cluster ehos-local needs. Run `docker network " <>
-                 "inspect a b` to see what uses them. Remove them only if you no longer need " <>
+                 "inspect NETWORK` to see what uses them. Remove them only if you no longer need " <>
                  "what runs on them: that can delete data. Then run this again"
     end
   end

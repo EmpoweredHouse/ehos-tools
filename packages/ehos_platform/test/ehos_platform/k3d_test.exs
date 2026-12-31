@@ -313,7 +313,7 @@ defmodule EhosPlatform.K3dTest do
                {:error,
                 "The Docker network k3d-old (10.249.0.0/16) overlaps 10.249.0.0/24, the subnet " <>
                   "the network of the cluster ehos-local needs. Run `docker network inspect " <>
-                  "k3d-old` to see what uses it. Remove it only if you no longer need what " <>
+                  "NETWORK` to see what uses it. Remove it only if you no longer need what " <>
                   "runs on it: that can delete data. Then run this again"}
 
       refute Enum.any?(calls.(), &match?({"k3d", ["cluster", "create" | _], _}, &1))

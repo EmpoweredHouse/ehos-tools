@@ -98,21 +98,20 @@ defmodule EhosPlatform.K3d.Subnet do
 
   @doc """
   What to tell a person about networks that hold a part of `cluster`'s subnet: which, and that the
-  cluster cannot be made until the subnet is free. It warns that a network may carry data.
+  cluster cannot be made until the subnet is free. It warns that a network may carry data. The
+  command it gives names no network: a name is Docker's, and may hold the shell's syntax.
 
       iex> cluster = EhosPlatform.K3d.Cluster.ehos(config_file: "k3d.yaml")
       iex> EhosPlatform.K3d.Subnet.said([{"k3d-old", "10.248.0.0/24"}], cluster)
       "The Docker network k3d-old (10.248.0.0/24) overlaps 10.248.0.0/24, the subnet the " <>
-        "network of the cluster ehos needs. Run `docker network inspect k3d-old` to see what " <>
+        "network of the cluster ehos needs. Run `docker network inspect NETWORK` to see what " <>
         "uses it. Remove it only if you no longer need what runs on it: that can delete data. " <>
         "Then run this again"
   """
   @spec said([{String.t(), String.t()}, ...], Cluster.t()) :: String.t()
   def said(taken, %Cluster{} = cluster) do
-    names = Enum.map_join(taken, " ", fn {network, _subnet} -> network end)
-
     "The Docker #{networks_said(taken)} #{cluster.subnet}, the subnet the network of the " <>
-      "cluster #{cluster.name} needs. Run `docker network inspect #{names}` to see what uses " <>
+      "cluster #{cluster.name} needs. Run `docker network inspect NETWORK` to see what uses " <>
       "#{it(taken)}. Remove #{it(taken)} only if you no longer need what runs on #{it(taken)}: " <>
       "that can delete data. Then run this again"
   end
