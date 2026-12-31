@@ -107,7 +107,8 @@ Each is explained, with an example, in its reference.
     and Ecto then refuses to run, or passes over the second where the first has run. It adds the
     indexes its queries use, the foreign keys' among them; on a table that already has many rows, in
     a migration of their own, with `concurrently: true`, and with the drop and the two attributes
-    that `data.md` shows, or the first attribute alone with `migration_lock: :pg_advisory_lock`.
+    that `data.md` shows. With `migration_lock: :pg_advisory_lock` it has the drop and the first
+    attribute alone.
 17. **A job's answer says what Oban does next**: `:ok` when it is done or its row is gone,
     `{:error, reason}` when a later try can mend it, `{:cancel, reason}` when none can. Its
     `unique:` says which second job is the same one.

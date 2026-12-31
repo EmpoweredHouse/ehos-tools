@@ -8,7 +8,7 @@ finish. A caller that needs another filter asks the owner for a function that ap
 
 ```elixir
 # The owner
-@spec unpaid_orders(Ecto.UUID.t()) :: [Order.t()]
+@spec unpaid_orders(String.t()) :: [Order.t()]
 def unpaid_orders(customer_id),
   do: Repo.all(from o in Order, where: o.customer_id == ^customer_id and is_nil(o.paid_at))
 
@@ -169,9 +169,10 @@ commands in the same second give the same version.
 **When a migration has to run after one that `main` gained since**, it needs a new version. Where
 the old version ran, take it back first, while its file is there:
 
-- In the development database, `mix ecto.rollback --to <version>`. It takes back each later one too,
-  `main`'s included, and what those tables and columns hold is gone: tell the user which, and run it
-  on their go. `mix ecto.rollback` alone takes back the latest, which can be `main`'s and not yours.
+- In the development database, if it ran there (`mix ecto.migrations` says),
+  `mix ecto.rollback --to <version>`. It takes back each later one too, `main`'s included, and what
+  those tables and columns hold is gone: tell the user which, and run it on their go.
+  `mix ecto.rollback` alone takes back the latest, which can be `main`'s and not yours.
 - In the test database, `MIX_ENV=test mix ecto.rollback --to <version>`. `mix test` migrates before
   it runs, so the old version ran there too. If it stays, the next `mix test` stops on a column or a
   table that exists already.
