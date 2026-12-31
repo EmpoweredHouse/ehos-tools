@@ -2178,8 +2178,8 @@ defmodule EhosPlatform.Install do
   (`t:key_readers/0`): as `recovery_key_secrets/1` where a revision is deployed. With none, the
   names and ids of the last revision when it is an uninstall, ended or stopped, since
   `ehosctl install` gives no others there; else the chart's own, which `ehosctl install` gives.
-  A change after an uninstall that failed or did not end, such as a rollback, gives the chart's
-  names where it has them, and is refused where it has others: what ends it reads those. Options as
+  A change that did not end, or that failed after an uninstall, such as a rollback, gives the
+  chart's names where it has them, and is refused where it has others: what ends it reads those. Options as
   `recovery_key_secrets/1`'s.
   """
   @spec next_key_secrets(keyword()) ::
@@ -2206,13 +2206,14 @@ defmodule EhosPlatform.Install do
          do: {:ok, named, removed_readers(status, revision, named)}
   end
 
-  # A change after an uninstall that did not succeed, such as a rollback: what ends it reads its
-  # names, which `ehosctl install` gives only when they are the chart's.
+  # A change that did not end, or failed after an uninstall, such as a rollback: what ends it can
+  # read its names, which `ehosctl install` gives only when they are the chart's.
   defp removed_key_secrets(target, %{status: status, revision: revision}, revisions, opts)
        when status not in ["uninstalled", "uninstalling"] do
-    if Enum.any?(revisions, &(&1.status in ["uninstalled", "uninstalling"])),
-      do: unended_key_secrets(target, status, revision, opts),
-      else: first_key_secrets()
+    if String.starts_with?(status, "pending") or
+         Enum.any?(revisions, &(&1.status in ["uninstalled", "uninstalling"])),
+       do: unended_key_secrets(target, status, revision, opts),
+       else: first_key_secrets()
   end
 
   defp removed_key_secrets(_target, nil, _revisions, _opts), do: first_key_secrets()

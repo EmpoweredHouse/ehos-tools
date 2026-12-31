@@ -11812,6 +11812,19 @@ defmodule EhosPlatform.InstallTest do
                Install.next_key_secrets(opts)
     end
 
+    test "after a first install that did not end, refuses names that are not the chart's", %{
+      opts: opts
+    } do
+      mock_history([{1, "pending-install", @next_own_values}])
+
+      assert {:error,
+              "The last change to EHOS, revision 1 of Helm, did not end (pending-install), and " <>
+                _rest} = Install.next_key_secrets(opts)
+
+      mock_history([{1, "pending-install", @next_chart_values}])
+      assert Install.next_key_secrets(opts) == {:ok, @next_chart, :install}
+    end
+
     test "refuses names that the chart could not have read", %{opts: opts} do
       values = put_in(@next_own_values, ["secrets", "seal", "existingSecret"], "Not A Name")
       mock_history([{1, "uninstalled", values}])
