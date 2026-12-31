@@ -1,0 +1,7 @@
+project: ehos_platform
+kind: Added
+body: '`EhosPlatform.Install.next_key_secrets/1` says where EHOS reads the keys of a recovery kit once it runs again, and who reads them: the deployed revision, `ehosctl install`, a rollback to an uninstalled revision, or an install once a stopped uninstall ends.'
+time: 2026-12-31T02:54:23.16368+01:00
+custom:
+    Breaking: "No"
+    Issue: EmpoweredHouse/ehos-tools#1961

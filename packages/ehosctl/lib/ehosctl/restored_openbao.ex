@@ -1,7 +1,7 @@
 defmodule Ehosctl.RestoredOpenBao do
   @moduledoc """
   Puts OpenBao's key of a recovery kit back into its Secret, for `ehosctl server restore-keys`
-  (T-66).
+  (T-69).
 
   OpenBao reads its key when it starts, and only then. So a sealed OpenBao is restarted with the key
   of the kit, and the answer after the restart says whether the key is right. An OpenBao that is
@@ -11,7 +11,8 @@ defmodule Ehosctl.RestoredOpenBao do
   `run/1` asks first, and does nothing on any answer but yes. Each key that it replaces stays in the
   cluster under a name of its own (`Ehosctl.KeySecret.kept_name/2`), and is never put back. With
   the Secret gone, the file in OpenBao's pod can be the last copy of the key, which the new Secret
-  writes over: that file is kept first (`Ehosctl.MountedKey`).
+  writes over: that file is kept first (`Ehosctl.MountedKey`). Where no revision of EHOS is
+  deployed, it writes and restarts nothing: OpenBao reads the key once EHOS is installed again.
   """
 
   alias Ehosctl.ComponentPod
@@ -34,7 +35,7 @@ defmodule Ehosctl.RestoredOpenBao do
 
     with {:ok, seen} <- seen(run),
          {:ok, seen} <- mounted(run, seen, fields) do
-      done(change(seen, fields), run, seen, fields)
+      done(seen |> change(fields) |> uninstalled(run), run, seen, fields)
     end
   end
 
@@ -72,7 +73,10 @@ defmodule Ehosctl.RestoredOpenBao do
   end
 
   # Only with no Secret can the file be the last copy: while there is one, the kubelet writes it
-  # into the file. A pod that runs has the file, so none found is a file that was not read.
+  # into the file. A pod that runs has the file, so none found is a file that was not read. With no
+  # pod at all, as after an uninstall, the kubelet has removed the file.
+  defp mounted(_run, %{secret: nil, uids: []} = seen, _fields), do: {:ok, seen}
+
   defp mounted(run, %{secret: nil} = seen, fields) do
     case {MountedKey.hashes(run.server.()), seen.status} do
       {{:error, :unread}, _status} -> {:ok, %{seen | mounted: :unread}}
@@ -97,6 +101,24 @@ defmodule Ehosctl.RestoredOpenBao do
       {false, _status} -> :write_and_restart
     end
   end
+
+  # T-69: the chart's workloads can be gone, so nothing is restarted.
+  defp uninstalled(change, run) do
+    case {RestoredKey.installed?(run), change} do
+      {true, change} -> change
+      {false, :restart} -> :in_place
+      {false, :none} -> :none
+      {false, _write} -> :write_only
+    end
+  end
+
+  defp done(:in_place, run, _seen, _fields),
+    do:
+      {:ok,
+       part(run, :unchanged, [], [
+         "The Secret #{place(run)} holds OpenBao's key of the kit already. OpenBao reads it when " <>
+           "it starts, once EHOS is installed again."
+       ])}
 
   defp done(:none, run, _seen, _fields),
     do:
@@ -159,10 +181,16 @@ defmodule Ehosctl.RestoredOpenBao do
         "keeps that copy in the cluster first."
 
   defp then(:write), do: "ehosctl does not restart OpenBao. Only a restart tests the new key."
+
+  defp then(:write_only),
+    do:
+      "EHOS is not installed, so ehosctl restarts nothing. Only OpenBao's start, once EHOS is " <>
+        "installed again, tests the key."
+
   defp then(_restart), do: "ehosctl then restarts OpenBao, and says whether it is unsealed."
 
   defp question(:restart), do: "Restart OpenBao?"
-  defp question(:write), do: "Write OpenBao's key of the kit?"
+  defp question(write) when write in [:write, :write_only], do: "Write OpenBao's key of the kit?"
   defp question(:write_and_restart), do: "Write OpenBao's key of the kit, and restart OpenBao?"
 
   # The person can take an hour to answer, so all that the question said is read again.
@@ -233,6 +261,7 @@ defmodule Ehosctl.RestoredOpenBao do
     do: KeySecret.replace(run.target, secret, Map.merge(%{"previous" => nil}, fields))
 
   defp restarted(:write, _run, _seen, _lease), do: :written
+  defp restarted(:write_only, _run, _seen, _lease), do: :written_only
 
   defp restarted(_restart, run, seen, lease) do
     with :ok <- RestoredKey.still_held(lease),
@@ -245,6 +274,7 @@ defmodule Ehosctl.RestoredOpenBao do
   end
 
   defp result({:not_restarted, _message}), do: :not_restarted
+  defp result(:written_only), do: :written
   defp result(result), do: result
 
   # Only a pod from after the restart has read the new key.
@@ -289,6 +319,12 @@ defmodule Ehosctl.RestoredOpenBao do
     do: [
       "The Secret #{place(run)} holds OpenBao's key of the kit. ehosctl did not restart OpenBao, " <>
         "which still works with the key that it started with. Only a restart tests the new key."
+    ]
+
+  defp said(:written_only, run),
+    do: [
+      "The Secret #{place(run)} holds OpenBao's key of the kit. OpenBao reads it when it starts, " <>
+        "once EHOS is installed again, and only that tests it."
     ]
 
   defp said(:sealed, run),

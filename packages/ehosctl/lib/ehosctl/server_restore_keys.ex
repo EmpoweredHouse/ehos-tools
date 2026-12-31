@@ -1,7 +1,7 @@
 defmodule Ehosctl.ServerRestoreKeys do
   @moduledoc """
   `ehosctl server restore-keys FILE`: puts the keys of a recovery kit back into the cluster of an
-  installation (T-66), OpenBao's (`Ehosctl.RestoredOpenBao`) and governance's key of second factors
+  installation (T-69), OpenBao's (`Ehosctl.RestoredOpenBao`) and governance's key of second factors
   (`Ehosctl.RestoredSecondFactor`). It restores no data: OpenBao's snapshot and the databases are
   the person's own steps.
 
@@ -10,9 +10,12 @@ defmodule Ehosctl.ServerRestoreKeys do
   in memory alone until `kubectl` reads them from a named pipe. Each key has a question of its own,
   whose default is no, and each key that is replaced stays in the cluster.
 
-  It writes neither key while the ids of OpenBao's keys in the kit differ from the cluster's. It
-  leaves a Secret of the company's own alone, and prints the commands that write it. The exit code
-  is 0 only when each key of the kit is in place and nothing says that it is wrong.
+  Where no revision of EHOS is deployed, it writes each key where EHOS reads it once it is
+  installed again (`EhosPlatform.Install.next_key_secrets/1`), restarts nothing, and names that
+  step. It does not write OpenBao's key while the ids of its keys in the kit differ from those EHOS
+  reads, and it leaves a Secret of the company's own alone: for each, it prints the commands that
+  write it. The exit code is 0 only when each key of the kit is in place and nothing says that it
+  is wrong.
   """
 
   @behaviour Ehosctl.Command
@@ -91,7 +94,7 @@ defmodule Ehosctl.ServerRestoreKeys do
          :ok <- kit_file(file),
          {:ok, name} <- Ehosctl.Server.installation(parsed.options[:installation], opts),
          # Read before age asks, so that a closed tunnel does not cost a passphrase.
-         {:ok, _names} <- failed(names(name, opts)),
+         {:ok, _names, _readers} <- failed(names(name, opts)),
          {:ok, age} <- Ehosctl.Age.executable("open the file"),
          {:ok, kit} <- opened(age, file) do
       # T-54: age waits before the lock is taken. The questions wait under it (T-66), since what
@@ -168,7 +171,7 @@ defmodule Ehosctl.ServerRestoreKeys do
     do: {:error, :failed, message <> " ehosctl changed nothing."}
 
   defp names(name, opts, limit \\ []) do
-    with {:error, message} <- Install.recovery_key_secrets(cluster(name, opts) ++ limit),
+    with {:error, message} <- Install.next_key_secrets(cluster(name, opts) ++ limit),
          do: {:error, message |> PlatformReport.failure() |> sentence()}
   end
 
@@ -191,21 +194,31 @@ defmodule Ehosctl.ServerRestoreKeys do
   defp failed(answer), do: answer
 
   defp restored(name, kit, parsed, opts) do
-    with {:ok, names} <- failed(names(name, opts)),
+    with {:ok, names, readers} <- failed(names(name, opts)),
          {:ok, target} <- failed(target(name, opts)) do
       run = %{
         installation: name,
         file: Path.expand(parsed.args.file),
         target: target,
         names: names,
+        readers: readers,
         kit: kit,
+        record: record(readers, name, opts),
         server: fn -> server(name, parsed, opts) end,
         names_again: fn -> names(name, opts, within_a_minute()) end,
         opts: opts
       }
 
-      with :ok <- same_ids(run), do: run |> parts() |> answer(name)
+      run |> parts() |> answer(run)
     end
+  end
+
+  # T-69: where EHOS is not installed, the record of the last kit is the one check of the kit.
+  defp record(:deployed, _name, _opts), do: :not_read
+
+  defp record(_readers, name, opts) do
+    with {:error, message} <- EhosPlatform.RecoveryKey.recorded(cluster(name, opts)),
+         do: {:error, Failure.sentence(message)}
   end
 
   defp target(name, opts) do
@@ -223,37 +236,61 @@ defmodule Ehosctl.ServerRestoreKeys do
   end
 
   # OpenBao finds a key by its id, and one with another id leaves it sealed. A Secret of the
-  # company's own gets this refusal too, since the ids are EHOS's.
-  defp same_ids(run) do
+  # company's own gets this refusal too, since the ids are EHOS's. T-69: the key of second factors
+  # has no id, so it is still asked for.
+  defp ids(run) do
     kit = {id(run.kit, "openbao-current"), id(run.kit, "openbao-previous")}
-    cluster = {run.names.current_id, run.names.previous_id}
-    if kit == cluster, do: :ok, else: other_ids(run, kit, cluster)
+    {kit, {run.names.current_id, run.names.previous_id}}
   end
 
   defp id(kit, name), do: Enum.find_value(kit.keys, &(&1.name == name && &1.id))
 
-  defp other_ids(run, kit, cluster) do
-    with {:ok, there?} <- failed(there?(run, run.names.seal)) do
-      {:error, :failed,
-       Failure.new(
-         "The ids of OpenBao's keys in the recovery kit are not the ids that EHOS has. ehosctl " <>
-           "changed nothing.",
-         reason:
-           "The kit has #{ids(kit)}. The installation #{run.installation} has #{ids(cluster)}. " <>
-             "OpenBao finds a key by its id." <> lacks_id(run) <> only_copy(there?, :openbao),
-         advice:
-           "First put the keys in, then set the ids: an id with no key keeps OpenBao from " <>
-             "starting. Do not restart OpenBao in between. The command below puts the keys in, " <>
-             "and age asks for the passphrase for each. Then set `secrets.seal.currentKeyId` and " <>
-             "`secrets.seal.previousKeyId` of the Helm release ehos to the ids of the kit, in one " <>
-             "change with --set-string, which restarts OpenBao. Then run this command again for the key of second " <>
-             "factors:",
+  defp same_ids?(run), do: match?({same, same}, ids(run))
+
+  defp other_ids(run) do
+    {kit, cluster} = ids(run)
+
+    with {:ok, there?} <- there?(run, run.names.seal) do
+      {:ok,
+       %{
+         key: :openbao,
+         secret: run.names.seal,
+         result: :refused,
+         kept: [],
+         said: [
+           "The ids of OpenBao's keys in the recovery kit are not the ids that EHOS reads, so " <>
+             "ehosctl did not change OpenBao's key. The kit has #{ids_said(kit)}. " <>
+             "#{readers_said(run)} #{ids_said(cluster)}. OpenBao finds a key by its id." <>
+             lacks_id(run) <> only_copy(there?, :openbao),
+           ids_order(run)
+         ],
          to_do: [OwnKeyCommands.openbao(run, run.names.seal, there?)]
-       )}
+       }}
     end
   end
 
-  defp ids({current, previous}),
+  defp readers_said(%{readers: :deployed} = run), do: "The installation #{run.installation} has"
+  defp readers_said(%{readers: :install}), do: "`ehosctl install` gives OpenBao"
+
+  defp readers_said(%{readers: {_step, revision}}),
+    do: "Revision #{revision} of Helm, from which EHOS is installed again, gives OpenBao"
+
+  defp ids_order(%{readers: :deployed}),
+    do:
+      "First put the keys in, then set the ids: an id with no key keeps OpenBao from starting. " <>
+        "Do not restart OpenBao in between. The command below puts the keys in, and age asks for " <>
+        "the passphrase for each. Then set `secrets.seal.currentKeyId` and " <>
+        "`secrets.seal.previousKeyId` of the Helm release ehos to the ids of the kit, in one " <>
+        "change with --set-string, which restarts OpenBao."
+
+  defp ids_order(_not_installed),
+    do:
+      "First put the keys in: the command below does, and age asks for the passphrase for each. " <>
+        "Then install the Helm release ehos with `secrets.seal.currentKeyId` and " <>
+        "`secrets.seal.previousKeyId` set to the ids of the kit, with --set-string: " <>
+        "`ehosctl install` gives OpenBao no other ids."
+
+  defp ids_said({current, previous}),
     do:
       "the current key #{current} and #{if previous, do: "the previous key #{previous}", else: "no id of a previous key"}"
 
@@ -292,8 +329,40 @@ defmodule Ehosctl.ServerRestoreKeys do
   end
 
   defp part(key, run) do
-    if own?(key, run.names), do: own(key, run), else: module(key).run(run)
+    cond do
+      own?(key, run.names) -> own(key, run)
+      key == :openbao and not same_ids?(run) -> other_ids(run)
+      RestoredKey.installed?(run) -> module(key).run(run)
+      true -> recorded(key, run)
+    end
   end
+
+  # T-69: with no EHOS to test a key, a key that the record of the last kit names stays.
+  defp recorded(key, run) do
+    name = secret(key, run.names)
+
+    with {:ok, secret} <- KeySecret.read(run.target, name) do
+      if RestoredKey.contradicted?(run, key, secret),
+        do: {:ok, contradicted(key, run, name)},
+        else: module(key).run(run)
+    end
+  end
+
+  defp contradicted(key, %{record: {:ok, recorded}}, name),
+    do: %{
+      key: key,
+      secret: name,
+      result: :refused,
+      kept: [],
+      said: [
+        "The Secret #{KeySecret.place(name)} holds #{label(key)} that the cluster's record of the " <>
+          "last recovery kit names, written on #{RestoredKey.recorded_at(recorded)}, and the kit " <>
+          "holds another: the kit is most likely not the last one. ehosctl did not change the " <>
+          "key. If you know that the record is older than the key, change the Secret by hand, " <>
+          "and run this command again."
+      ],
+      to_do: []
+    }
 
   defp module(:openbao), do: RestoredOpenBao
   defp module(:second_factor), do: RestoredSecondFactor
@@ -340,25 +409,48 @@ defmodule Ehosctl.ServerRestoreKeys do
   defp label(:openbao), do: "OpenBao's key"
   defp label(:second_factor), do: "the key of second factors"
 
-  defp answer({parts, nil}, name) do
+  defp answer({parts, nil}, run) do
     if Enum.all?(parts, &RestoredKey.in_place?/1),
-      do: {:ok, %{text: text(parts, name), json: json(parts, name)}},
-      else: not_in_place(parts, name, nil)
+      do: {:ok, %{text: text(parts, run), json: json(parts, run)}},
+      else: not_in_place(parts, run, nil)
   end
 
-  defp answer({parts, message}, name), do: not_in_place(parts, name, message)
+  defp answer({parts, message}, run), do: not_in_place(parts, run, message)
 
-  defp not_in_place(parts, name, message) do
+  defp not_in_place(parts, run, message) do
     said =
-      ["ehosctl did not put every key of the recovery kit in place in #{name}."] ++
-        Enum.flat_map(parts, & &1.said) ++ [message] ++ kept_said(kept(parts))
+      ["ehosctl did not put every key of the recovery kit in place in #{run.installation}."] ++
+        Enum.flat_map(parts, & &1.said) ++
+        [message] ++ kept_said(kept(parts)) ++ [next_step(run.readers)]
 
     {:error, :failed,
      Failure.new(said |> Enum.reject(&is_nil/1) |> Enum.join(" "),
        advice: advice(parts),
        to_do: Enum.flat_map(parts, & &1.to_do)
-     ), json(parts, name)}
+     ), json(parts, run)}
   end
+
+  # T-69: the step that installs EHOS again, whose OpenBao and governance read the keys.
+  defp next_step(:deployed), do: nil
+
+  defp next_step(:install),
+    do:
+      "EHOS is not installed. Install it with `ehosctl install`: OpenBao and governance read the " <>
+        "keys when they start, and only that tests them."
+
+  defp next_step({:rollback, revision}),
+    do:
+      "EHOS is not installed, and its last revision of Helm, #{revision}, names other Secrets or " <>
+        "ids of keys than `ehosctl install` gives. Roll the Helm release ehos back to revision " <>
+        "#{revision}, as `ehosctl install` says: OpenBao and governance read the keys when they " <>
+        "start, and only that tests them."
+
+  defp next_step({:uninstall, revision}),
+    do:
+      "An uninstall of EHOS, revision #{revision} of Helm, did not end. End it with `helm " <>
+        "uninstall ehos --namespace ehos-system --keep-history`, which keeps the Secrets, then run " <>
+        "`ehosctl install`, which says whether to roll back instead. OpenBao and governance read " <>
+        "the keys when they start, and only that tests them."
 
   defp advice(parts) do
     if Enum.any?(parts, &(&1.to_do != [])),
@@ -383,14 +475,18 @@ defmodule Ehosctl.ServerRestoreKeys do
         "time. The installation administrator removes its Secret when the company keeps none of them."
 
   # The words of the command: how each key ended, and where the ones it replaced are.
-  defp text(parts, name) do
+  defp text(parts, run) do
     Output.lines(
-      [Output.outcome(ending(parts), outcome(parts, name))] ++
+      [Output.outcome(ending(parts), outcome(parts, run.installation))] ++
         Enum.map(parts, &["  ", said(&1)]) ++
         kept_values(kept(parts)) ++
+        next_values(next_step(run.readers)) ++
         ["", Output.warning("ehosctl restored no data.", data())]
     )
   end
+
+  defp next_values(nil), do: []
+  defp next_values(step), do: ["", Output.warning("EHOS is not installed yet.", step)]
 
   defp said(part), do: part.said |> Enum.reject(&is_nil/1) |> Enum.join(" ")
 
@@ -420,9 +516,10 @@ defmodule Ehosctl.ServerRestoreKeys do
         "Keep the recovery kit."
 
   # The names of Secrets and how each ended. Neither a key nor its hash.
-  defp json(parts, name),
+  defp json(parts, run),
     do: %{
-      "installation" => name,
+      "installation" => run.installation,
+      "installed" => RestoredKey.installed?(run),
       "keys" =>
         Enum.map(parts, fn part ->
           %{
