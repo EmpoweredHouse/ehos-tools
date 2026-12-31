@@ -313,11 +313,11 @@ jobs:
     with:
       commit: ${{ inputs.commit || github.sha }}
 
-  # `tag` does not run when `merged` ends before it finds a release, so this opens the issue.
+  # `tag` does not run when `merged` ends before it decides, so this opens the issue.
   merged-fails:
-    name: Report a release that was not looked up
+    name: Report a release stage that did not decide
     needs: merged
-    if: ${{ !cancelled() && (needs.merged.result == 'failure' || needs.merged.result == 'cancelled') && needs.merged.outputs.release != 'true' }}
+    if: ${{ !cancelled() && (needs.merged.result == 'failure' || needs.merged.result == 'cancelled') && (needs.merged.outputs.release != 'true' || needs.merged.outputs.refused == '') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
@@ -331,11 +331,14 @@ jobs:
         run: |
           set -euo pipefail
           [[ "$COMMIT" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::The commit is not a full commit"; exit 1; }
-          title="The release workflow did not find out whether a commit is a release"
+          title="The release workflow ended before it decided whether to tag a commit"
           run="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
-          body="The stage \`merged\` failed or reached its time limit on $COMMIT before it found out whether the commit is the merge of a release: $run. If it is, the release has no tag. Repair the cause, then run \`release-pull-request.yml\` by hand on \`main\`, with the action \`tag\` and this commit. If the commit is not the merge of a release, that run does nothing."
-          number=$(gh issue list --state open --search "in:title \"$title\"" --json number,title \
-            --jq "map(select(.title == \"$title\")) | first | .number // empty")
+          body="The stage \`merged\` failed or reached its time limit on $COMMIT before it decided whether to tag the commit: $run. If the commit is the merge of a release, this run did not tag it. Repair the cause, make sure that the tag does not exist, then run \`release-pull-request.yml\` by hand on \`main\`, with the action \`tag\` and this commit. If the commit is not the merge of a release, that run does nothing."
+          # Only an issue that a workflow opened counts: anyone can open one with this title in a public
+          # repository. A search that fails gives a second issue, not none.
+          number=$(gh issue list --state open --search "in:title \"$title\"" --json number,title,author \
+            --jq "map(select(.title == \"$title\" and .author.login == \"app/github-actions\")) | first | .number // empty") \
+            || number=""
           if [ -n "$number" ]; then
             gh issue comment "$number" --body "$body"
           else
@@ -355,7 +358,7 @@ jobs:
 
   tag:
     needs: [merged, checks]
-    if: ${{ !cancelled() && needs.merged.outputs.release == 'true' }}
+    if: ${{ !cancelled() && needs.merged.outputs.release == 'true' && (needs.merged.result == 'success' || needs.merged.outputs.refused != '') }}
     permissions:
       contents: read
       pull-requests: read
@@ -400,11 +403,14 @@ On a push that is not the merge of a release, `merged` gives `release` as `false
 after it are skipped. If `merged` refuses the release, `checks` is skipped and its costly checks do
 not run.
 
-If the stage `merged` fails or reaches its time limit before it knows whether the commit is a
-release, `tag` does not run. The job `merged-fails` then opens an issue that names the commit and
-the run. If that issue is open already, the job adds a comment to it. This can occur on any push to
-`main`, also on one that is not the merge of a release. If a person cancels the run, no issue
-opens. The job needs only `issues: write`, and it takes no secret.
+If the stage `merged` fails or reaches its time limit before it decides whether to tag the commit,
+`tag` does not run. The job `merged-fails` then opens an issue that names the commit and the run.
+If a workflow opened that issue before and it is still open, the job adds a comment to it. This can
+occur on any push to `main`, also on one that is not the merge of a release. The job needs only
+`issues: write`, and it takes no secret.
+
+No issue opens when a person cancels the run, or when the `commit` of a run by hand is not a full
+SHA.
 
 Put every costly check of the repository behind the one job `checks`, because `tag` reads its result
 alone. A check in a job beside it does not stop the tag. The workflow that `checks` calls declares
@@ -444,11 +450,10 @@ lets `tag` run when `checks` fails or is skipped, so that the issue opens.
   first commit. Start a new refresh on `main`.
 - **The stage `tag` opens an issue and makes no tag.** Read the reasons in the issue. Before you
   tag by hand, make sure that the tag does not exist already.
-
-- **The issue "The release workflow did not find out whether a commit is a release" opens.** The
-  stage `merged` ended too early. Read the run that the issue names, and repair the cause. Then
-  start the workflow on `main` with the action `tag` and the commit from the issue. If the commit
-  is not the merge of a release, that run does nothing.
+- **The issue "The release workflow ended before it decided whether to tag a commit" opens.** The
+  stage `merged` ended too early. Read the run that the issue names, and repair the cause. Make sure
+  that the tag of the release does not exist. Then start the workflow on `main` with the action `tag`
+  and the commit from the issue. If the commit is not the merge of a release, that run does nothing.
 
 ## Next steps
 

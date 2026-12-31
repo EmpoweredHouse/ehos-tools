@@ -340,23 +340,29 @@ defmodule ReleaseWorkflowTest do
     assert caller["permissions"] == %{}
   end
 
-  # `tag` runs only when `merged` found a release, so no other job reports a `merged` that ends
-  # before that (#1980).
+  # On a `merged` that ends early, it runs exactly when `tag`, which reports a verdict, does not
+  # (#1980). It is no called stage, so its keys are held here: no environment, secret or action.
   test "release-pull-request.yml opens an issue when merged fails or reaches its time limit " <>
-         "before it finds a release" do
+         "before it decides" do
     report = jobs(@caller)["merged-fails"]
 
     assert report["needs"] == "merged"
 
     assert report["if"] ==
              "${{ !cancelled() && (needs.merged.result == 'failure' || " <>
-               "needs.merged.result == 'cancelled') && needs.merged.outputs.release != 'true' }}"
+               "needs.merged.result == 'cancelled') && (needs.merged.outputs.release != 'true' || " <>
+               "needs.merged.outputs.refused == '') }}"
 
     assert jobs(@caller)["tag"]["if"] ==
-             "${{ !cancelled() && needs.merged.outputs.release == 'true' }}"
+             "${{ !cancelled() && needs.merged.outputs.release == 'true' && " <>
+               "(needs.merged.result == 'success' || needs.merged.outputs.refused != '') }}"
+
+    assert Enum.sort(Map.keys(report)) ==
+             ["if", "name", "needs", "permissions", "runs-on", "steps", "timeout-minutes"]
 
     assert report["permissions"] == %{"issues" => "write"}
-    assert [%{"env" => env, "run" => run}] = report["steps"]
+    assert [%{"env" => env, "run" => run} = step] = report["steps"]
+    assert Enum.sort(Map.keys(step)) == ["env", "name", "run"]
 
     assert env == %{
              "GH_TOKEN" => "${{ github.token }}",
@@ -364,6 +370,9 @@ defmodule ReleaseWorkflowTest do
              "COMMIT" => "${{ inputs.commit || github.sha }}"
            }
 
+    refute run =~ "${{"
+    assert run =~ ~S([[ "$COMMIT" =~ ^[0-9a-f]{40}$ ]])
+    assert run =~ "app/github-actions"
     assert run =~ ~s(gh issue comment "$number")
     assert run =~ ~s(gh issue create --title "$title")
   end
