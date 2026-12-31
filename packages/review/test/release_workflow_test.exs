@@ -310,11 +310,16 @@ defmodule ReleaseWorkflowTest do
     end
   end
 
-  test "the refusal's issue follows the tag job, and opens when that job fails too" do
+  # GitHub gives a job that its time limit ends the result `cancelled`, not `failure` (#1966).
+  # `!cancelled()` reads the run, so it still leaves out a run that a person cancels.
+  test "the refusal's issue follows the tag job, and opens when that job fails or reaches its " <>
+         "time limit" do
     refuse = release_jobs()["refuse"]
     assert refuse["needs"] == "tag"
-    assert refuse["if"] =~ "!cancelled()"
-    assert refuse["if"] =~ "needs.tag.result == 'failure'"
+
+    assert refuse["if"] ==
+             "${{ !cancelled() && (inputs.refused != '' || inputs.checks != 'success' || " <>
+               "needs.tag.result == 'failure' || needs.tag.result == 'cancelled') }}"
   end
 
   test "the check of pins names no secret and no environment" do

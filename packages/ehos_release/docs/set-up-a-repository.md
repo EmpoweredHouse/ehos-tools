@@ -377,8 +377,9 @@ alone. A check in a job beside it does not stop the tag. The workflow that `chec
 than `checks` gives, and `checks` passes any secret that they need by name.
 
 The stage `tag` tags the commit only when `refused` is empty and `checks` is `success`. In all other
-cases it opens an issue that says why. The condition `!cancelled()` lets `tag` run when `checks`
-fails or is skipped, so that the issue opens.
+cases it opens an issue that says why. It also opens the issue when its own job `tag` fails or
+reaches its time limit. If a person cancels the run, no issue opens. The condition `!cancelled()`
+lets `tag` run when `checks` fails or is skipped, so that the issue opens.
 
 ## What can go wrong
 
