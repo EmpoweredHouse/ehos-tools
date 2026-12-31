@@ -77,8 +77,8 @@ defmodule Ehosctl.ServerTest do
   @link "https://ehos.192-0-2-7.sslip.io/people/log-in/" <> String.duplicate("aB3_-", 9)
   @invited_line "Invited ada@example.com. This link signs them in once, within 15 minutes:"
   # The terminal asks for a password, which the link does not set (ehos-tools#2007).
-  @no_password "The link sets no password. `ehosctl login` asks for a password. The person sets " <>
-                 "one in their account in EHOS within 10 minutes after they open the link."
+  @no_password "The link sets no password. `ehosctl login` asks for a password. Tell the " <>
+                 "person to set one in their account in EHOS within 10 minutes after they open the link."
 
   setup %{tmp_dir: dir} do
     github = FakeGitHub.start()

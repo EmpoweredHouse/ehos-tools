@@ -1419,7 +1419,8 @@ defmodule Ehosctl.Server do
 
     with {head, explanation} <- said[:interrupted], do: Output.warn(head, explanation)
 
-    # eh-os D-89: a terminal's sign-in counts only a password typed for it, and the link sets none.
+    # eh-os D-89, as D-257 amends it: a terminal's sign-in counts only a password or a passkey
+    # used for it, and the link sets neither.
     Output.lines(
       [Output.outcome(:done, invited), "", "    " <> link] ++
         if(said[:administrator], do: ["", said[:administrator]], else: []) ++

@@ -22,7 +22,7 @@ ehosctl server invite ada@example.com --installation acme
 3. EHOS prints a link that signs the person in one time, within 15 minutes.
 4. `server invite` says what to do with the link, in a warning on stderr. Then it prints what
    EHOS said, and the link on a line of its own.
-5. `server invite` says that the person sets a password after they open the link.
+5. `server invite` says that the person must set a password after they open the link.
 
 `server invite` needs no sign-in, no release and no passphrase.
 
@@ -54,7 +54,7 @@ link at once, which uses it.
 ## The person sets a password
 
 The link signs the person in to the console one time. It sets no password, and `ehosctl login`
-asks for one. `server invite` says so after the link.
+asks for one, or for a passkey. `server invite` says so after the link.
 
 - Tell the person to set a password in their account in EHOS within 10 minutes after they open
   the link.

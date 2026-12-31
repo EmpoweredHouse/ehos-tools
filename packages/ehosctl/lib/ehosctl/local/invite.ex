@@ -101,9 +101,11 @@ defmodule Ehosctl.Local.Invite do
   @link_sets_none "The link sets no password. `ehosctl login` asks for a password."
 
   @doc """
-  What to do about the password that a sign-in link does not set, said to whoever opens the link:
-  `:you`, who runs the command, or `:person`, to whom an operator gives it (`ehosctl server
-  invite`). The console asks for a sign-in of the last 10 minutes before it sets a password.
+  What to do about the password that a sign-in link does not set. `:you` says it to whoever runs
+  the command and opens the link, and ends without a full stop, for the caller to end the
+  sentence. `:person` says it to an operator who gives the link to another person (`ehosctl
+  server invite`), as a whole sentence. The console asks for a sign-in of the last 10 minutes
+  before it sets a password.
   """
   @spec no_password(:you | :person) :: String.t()
   def no_password(:you),
@@ -114,7 +116,8 @@ defmodule Ehosctl.Local.Invite do
   def no_password(:person),
     do:
       @link_sets_none <>
-        " The person sets one in their account in EHOS within 10 minutes after they open the link."
+        " Tell the person to set one in their account in EHOS within 10 minutes after they open " <>
+        "the link."
 
   defp text(%{invited: invited, link: link} = said, email) do
     Output.warn(
