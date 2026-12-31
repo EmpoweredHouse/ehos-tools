@@ -585,8 +585,20 @@ defmodule Ehosctl.ServerRestoreKeysTest do
       assert stderr =~
                "governance runs with a key that is not in its Secret, and has the last copy."
 
-      assert FakeKeyCluster.secrets(cluster)[@kept_factor] == factor(@other_factor_key)
-      assert FakeKeyCluster.secrets(cluster)[@factor] == factor(@factor_key)
+      assert stderr =~ "The Secret ehos-system/#{@factor} holds the key of the kit already."
+      assert stderr =~ "Keep the key that governance runs with?"
+      refute stderr =~ "holds another key than the kit"
+
+      assert cluster |> FakeKeyCluster.secrets() |> Map.take([@factor, @kept_factor]) == %{
+               @factor => factor(@factor_key),
+               @kept_factor => factor(@other_factor_key)
+             }
+
+      assert cluster
+             |> FakeKeyCluster.secrets()
+             |> Map.keys()
+             |> Enum.count(&(&1 =~ "-replaced-")) ==
+               1
     end
   end
 
