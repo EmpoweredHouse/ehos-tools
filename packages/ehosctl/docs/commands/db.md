@@ -168,15 +168,27 @@ terminal, have the same result:
 2. It closes the tunnel, and removes the password file and the CA file.
 3. It exits with code 143, as a shell gives for a program that SIGTERM stopped.
 
-Send SIGTERM to the `ehosctl` process itself. `mise exec`, and a shell function that a script
-starts with `&`, run `ehosctl` as a child and do not pass SIGTERM to it. The wrapper exits with
-code 143, but `ehosctl` keeps the tunnel and the data session open. To make `$!` the `ehosctl`
-process, start the binary with no wrapper, or with `exec`:
+`ehosctl` cleans up when SIGTERM reaches it, or when the program that started it ends. If `$!` is
+another program, `kill $!` stops that program, and `ehosctl` keeps the tunnel and the data session
+open. `$!` is another program in these cases:
+
+- The script starts a shell function that runs `ehosctl`.
+- `ehosctl` is in a pipeline. `$!` is the last program of the pipeline.
+
+Start `ehosctl` with `exec`, and write its values to a file, so that `$!` is `ehosctl`. Stop it
+after it printed the values: a stop before that can leave the data session open.
 
 ```sh
-(exec ehosctl db tunnel shop --env staging --json > tunnel.json) &
+values=$(mktemp)
+(exec ehosctl db tunnel ledger --env staging --json > "$values") &
+until [ -s "$values" ]; do sleep 1; done
+# ... use the tunnel ...
 kill $!
 ```
+
+The shell sees the stop at once, before the cleanup. `ehosctl` cleans up about 1 second later, or
+later if EHOS answers slowly. To know that the cleanup is done, wait until the file in
+`connection.passfile` is gone.
 
 If the stop comes before `ehosctl` printed the values, it prints none. A second SIGTERM does not
 interrupt the cleanup. If EHOS does not answer, the data session stays open until it expires, and
