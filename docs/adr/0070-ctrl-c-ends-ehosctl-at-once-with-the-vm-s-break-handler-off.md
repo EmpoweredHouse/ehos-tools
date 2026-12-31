@@ -5,7 +5,7 @@ decision-makers: [Emil Wojtaszek]
 consulted: [EmpoweredHouse/ehos-tools#2000]
 ---
 
-# T-69 · Ctrl-C ends `ehosctl` at once, with the VM's break handler off, and a long command says before what to do after it
+# T-70 · Ctrl-C ends `ehosctl` at once, with the VM's break handler off, and a long command says before what to do after it
 
 ## In short
 

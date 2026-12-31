@@ -1,0 +1,8 @@
+project: ehosctl
+kind: Changed
+body: |-
+    `ehosctl server restore-keys` still offers the key of second factors when the ids of OpenBao's keys in the kit differ from those EHOS reads. It refuses OpenBao's key alone, and prints the command that writes it. Its `--json` says whether EHOS is installed.
+time: 2026-12-31T02:54:23.059648+01:00
+custom:
+    Breaking: "No"
+    Issue: EmpoweredHouse/ehos-tools#1961

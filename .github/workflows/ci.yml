@@ -1051,7 +1051,7 @@ jobs:
             echo "::error::A command in a project linked to local reached the current installation."; exit 1
           fi
       # eh-os D-268: `up` killed with SIGKILL once the cluster is made, and stopped with SIGINT, as
-      # Ctrl-C stops it (T-69), during EHOS's Helm, with nobody invited. Each point is a line of
+      # Ctrl-C stops it (T-70), during EHOS's Helm, with nobody invited. Each point is a line of
       # ehos_platform's progress that `up` prints on stderr as it goes. The run waits for any Helm
       # left to end, at most 15 minutes, which this chart needs, and for the Lease of the killed run,
       # which ends 120 seconds after its last renewal. Helm may outlive the kill and deploy EHOS: the last `up` then finds EHOS running, and keeps local and

@@ -25,7 +25,7 @@ defmodule Ehosctl.LocalTest do
   @chart "oci://ghcr.io/empoweredhouse/charts/ehos@sha256:" <> String.duplicate("c", 64)
   @running %{"version" => "0.51.0", "image" => @image, "chart" => @chart}
   @link "https://ehos.localhost/invitations/a-secret"
-  # Said before an install, once the Lease is held, since nothing is said after Ctrl-C (T-69).
+  # Said before an install, once the Lease is held, since nothing is said after Ctrl-C (T-70).
   @again "==> If you stop this with Ctrl-C, run the same command again to finish it\n"
   @digest "sha256:" <> String.duplicate("e", 64)
   @now ~U[2026-12-30 10:00:00Z]

@@ -18,7 +18,7 @@ defmodule Ehosctl.Local.Installing do
   alias EhosPlatform.K3d.Cluster
   alias EhosPlatform.Source
 
-  # Ctrl-C ends ehosctl at once, with no word after it (T-69), so the way on is said before. The
+  # Ctrl-C ends ehosctl at once, with no word after it (T-70), so the way on is said before. The
   # same command ends the change that stopped: `up` and `start` end it with its own release, and
   # `upgrade` with that release or a later one.
   @again "If you stop this with Ctrl-C, run the same command again to finish it"

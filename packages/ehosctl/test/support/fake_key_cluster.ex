@@ -10,15 +10,19 @@ defmodule Ehosctl.FakeKeyCluster do
   @factor "ehos-governance-second-factor-key"
 
   @doc """
-  Starts one. `state` replaces parts of the default: `:secrets`, `:values` (Helm's, as JSON),
-  `:data_key` (the one that opens OpenBao's data), `:openbao` and `:governance` (`:key`, `:running?`),
+  Starts one. `state` replaces parts of the default: `:secrets`, `:history` (Helm's revisions, each
+  its number and status, none for no release), `:values` (Helm's for each revision, as JSON),
+  `:data_key` (the one that opens OpenBao's data), `:openbao` and `:governance` (`:key`, `:running?`,
+  `:gone` for no pod at all),
   `:mounted` (the fields of the file, or `nil`), `:check` (governance's answer from the key it runs
-  with), `:starts?` (whether a restarted pod starts), and `:fail`, what a verb answers instead.
+  with), `:starts?` (whether a restarted pod starts), and `:fail`, what a verb, or the first three
+  arguments as a list, answers instead.
   """
   @spec start(map()) :: pid()
   def start(state) do
     default = %{
       secrets: %{},
+      history: [{1, "deployed"}],
       values: ~s({"secrets":{"seal":{"currentKeyId":"ehos-1"}}}),
       data_key: nil,
       openbao: %{key: nil, running?: true},
@@ -108,7 +112,7 @@ defmodule Ehosctl.FakeKeyCluster do
     Agent.get_and_update(cluster, fn state ->
       state = %{state | calls: [{program, args, files} | state.calls]}
 
-      case state.fail[hd(args)] do
+      case state.fail[Enum.take(args, 3)] || state.fail[hd(args)] do
         nil -> answer(program, args, object, state)
         failed -> {failed, state}
       end
@@ -134,8 +138,16 @@ defmodule Ehosctl.FakeKeyCluster do
 
   defp read(args), do: args |> List.last() |> File.read!() |> JSON.decode!()
 
-  defp answer("helm", ["history" | _args], _object, state),
-    do: {{~s([{"revision":1,"status":"deployed","updated":"","description":""}]), 0}, state}
+  defp answer("helm", ["history" | _args], _object, %{history: []} = state),
+    do: {{"Error: release: not found\n", 1}, state}
+
+  defp answer("helm", ["history" | _args], _object, state) do
+    listed =
+      for {revision, status} <- state.history,
+          do: %{"revision" => revision, "status" => status, "updated" => "", "description" => ""}
+
+    {{JSON.encode!(listed), 0}, state}
+  end
 
   defp answer("helm", ["get", "values" | _args], _object, state), do: {{state.values, 0}, state}
 
@@ -171,21 +183,7 @@ defmodule Ehosctl.FakeKeyCluster do
       if Enum.any?(args, &(&1 =~ "component=openbao")), do: "openbao", else: "governance"
 
     pod = Map.fetch!(state, String.to_existing_atom(component))
-    running = if pod.running?, do: %{"running" => %{}}, else: %{"waiting" => %{}}
-
-    item = %{
-      "metadata" => %{
-        "name" => "ehos-#{component}-#{state.uids[component]}",
-        "uid" => uid(state, component)
-      },
-      "status" => %{
-        "containerStatuses" => [
-          %{"name" => component, "ready" => pod.running?, "state" => running}
-        ]
-      }
-    }
-
-    {{Jason.encode!(%{"items" => [item]}, pretty: true), 0}, state}
+    {{pods(component, pod, state), 0}, state}
   end
 
   defp answer("kubectl", ["exec" | args], _object, state) do
@@ -226,6 +224,26 @@ defmodule Ehosctl.FakeKeyCluster do
     pod = %{key: key, running?: state.starts?}
     state = Map.put(state, String.to_existing_atom(component), pod)
     {{"restarted\n", 0}, %{state | uids: Map.update!(state.uids, component, &(&1 + 10))}}
+  end
+
+  defp pods(_component, %{running?: :gone}, _state), do: Jason.encode!(%{"items" => []})
+
+  defp pods(component, pod, state) do
+    running = if pod.running?, do: %{"running" => %{}}, else: %{"waiting" => %{}}
+
+    item = %{
+      "metadata" => %{
+        "name" => "ehos-#{component}-#{state.uids[component]}",
+        "uid" => uid(state, component)
+      },
+      "status" => %{
+        "containerStatuses" => [
+          %{"name" => component, "ready" => pod.running?, "state" => running}
+        ]
+      }
+    }
+
+    Jason.encode!(%{"items" => [item]}, pretty: true)
   end
 
   defp added(state, name, object) do

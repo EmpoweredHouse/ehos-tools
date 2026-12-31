@@ -124,6 +124,7 @@ defmodule Ehosctl.ServerRestoreKeysTest do
 
     assert %{
              "installation" => "office",
+             "installed" => true,
              "keys" => [
                %{
                  "name" => "openbao",
@@ -364,7 +365,9 @@ defmodule Ehosctl.ServerRestoreKeysTest do
   end
 
   describe "the ids of OpenBao's keys" do
-    test "that differ stop the command before any change, and show both sets", %{sealed: file} do
+    test "that differ refuse OpenBao's key alone, show both sets, and still ask for the key of " <>
+           "second factors",
+         %{sealed: file} do
       cluster = cluster()
 
       mock_age(
@@ -373,6 +376,7 @@ defmodule Ehosctl.ServerRestoreKeysTest do
         ])
       )
 
+      answer(["y"])
       {1, "", stderr} = restore(file)
       assert stderr =~ "The kit has the current key ehos-2 and the previous key ehos-1."
 
@@ -383,7 +387,15 @@ defmodule Ehosctl.ServerRestoreKeysTest do
       assert stderr =~ "tar -xzOf - ehos-keys.d/openbao-current"
       assert stderr =~ "tar -xzOf - ehos-keys.d/openbao-previous"
       refute stderr =~ "make sure of both ids"
-      assert FakeKeyCluster.changes(cluster) == []
+      assert stderr =~ "Write the kit's key of second factors, and restart governance?"
+
+      assert FakeKeyCluster.changes(cluster) == [
+               "create",
+               "patch #{@factor}",
+               "rollout deployment/ehos-governance"
+             ]
+
+      assert FakeKeyCluster.secrets(cluster)[@seal] == %{"current" => @other_openbao_key}
     end
 
     test "are not trusted where the kit has a previous key with no id", %{sealed: file} do
@@ -400,6 +412,285 @@ defmodule Ehosctl.ServerRestoreKeysTest do
 
       assert [_before, _question, _after] =
                String.split(stderr, "The kit holds a previous key with no id")
+    end
+  end
+
+  describe "where no revision of EHOS is deployed" do
+    test "makes both Secrets as the chart's, restarts nothing, and says to install EHOS", %{
+      sealed: file
+    } do
+      cluster = cluster(uninstalled())
+      answer(["y", "y"])
+
+      assert restore(file) ==
+               {0,
+                """
+                ✓ The keys of the recovery kit are in office.
+                  The Secret ehos-system/#{@seal} holds OpenBao's key of the kit. OpenBao reads it when it starts, once EHOS is installed again, and only that tests it.
+                  The Secret ehos-system/#{@factor} holds the kit's key of second factors. governance reads it when it starts, once EHOS is installed again, and only that tests it.
+
+                ! EHOS is not installed yet.
+                  EHOS is not installed. Install it with `ehosctl install --installation office`, which says whether to roll back instead: OpenBao and governance read the keys when they start, and only that tests them.
+
+                ! ehosctl restored no data.
+                  Restore OpenBao's snapshot and the databases by hand, as the installation guide of EHOS says. Keep the recovery kit.
+                """,
+                """
+                Installation: office, from --installation
+
+                ! OpenBao does not run. Its Secret ehos-system/#{@seal} is not in the cluster.
+                  EHOS is not installed, so ehosctl restarts nothing. Only OpenBao's start, once EHOS is installed again, tests the key.
+                  EHOS is not installed, so nothing tests the key before the install. The cluster has no record of a recovery kit to compare the kit with.
+
+                Write OpenBao's key of the kit? [y/N] ! governance does not run, so ehosctl cannot check its key of second factors.
+                  The Secret ehos-system/#{@factor} is not in the cluster.
+                  EHOS is not installed, so ehosctl restarts nothing. governance reads the key when it starts, once EHOS is installed again.
+                  EHOS is not installed, so nothing tests the key before the install. The cluster has no record of a recovery kit to compare the kit with.
+
+                Write the kit's key of second factors? [y/N] \
+                """}
+
+      assert FakeKeyCluster.secrets(cluster) == %{
+               @seal => %{"current" => @openbao_key},
+               @factor => factor(@factor_key)
+             }
+
+      assert FakeKeyCluster.metadata(cluster, @factor)["annotations"]["meta.helm.sh/release-name"] ==
+               "ehos"
+
+      assert FakeKeyCluster.changes(cluster) == ["create", "create"]
+      refute Enum.any?(FakeKeyCluster.calls(cluster), &match?({"ssh", _args, _files}, &1))
+    end
+
+    test "with --json, says that EHOS is not installed", %{sealed: file} do
+      cluster(uninstalled())
+      answer(["y", "y"])
+      {0, stdout, _stderr} = restore(file, ["--json"])
+
+      assert %{
+               "installed" => false,
+               "keys" => [%{"result" => "written"}, %{"result" => "written"}]
+             } =
+               JSON.decode!(stdout)
+    end
+
+    test "says in the question that the kit is the last one the cluster recorded", %{sealed: file} do
+      cluster(
+        uninstalled(%{secrets: %{"ehos-recovery-kit" => record(@openbao_key, @factor_key)}})
+      )
+
+      answer(["y", "y"])
+      {0, _stdout, stderr} = restore(file)
+
+      assert stderr =~
+               "The kit holds the keys of the last kit that the cluster recorded, on " <>
+                 "20 December 2026, 10:00 UTC: this says nothing of a key that was changed after that."
+    end
+
+    test "says that the record could not be read when kubectl fails, and still puts the keys back",
+         %{sealed: file} do
+      cluster =
+        cluster(
+          uninstalled(%{
+            fail: %{["get", "secret", "ehos-recovery-kit"] => {"error: forbidden\n", 1}}
+          })
+        )
+
+      answer(["y", "y"])
+      {0, _stdout, stderr} = restore(file)
+
+      assert stderr =~ "ehosctl could not read the cluster's record of the last recovery kit."
+      assert FakeKeyCluster.changes(cluster) == ["create", "create"]
+    end
+
+    test "keeps a key that the record of the last kit names, where the kit holds another", %{
+      sealed: file
+    } do
+      cluster =
+        cluster(
+          uninstalled(%{
+            secrets: %{
+              @seal => %{"current" => @other_openbao_key},
+              @factor => factor(@other_factor_key),
+              "ehos-recovery-kit" => record(@other_openbao_key, @other_factor_key)
+            }
+          })
+        )
+
+      {1, "", stderr} = restore(file)
+
+      assert stderr =~
+               "The Secret ehos-system/#{@seal} holds OpenBao's key that the cluster's record of " <>
+                 "the last recovery kit names, written on 20 December 2026, 10:00 UTC, and the kit holds " <>
+                 "another: the kit is most likely not the last one."
+
+      assert stderr =~ "The Secret ehos-system/#{@factor} holds the key of second factors that"
+      assert stderr =~ "Install it with `ehosctl install --installation office`"
+      assert FakeKeyCluster.changes(cluster) == []
+    end
+
+    test "after an uninstall with other ids, refuses OpenBao's key and names the rollback", %{
+      sealed: file
+    } do
+      cluster =
+        cluster(
+          uninstalled(%{
+            history: [{1, "superseded"}, {2, "uninstalled"}],
+            values: ~s({"secrets":{"seal":{"currentKeyId":"ehos-7"}}})
+          })
+        )
+
+      answer(["y"])
+      {1, "", stderr} = restore(file)
+
+      assert stderr =~
+               "Revision 2 of Helm, from which EHOS is installed again, gives OpenBao the " <>
+                 "current key ehos-7 and no id of a previous key."
+
+      assert stderr =~ "Then install the Helm release ehos with `secrets.seal.currentKeyId`"
+      assert stderr =~ "Roll the Helm release ehos back to revision 2, as `ehosctl install` says"
+      assert FakeKeyCluster.changes(cluster) == ["create"]
+      assert FakeKeyCluster.secrets(cluster) == %{@factor => factor(@factor_key)}
+    end
+
+    test "after an uninstall that did not end, keeps the key that governance still runs with, " <>
+           "and restarts nothing",
+         %{sealed: file} do
+      cluster =
+        cluster(
+          uninstalled(%{
+            history: [{1, "uninstalling"}],
+            governance: %{key: @other_factor_key, running?: true},
+            check: fn _key -> {"second_factor_key: no_phone\n", 0} end
+          })
+        )
+
+      answer(["y", "y"])
+      {0, stdout, stderr} = restore(file)
+
+      assert stderr =~
+               "governance runs with a key that is not in its Secret, and has the last copy."
+
+      assert stdout =~ "An uninstall of EHOS, revision 1 of Helm, did not end."
+
+      assert stdout =~
+               "End it with `helm --kubeconfig " <>
+                 Shell.word(Path.dirname(file) <> "/.ehos/office/kubeconfig") <>
+                 " --kube-context ehos-office -n ehos-system uninstall ehos --keep-history`"
+
+      assert stdout =~
+               "Then run `ehosctl install --installation office`, which says whether to roll back"
+
+      assert FakeKeyCluster.changes(cluster) == ["create", "create", "create"]
+      assert FakeKeyCluster.secrets(cluster)[@kept_factor] == factor(@other_factor_key)
+    end
+  end
+
+  describe "after an uninstall that did not end, with the kit's key in its Secret already" do
+    test "keeps the key that governance still runs with before it ends", %{sealed: file} do
+      cluster =
+        cluster(
+          uninstalled(%{
+            history: [{1, "uninstalling"}],
+            secrets: %{@factor => factor(@factor_key)},
+            governance: %{key: @other_factor_key, running?: true},
+            check: fn _key -> {"second_factor_key: no_phone\n", 0} end
+          })
+        )
+
+      answer(["y", "y"])
+      {0, _stdout, stderr} = restore(file)
+
+      assert stderr =~
+               "governance runs with a key that is not in its Secret, and has the last copy."
+
+      assert stderr =~ "The Secret ehos-system/#{@factor} holds the key of the kit already."
+      assert stderr =~ "Keep the key that governance runs with?"
+      refute stderr =~ "holds another key than the kit"
+
+      assert cluster |> FakeKeyCluster.secrets() |> Map.take([@factor, @kept_factor]) == %{
+               @factor => factor(@factor_key),
+               @kept_factor => factor(@other_factor_key)
+             }
+
+      assert cluster
+             |> FakeKeyCluster.secrets()
+             |> Map.keys()
+             |> Enum.count(&(&1 =~ "-replaced-")) ==
+               1
+    end
+  end
+
+  describe "after an uninstall that did not end, with governance's key unread" do
+    test "refuses to call the key in place while governance may have the last copy", %{
+      sealed: file
+    } do
+      cluster =
+        cluster(
+          uninstalled(%{
+            history: [{1, "uninstalling"}],
+            secrets: %{@factor => factor(@factor_key)},
+            governance: %{key: @other_factor_key, running?: true},
+            fail: %{"exec" => {"error: unable to upgrade connection\n", 1}}
+          })
+        )
+
+      answer(["y"])
+      {1, _stdout, stderr} = restore(file)
+
+      assert stderr =~
+               "governance still runs, but ehosctl could not read the key of second factors " <>
+                 "that it runs with."
+
+      assert stderr =~ "Do not remove the pod before you know that key."
+      refute stderr =~ "End it with"
+      assert FakeKeyCluster.secrets(cluster)[@factor] == factor(@factor_key)
+    end
+
+    test "names no next step where governance's key is right but cannot be read", %{
+      sealed: file
+    } do
+      cluster =
+        cluster(
+          uninstalled(%{
+            history: [{1, "uninstalling"}],
+            governance: %{key: @other_factor_key, running?: true},
+            check: fn _key -> {"second_factor_key: right\n", 0} end
+          })
+        )
+
+      stub(Ehosctl.CommandRunnerMock, :run_bounded, fn program, args, _timeout ->
+        if Enum.any?(args, &(&1 =~ "sha256")),
+          do: {:error, :timeout},
+          else: FakeKeyCluster.run(cluster, program, args)
+      end)
+
+      answer(["y"])
+      {1, _stdout, stderr} = restore(file)
+
+      assert stderr =~ "Do not remove the pod before you know that key."
+      refute stderr =~ "End it with"
+    end
+
+    test "refuses to write the kit's key where its Secret is gone and governance may have the " <>
+           "last copy",
+         %{sealed: file} do
+      cluster =
+        cluster(
+          uninstalled(%{
+            history: [{1, "uninstalling"}],
+            secrets: %{},
+            governance: %{key: @other_factor_key, running?: true},
+            fail: %{"exec" => {"error: unable to upgrade connection\n", 1}}
+          })
+        )
+
+      answer(["y", "y"])
+      {1, _stdout, stderr} = restore(file)
+
+      assert stderr =~ "Do not remove the pod before you know that key."
+      refute stderr =~ "End it with"
+      refute Map.has_key?(FakeKeyCluster.secrets(cluster), @factor)
     end
   end
 
@@ -676,6 +967,27 @@ defmodule Ehosctl.ServerRestoreKeysTest do
     refute stdout =~ "(unset"
   end
 
+  test "a Secret of the company's own with the kit's bytes is refused while the ids differ", %{
+    sealed: file
+  } do
+    values =
+      ~s({"secrets":{"seal":{"currentKeyId":"ehos-2","existingSecret":"our-seal"}},) <>
+        ~s("governance":{"secondFactorKey":{"existingSecret":"our-factor"}}})
+
+    secrets = %{
+      "our-seal" => %{"current" => @openbao_key},
+      "our-factor" => factor(@factor_key)
+    }
+
+    cluster = cluster(%{values: values, secrets: secrets})
+    {1, _stdout, stderr} = restore(file)
+
+    assert stderr =~
+             "The ids of OpenBao's keys in the recovery kit are not the ids that EHOS reads"
+
+    assert FakeKeyCluster.changes(cluster) == []
+  end
+
   test "Helm that does not answer while the Lease is held stops before the key is written", %{
     sealed: file,
     lease: lease
@@ -939,6 +1251,27 @@ defmodule Ehosctl.ServerRestoreKeysTest do
   end
 
   defp factor(key), do: %{"second-factor-key" => key}
+
+  # No release of EHOS, as after an uninstall that lost both Secrets: no pod, and no Secret.
+  defp uninstalled(state \\ %{}) do
+    Map.merge(
+      %{
+        history: [],
+        secrets: %{},
+        openbao: %{key: nil, running?: :gone},
+        governance: %{key: nil, running?: :gone}
+      },
+      state
+    )
+  end
+
+  # The cluster's record of a kit with these keys.
+  defp record(openbao, factor),
+    do: %{
+      "written-at" => "2026-12-20T10:00:00Z",
+      "openbao-current-sha256" => sha256(openbao),
+      "second-factor-sha256" => sha256(factor)
+    }
 
   defp kit(id \\ "ehos-1", more \\ [], installation \\ "office") do
     keys =
