@@ -1,9 +1,0 @@
-project: ehosctl
-kind: Added
-body: |-
-    `ehosctl local push IMAGE` sends an image from Docker to the registry of the EHOS on your
-    computer, and prints its reference with the `ehosctl deploy` command that takes it.
-time: 2026-12-30T17:14:23.178149+01:00
-custom:
-    Breaking: "No"
-    Issue: EmpoweredHouse/eh-os#3045
