@@ -1,8 +1,8 @@
 # Managing people
 
 `ehosctl people` lists, invites, renames, disables and enables the people of the company, resets
-their passwords, sends invitations again, gives codes in place of a lost mailbox, removes second
-factors after a lost phone and signs out their terminals. These commands do what the people page
+their passwords, sends invitations again, gives codes in place of a lost mailbox, resets
+two-factor authentication (2FA) after a lost phone and signs out their terminals. These commands do what the people page
 of the console does, through the API of EHOS. The
 [glossary of eh-os](https://github.com/EmpoweredHouse/eh-os/blob/main/docs/architecture/glossary.md)
 defines the words of this page, and
@@ -118,8 +118,9 @@ For `email-change`:
 
 ## Help a person who lost their phone
 
-A person who lost the phone of their second factor, and their recovery codes, cannot sign in. Make
-sure that it is them who asks. Then remove their second factors:
+A person who lost the phone with their authenticator app, and their recovery codes, cannot sign
+in. Make sure that it is them who asks. Then reset their 2FA. EHOS removes their passkeys,
+authenticator apps and recovery codes:
 
 ```sh
 ehosctl people remove-second-factors ada@example.com
@@ -133,13 +134,13 @@ sign-in page. Where it sends no mail, give them a code:
 ehosctl people mailbox-code ada@example.com --for second-factor
 ```
 
-The person enters the code and a new password after their old password. Then they add a new phone
-on their account page with the same code, within the hour that it works. The phone uses the code
+The person enters the code and a new password after their old password. Then they set up 2FA
+again on their account page with the same code, within the hour that it works. That uses the code
 up. EHOS refuses a code for a
-person who still has a second factor, and refuses `second-factor` where the installation sends
+person who still has 2FA, and refuses `second-factor` where the installation sends
 mail: EHOS mails the person a link instead.
 
-`show` and `list` say whether a person has a second factor. They do not say which.
+`show` and `list` say whether a person has 2FA. They do not say which kind.
 
 After many wrong codes in a row, EHOS accepts no code from the app of the person, and a recovery
 code still signs them in. If it was them who typed the codes, let them enter codes again:
@@ -148,11 +149,10 @@ code still signs them in. If it was them who typed the codes, let them enter cod
 ehosctl people allow-codes ada@example.com
 ```
 
-- EHOS refuses both commands for yourself. Ask another people manager, or change your own second
-  factors on your account page.
-- Only another administrator of the platform changes the second factors of an administrator of the
-  platform.
-- EHOS refuses both commands for a person who has no second factor.
+- EHOS refuses both commands for yourself. Ask another people manager, or change your own 2FA on
+  your account page.
+- Only another administrator of the platform changes the 2FA of an administrator of the platform.
+- EHOS refuses both commands for a person who has no 2FA.
 
 ## Reset the password of a person
 

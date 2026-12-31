@@ -14,7 +14,7 @@ ehosctl server recovery-kit --installation office
 ## Before you start
 
 - The installation has a server on this computer, and EHOS 0.48.0 or later runs there. An earlier
-  EHOS has no key of second factors, and the command writes no kit for it. First back up OpenBao's
+  EHOS has no 2FA key, and the command writes no kit for it. First back up OpenBao's
   key by hand
   ([Back up OpenBao](https://github.com/EmpoweredHouse/eh-os/blob/main/docs/INSTALLING.md#backing-up-and-restoring-openbao)).
   Then upgrade EHOS, and write the kit.
@@ -60,7 +60,7 @@ Then do these steps:
   writes.
 - The state passphrase.
 - OpenBao's key, with its id. During a change of this key, the file also holds the previous key.
-- The key of second factors.
+- The 2FA key.
 
 The command reads each key from the Secret that EHOS names in the cluster: the Secret of the chart,
 or a Secret of your own. If a key is missing, the command writes no file, and names the Secret.
@@ -114,7 +114,7 @@ The warning gives the reason. The command itself succeeds. The most common reaso
 - The comparison took more than a minute.
 - A change to EHOS did not succeed, and it names another Secret or id for a key. Finish the change
   first.
-- EHOS before 0.48.0 runs, and it has no key of second factors. First back up OpenBao's key by hand,
+- EHOS before 0.48.0 runs, and it has no 2FA key. First back up OpenBao's key by hand,
   then upgrade EHOS, then write the kit ([Before you start](#before-you-start)).
 
 ### What do I do when the keys differ?
@@ -133,7 +133,7 @@ The warning gives the reason. The command itself succeeds. The most common reaso
 > **Do not put an old key of OpenBao back.** If OpenBao's key was changed on purpose after the kit,
 > OpenBao does not open its data with the key of the kit after its next restart. If
 > `restore-keys` then says that the ids of the keys differ, do not run the command that it prints.
-> Put the key of second factors back by hand
+> Put the 2FA key back by hand
 > ([Take a key from the file without ehosctl](#take-a-key-from-the-file-without-ehosctl)).
 
 ## Open the kit
@@ -166,7 +166,7 @@ age -d ehos-office-recovery-kit-2026-12-28.age | tar -xzOf - ehos-keys.d/openbao
 
 The guide for OpenBao reads the fields of the Secret as JSON, such as `{"current":"<Base64>"}`.
 
-Do not encode the key of second factors, because `kubectl` encodes it. Open the tunnel to
+Do not encode the 2FA key, because `kubectl` encodes it. Open the tunnel to
 the restored installation first. This puts the key in a new Secret there, and writes no file. The
 parentheses keep the key out of your shell and out of the environment of each program:
 
@@ -188,7 +188,7 @@ another copy of the file.
 | --- | --- | --- |
 | `ehos-keys.d/openbao-current` | `current` in the Secret of OpenBao's key | [Restore OpenBao](https://github.com/EmpoweredHouse/eh-os/blob/main/docs/INSTALLING.md#backing-up-and-restoring-openbao) |
 | `ehos-keys.d/openbao-previous` | `previous` in the same Secret | The same guide |
-| `ehos-keys.d/second-factor` | `second-factor-key` in the Secret of the key of second factors | [Restore the key of second factors](https://github.com/EmpoweredHouse/eh-os/blob/main/docs/INSTALLING.md#back-up-the-key-of-second-factors) |
+| `ehos-keys.d/second-factor` | `second-factor-key` in the Secret of the 2FA key | [Restore the 2FA key](https://github.com/EmpoweredHouse/eh-os/blob/main/docs/INSTALLING.md#back-up-the-2fa-key) |
 
 ## Limits
 

@@ -38,11 +38,11 @@ defmodule Ehosctl.SecondFactorTest do
       assert ehosctl(~w(second-factor show), opts) ==
                {0,
                 """
-                Required                  from 15 January 2030, 00:00 UTC
-                In force                  yes
-                License ended             25 January 2030
-                Not covered               3 people, who joined after the license ended
-                Without a second factor   2 people
+                Required        from 15 January 2030, 00:00 UTC
+                In force        yes
+                License ended   25 January 2030
+                Not covered     3 people, who joined after the license ended
+                Without 2FA     2 people
                 """, ""}
 
       api(provider, "GET", @path, 200, ended(reading("2030-01-15", true, 2), true, 3))
@@ -58,11 +58,11 @@ defmodule Ehosctl.SecondFactorTest do
       assert ehosctl(~w(second-factor show), opts) ==
                {0,
                 """
-                Required                  from 1 February 2030, 00:00 UTC
-                In force                  no: the Enterprise license ended before the day
-                License ended             25 January 2030
-                Not covered               14 people: the requirement does not start
-                Without a second factor   no one
+                Required        from 1 February 2030, 00:00 UTC
+                In force        no: the Enterprise license ended before the day
+                License ended   25 January 2030
+                Not covered     14 people: the requirement does not start
+                Without 2FA     no one
                 """, ""}
     end
 
@@ -77,10 +77,10 @@ defmodule Ehosctl.SecondFactorTest do
                   The Enterprise license ended before the day, so the requirement does not start.
                   A new Enterprise license starts it, and gives each person it covers at least 7 days.
 
-                  In force                  no: the Enterprise license ended before the day
-                  License ended             25 January 2030
-                  Not covered               14 people: the requirement does not start
-                  Without a second factor   no one
+                  In force        no: the Enterprise license ended before the day
+                  License ended   25 January 2030
+                  Not covered     14 people: the requirement does not start
+                  Without 2FA     no one
                 """, ""}
     end
 
@@ -91,15 +91,15 @@ defmodule Ehosctl.SecondFactorTest do
       assert ehosctl(~w(second-factor require --from 2030-03-01), opts) ==
                {0,
                 """
-                ✓ From 1 March 2030, 00:00 UTC, EHOS requires a second factor of each person whose account existed when the Enterprise license ended.
-                  Until then, EHOS asks each covered person with no second factor to add one at each sign-in.
+                ✓ From 1 March 2030, 00:00 UTC, EHOS requires two-factor authentication (2FA) of each person whose account existed when the Enterprise license ended.
+                  Until then, EHOS asks each covered person without 2FA to set it up at each sign-in.
                   If the day is set or moves and the installation sends mail, EHOS mails them too.
-                  From the day, a covered person with no second factor can open only the page that adds one, and cannot sign in a terminal.
+                  From the day, a covered person without 2FA can open only the page that sets it up, and cannot sign in a terminal.
 
-                  In force                  no
-                  License ended             25 January 2030
-                  Not covered               3 people, who joined after the license ended
-                  Without a second factor   2 people
+                  In force        no
+                  License ended   25 January 2030
+                  Not covered     3 people, who joined after the license ended
+                  Without 2FA     2 people
                 """, ""}
     end
 
@@ -110,13 +110,13 @@ defmodule Ehosctl.SecondFactorTest do
       assert ehosctl(~w(second-factor require --from 2030-01-15), opts) ==
                {0,
                 """
-                ✓ From 15 January 2030, 00:00 UTC, EHOS requires a second factor of each person whose account existed when the Enterprise license ended.
-                  This is in force now: a covered person with no second factor can open only the page that adds one, and cannot sign in a terminal.
+                ✓ From 15 January 2030, 00:00 UTC, EHOS requires two-factor authentication (2FA) of each person whose account existed when the Enterprise license ended.
+                  This is in force now: a covered person without 2FA can open only the page that sets it up, and cannot sign in a terminal.
 
-                  In force                  yes
-                  License ended             25 January 2030
-                  Not covered               3 people, who joined after the license ended
-                  Without a second factor   2 people
+                  In force        yes
+                  License ended   25 January 2030
+                  Not covered     3 people, who joined after the license ended
+                  Without 2FA     2 people
                 """, ""}
     end
 
@@ -146,9 +146,9 @@ defmodule Ehosctl.SecondFactorTest do
       assert ehosctl(~w(second-factor show), opts) ==
                {0,
                 """
-                Required                  from 1 February 2030, 00:00 UTC
-                In force                  no
-                Without a second factor   12 people
+                Required      from 1 February 2030, 00:00 UTC
+                In force      no
+                Without 2FA   12 people
                 """, ""}
 
       api(provider, "GET", @path, 200, Map.put(reading("2026-12-01", true, 1), "later", 1))
@@ -163,8 +163,8 @@ defmodule Ehosctl.SecondFactorTest do
       assert ehosctl(~w(second-factor show), opts) ==
                {0,
                 """
-                Required                  no
-                Without a second factor   no one
+                Required      no
+                Without 2FA   no one
                 """, ""}
     end
 
@@ -220,13 +220,13 @@ defmodule Ehosctl.SecondFactorTest do
       assert ehosctl(~w(second-factor require --from 2030-02-01), opts) ==
                {0,
                 """
-                ✓ EHOS requires a second factor of every person from 1 February 2030, 00:00 UTC.
-                  Until then, EHOS asks each covered person with no second factor to add one at each sign-in.
+                ✓ EHOS requires two-factor authentication (2FA) of every person from 1 February 2030, 00:00 UTC.
+                  Until then, EHOS asks each covered person without 2FA to set it up at each sign-in.
                   If the day is set or moves and the installation sends mail, EHOS mails them too.
-                  From the day, a person with no second factor can open only the page that adds one, and cannot sign in a terminal.
+                  From the day, a person without 2FA can open only the page that sets it up, and cannot sign in a terminal.
 
-                  In force                  no
-                  Without a second factor   12 people
+                  In force      no
+                  Without 2FA   12 people
                 """, ""}
 
       api(provider, "PUT", @path, 200, reading("2026-12-27", true, 0))
@@ -248,11 +248,11 @@ defmodule Ehosctl.SecondFactorTest do
       assert ehosctl(~w(second-factor require --from 2026-12-27), opts) ==
                {0,
                 """
-                ✓ EHOS requires a second factor of every person from 27 December 2026, 00:00 UTC.
-                  This is in force now: a person with no second factor can open only the page that adds one, and cannot sign in a terminal.
+                ✓ EHOS requires two-factor authentication (2FA) of every person from 27 December 2026, 00:00 UTC.
+                  This is in force now: a person without 2FA can open only the page that sets it up, and cannot sign in a terminal.
 
-                  In force                  yes
-                  Without a second factor   no one
+                  In force      yes
+                  Without 2FA   no one
                 """, ""}
     end
 
@@ -337,10 +337,10 @@ defmodule Ehosctl.SecondFactorTest do
       assert ehosctl(~w(second-factor off --yes), opts) ==
                {0,
                 """
-                ✓ EHOS no longer requires a second factor.
-                  People keep the second factors that they added.
+                ✓ EHOS no longer requires two-factor authentication (2FA).
+                  People keep the passkeys and authenticator apps that they added.
 
-                  Without a second factor   12 people
+                  Without 2FA   12 people
                 """, ""}
 
       api(provider, "DELETE", @path, 200, reading(nil, false, 1))
@@ -355,7 +355,7 @@ defmodule Ehosctl.SecondFactorTest do
       assert {2, "", stderr} = ehosctl(~w(second-factor off), opts)
 
       assert stderr =~
-               "Turn off the requirement of a second factor? People with no second factor " <>
+               "Turn off the requirement of two-factor authentication (2FA)? People without 2FA " <>
                  "can then sign in with a password alone."
 
       assert stderr =~ "You did not confirm, so the requirement did not change."
@@ -373,7 +373,8 @@ defmodule Ehosctl.SecondFactorTest do
       mock_typed("y\n")
       api(provider, "DELETE", @path, 200, reading(nil, false, 0))
 
-      assert {0, "✓ EHOS no longer requires a second factor.\n" <> _rest, _question} =
+      assert {0, "✓ EHOS no longer requires two-factor authentication (2FA).\n" <> _rest,
+              _question} =
                ehosctl(~w(second-factor off), opts)
     end
   end

@@ -2387,7 +2387,7 @@ defmodule Ehosctl.Install do
         config.installations[name]["url"] == url
 
   @doc """
-  The key of second factors (eh-os D-257) of the installation `name`, as a secret that is new, for
+  The 2FA key (eh-os D-257) of the installation `name`, as a secret that is new, for
   a command that installs nothing: `[]` when `ehosctl` told this machine of it and no run since
   found it new, when `installed`, what `installed/2` read, has none, and when it cannot be read. It marks the warning given, where
   `config.json` holds the installation at the host that `installed` serves. `opts` as `call/3`'s.

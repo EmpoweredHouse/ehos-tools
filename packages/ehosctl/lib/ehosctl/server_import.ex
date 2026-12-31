@@ -787,7 +787,7 @@ defmodule Ehosctl.ServerImport do
       Output.warning(
         "Keep the file #{imported.file}. It is a recovery kit, and holds the keys of the installation.",
         "ehosctl wrote no key to this computer or to the cluster. The file holds OpenBao's key " <>
-          "and the key of second factors. If the server is lost, the company that owns the " <>
+          "and the 2FA key. If the server is lost, the company that owns the " <>
           "installation needs them to restore the data."
       )
 

@@ -87,7 +87,8 @@ defmodule Ehosctl.People do
       about:
         "Manage the people of the company: list, invite, rename, disable and enable them. " <>
           "Also reset their passwords, send their invitations again, give them codes in " <>
-          "place of a lost mailbox, remove their second factors after a lost phone, " <>
+          "place of a lost mailbox, reset their two-factor authentication (2FA) after a lost " <>
+          "phone, " <>
           "sign out their terminals, agree to applications that read them, and remove " <>
           "their GitHub accounts.",
       subcommands:
@@ -216,8 +217,8 @@ defmodule Ehosctl.People do
                 help:
                   "What the code is for. email-change: the person confirms a change of their " <>
                     "email address without their present mailbox. second-factor: where EHOS " <>
-                    "sends no mail, the person sets a new password after a removal of their " <>
-                    "second factors, and adds their first second factor."
+                    "sends no mail, the person sets a new password after a reset of their " <>
+                    "2FA, and sets up 2FA again."
               ]
             ],
             flags: Output.json_flag()
@@ -225,7 +226,8 @@ defmodule Ehosctl.People do
           "remove-second-factors": [
             name: "remove-second-factors",
             about:
-              "Remove all second factors of a person, after a lost phone. EHOS signs them out " <>
+              "Reset the two-factor authentication (2FA) of a person, after a lost phone: remove " <>
+                "their passkeys, authenticator apps and recovery codes. EHOS signs them out " <>
                 "everywhere. They set a new password before they sign in again. You cannot " <>
                 "undo it.",
             args: [person: person],
@@ -234,8 +236,8 @@ defmodule Ehosctl.People do
           "allow-codes": [
             name: "allow-codes",
             about:
-              "Let a person enter the codes of their second factor again, after too many " <>
-                "wrong codes. Their second factors stay.",
+              "Let a person enter their 2FA codes again, after too many wrong codes. Their " <>
+                "passkeys and authenticator apps stay.",
             args: [person: person],
             flags: Output.json_flag()
           ]
@@ -360,7 +362,7 @@ defmodule Ehosctl.People do
     manage(parsed, opts, :delete, "/second-factors", nil, fn person ->
       Output.outcome(
         :done,
-        "Removed the second factors of #{label(person)}.",
+        "Reset the 2FA of #{label(person)}.",
         "EHOS signed them out everywhere. They set a new password before they sign in again. " <>
           code_offer(person, installation)
       )
@@ -550,8 +552,8 @@ defmodule Ehosctl.People do
 
   defp code_use("second_factor"),
     do:
-      "With it, they set a new password after their old one, if EHOS asks for one, and add " <>
-        "their first second factor in place of the link that EHOS would mail."
+      "With it, they set a new password after their old one, if EHOS asks for one, and " <>
+        "set up 2FA, in place of the link that EHOS would mail."
 
   defp code_use(_email_change),
     do:
@@ -657,7 +659,7 @@ defmodule Ehosctl.People do
 
     Output.mentioned(
       ["Where EHOS sends no mail, give them a code: ", {:command, command}, "."],
-      "Where EHOS sends no mail, give them a code for their second factor."
+      "Where EHOS sends no mail, give them a code to set up 2FA."
     )
   end
 
@@ -839,12 +841,12 @@ defmodule Ehosctl.People do
           [{"Id", Refusal.shown(person["id"])}]
       ])
 
-  defp second_factor_field(%{"second_factor" => true}), do: [{"Second factor", "yes"}]
-  defp second_factor_field(%{"second_factor" => false}), do: [{"Second factor", "no"}]
+  defp second_factor_field(%{"second_factor" => true}), do: [{"2FA", "yes"}]
+  defp second_factor_field(%{"second_factor" => false}), do: [{"2FA", "no"}]
   defp second_factor_field(_older), do: []
 
   @columns ["EMAIL", "NAME", "STATE", "ID"]
-  @columns_with_factor ["EMAIL", "NAME", "STATE", "SECOND FACTOR", "ID"]
+  @columns_with_factor ["EMAIL", "NAME", "STATE", "2FA", "ID"]
 
   # eh-os D-257: the column only from an EHOS that says whether a person has a second factor.
   defp columns(people),
@@ -877,7 +879,7 @@ defmodule Ehosctl.People do
           "EMAIL" => Refusal.shown(person["email"]),
           "NAME" => Refusal.named(person["name"]),
           "STATE" => Refusal.shown(person["state"]),
-          "SECOND FACTOR" => factor_cell(person["second_factor"]),
+          "2FA" => factor_cell(person["second_factor"]),
           "ID" => Refusal.shown(person["id"])
         }
         |> Map.take(columns)

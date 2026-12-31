@@ -118,7 +118,7 @@ pg_restore --exit-on-error --dbname=ehos ehos.dump
 ## Limits
 
 - The copy holds the database of EHOS alone. It does not hold the databases of the applications.
-- The copy does not hold the key of second factors or the key of OpenBao.
+- The copy does not hold the 2FA key or the key of OpenBao.
   [`ehosctl server recovery-kit`](server-recovery-kit.md) writes both keys to one file. It needs
   EHOS 0.48.0 or later.
 - The recovery kit holds the state passphrase. Keep it in another place than the copy, because the

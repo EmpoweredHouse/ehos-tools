@@ -38,7 +38,7 @@ ehosctl upgrade --installation acme --to 0.6.0     # to the release that --to na
 - the GitHub App through which people link their GitHub accounts, from EHOS 0.40.0. `upgrade`
   refuses to move to an older EHOS while the installation has one. `--github-app` registers a new
   app on GitHub after you confirm the move.
-- the Secret of your own that holds the key of second factors, from EHOS 0.48.0. No option changes
+- the Secret of your own that holds the 2FA key, from EHOS 0.48.0. No option changes
   it: name it in the chart's `governance.secondFactorKey.existingSecret` with Helm.
 - your own Secrets for the other keys of EHOS, and the ids of the keys of OpenBao.
   [Installing EHOS on the server](install.md#keep-the-other-keys-of-ehos-in-secrets-of-your-own)
@@ -55,7 +55,7 @@ Before `upgrade` changes anything:
 - If the target is the version that runs, `upgrade` changes nothing. To install it again, run
   `install`, which also takes `--sign-in-*`, `--four-eyes`, `--no-four-eyes`, the mail options,
   the allowed domains and `--github-app`. It also gives the warning of
-  [the key of second factors](install.md#back-up-the-key-of-second-factors) if `ehosctl` did not
+  [the 2FA key](install.md#back-up-the-2fa-key) if `ehosctl` did not
   give it on this computer, or if an earlier run made a new key and stopped before it said so. The
   warning repeats until the configuration of `ehosctl` on this computer has the installation, which
   `login` or `install` adds. As after an upgrade, `upgrade` also compares the keys with

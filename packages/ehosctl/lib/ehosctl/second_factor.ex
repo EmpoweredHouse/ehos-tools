@@ -3,7 +3,7 @@ defmodule Ehosctl.SecondFactor do
   `ehosctl second-factor show | require --from DAY | off`: the second factor that EHOS requires
   of every person from a day, through EHOS's API (eh-os
   [`docs/installation-api.md`](https://github.com/EmpoweredHouse/eh-os/blob/main/docs/installation-api.md),
-  "The second factor that EHOS requires of everyone"), as the console's tab **Second factor** of
+  "Two-factor authentication (2FA) that EHOS requires of everyone"), as the console's tab **2FA** of
   the installation sets it. Each call needs `ehos.second_factor_requirement.manage` at the whole
   platform; EHOS decides and records each change, and its refusal is printed in its words.
 
@@ -47,31 +47,31 @@ defmodule Ehosctl.SecondFactor do
   def group, do: :installation
 
   @impl Ehosctl.Command
-  def summary, do: "Require a second factor of every person from a day."
+  def summary, do: "Require two-factor authentication (2FA) from a day."
 
   @impl Ehosctl.Command
   def spec do
     [
       about:
-        "Require a second factor of every person from a day, or turn the requirement off. " <>
-          "Before the day, EHOS asks each person who has no second factor to add one. From " <>
-          "the day, such a person can open only the page that adds one, and cannot sign in a " <>
-          "terminal.",
+        "Require two-factor authentication (2FA) of every person from a day, or turn the " <>
+          "requirement off. Before the day, EHOS asks each person without 2FA to set it up. " <>
+          "From the day, such a person can open only the page that sets it up, and cannot sign " <>
+          "in a terminal.",
       subcommands: [
         show: [
           name: "show",
           about:
-            "Show the day from which EHOS requires a second factor, if it is in force, and the " <>
-              "number of people who have no second factor. After the Enterprise license ends, " <>
+            "Show the day from which EHOS requires 2FA, if it is in force, and the number of " <>
+              "people who have no 2FA. After the Enterprise license ends, " <>
               "also show how many people the requirement does not cover.",
           flags: Output.json_flag()
         ],
         require: [
           name: "require",
           about:
-            "Require a second factor of every person from a day, or move the day. To turn the " <>
-              "requirement on or to bring the day earlier, the installation needs an Enterprise " <>
-              "license. You must have a second factor of your own.",
+            "Require 2FA of every person from a day, or move the day. To turn the requirement " <>
+              "on or to bring the day earlier, the installation needs an Enterprise license. " <>
+              "Your own account must have 2FA.",
           options: [
             from: [
               long: "--from",
@@ -88,7 +88,8 @@ defmodule Ehosctl.SecondFactor do
         off: [
           name: "off",
           about:
-            "Turn the requirement off. People keep the second factors that they added. To turn " <>
+            "Turn the requirement off. People keep the passkeys and authenticator apps that " <>
+              "they added. To turn " <>
               "it on again, the installation needs an Enterprise license.",
           flags:
             [yes: [long: "--yes", help: "Turn the requirement off without a question."]] ++
@@ -154,7 +155,7 @@ defmodule Ehosctl.SecondFactor do
 
   defp confirmed(_parsed) do
     question =
-      "Turn off the requirement of a second factor? People with no second factor can then " <>
+      "Turn off the requirement of two-factor authentication (2FA)? People without 2FA can then " <>
         "sign in with a password alone. To turn it on again, the installation needs an " <>
         "Enterprise license."
 
@@ -236,16 +237,17 @@ defmodule Ehosctl.SecondFactor do
 
   defp headline(%{"lapsed_on" => day} = reading) when is_binary(day),
     do:
-      "From #{from(reading["starts_on"])}, EHOS requires a second factor of each person " <>
+      "From #{from(reading["starts_on"])}, EHOS requires two-factor authentication (2FA) of each person " <>
         "whose account existed when the Enterprise license ended."
 
   defp headline(reading),
-    do: "EHOS requires a second factor of every person from #{from(reading["starts_on"])}."
+    do:
+      "EHOS requires two-factor authentication (2FA) of every person from #{from(reading["starts_on"])}."
 
-  @locked "a person with no second factor can open only the page that adds one, and cannot " <>
+  @locked "a person without 2FA can open only the page that sets it up, and cannot " <>
             "sign in a terminal."
-  @locked_covered "a covered person with no second factor can open only the page that adds " <>
-                    "one, and cannot sign in a terminal."
+  @locked_covered "a covered person without 2FA can open only the page that sets it up, and " <>
+                    "cannot sign in a terminal."
 
   # EHOS mails only when the day is set or moves and the installation sends mail, so the mail is said
   # with both conditions.
@@ -259,7 +261,7 @@ defmodule Ehosctl.SecondFactor do
 
   defp what_follows(%{"in_force" => false} = reading),
     do:
-      "Until then, EHOS asks each covered person with no second factor to add one at each sign-in.\n" <>
+      "Until then, EHOS asks each covered person without 2FA to set it up at each sign-in.\n" <>
         "If the day is set or moves and the installation sends mail, EHOS mails them too.\n" <>
         "From the day, " <> locked(reading)
 
@@ -270,8 +272,8 @@ defmodule Ehosctl.SecondFactor do
     Output.lines([
       Output.outcome(
         :done,
-        "EHOS no longer requires a second factor.",
-        "People keep the second factors that they added."
+        "EHOS no longer requires two-factor authentication (2FA).",
+        "People keep the passkeys and authenticator apps that they added."
       ),
       "",
       Output.values([without_row(reading["without_second_factor"])])
@@ -309,5 +311,5 @@ defmodule Ehosctl.SecondFactor do
 
   defp from(day), do: Output.day(Date.from_iso8601!(day)) <> ", 00:00 UTC"
 
-  defp without_row(n), do: {"Without a second factor", people(n)}
+  defp without_row(n), do: {"Without 2FA", people(n)}
 end

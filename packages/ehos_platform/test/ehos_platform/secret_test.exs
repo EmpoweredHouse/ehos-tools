@@ -7,7 +7,7 @@ defmodule EhosPlatform.SecretTest do
 
   @share "https://github.com/EmpoweredHouse/eh-os/blob/main/docs/INSTALLING.md#share-an-installation-with-another-installation-administrator"
   @openbao "https://github.com/EmpoweredHouse/eh-os/blob/main/docs/INSTALLING.md#backing-up-and-restoring-openbao"
-  @second_factor "https://github.com/EmpoweredHouse/eh-os/blob/main/docs/INSTALLING.md#back-up-the-key-of-second-factors"
+  @second_factor "https://github.com/EmpoweredHouse/eh-os/blob/main/docs/INSTALLING.md#back-up-the-2fa-key"
 
   test "has the kinds of secret of the inventory on ehos-tools#1013, each with a label, a weight and a keeper" do
     assert Secret.kinds() == [
@@ -70,7 +70,7 @@ defmodule EhosPlatform.SecretTest do
              smtp_password: "SMTP password",
              github_app_client_secret: "GitHub App client secret",
              openbao_key: "OpenBao's key",
-             second_factor_key: "Key of second factors",
+             second_factor_key: "2FA key",
              console_tls_key: "Console TLS key",
              refresh_token: "Sign-in",
              cached_credentials: "Cached credentials",
@@ -133,7 +133,7 @@ defmodule EhosPlatform.SecretTest do
                 @openbao}
 
     assert warning(:second_factor_key) ==
-             {"If you restore the governance database without the key of second factors, EHOS refuses every code from an app.",
+             {"If you restore the governance database without the 2FA key, EHOS refuses every code from an app.",
               "Give it to the recovery kit of the company that owns the installation. Do not keep it in the password manager that the installation administrators share. " <>
                 "`ehosctl server recovery-kit` writes it in the encrypted file of the recovery kit. Keep it in another place than the copies of the database: a person who has both can make the codes. " <>
                 "If you named a Secret of your own for this key, make sure first that EHOS still uses that Secret.\nThe installation guide says how: " <>

@@ -954,7 +954,7 @@ defmodule Ehosctl.PeopleTest do
                {0,
                 """
                 ehosctl #{Ehosctl.version()}
-                Manage the people of the company: list, invite, rename, disable and enable them. Also reset their passwords, send their invitations again, give them codes in place of a lost mailbox, remove their second factors after a lost phone, sign out their terminals, agree to applications that read them, and remove their GitHub accounts.
+                Manage the people of the company: list, invite, rename, disable and enable them. Also reset their passwords, send their invitations again, give them codes in place of a lost mailbox, reset their two-factor authentication (2FA) after a lost phone, sign out their terminals, agree to applications that read them, and remove their GitHub accounts.
 
                 USAGE:
                     ehosctl people
@@ -988,13 +988,15 @@ defmodule Ehosctl.PeopleTest do
                     mailbox-code                 Give a person a code in place of their mailbox.
                                                  Tell the code to the person yourself. It works
                                                  within 1 hour.
-                    remove-second-factors        Remove all second factors of a person, after a
-                                                 lost phone. EHOS signs them out everywhere.
-                                                 They set a new password before they sign in
-                                                 again. You cannot undo it.
-                    allow-codes                  Let a person enter the codes of their second
-                                                 factor again, after too many wrong codes. Their
-                                                 second factors stay.
+                    remove-second-factors        Reset the two-factor authentication (2FA) of a
+                                                 person, after a lost phone: remove their
+                                                 passkeys, authenticator apps and recovery
+                                                 codes. EHOS signs them out everywhere. They set
+                                                 a new password before they sign in again. You
+                                                 cannot undo it.
+                    allow-codes                  Let a person enter their 2FA codes again, after
+                                                 too many wrong codes. Their passkeys and
+                                                 authenticator apps stay.
                     agreements                   List the applications that ask to read the
                                                  people in an environment, and the people
                                                  agreements.
@@ -1031,7 +1033,7 @@ defmodule Ehosctl.PeopleTest do
 
       assert ehosctl(["people", "remove-second-factors", "ada@example.com"], opts) ==
                {0,
-                "✓ Removed the second factors of Ada Lovelace <ada@example.com>.\n" <>
+                "✓ Reset the 2FA of Ada Lovelace <ada@example.com>.\n" <>
                   "  EHOS signed them out everywhere. They set a new password before they sign " <>
                   "in again. Where EHOS sends no mail, give them a code: `ehosctl people " <>
                   "mailbox-code 6f1c-ada --for second-factor --installation localhost`.\n", ""}
@@ -1075,19 +1077,19 @@ defmodule Ehosctl.PeopleTest do
       assert ehosctl(["people", "list"], opts) ==
                {0,
                 """
-                EMAIL             NAME          STATE    SECOND FACTOR  ID
-                ada@example.com   Ada Lovelace  joined   yes            6f1c-ada
-                alan@example.com  <none>        invited  no             7a2d-alan
+                EMAIL             NAME          STATE    2FA  ID
+                ada@example.com   Ada Lovelace  joined   yes  6f1c-ada
+                alan@example.com  <none>        invited  no   7a2d-alan
                 """, ""}
 
       assert ehosctl(["people", "show", "ada@example.com"], opts) ==
                {0,
                 """
-                Email           ada@example.com
-                Name            Ada Lovelace
-                State           joined
-                Second factor   yes
-                Id              6f1c-ada
+                Email   ada@example.com
+                Name    Ada Lovelace
+                State   joined
+                2FA     yes
+                Id      6f1c-ada
                 """, ""}
     end
 
@@ -1114,7 +1116,7 @@ defmodule Ehosctl.PeopleTest do
       {0, stdout, ""} =
         ehosctl(["people", "mailbox-code", "alan@example.com", "--for", "second-factor"], opts)
 
-      assert stdout =~ "add their first second factor in place of the link that EHOS would mail"
+      assert stdout =~ "and set up 2FA, in place of the link that EHOS would mail"
 
       assert requests(provider, "POST /api/v1/people/7a2d-alan/mailbox-codes") == [
                %{

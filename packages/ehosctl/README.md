@@ -125,7 +125,7 @@ INSTALLATION:
     status          Show where the installation runs and what it uses.
     versions        Show the version in use and the newest of each component.
     license         Show, install and get the licenses of the installation.
-    second-factor   Require a second factor of every person from a day.
+    second-factor   Require two-factor authentication (2FA) from a day.
     changelog       Print what changed in the releases newer than yours.
     doctor          Check that this machine has what the platform commands need.
     local           Run a released EHOS on this computer, in Docker.

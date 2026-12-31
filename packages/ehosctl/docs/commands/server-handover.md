@@ -43,7 +43,7 @@ The sections come in this order:
    the cloud account, and only its people change the roles there. A server in an account that is
    not the company's moves to the company's account only as a new server. The section gives
    the `ehosctl server recovery-kit` that writes the kit as one encrypted file. The file holds the
-   state passphrase, a copy of the installation, OpenBao's key and the key of second factors
+   state passphrase, a copy of the installation, OpenBao's key and the 2FA key
    ([Writing the recovery kit of an installation](server-recovery-kit.md)). The company also keeps
    the sign-in and token of the machine account that the cluster pulls images with. The company keeps it apart from the password manager of the installation administrators,
    and uses it when no installation administrator is left. On Google Cloud, and on Oracle Cloud from EHOS 0.34.0, the server then
@@ -64,7 +64,7 @@ The sections come in this order:
    machine, the section says that `ehosctl server recovery-kit` writes the backup. The command needs
    EHOS 0.48.0 or later. With an earlier one, the section says to back up the key by hand first, and
    then to upgrade.
-6. **The key of second factors, which you do not hand over.** EHOS 0.48.0 or later has this key. The
+6. **The 2FA key, which you do not hand over.** EHOS 0.48.0 or later has this key. The
    person reads it from the cluster with their kubeconfig. The copy outside the server is a backup,
    in the recovery kit of the company that owns the installation. If EHOS runs on a restored
    governance database without this key, it refuses every code from an app. If `ehosctl` did not

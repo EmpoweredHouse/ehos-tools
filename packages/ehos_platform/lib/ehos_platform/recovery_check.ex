@@ -295,7 +295,7 @@ defmodule EhosPlatform.RecoveryCheck do
 
   defp reason_of(["names"]),
     do:
-      "The names of the Secrets of OpenBao's key and of the key of second factors, or the ids of " <>
+      "The names of the Secrets of OpenBao's key and of the 2FA key, or the ids of " <>
         "OpenBao's keys, cannot be read exactly from the Helm release ehos. Set each again as " <>
         "text with Helm and --set-string"
 
@@ -308,7 +308,7 @@ defmodule EhosPlatform.RecoveryCheck do
   defp reason_of(["change", revision]),
     do:
       "A change to EHOS, revision #{revision} of Helm, names another Secret or id for OpenBao's " <>
-        "key or the key of second factors, and it did not succeed or has not ended. EHOS can use " <>
+        "key or the 2FA key, and it did not succeed or has not ended. EHOS can use " <>
         "either key. Finish that change first"
 
   defp reason_of(["missing", secret, "openbao"]),
@@ -369,12 +369,12 @@ defmodule EhosPlatform.RecoveryCheck do
     do: [
       {"No recovery kit of the installation #{name} is recorded.",
        "Without a kit, the company that owns the installation can lose the secret values and " <>
-         "the second factors with the server. If a person has a kit that ehosctl could not " <>
+         "the 2FA secrets with the server. If a person has a kit that ehosctl could not " <>
          "record, keep it. Write a kit on the computer " <>
          "that owns the state of the server, and give it to the company:\n  " <> command(name)}
     ]
 
-  # The reason says what to do first: an EHOS before 0.48.0 has no key of second factors, and the
+  # The reason says what to do first: an EHOS before 0.48.0 has no 2FA key, and the
   # command refuses it.
   def warnings(%__MODULE__{record: {:ok, nil}, keys: {:error, reason}}, name),
     do: [
@@ -426,7 +426,7 @@ defmodule EhosPlatform.RecoveryCheck do
   defp differences(_not_read), do: :not_compared
 
   defp difference("openbao-current", _kit, _cluster), do: "OpenBao's key"
-  defp difference("second-factor", _kit, _cluster), do: "the key of second factors"
+  defp difference("second-factor", _kit, _cluster), do: "the 2FA key"
 
   defp difference("openbao-previous", nil, _cluster),
     do: "OpenBao's previous key, which the kit does not hold"

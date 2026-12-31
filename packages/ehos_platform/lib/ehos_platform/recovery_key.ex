@@ -2,7 +2,7 @@ defmodule EhosPlatform.RecoveryKey do
   @moduledoc """
   The keys without which nobody restores an installation, as a recovery kit holds them
   (ehos-tools T-64): OpenBao's seal key, the key before it while OpenBao's Secret has one, and
-  governance's key of second factors. `read/1` reads them from the Secrets that the running EHOS
+  governance's 2FA key. `read/1` reads them from the Secrets that the running EHOS
   names, the chart's or the company's own, and `record/3` records in the cluster which keys the
   last kit holds.
 
@@ -131,7 +131,7 @@ defmodule EhosPlatform.RecoveryKey do
 
   defp what("openbao-current"), do: "OpenBao's key"
   defp what("openbao-previous"), do: "OpenBao's previous key"
-  defp what("second-factor"), do: "the key of second factors"
+  defp what("second-factor"), do: "the 2FA key"
 
   defp secret(target, name, kind, opts) do
     args = ["get", "secret", name, "-n", @namespace, "--ignore-not-found", "-o", "json"]
@@ -180,11 +180,11 @@ defmodule EhosPlatform.RecoveryKey do
 
   def missing(name, :second_factor),
     do:
-      "The cluster has no Secret #{@namespace}/#{name}, which holds the key of second factors. " <>
+      "The cluster has no Secret #{@namespace}/#{name}, which holds the 2FA key. " <>
         "EHOS before 0.48.0 has no such key: first back up OpenBao's key by hand, as the " <>
         "installation guide says in \"Backing up and restoring OpenBao\", then upgrade EHOS. In a " <>
         "later EHOS, put the Secret back first. #{from_kit()}: " <>
-        "#{@guide}#back-up-the-key-of-second-factors"
+        "#{@guide}#back-up-the-2fa-key"
 
   # The command needs the Helm release, which names the Secret that is missing here.
   defp from_kit,

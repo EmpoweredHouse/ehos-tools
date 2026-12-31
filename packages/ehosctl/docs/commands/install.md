@@ -397,10 +397,11 @@ on GitHub.
 `install` refuses to keep a client secret that the cluster holds for another app than the one EHOS
 runs with. Give `GITHUB_APP_CLIENT_SECRET` or `--github-app`.
 
-## Back up the key of second factors
+## Back up the 2FA key
 
-A person can protect their account with a code from an app on their phone. From EHOS 0.48.0, EHOS
-encrypts the secret of each phone with the key of second factors. The chart makes this key and
+A person can protect their account with two-factor authentication (2FA): a code from an
+authenticator app on their phone. From EHOS 0.48.0, EHOS encrypts the secret of each authenticator
+app with the 2FA key. The chart makes this key and
 keeps it. If you lose the server, you lose the key also.
 
 `install` and `upgrade` name the Secret that holds the key. They warn you to back up the key the
@@ -419,7 +420,7 @@ cause before you write a kit: the old kit can hold the only copy of the right ke
 `ehosctl` compares only the keys: no warning does not mean that the kit is current
 ([When to write a new kit](server-recovery-kit.md#when-to-write-a-new-kit)).
 
-## Keep the key of second factors in a Secret of your own
+## Keep the 2FA key in a Secret of your own
 
 If you restore a copy of the governance database, EHOS needs the key that wrote the copy.
 With another key, EHOS refuses every code from an app that people added before.
@@ -436,7 +437,7 @@ tunnel open, run the command in bash or zsh. Replace `acme` with the name of you
 ```sh
 (
   unset key; set +ax
-  printf 'The key of second factors: ' >&2
+  printf 'The 2FA key: ' >&2
   read -rs key; read_ok=$?; echo >&2
   [ "$read_ok" -eq 0 ] && [ -n "$key" ] && printf '%s' "$key" |
     kubectl --kubeconfig ~/.ehos/acme/kubeconfig --context ehos-acme -n ehos-system \
@@ -451,7 +452,7 @@ out of your shell.
 
 kubectl says that it created the Secret. Make sure that the recovery kit of the company that owns the
 installation also holds the key: if you lose the server, that copy is the only one. Do not keep the
-key beside a copy of the governance database: together, they give the secrets of the phones.
+key beside a copy of the governance database: together, they give the secrets of the authenticator apps.
 
 After the Secret exists, name it in the chart's `governance.secondFactorKey.existingSecret` with
 Helm. `install` and `upgrade` have no option for the name. They keep the name that the installation

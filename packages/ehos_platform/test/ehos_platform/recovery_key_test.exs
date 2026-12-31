@@ -15,7 +15,7 @@ defmodule EhosPlatform.RecoveryKeyTest do
   # Bytes that are no text, as the chart makes OpenBao's key.
   @current <<0, 255, 10, 13, 200>> <> :binary.copy(<<7>>, 27)
   @previous :binary.copy(<<128>>, 32)
-  # The chart keeps the key of second factors as Base64 text, and the kit those bytes.
+  # The chart keeps the 2FA key as Base64 text, and the kit those bytes.
   @second_factor Base.encode64(:binary.copy(<<9>>, 32))
 
   @values %{
@@ -125,7 +125,7 @@ defmodule EhosPlatform.RecoveryKeyTest do
             {%{"own-seal" => seal, "own-factors" => factors},
              "The Secret ehos-system/own-seal has no key in its field `previous`"},
             {%{"own-seal" => Map.put(seal, "previous", @previous)},
-             "no Secret ehos-system/own-factors, which holds the key of second factors. EHOS before 0.48.0"},
+             "no Secret ehos-system/own-factors, which holds the 2FA key. EHOS before 0.48.0"},
             {%{"own-seal" => Map.put(seal, "previous", @previous), "own-factors" => %{}},
              "The Secret ehos-system/own-factors has no key in its field `second-factor-key`"}
           ] do
