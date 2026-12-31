@@ -1,0 +1,10 @@
+project: ehos_app
+kind: Fixed
+body: |-
+    After a change of `mix.exs`, the generated CI compiles from nothing. Before, it used a build made
+    with the old `mix.exs`, and a new compiler such as Boundary failed a correct project. A change of
+    `mix.lock` or of the configuration still starts from the newest build of `main`.
+time: 2026-12-31T11:40:47.902651+01:00
+custom:
+    Breaking: "No"
+    Issue: EmpoweredHouse/ehos-tools#456

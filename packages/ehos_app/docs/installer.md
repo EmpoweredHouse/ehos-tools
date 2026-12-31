@@ -181,8 +181,9 @@ own, `start/2` also sets up OpenTelemetry, before the children start.
 - **The CI workflow.** The installer writes `.github/workflows/ci.yml`. See
   [The CI workflow](#the-ci-workflow).
 - **The review workflow.** The installer writes `.github/workflows/review.yml`. It fails a pull
-  request whose description has no `## Review` section. Dependabot is excepted. An upgrade
-  replaces it or leaves it by the same rule as the CI workflow.
+  request whose description has no `## Review` section. Dependabot is excepted. A push to `main`
+  saves the compiled development dependencies, which the check of each pull request reads. An
+  upgrade replaces the workflow or leaves it by the same rule as the CI workflow.
 - **`.tool-versions`.** If the file is missing, the installer writes the Erlang and the Elixir
   that generated the project. mise and asdf both read it. If the installer cannot read the full
   version of Erlang, it writes no file and says so.
@@ -543,6 +544,9 @@ only while they are the steps of Phoenix.
 - The workflow names the version of mise. mise gets the job's GitHub token to install the
   toolchain and `ehosctl`. The steps that run the code of dependencies do not get it.
 - It fetches with `--check-locked`, so it tests the commits that `mix.lock` names.
+- A push to `main` saves the compiled dependencies and the compiled application in the cache of
+  GitHub. A pull request only reads them. If a pull request changes `mix.exs`, each of its runs
+  compiles everything, because a build made with another `mix.exs` can fail a correct project.
 - The gates and the build of the image run side by side, so a run takes the longer of the two. If a
   gate fails, the workflow publishes and registers nothing. An image that it already pushed stays in
   `ghcr.io` with no tag.

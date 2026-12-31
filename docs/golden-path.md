@@ -220,7 +220,7 @@ Push, and watch the run:
 
 ```sh
 git push -u origin main
-gh run watch
+gh run watch      # choose the run of the workflow CI
 ```
 
 It works when the run on `main` passes every job (`check`, `image` for each architecture, and

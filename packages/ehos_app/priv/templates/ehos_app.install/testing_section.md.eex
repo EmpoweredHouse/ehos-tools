@@ -61,8 +61,8 @@ longer than the image:
 2. **`check` runs `mise exec -- ehosctl verify --no-test`**, without its two PostgreSQL steps,
    `postgres` and `wait: postgres`.
 3. **A job `test` beside it** takes `check`'s `if`, `runs-on` and `permissions`, and its steps from
-   the checkout to `wait: postgres`, without the two about `ehosctl`. It only restores the cache
-   (`actions/cache/restore`), which `check` saves. It adds:
+   the checkout to `wait: postgres`, without the two about `ehosctl`. Like a pull request's `check`,
+   it only restores the cache. It adds:
 
    ```yaml
    timeout-minutes: 20
