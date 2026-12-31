@@ -793,6 +793,7 @@ defmodule EhosPlatform.InstallTest do
          %{opts: opts} do
       steps = [
         "the pull credential",
+        "the restart of what passed its progress deadline",
         "the removal of an earlier Service",
         "the Traefik switch",
         "the prerequisites",
@@ -806,8 +807,16 @@ defmodule EhosPlatform.InstallTest do
 
       test = self()
 
+      # ehos-tools#2004: a Deployment past its progress deadline, which the install restarts.
+      past = deployment([@digest], "ehos-openbao", progressing("ProgressDeadlineExceeded"))
+
+      past_deadline = [
+        {{:kubectl, ["get", "deployments", "-n", "ehos-system"]},
+         {Jason.encode!(%{"items" => [past]}), 0}}
+      ]
+
       for {before, lost_at} <- Enum.with_index(steps) do
-        calls = record_calls()
+        calls = record_calls(past_deadline)
         Process.put(:asked, 0)
 
         held = fn ->
@@ -837,7 +846,7 @@ defmodule EhosPlatform.InstallTest do
       end
 
       # Every step passed: each was asked once, and the install ran.
-      record_calls()
+      record_calls(past_deadline)
       Process.put(:asked, 0)
 
       held = fn ->
@@ -1668,6 +1677,34 @@ defmodule EhosPlatform.InstallTest do
 
       assert calls.() ==
                server_calls(dir, server_steps(dir, adopt: managed_fields_steps(as_helms)))
+    end
+
+    # ehos-tools#2004: an operator ends a server's stopped change by hand, as `ehosctl install`
+    # says, and the next install starts at once, while a Deployment that waited for that change
+    # is still past its progress deadline.
+    test "restarts each Deployment past its progress deadline before it installs, after a stopped change was ended by hand",
+         %{opts: opts, dir: dir} do
+      past = deployment([@digest], "ehos-openbao", progressing("ProgressDeadlineExceeded"))
+      running = deployment([@digest], "ehos-egress-proxy", progressing("NewReplicaSetAvailable"))
+
+      calls =
+        record_calls([
+          {{:kubectl, ["get", "deployments", "-n", "ehos-system"]},
+           {Jason.encode!(%{"items" => [past, running]}), 0}}
+        ])
+
+      assert Install.server(opts) == {:ok, running(dir)}
+
+      assert calls.() ==
+               server_calls(
+                 dir,
+                 server_steps(dir,
+                   past_deadline: [
+                     deployments_step(),
+                     {:kubectl, restart_of(["deployment/ehos-openbao"])}
+                   ]
+                 )
+               )
     end
 
     # ehos-tools#887: ServiceLB's port 53 for the earlier Service takes the node's resolver stub,
@@ -2927,7 +2964,7 @@ defmodule EhosPlatform.InstallTest do
                    checked_steps(true) ++
                      [console_issuer_step(), held_credential_step()] ++
                      pull_credential_steps() ++
-                     [earlier_service_step()] ++ switch_steps(dir, polls)
+                     [deployments_step(), earlier_service_step()] ++ switch_steps(dir, polls)
                  )
       end
     end
@@ -2998,7 +3035,8 @@ defmodule EhosPlatform.InstallTest do
                    checked_steps() ++
                      [console_issuer_step(), held_credential_step()] ++
                      pull_credential_steps() ++
-                     [earlier_service_step()] ++ policy_steps() ++ released ++ traefik
+                     [deployments_step(), earlier_service_step()] ++
+                     policy_steps() ++ released ++ traefik
                  )
       end
     end
@@ -3568,19 +3606,36 @@ defmodule EhosPlatform.InstallTest do
                  _call -> false
                end)
       end
+    end
 
-      # After an uninstall, the Deployments are not even read.
-      calls = stopped_calls([{1, "pending-install"}], values, [])
+    # ehos-tools#2004: the rollback leaves no pending revision, so the next run restarts what is
+    # past its deadline whatever it finds in Helm's history.
+    test "restarts again on the next run what a restart that failed after the rollback left",
+         %{opts: opts, dir: dir} do
+      past =
+        deployment([@pending_digest], "ehos-openbao", progressing("ProgressDeadlineExceeded"))
+
+      values = %{
+        1 => local_values("0.50.0", @pending_digest),
+        2 => local_values("0.50.0", @pending_digest)
+      }
+
+      failed = {"error: the server is currently unable to handle the request\n", 1}
+      calls = stopped_calls([{1, "pending-install"}], values, [past], failed)
+      assert {:error, _kubectl} = Install.server(opts)
+
+      assert Enum.filter(calls.(), &changes?/1) == [
+               {"helm",
+                ["rollback", "ehos", "1", "--namespace", "ehos-system"] ++ local_cluster(dir)},
+               restart_call(dir)
+             ]
+
+      calls = stopped_calls([{1, "superseded"}, {2, "deployed"}], values, [past])
       assert {:ok, _report} = Install.server(opts)
-      calls = calls.()
-      uninstall = index(calls, &match?({"helm", ["uninstall" | _]}, &1))
 
-      refute calls
-             |> Enum.drop(uninstall)
-             |> Enum.any?(fn
-               {"kubectl", args} -> match?(["get", "deployments" | _], step(args))
-               _call -> false
-             end)
+      calls = calls.()
+      assert index(calls, &(&1 == restart_call(dir))) < index(calls, &upgrade?/1)
+      refute Enum.any?(calls, &match?({"helm", ["rollback" | _]}, &1))
     end
 
     test "rolls back a stopped first install where a Deployment runs another image, and where a revision ran before",
@@ -3987,7 +4042,7 @@ defmodule EhosPlatform.InstallTest do
       assert Install.server(lost) ==
                {:error,
                 "The Lease of local is lost. The install stopped before the restart of what " <>
-                  "waited for the stopped change; what came before it stays."}
+                  "passed its progress deadline; what came before it stays."}
 
       assert Enum.filter(calls.(), &changes?/1) == [
                {"helm",
@@ -3998,8 +4053,9 @@ defmodule EhosPlatform.InstallTest do
   end
 
   # Records the calls of server/1 for `local`, with Helm's history of `revisions`, the values of
-  # each revision in `values`, and the Deployments of ehos-system `deployments`.
-  defp stopped_calls(revisions, values, deployments) do
+  # each revision in `values`, the Deployments of ehos-system `deployments`, and what kubectl
+  # answers a restart, `restarted`.
+  defp stopped_calls(revisions, values, deployments, restarted \\ nil) do
     record_calls(fn
       "helm", ["history" | _] ->
         if revisions == [], do: {"Error: release: not found\n", 1}, else: history(revisions)
@@ -4011,6 +4067,9 @@ defmodule EhosPlatform.InstallTest do
         case step(args) do
           ["get", "deployments", "-n", "ehos-system" | _] ->
             {Jason.encode!(%{"items" => deployments}), 0}
+
+          ["rollout", "restart" | _] ->
+            restarted
 
           ["get", "secret", "ehos-local-ca" | _] ->
             {Base.encode64(@localhost_pem), 0}
@@ -9465,8 +9524,9 @@ defmodule EhosPlatform.InstallTest do
       ["auth", "can-i" | _] ->
         {"no", 1}
 
-      # No CloudNativePG cluster, and no pod of one.
-      ["get", resource, "-n" | _] when resource in ["clusters.postgresql.cnpg.io", "pods"] ->
+      # No CloudNativePG cluster, no pod of one, and no Deployment of EHOS yet.
+      ["get", resource, "-n" | _]
+      when resource in ["clusters.postgresql.cnpg.io", "pods", "deployments"] ->
         {~s({"apiVersion":"v1","items":[],"kind":"List"}), 0}
 
       _other ->
@@ -9958,6 +10018,13 @@ defmodule EhosPlatform.InstallTest do
   defp progressing(reason),
     do: %{"conditions" => [%{"type" => "Progressing", "status" => "False", "reason" => reason}]}
 
+  # The restart of OpenBao's Deployment in `local`'s cluster.
+  defp restart_call(dir),
+    do:
+      {"kubectl",
+       ["--kubeconfig", kubeconfig(dir), "--context", "ehos-local"] ++
+         restart_of(["deployment/ehos-openbao"])}
+
   defp restart_of(deployments),
     do: ["rollout", "restart"] ++ deployments ++ ["-n", "ehos-system", "--request-timeout=10s"]
 
@@ -10382,6 +10449,7 @@ defmodule EhosPlatform.InstallTest do
       smtp: [],
       github_app: [],
       credential: [held_credential_step() | pull_credential_steps()],
+      past_deadline: [deployments_step()],
       earlier_service: [earlier_service_step()],
       switch: [],
       prerequisites: prerequisite_steps(k3s?),
@@ -10411,6 +10479,12 @@ defmodule EhosPlatform.InstallTest do
          "svccontroller.k3s.cattle.io/svcname=acme-dns,svccontroller.k3s.cattle.io/svcnamespace=ehos-acme-dns",
          "--timeout=60s"
        ]}
+
+  # ehos-tools#2004: the Deployments of ehos-system, read for one past its progress deadline.
+  defp deployments_step,
+    do:
+      {:kubectl,
+       ["get", "deployments", "-n", "ehos-system", "--request-timeout=10s", "-o", "json"]}
 
   # ehos-tools#887: acme-dns's Service, read for a type of LoadBalancer before anything pulls.
   defp earlier_service_step,
