@@ -9,7 +9,7 @@ defmodule Ehosctl.Template do
   ehos_contract's release by the commit its tag names (T-11).
   """
 
-  @erlang "28.5.0.10"
+  @erlang "28.5.0.11"
   @elixir "1.20.5-otp-28"
   @phx_new "1.8.18"
   @igniter_new "0.5.35"

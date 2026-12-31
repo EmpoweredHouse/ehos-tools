@@ -90,7 +90,7 @@ hold all the pins. So one release of `ehosctl` always generates the same project
 
 | Pin | Value |
 | --- | --- |
-| Erlang | 28.5.0.10 |
+| Erlang | 28.5.0.11 |
 | Elixir | 1.20.5-otp-28 |
 | `phx_new` | 1.8.18 |
 | `igniter_new` | 0.5.35 |
