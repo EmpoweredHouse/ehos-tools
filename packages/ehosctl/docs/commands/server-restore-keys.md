@@ -201,12 +201,15 @@ the right key back.
    - If not, nothing shows that the new key is wrong. Do not change the Secret.
      `kubectl describe pod` and the log of OpenBao say why it does not start.
 5. Put the replaced key back in the Secret of OpenBao's key. First find the name of the replaced
-   Secret. If there are several, use the one that ehosctl named when it wrote the key of this kit.
-   This command lists them with their age:
+   Secret. This command lists the replaced Secrets with their age:
 
    ```sh
-   kubectl --kubeconfig ~/.ehos/office/kubeconfig --context ehos-office -n ehos-system get secrets | grep openbao-seal-replaced-
+   kubectl --kubeconfig ~/.ehos/office/kubeconfig --context ehos-office -n ehos-system get secrets | grep -e -replaced-
    ```
+
+   Use a Secret whose name starts with the name of the Secret of OpenBao's key. OpenBao uses the key
+   that its Secret held when OpenBao last started. If ehosctl replaced OpenBao's key more than once
+   since then, that key is in the oldest of those Secrets.
 
    Replace `NAME` in the command below with that name, and run it:
 
@@ -221,11 +224,11 @@ the right key back.
    ```
 
    Then do steps 2 and 3 again. If OpenBao is unsealed then, the replaced key is the right one. Keep
-   the kit, and do not put its key of OpenBao back. If OpenBao is still sealed, neither key opens its
-   data. Restore the kit of the installation that the data is from.
+   the kit, and do not put its key of OpenBao back. If OpenBao is still sealed, try the other
+   replaced Secrets of OpenBao's key the same way. If no key opens the data, restore the kit of the
+   installation that the data is from.
 
-If EHOS reads OpenBao's key from another Secret, replace `ehos-openbao-seal` with its name. Run the
-command in bash or zsh, while no `ehosctl server restore-keys` runs. It writes no key to a file. If
+Run the command in bash or zsh, while no `ehosctl server restore-keys` runs. It writes no key to a file. If
 kubectl cannot read the replaced Secret, or it holds no key, the command changes nothing.
 
 ## If a key is in a Secret of your own
