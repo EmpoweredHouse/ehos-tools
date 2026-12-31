@@ -173,7 +173,10 @@ the right key back.
 1. Make sure that the Secret of the replaced key is in the cluster. ehosctl named it when it replaced
    the key. If there is no such Secret, do not restart OpenBao, and keep the kit. The right key can
    then be only in the memory of OpenBao. Also do not restart OpenBao if a person changed the Secret
-   of OpenBao's key by hand after OpenBao started.
+   of OpenBao's key by hand after OpenBao started, or if you kept the key of the pod in a Secret
+   by hand, such as `ehos-openbao-seal-by-hand`
+   ([If the Secret is not in the cluster](#if-the-secret-is-not-in-the-cluster)). This test does not
+   use that Secret.
 2. Restart OpenBao:
 
    ```sh
@@ -227,8 +230,8 @@ the right key back.
    Then do steps 2 and 3 again. If OpenBao is unsealed then, the replaced key is the right one. Keep
    the kit, and do not put its key of OpenBao back. If OpenBao is still sealed, try the other
    replaced Secrets of OpenBao's key the same way. If no key opens the data, restore the kit of the
-   installation that the data is from. Do not copy a Secret that you made by hand from the file of
-   the pod with this command: it holds one field, and the command replaces all the fields.
+   installation that the data is from. Do not copy `ehos-openbao-seal-by-hand` with this command: it holds
+   one field, and the command replaces all the fields.
 
 Run the command in bash or zsh, while no `ehosctl server restore-keys` runs. It writes no key to a file. If
 kubectl cannot read the replaced Secret, or it holds no key, the command changes nothing.
