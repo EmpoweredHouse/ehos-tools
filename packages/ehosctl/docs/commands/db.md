@@ -183,10 +183,11 @@ unseen.
 
 ```sh
 values=$(mktemp)
+tunnel=
+trap 'rm -f "$values"; [ -z "$tunnel" ] || kill "$tunnel" 2>/dev/null || :' EXIT
+trap 'exit 143' HUP INT TERM
 (exec ehosctl db tunnel ledger --env staging --json > "$values") &
 tunnel=$!
-trap 'kill "$tunnel" 2>/dev/null; rm -f "$values"' EXIT
-trap 'exit 143' HUP INT TERM
 while [ ! -s "$values" ] && kill -0 "$tunnel" 2>/dev/null; do sleep 1; done
 [ -s "$values" ] || exit 1
 # ... use the tunnel ...
@@ -195,10 +196,11 @@ while [ ! -s "$values" ] && kill -0 "$tunnel" 2>/dev/null; do sleep 1; done
 If `ehosctl` fails before it prints the values, the loop ends, and the script exits with 1.
 `ehosctl` says on stderr why it failed.
 
-When the script exits, the first trap stops `ehosctl` and removes the file. This also occurs when
-a command fails in a script with `set -e`. The second trap makes SIGHUP, SIGINT and SIGTERM to the
-script an exit, so that the first trap runs. The shell runs a trap after the command that the
-script waits on ends, so a long command delays the cleanup.
+When the script exits, the first trap removes the file and stops `ehosctl`, if it still runs. This
+also occurs when a command fails in a script with `set -e`. The second trap makes SIGHUP, SIGINT
+and SIGTERM to the script an exit, so that the first trap runs. The traps come before the start of
+`ehosctl`, so a signal at any moment after them runs the cleanup. The shell runs a trap after the
+command that the script waits on ends, so a long command delays the cleanup.
 
 The shell sees the stop at once, before the cleanup. `ehosctl` cleans up about 1 second later, or
 later if EHOS answers slowly. To know that the data session ended, run `ehosctl db sessions --mine`.
