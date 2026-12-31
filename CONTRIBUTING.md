@@ -408,8 +408,9 @@ workflow that passes the release App's secrets:
 | --- | --- |
 | `open` | started by hand with the action `open` and a component (and a `version` above the one the fragments give): the stage `open` |
 | `merged` | on a push to `main`, or started by hand with the action `tag` and a merge commit: the stage `merged`. On a push that is no release's merge, every job after it is skipped |
+| `merged-fails` | when `merged` fails or reaches its time limit before it decides on the commit: an issue that names the commit and the run, or a comment on the open one that a workflow opened, with the job's own token |
 | `checks` | for a release's merge that `merged` did not refuse: `ci.yml` on the merge commit, with `e2e` for `ehosctl` |
-| `tag` | after `checks`, whatever it ended as: the stage `tag`, which tags the merge commit when nothing was refused and `checks` passed, and otherwise opens an issue |
+| `tag` | after `checks`, whatever it ended as, when `merged` found a release and decided on it: the stage `tag`, which tags the merge commit when nothing was refused and `checks` passed, and otherwise opens an issue |
 
 `ehos-pins.yml` has one job, `pins`: on a pull request, `mix ehos_release.pins` finds that every pin
 the pull request adds or moves names a commit its producer's `main` contains. It holds no key.
