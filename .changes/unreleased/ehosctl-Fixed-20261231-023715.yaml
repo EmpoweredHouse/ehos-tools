@@ -1,0 +1,7 @@
+project: ehosctl
+kind: Fixed
+body: '`ehosctl install`, `ehosctl upgrade` and the other commands that lock the installation notice that the lock ran out while the computer slept. They stop before their next change to the cluster. Before, such a command could go on for up to 30 seconds after the computer woke, while a command on another computer changed the same installation.'
+time: 2026-12-31T02:37:15.04053+01:00
+custom:
+    Breaking: "No"
+    Issue: EmpoweredHouse/ehos-tools#1688

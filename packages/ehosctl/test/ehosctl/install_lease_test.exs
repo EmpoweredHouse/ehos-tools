@@ -283,6 +283,55 @@ defmodule Ehosctl.InstallLeaseTest do
       end)
     end
 
+    # The monotonic clock stops while the computer sleeps, and the time of day does not.
+    test "check/1 answers no after a sleep of 90 seconds or more, until a renewal passes",
+         %{opts: opts} do
+      InstallLease.held("acme", opts, fn lease ->
+        stub(ClockMock, :now, fn -> DateTime.add(@now, 89_999, :millisecond) end)
+        assert InstallLease.check(lease) == :ok
+
+        for slept <- [90, 120] do
+          stub(ClockMock, :now, fn -> DateTime.add(@now, slept) end)
+
+          assert {:error, "This run lost the installation's Lease" <> _} =
+                   InstallLease.check(lease)
+        end
+
+        @done
+      end)
+    end
+
+    test "a renewal that passes after a sleep moves the deadline", %{opts: opts} do
+      test = self()
+
+      stub(ClusterLeaseMock, :replace, fn _platform, spec, _version ->
+        send(test, {:renewing, spec.renewed})
+        {:ok, "2"}
+      end)
+
+      InstallLease.held("acme", Keyword.put(opts, :renew_every, 1), fn lease ->
+        awake = DateTime.add(@now, 120)
+        stub(ClockMock, :now, fn -> awake end)
+        # The second renewal starts once the first one moved the deadline.
+        assert_receive {:renewing, ^awake}
+        assert_receive {:renewing, ^awake}
+        assert_receive {:renewing, ^awake}
+        assert InstallLease.check(lease) == :ok
+        @done
+      end)
+    end
+
+    test "check/1 counts on the monotonic clock when the time of day is set back",
+         %{opts: opts, monotonic: monotonic} do
+      InstallLease.held("acme", opts, fn lease ->
+        stub(ClockMock, :now, fn -> DateTime.add(@now, -3600) end)
+        assert InstallLease.check(lease) == :ok
+        :atomics.put(monotonic, 1, 90_000)
+        assert {:error, "This run lost the installation's Lease" <> _} = InstallLease.check(lease)
+        @done
+      end)
+    end
+
     test "confirm/1 answers no for a Lease of this run that expired", %{opts: opts} do
       Ehosctl.FakeLease.stub()
 
@@ -306,7 +355,7 @@ defmodule Ehosctl.InstallLeaseTest do
         assert InstallLease.confirm(lease) == :ok
 
         Ehosctl.FakeLease.taken(agent, "abc other@desk")
-        # Its own clock, which stops while a Mac sleeps, does not know it yet.
+        # Its last renewal is recent, so its own clocks do not know it yet.
         assert InstallLease.check(lease) == :ok
 
         assert {:error, :failed, "This run lost the installation's Lease" <> _} =

@@ -14,7 +14,8 @@ defmodule Ehosctl.Clock do
 
   @doc """
   Milliseconds on a clock that only moves forward, to measure how long something has taken: not
-  a time of day, and comparable only with another reading of it.
+  a time of day, and comparable only with another reading of it. It stops while the computer
+  sleeps, on macOS and Linux.
   """
   @callback monotonic() :: integer()
 
