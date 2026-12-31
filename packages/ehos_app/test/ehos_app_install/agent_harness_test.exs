@@ -143,8 +143,9 @@ defmodule Mix.Tasks.EhosApp.InstallTest.AgentHarness do
   and what became of each finding: fixed, no change needed (why), or a follow-up issue. Or that the
   change is documentation alone. CI's `review section` check fails while this section is empty.
   In a public repository, a defect that may be a security one is not written here, or in an issue,
-  until its fix is released: report it privately to the repository that owns it. A defect that only
-  this change had, and that it no longer has, is written here as usual. -->
+  until its fix is released: report it privately to the repository that owns it. An assistant sends
+  that report only on the user's go. A defect that only this change had, and that it no longer has,
+  is written here as usual. -->
   """
 
   @license_notice """
@@ -1767,8 +1768,9 @@ defmodule Mix.Tasks.EhosApp.InstallTest.AgentHarness do
              and what became of each finding: fixed, no change needed (why), or a follow-up issue. Or that the
              change is documentation alone. CI's `review section` check fails while this section is empty.
              In a public repository, a defect that may be a security one is not written here, or in an issue,
-             until its fix is released: report it privately to the repository that owns it. A defect that only
-             this change had, and that it no longer has, is written here as usual. -->
+             until its fix is released: report it privately to the repository that owns it. An assistant sends
+             that report only on the user's go. A defect that only this change had, and that it no longer has,
+             is written here as usual. -->
              """
 
       assert EhosApp.Review.pull_request_body(template) ==
