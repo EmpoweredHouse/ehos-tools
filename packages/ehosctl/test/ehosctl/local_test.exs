@@ -25,6 +25,8 @@ defmodule Ehosctl.LocalTest do
   @chart "oci://ghcr.io/empoweredhouse/charts/ehos@sha256:" <> String.duplicate("c", 64)
   @running %{"version" => "0.51.0", "image" => @image, "chart" => @chart}
   @link "https://ehos.localhost/invitations/a-secret"
+  # Said before an install, once the Lease is held, since nothing is said after Ctrl-C (T-69).
+  @again "==> If you stop this with Ctrl-C, run the same command again to finish it\n"
   @digest "sha256:" <> String.duplicate("e", 64)
   @now ~U[2026-12-30 10:00:00Z]
 
@@ -267,6 +269,7 @@ defmodule Ehosctl.LocalTest do
       assert stdout =~ "it waits for `ehosctl local start`"
       assert stdout =~ "An ephemeral environment ends at its time"
       assert stderr =~ "! This adds to this computer:"
+      assert stderr =~ @again
     end
 
     test "lists all it adds, and changes nothing before the yes", %{opts: opts} do
@@ -909,6 +912,7 @@ defmodule Ehosctl.LocalTest do
         assert server[:installed] == newer
         assert server[:digest] == @digest
         assert stderr =~ "revision 5 of Helm, is #{status}. Installing EHOS 0.52.0, its release"
+        assert stderr =~ @again
         assert stdout =~ "EHOS is running at https://ehos.localhost."
       end
     end
@@ -966,6 +970,7 @@ defmodule Ehosctl.LocalTest do
                  "read it, and 0.52.0 is an earlier release."
 
       refute_received {:server, _server}
+      refute stderr =~ @again
     end
 
     test "after an upgrade that stopped, refuses a release it cannot read once it holds the Lease",
@@ -1071,6 +1076,7 @@ defmodule Ehosctl.LocalTest do
       assert stderr =~
                "A migration of its databases cannot be undone: EHOS cannot go back to 0.51.0"
 
+      assert stderr =~ @again
       assert stdout =~ "EHOS is running at https://ehos.localhost."
     end
 
@@ -1084,6 +1090,7 @@ defmodule Ehosctl.LocalTest do
                  "read it, and 0.52.0 is an earlier release."
 
       refute_received {:server, _server}
+      refute stderr =~ @again
     end
 
     test "changes nothing without a yes", %{opts: opts} do
