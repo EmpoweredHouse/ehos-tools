@@ -290,8 +290,9 @@ Oban writes the reason in `oban_jobs`: an atom, never a person's data or an outs
   cancelled or discarded does not count. Work that must never run twice has a mark of its own.
 - The second holds while the job waits. A `period:` shorter than its `schedule_in:` ends before that,
   and the next change enqueues a second job.
-- A job is not unique where the one that waits can run before the change that enqueues the second
-  commits: it would miss that change. A comment says so.
+- The second can miss a change. Where the waiting job starts before the transaction of that change
+  commits, it reads the old row, and the change has enqueued no job of its own. Where that matters,
+  leave `unique:` out, and a comment says why.
 
 ## Boundaries
 
