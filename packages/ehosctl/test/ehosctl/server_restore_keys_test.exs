@@ -556,7 +556,12 @@ defmodule Ehosctl.ServerRestoreKeysTest do
                "governance runs with a key that is not in its Secret, and has the last copy."
 
       assert stdout =~ "An uninstall of EHOS, revision 1 of Helm, did not end."
-      assert stdout =~ "--keep-history"
+
+      assert stdout =~
+               "End it with `helm --kubeconfig " <>
+                 Shell.word(Path.dirname(file) <> "/.ehos/office/kubeconfig") <>
+                 " --kube-context ehos-office -n ehos-system uninstall ehos --keep-history`"
+
       assert FakeKeyCluster.changes(cluster) == ["create", "create", "create"]
       assert FakeKeyCluster.secrets(cluster)[@kept_factor] == factor(@other_factor_key)
     end

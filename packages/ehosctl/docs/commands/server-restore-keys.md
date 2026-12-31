@@ -166,7 +166,7 @@ At the end, ehosctl says the next step:
 | No revision, or no revision that was deployed | `ehosctl install` |
 | The last revision is an uninstall, with the Secrets and ids of `ehosctl install` | `ehosctl install` |
 | The last revision is an uninstall, with other Secrets or ids | Roll the Helm release `ehos` back to that revision, as `ehosctl install` says |
-| An uninstall did not end | `helm uninstall ehos --namespace ehos-system --keep-history`, then `ehosctl install` |
+| An uninstall did not end | End the uninstall with the command that ehosctl prints, which keeps the Secrets. Then run `ehosctl install` |
 
 When EHOS runs again, run `ehosctl server restore-keys` again. It says whether OpenBao is unsealed,
 and whether the key of second factors is right.

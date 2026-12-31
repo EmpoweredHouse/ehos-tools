@@ -31,6 +31,7 @@ defmodule Ehosctl.ServerRestoreKeys do
   alias Ehosctl.RestoredOpenBao
   alias Ehosctl.RestoredSecondFactor
   alias EhosPlatform.Install
+  alias EhosPlatform.Shell
 
   @header "age-encryption.org/v1\n"
 
@@ -421,7 +422,7 @@ defmodule Ehosctl.ServerRestoreKeys do
     said =
       ["ehosctl did not put every key of the recovery kit in place in #{run.installation}."] ++
         Enum.flat_map(parts, & &1.said) ++
-        [message] ++ kept_said(kept(parts)) ++ [next_step(run.readers)]
+        [message] ++ kept_said(kept(parts)) ++ [next_step(run)]
 
     {:error, :failed,
      Failure.new(said |> Enum.reject(&is_nil/1) |> Enum.join(" "),
@@ -431,26 +432,41 @@ defmodule Ehosctl.ServerRestoreKeys do
   end
 
   # T-69: the step that installs EHOS again, whose OpenBao and governance read the keys.
-  defp next_step(:deployed), do: nil
+  defp next_step(%{readers: :deployed}), do: nil
 
-  defp next_step(:install),
+  defp next_step(%{readers: :install}),
     do:
       "EHOS is not installed. Install it with `ehosctl install`: OpenBao and governance read the " <>
         "keys when they start, and only that tests them."
 
-  defp next_step({:rollback, revision}),
+  defp next_step(%{readers: {:rollback, revision}}),
     do:
       "EHOS is not installed, and its last revision of Helm, #{revision}, names other Secrets or " <>
         "ids of keys than `ehosctl install` gives. Roll the Helm release ehos back to revision " <>
         "#{revision}, as `ehosctl install` says: OpenBao and governance read the keys when they " <>
         "start, and only that tests them."
 
-  defp next_step({:uninstall, revision}),
+  defp next_step(%{readers: {:uninstall, revision}} = run),
     do:
-      "An uninstall of EHOS, revision #{revision} of Helm, did not end. End it with `helm " <>
-        "uninstall ehos --namespace ehos-system --keep-history`, which keeps the Secrets, then run " <>
-        "`ehosctl install`, which says whether to roll back instead. OpenBao and governance read " <>
-        "the keys when they start, and only that tests them."
+      "An uninstall of EHOS, revision #{revision} of Helm, did not end." <>
+        Output.mentioned(
+          [" End it with ", {:command, helm(run, ["uninstall", "ehos", "--keep-history"])}],
+          " End the uninstall of the Helm release ehos, and keep its history"
+        ) <>
+        ", which keeps the Secrets, then run `ehosctl install`, which says whether to roll back " <>
+        "instead. OpenBao and governance read the keys when they start, and only that tests them."
+
+  # The installation's own cluster: Helm's current context can be another installation's.
+  defp helm(run, args) do
+    words =
+      run.target
+      |> Install.kubectl_args(["-n", "ehos-system" | args])
+      |> Enum.map(&if(&1 == "--context", do: "--kube-context", else: &1))
+
+    Enum.map_join(["helm" | words], " ", &if(helm_option?(&1), do: &1, else: Shell.word(&1)))
+  end
+
+  defp helm_option?(word), do: word in ["-n", "--kubeconfig", "--kube-context", "--keep-history"]
 
   defp advice(parts) do
     if Enum.any?(parts, &(&1.to_do != [])),
@@ -480,7 +496,7 @@ defmodule Ehosctl.ServerRestoreKeys do
       [Output.outcome(ending(parts), outcome(parts, run.installation))] ++
         Enum.map(parts, &["  ", said(&1)]) ++
         kept_values(kept(parts)) ++
-        next_values(next_step(run.readers)) ++
+        next_values(next_step(run)) ++
         ["", Output.warning("ehosctl restored no data.", data())]
     )
   end
