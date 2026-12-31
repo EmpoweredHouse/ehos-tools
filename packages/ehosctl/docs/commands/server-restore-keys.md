@@ -17,7 +17,8 @@ ehosctl server restore-keys ehos-office-recovery-kit-2026-12-28.age --installati
 
 - You have the recovery kit and its passphrase
   ([Writing the recovery kit of an installation](server-recovery-kit.md)).
-- EHOS runs in the cluster of the installation.
+- The cluster of the installation runs. EHOS does not have to be installed in it
+  ([If EHOS is not installed](#if-ehos-is-not-installed)).
 - The tunnel is open: `ehosctl server tunnel --installation office`.
 - You are at a terminal. The command asks questions there, and has no option that answers them.
 - mise is on this computer. The command runs age 1.3.2, and installs it with mise if it is missing.
@@ -96,19 +97,24 @@ Secret. Then run `ehosctl server restore-keys` again, and answer yes.
 
 ### If the ids of the keys differ
 
-OpenBao finds a key by its id. If the ids in the kit are not the ids that EHOS has, ehosctl changes
-nothing, and shows both sets. Do these steps in this order:
+OpenBao finds a key by its id. If the ids in the kit are not the ids that EHOS has, ehosctl does not
+change OpenBao's key, and shows both sets. It still asks about the key of second factors. Do these
+steps in this order:
 
 1. Run the command that ehosctl prints. It puts the keys of the kit in the Secret.
 2. Set `secrets.seal.currentKeyId` and `secrets.seal.previousKeyId` to the ids of the kit with Helm,
    in one change. Use `--set-string`. OpenBao restarts.
 3. Run `ehosctl server restore-keys` again. It says whether OpenBao is unsealed, unless the key is in a
-   Secret of your own. It then continues with the key of second factors.
+   Secret of your own.
 
 > **Do not set the ids first.** An id with no key keeps OpenBao from starting.
 
 If the kit has a previous key with no id, the id of the current key can be wrong. Make sure of both
 ids before you set them.
+
+If EHOS is not installed, ehosctl compares the kit with the ids that the next install gives
+OpenBao. Then do step 1, and set the ids with `--set-string` when you install the Helm release
+`ehos`. `ehosctl install` gives OpenBao no other ids than `ehos-1`.
 
 ## What the command does with the key of second factors
 
@@ -134,6 +140,36 @@ governance can run with a key that its Secret does not hold, and then has the la
 restart, ehosctl keeps that key in the cluster. If that key is right, ehosctl does not restart
 governance, and prints a command that puts it back in the Secret. Do not restart governance before
 you run it.
+
+## If EHOS is not installed
+
+After `helm uninstall ehos`, or after an install that failed, no revision of EHOS is deployed. The
+Secrets of the keys can be gone too. The command then puts the keys where the next install reads
+them.
+
+- If the last revision of Helm is an uninstall, ehosctl uses the names of the Secrets and the ids
+  of that revision. If not, it uses what `ehosctl install` gives: the Secrets `ehos-openbao-seal`
+  and `ehos-governance-second-factor-key`, and the id `ehos-1`.
+- ehosctl makes a Secret that is missing with the labels of Helm. The next install takes the
+  Secret over and keeps its key.
+- ehosctl restarts nothing, and does not ask OpenBao or governance about the key. Nothing tests the
+  keys before EHOS starts.
+- ehosctl compares the kit with the record of the last recovery kit in the cluster, and says the
+  result. If a Secret holds the key that the record names and the kit holds another key, ehosctl
+  refuses that key. The kit is then most likely not the last one.
+- If governance still runs, because the uninstall did not end, ehosctl keeps its key first.
+
+At the end, ehosctl says the next step:
+
+| Helm | The next step |
+| --- | --- |
+| No revision, or no revision that was deployed | `ehosctl install` |
+| The last revision is an uninstall, with the Secrets and ids of `ehosctl install` | `ehosctl install` |
+| The last revision is an uninstall, with other Secrets or ids | Roll the Helm release `ehos` back to that revision, as `ehosctl install` says |
+| An uninstall did not end | `helm uninstall ehos --namespace ehos-system --keep-history`, then `ehosctl install` |
+
+When EHOS runs again, run `ehosctl server restore-keys` again. It says whether OpenBao is unsealed,
+and whether the key of second factors is right.
 
 ## The keys that ehosctl replaced
 
@@ -274,14 +310,15 @@ If another program writes that Secret from a store of your own, change the key i
 ## JSON
 
 With `--json`, the command still asks its questions, on standard error. It prints one object:
-`installation` and `keys`. Each entry of `keys` has `name`, `secret`, `result` and `kept`,
+`installation`, `installed` and `keys`. `installed` is `false` when no revision of EHOS is
+deployed. Each entry of `keys` has `name`, `secret`, `result` and `kept`,
 the Secrets that keep what ehosctl replaced. If a key is not in place, the error has the same `keys`. No
 key and no hash of a key is in the output.
 
 | `result` | Meaning |
 | --- | --- |
 | `restored` | The key is in place, and EHOS says that it is right |
-| `written` | ehosctl wrote OpenBao's key, and did not restart OpenBao |
+| `written` | ehosctl wrote the key, and nothing read it yet. OpenBao or governance reads it when it starts |
 | `unproven` | The key of second factors is in place, and nothing proves that it is right |
 | `unchanged` | The key was in place already |
 | `sealed` | The key is in place, and OpenBao is sealed |
