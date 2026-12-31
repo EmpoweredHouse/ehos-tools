@@ -72,7 +72,8 @@ The skill that sent you here fills in two things:
    the pull request's Review section records them in any case, except one kept private.
 7. **Review the fixes the same way.** A fix is a change like any other: the commits that fix
    findings go through both reviews before the pull request is opened. **Two rounds are the
-   most:** what the second finds beyond a defect in those fixes is skipped and filed.
+   most:** what the second finds beyond a defect in those fixes is skipped and filed, except a
+   security defect that this change has, which is fixed all the same.
 8. **Pass "The checks"**, checking each command's own exit code, never `tail`'s:
    `out=$(<command> 2>&1); rc=$?; echo "$out" | tail -30; echo $rc`.
 9. **Verify for real** what the tests cannot see, as "Verifying for real" says. Note what you ran
@@ -90,13 +91,16 @@ The skill that sent you here fills in two things:
 
 A public place shows an unfixed vulnerability to everyone before a user can take the fix. This
 section holds also where the repository's part does not say it, and for a finding of any step, a
-check of documentation and a weakness listed outside the change included.
+check of documentation, a review comment and a weakness listed outside the change included.
 
-- **Reported as usual**: a defect that only this change had, never merged, and that was fixed
-  before the pull request opened, or, once it is open, before the push of the new commits that had
-  it. Nobody runs it.
-- **Kept private**: every other one, such as a defect of the base branch or of a release, also when
-  this change could fix it, a defect of another repository, and one that would be skipped.
+**A defect that only this change has**, never merged, is always fixed in this change, never skipped
+and never left for later. While it is not fixed, do not open the pull request; if it is open,
+tell the user that it must not merge. Say nothing of the defect in public before the fix is
+pushed. Then report it as any other finding, since nobody runs it. First search the base branch for
+the same cause: a defect copied from there is there too, and is kept private.
+
+**Every other one is kept private**: a defect of the base branch or of a release, also when this
+change could fix it, and a defect of another repository.
 
 Whether a defect is a security one, or is only this change's, is not the assistant's call alone: in
 doubt, ask the user, and keep it private until they answer.
@@ -106,17 +110,25 @@ For a finding kept private:
 1. **Report it to the repository that owns it**, through its private vulnerability report. For
    eh-os, ehos-tools and ehos_contract that is
    `https://github.com/EmpoweredHouse/<repository>/security/advisories/new`; for another
-   repository, what its `SECURITY.md` says. Show the user the report first, and send it on their
-   go. A run with no user sends nothing, and puts the draft in its report to whoever started it.
-   A report to another repository names no private repository, and nothing of its code or data.
-2. **Until its fix is released, write it in no public place**: no issue, comment, pull request,
-   commit message, code comment or test, and no line that says a finding was left out. A public
-   commit that fixes it shows it too, so the fix is made where the report is handled, such as the
-   private fork of its advisory, and not in this change.
-3. **Tell the user** what was kept private and where it went, in the session alone.
+   repository, what its `SECURITY.md` says. If it has none, give the user the draft and send
+   nothing. Show the user each report first, and send it on their go. A run with no user sends
+   nothing, and puts the draft in its report to whoever started it; where that report is public,
+   such as a CI log, it says only that a run with the user is needed.
+2. **Write the report as a text that will be public**: GitHub publishes it as the advisory once the
+   fix is released. It holds no credential, personal data, configuration or log line, and nothing
+   of a private repository: not its name, code, paths or data. A report from eh-os to another
+   repository follows eh-os's `CONTRIBUTING.md`, "What leaves eh-os", too.
+3. **Until its fix is released, write it in no public place**: no issue, comment, pull request,
+   commit message, CI log, or file of a public repository (a code comment, a test, a rule, a list of
+   what reviews find). Do not write that a finding was left out, and do not write "no findings" or
+   a count that is then false: name the skills each review used, and list the other findings. A
+   public commit that fixes the defect shows it too, so the fix is made where the report is
+   handled, such as the private fork of its advisory, and not in this change.
+4. **Tell the user** what was kept private and where it went.
 
-A private repository is not a public place: a defect of its own is settled at step 6, as its part
-says.
+A private repository is not a public place (`gh repo view --json visibility` says which it is). A
+defect of its own is settled at step 6, as its part says. Where it meets a defect of another
+repository, its pull request may name the class of the defect and the report.
 
 ## After the pull request is open
 

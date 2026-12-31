@@ -83,7 +83,9 @@ A skipped finding that may be a security one is never an issue, and the pull req
 it. Show it to the user and, on their go, send it through the private vulnerability report of the
 repository it is about, ehos-tools, eh-os or ehos_contract:
 `https://github.com/EmpoweredHouse/<repository>/security/advisories/new`. In doubt whether it is
-one, ask the user (`CONTRIBUTING.md`, "From an issue to `main`").
+one, ask the user (`CONTRIBUTING.md`, "From an issue to `main`"). The same holds for a finding that
+is not skipped, when the defect is on `main` or in a release (the procedure, "A finding that may be
+a security defect").
 
 ## The pull request
 

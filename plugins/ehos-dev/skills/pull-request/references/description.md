@@ -185,7 +185,8 @@ code. CI's `review section` check fails while this section is empty.
 Leave out a finding that `pre-pr-review` keeps private: its procedure, "A finding that may be a
 security defect", says which. In a public repository, until the fix is released, no section of the
 description, no comment and no commit message names that finding, or says that one was left out.
-Tell the user in the session instead.
+Name the skills that each review used and list the other findings. Do not write "no findings", or a
+count, when it is not true. Tell the user in the session instead.
 
 ### The sections that the repository adds
 
