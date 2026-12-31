@@ -1,0 +1,10 @@
+project: ehos_app
+kind: Fixed
+body: |-
+    The generated CI keeps the digests of the images for 30 days, as long as GitHub re-runs a job,
+    and publishes nothing when the digest of one architecture is missing. Before, a re-run after a
+    day failed, or registered a build that only one architecture can run.
+time: 2026-12-31T10:18:57.159647+01:00
+custom:
+    Breaking: "No"
+    Issue: EmpoweredHouse/ehos-tools#1548

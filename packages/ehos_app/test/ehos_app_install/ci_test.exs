@@ -336,6 +336,49 @@ defmodule Mix.Tasks.EhosApp.InstallTest.CI do
              }
     end
 
+    # GitHub re-runs a run's jobs up to 30 days after it, and a re-run of `check` or of `publish`
+    # alone reads the digests an earlier attempt of `image` uploaded (ehos-tools#1548).
+    test "keeps each platform's digest for as long as GitHub re-runs a job" do
+      upload =
+        Enum.find(
+          workflow()["jobs"]["image"]["steps"],
+          &(&1["with"]["name"] == "digests-${{ matrix.arch }}")
+        )
+
+      assert upload["with"] == %{
+               "name" => "digests-${{ matrix.arch }}",
+               "path" => "digests/*",
+               "if-no-files-found" => "error",
+               "retention-days" => 30
+             }
+    end
+
+    # The step as a runner runs it, with the digests `image` left: an index made of one would name
+    # one architecture, and EHOS would register it (ehos-tools#1548).
+    @tag :tmp_dir
+    test "publishes no index without a digest for each platform it builds", %{tmp_dir: dir} do
+      jobs = workflow()["jobs"]
+
+      script =
+        step(jobs["publish"]["steps"], "name", "Check both platforms' digests are here")["run"]
+
+      platforms = length(jobs["image"]["strategy"]["matrix"]["include"])
+
+      run = fn count ->
+        digests = Path.join(dir, "digests")
+        File.rm_rf!(digests)
+        if count > 0, do: File.mkdir_p!(digests)
+        for n <- 1..count//1, do: File.touch!(Path.join(digests, "digest#{n}"))
+
+        "bash"
+        |> System.cmd(["--noprofile", "--norc", "-eo", "pipefail", "-c", script], cd: dir)
+        |> elem(1)
+      end
+
+      assert Map.new(0..3, &{&1, run.(&1)}) ==
+               Map.new(0..3, &{&1, if(&1 == platforms, do: 0, else: 1)})
+    end
+
     # With the test environment's dependencies alone, `deps.unlock --check-unused` reports the
     # children of dev-only ones as unused, and fails every run.
     test "fetches the test environment's dependencies alone, and checks nothing that needs the rest" do
@@ -696,6 +739,15 @@ defmodule Mix.Tasks.EhosApp.InstallTest.CI do
                      path: digests
                      merge-multiple: true
                  - if: steps.installation.outputs.publishes == 'true'
+                   name: Check both platforms' digests are here
+                   run: |
+                     shopt -s nullglob
+                     digests=(digests/*)
+                     if [ "${#digests[@]}" != 2 ]; then
+                       echo "::error::${#digests[@]} of the 2 platforms' image digests are here, so there is no index to publish. Re-run all jobs of this run, which builds both images again."
+                       exit 1
+                     fi
+                 - if: steps.installation.outputs.publishes == 'true'
                    uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
                    with:
                      driver: docker
@@ -783,7 +835,7 @@ defmodule Mix.Tasks.EhosApp.InstallTest.CI do
                          echo "step lists every cause; the two likeliest, most likely first:"
                          echo
                          echo "1. The GitHub account that started this run is not linked to a person in EHOS yet. Its person runs"
-                         echo "   \`ehosctl github link\` and signs in with GitHub as that account. Then rerun this run's jobs, if"
+                         echo "   \`ehosctl github link\` and signs in with GitHub as that account. Then re-run all jobs of this run, if"
                          echo "   nothing has reached \`$GITHUB_REF\` since: a later run registers a build of its own."
                          echo "2. The trust is made for pull requests alone, and does not accept \`$GITHUB_REF\`. To have it"
                          echo "   accept \`$GITHUB_REF\`, first protect the ref with a ruleset that lets nothing onto it but a"
