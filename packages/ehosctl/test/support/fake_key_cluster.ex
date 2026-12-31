@@ -15,7 +15,8 @@ defmodule Ehosctl.FakeKeyCluster do
   `:data_key` (the one that opens OpenBao's data), `:openbao` and `:governance` (`:key`, `:running?`,
   `:gone` for no pod at all),
   `:mounted` (the fields of the file, or `nil`), `:check` (governance's answer from the key it runs
-  with), `:starts?` (whether a restarted pod starts), and `:fail`, what a verb answers instead.
+  with), `:starts?` (whether a restarted pod starts), and `:fail`, what a verb, or the first three
+  arguments as a list, answers instead.
   """
   @spec start(map()) :: pid()
   def start(state) do
@@ -111,7 +112,7 @@ defmodule Ehosctl.FakeKeyCluster do
     Agent.get_and_update(cluster, fn state ->
       state = %{state | calls: [{program, args, files} | state.calls]}
 
-      case state.fail[hd(args)] do
+      case state.fail[Enum.take(args, 3)] || state.fail[hd(args)] do
         nil -> answer(program, args, object, state)
         failed -> {failed, state}
       end

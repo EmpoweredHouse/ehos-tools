@@ -487,6 +487,22 @@ defmodule Ehosctl.ServerRestoreKeysTest do
                  "20 December 2026, 10:00 UTC: this says nothing of a key that was changed after that."
     end
 
+    test "says that the record could not be read when kubectl fails, and still puts the keys back",
+         %{sealed: file} do
+      cluster =
+        cluster(
+          uninstalled(%{
+            fail: %{["get", "secret", "ehos-recovery-kit"] => {"error: forbidden\n", 1}}
+          })
+        )
+
+      answer(["y", "y"])
+      {0, _stdout, stderr} = restore(file)
+
+      assert stderr =~ "ehosctl could not read the cluster's record of the last recovery kit."
+      assert FakeKeyCluster.changes(cluster) == ["create", "create"]
+    end
+
     test "keeps a key that the record of the last kit names, where the kit holds another", %{
       sealed: file
     } do

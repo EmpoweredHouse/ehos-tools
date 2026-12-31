@@ -219,7 +219,7 @@ defmodule Ehosctl.ServerRestoreKeys do
 
   defp record(_readers, name, opts) do
     with {:error, message} <- EhosPlatform.RecoveryKey.recorded(cluster(name, opts)),
-         do: {:error, Failure.sentence(message)}
+         do: {:error, message |> PlatformReport.failure() |> sentence()}
   end
 
   defp target(name, opts) do
