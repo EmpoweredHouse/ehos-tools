@@ -178,14 +178,14 @@ terminal, have the same result:
 
 Start `ehosctl` with `exec`, write its values to a file, and keep its process id. `exec` runs a
 program, not a shell function: give the name or the path of the `ehosctl` program. Stop `ehosctl`
-after it prints the values. A stop while `ehosctl` starts, before it asks EHOS for the data session, can go
-unseen.
+after it prints the values. A stop while `ehosctl` starts, before it asks EHOS for the data
+session, can go unseen.
 
 ```sh
 values=$(mktemp)
 tunnel=
 trap 'rm -f "$values"; [ -z "$tunnel" ] || kill "$tunnel" 2>/dev/null || :' EXIT
-trap 'exit 143' HUP INT TERM
+trap 'exit 129' HUP; trap 'exit 130' INT; trap 'exit 143' TERM
 (exec ehosctl db tunnel ledger --env staging --json > "$values") &
 tunnel=$!
 while [ ! -s "$values" ] && kill -0 "$tunnel" 2>/dev/null; do sleep 1; done
@@ -197,9 +197,11 @@ If `ehosctl` fails before it prints the values, the loop ends, and the script ex
 `ehosctl` says on stderr why it failed.
 
 When the script exits, the first trap removes the file and stops `ehosctl`, if it still runs. This
-also occurs when a command fails in a script with `set -e`. The second trap makes SIGHUP, SIGINT
-and SIGTERM to the script an exit, so that the first trap runs. The traps come before the start of
-`ehosctl`, so a signal at any moment after them runs the cleanup. The shell runs a trap after the
+also occurs when a command fails in a script with `set -e`. The other traps make SIGHUP, SIGINT
+and SIGTERM to the script an exit, with the code a shell gives for each, so that the first trap
+runs. The traps come before the start of `ehosctl`, so the file goes whenever the script ends. A
+stop while `ehosctl` starts can still leave the data session open: check it with
+`ehosctl db sessions --mine`. The shell runs a trap after the
 command that the script waits on ends, so a long command delays the cleanup.
 
 The shell sees the stop at once, before the cleanup. `ehosctl` cleans up about 1 second later, or
