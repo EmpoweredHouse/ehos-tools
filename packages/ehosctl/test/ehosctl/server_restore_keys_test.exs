@@ -647,6 +647,31 @@ defmodule Ehosctl.ServerRestoreKeysTest do
       assert FakeKeyCluster.secrets(cluster)[@factor] == factor(@factor_key)
     end
 
+    test "names no next step where governance's key is right but cannot be read", %{
+      sealed: file
+    } do
+      cluster =
+        cluster(
+          uninstalled(%{
+            history: [{1, "uninstalling"}],
+            governance: %{key: @other_factor_key, running?: true},
+            check: fn _key -> {"second_factor_key: right\n", 0} end
+          })
+        )
+
+      stub(Ehosctl.CommandRunnerMock, :run_bounded, fn program, args, _timeout ->
+        if Enum.any?(args, &(&1 =~ "sha256")),
+          do: {:error, :timeout},
+          else: FakeKeyCluster.run(cluster, program, args)
+      end)
+
+      answer(["y"])
+      {1, _stdout, stderr} = restore(file)
+
+      assert stderr =~ "Do not remove the pod before you know that key."
+      refute stderr =~ "End it with"
+    end
+
     test "refuses to write the kit's key where its Secret is gone and governance may have the " <>
            "last copy",
          %{sealed: file} do

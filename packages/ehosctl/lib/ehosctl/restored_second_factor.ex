@@ -112,6 +112,7 @@ defmodule Ehosctl.RestoredSecondFactor do
     case {RestoredKey.installed?(run), change, running_key(seen)} do
       {false, :restart, :only_copy} -> :keep_running
       {false, change, :unread} when change in [:restart, :write_and_restart] -> :unread_running
+      {false, :unread, _running} -> :unread_running
       {false, :restart, _running} -> :in_place
       {false, :write_and_restart, _running} -> :write_only
       {_installed?, change, _running} -> change

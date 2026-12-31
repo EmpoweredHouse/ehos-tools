@@ -55,14 +55,16 @@ defmodule Ehosctl.RestoredKey do
   @typedoc """
   What a part did: its key, the Secret, how it ended, the names of the Secrets that keep what it
   replaced, the sentences that say so (`nil` for none), and the commands that a person runs instead.
+  A part with `holds_next_step` holds back the step that installs EHOS again, which could lose a key.
   """
   @type part :: %{
-          key: :openbao | :second_factor,
-          secret: String.t(),
-          result: result(),
-          kept: [String.t()],
-          said: [String.t() | nil],
-          to_do: [String.t()]
+          required(:key) => :openbao | :second_factor,
+          required(:secret) => String.t(),
+          required(:result) => result(),
+          required(:kept) => [String.t()],
+          required(:said) => [String.t() | nil],
+          required(:to_do) => [String.t()],
+          optional(:holds_next_step) => true
         }
 
   @typedoc "A part's answer. An error is a sentence, and says what the part did before it."
