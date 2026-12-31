@@ -20,7 +20,8 @@
 # Each section of a CHANGELOG.md, and each `.changes/<package>/X.Y.Z.md` changie writes it from, is
 # a release's notes, and only that package's release adds one: `mix review.changelog` fails a
 # change that edits one, or that adds a section above them, such as `## [Unreleased]`
-# (ehos-tools#585). Both checks read what merging makes, the pull request's merge commit against
+# (ehos-tools#585). The revert of a release that no tag names may remove that release's section and
+# notes, and set its version back (ehos-tools#1996): the checkout fetches the tags. Both checks read what merging makes, the pull request's merge commit against
 # its base. A release merged after a pull request's last run is not in that merge commit, so each
 # push to `main` runs the released notes' check again, on each commit it adds.
 #

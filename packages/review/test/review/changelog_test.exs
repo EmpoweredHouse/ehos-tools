@@ -312,6 +312,74 @@ defmodule Review.ChangelogTest do
     end
   end
 
+  # ehos-tools#1996: a release merged and not tagged is reverted, and the same version released
+  # again. The revert removes notes that no tag published.
+  describe "check/4 on the revert of a release no tag names" do
+    @notes ".changes/ehos_platform/0.13.0.md"
+
+    test "passes: the release's section and notes go, and the version goes back to the one below" do
+      mock_revert(%{})
+      mock_tags(["ehos_platform-v0.12.0", "v0.13.0"])
+
+      assert check("base", "merge") == :ok
+    end
+
+    test "fails when the release's tag exists" do
+      mock_revert(%{})
+      mock_tags(["ehos_platform-v0.12.0", "ehos_platform-v0.13.0"])
+
+      assert check("base", "merge") == {:error, [removed(@platform), removed(@notes)]}
+    end
+
+    test "fails when no tag was fetched, rather than read every release as untagged" do
+      mock_revert(%{})
+      mock_tags([])
+
+      assert_raise RuntimeError, ~r/no tag in the repository/, fn -> check("base", "merge") end
+    end
+
+    test "fails when the version does not go back to the one of the section below" do
+      for version <- ["0.13.0", "0.11.0", "0.12.1"] do
+        mock_revert(%{{"merge", @platform_mix} => mix(version)})
+
+        assert check("base", "merge") == {:error, [removed(@platform), removed(@notes)]},
+               version
+      end
+    end
+
+    test "fails when the release's notes in .changes are kept" do
+      mock_revert(%{{"merge", @notes} => "## [0.13.0] - 2026-10-30\n"})
+
+      assert check("base", "merge") == {:error, [removed(@platform)]}
+    end
+
+    test "fails when the revert also changes an older section" do
+      mock_revert(%{
+        {"merge", @platform} => String.replace(changelog(""), "cert-manager.", "requests.")
+      })
+
+      mock_tags(["ehos_platform-v0.12.0"])
+
+      assert check("base", "merge") ==
+               {:error,
+                [
+                  message(
+                    @platform,
+                    "ehos_platform",
+                    "line 8, under `## [0.12.0] - 2026-10-29`, changes a released version's notes"
+                  )
+                ]}
+    end
+
+    test "fails for a changelog no component of the release configuration names" do
+      mock_revert(%{
+        {"merge^1", ".github/ehos-release.json"} => config("packages/other/CHANGELOG.md")
+      })
+
+      assert check("base", "merge") == {:error, [removed(@platform), removed(@notes)]}
+    end
+  end
+
   describe "mix review.changelog" do
     test "says how to use it" do
       assert_raise Mix.Error, "Usage: mix review.changelog <from> <to>", fn ->
@@ -337,6 +405,44 @@ defmodule Review.ChangelogTest do
         "`changie new --projects #{package}` writes in `.changes/unreleased/`, and only " <>
         "#{package}'s release writes its CHANGELOG.md. Put the released notes back as they " <>
         "were released, and add the change as a fragment."
+
+  # The revert of ehos_platform 0.13.0, with `changes` over the files it reads.
+  defp mock_revert(changes) do
+    mock_first_parents("base", "merge", ["merge"])
+    mock_changed_files("merge", [@notes, @platform, @platform_mix])
+
+    %{
+      {"merge^1", ".github/ehos-release.json"} => config(@platform),
+      {"merge^1", @platform_mix} => mix("0.13.0"),
+      {"merge", @platform_mix} => mix("0.12.0"),
+      {"merge^1", @platform} => release("0.13.0"),
+      {"merge", @platform} => changelog(""),
+      {"merge^1", @notes} => "## [0.13.0] - 2026-10-30\n"
+    }
+    |> Map.merge(changes)
+    |> mock_file()
+  end
+
+  defp config(changelog),
+    do:
+      JSON.encode!(%{
+        "components" => %{
+          "ehos_platform" => %{"tag_prefix" => "ehos_platform-v", "changelogs" => [changelog]}
+        }
+      })
+
+  defp removed(@platform),
+    do:
+      message(
+        @platform,
+        "ehos_platform",
+        "line 4, under `## [0.12.0] - 2026-10-29`, changes a released version's notes"
+      )
+
+  defp removed(@notes),
+    do: message(@notes, "ehos_platform", "it changes a released version's notes")
+
+  defp mock_tags(tags), do: stub(Review.GitMock, :tags, fn "repo" -> tags end)
 
   defp mock_first_parents(from, to, commits),
     do: expect(Review.GitMock, :first_parents, fn "repo", ^from, ^to -> commits end)

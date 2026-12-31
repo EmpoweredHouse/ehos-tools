@@ -77,11 +77,26 @@ opens a pull request with the release App's token.
    - a reason outside the commit that can change (a runner, a setting, a pin's tag): the user
      starts the tagging again on `main` with
      `-f action=tag -f commit=<the whole SHA of the merge commit>`;
-   - a reason in the merge commit itself (its code fails a costly check, or someone who is not an
-     administrator merged it): a new run fails the same way. The release used the fragments, so the
-     next one needs them again: what the repository's `CONTRIBUTING.md` says, a pull request that
-     adds the failed version's lines back as fragments, or a revert of the release's pull request.
-     The failed attempt keeps no tag and no GitHub release.
+   - a reason in the merge commit itself (its code fails a costly check, someone who is not an
+     administrator merged it, or a fragment merged after the release opened): a new run fails the
+     same way. The failed attempt keeps no tag and no GitHub release. Release the same version
+     again, in this order:
+     1. Open a pull request that reverts the merge of the release, on the user's go:
+        `git revert -m 1 <the merge commit>`. The revert removes the version's section and its
+        `.changes/<package>/X.Y.Z.md`, sets the version back, and adds the fragments back.
+     2. The `changelog` check passes this revert while no tag of the version exists. If the check
+        fails, the revert changes more than the release, or the tag exists: do not merge it over
+        the check. Find the cause.
+     3. Fix the cause of the refusal in the same or another pull request, if `main` still has it.
+     4. Merge the pull requests as any other, after their review and checks.
+     5. Start the release again with `action=open`, on the user's go. The workflow takes over the
+        branch `release/<component>-X.Y.Z` of the merged pull request. It refuses the branch when
+        the branch has an open pull request, a commit that the merged pull request did not have,
+        or no merged pull request. Then close that pull request and delete the branch, on the
+        user's go, and start again.
+
+     The repository's `CONTRIBUTING.md` can name another way, such as a pull request that adds
+     the failed version's lines back as fragments and a release of the next version.
 
    Never tag a release by hand. In eh-os and for `ehosctl`, the release job refuses a tag whose
    message does not name the release workflow's run, and publishes nothing; for another package of
