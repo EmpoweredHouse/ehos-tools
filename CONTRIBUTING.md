@@ -583,9 +583,10 @@ describes. The `ehos-dev:release` skill says how to apply it.
 - **A release that was merged and not tagged.** If the reason is in the merge commit, such as a
   fragment that merged after the release opened, a new tagging run refuses it again. The version
   on `main` then has no tag and no GitHub release. Release it again, in this order:
-  1. Wait for the issue that says the release was not tagged. While the stage `tag` runs, it can
-     still tag and publish the release, so a revert before the issue can leave a published
-     release that `main` no longer holds.
+  1. Wait for the issue that says the release was not tagged, or for the run of the stage `tag`
+     to end with no tag. While that stage runs, it can still tag and publish the release, so an
+     earlier revert can leave a published release that `main` no longer holds. After the revert,
+     never start `action=tag` for the old merge commit.
   2. A maintainer opens a pull request that reverts the merge: `git revert -m 1 <merge commit>`.
      It removes the version's section and its `.changes/<package>/X.Y.Z.md`, sets the version in
      `mix.exs` back to the one of the section below, and adds the fragments back.
