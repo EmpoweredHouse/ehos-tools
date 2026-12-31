@@ -14,13 +14,20 @@ defmodule Review.Changelog do
   A release's own pull request adds `## [X.Y.Z] - YYYY-MM-DD` and sets `X.Y.Z` in the package's
   `mix.exs`. When `X.Y.Z` is above every version the changelog has released, the released
   sections may gain that one section at their top, and nothing else. Above the released sections
-  is the header alone: a section there, such as `## [Unreleased]`, is no release's. A change that
-  means to edit released notes, a repair among them, fails too: it is merged over the failure,
-  with the reason in its description.
+  is the header alone: a section there, such as `## [Unreleased]`, is no release's.
+
+  A release merged and not tagged published nothing, and its revert may remove what it added:
+  the section at the top of the changelog and its `.changes/<package>/X.Y.Z.md`, with `X.Y.Z`
+  in `mix.exs` set back to the version of the section below, and at least one fragment of the
+  package added back, as `git revert` does. It passes only while the tag of
+  `X.Y.Z`, by the tag prefix `.github/ehos-release.json` gives the changelog, does not exist.
+  Any other change that means to edit released notes, a repair among them, fails: it is merged
+  over the failure, with the reason in its description.
   """
 
   @changelog ~r{\Apackages/([^/]+)/CHANGELOG\.md\z}
   @released_file ~r{\A\.changes/([^/]+)/[^/]+\.md\z}
+  @config ".github/ehos-release.json"
 
   @doc """
   Checks each commit on the first-parent line from `from`, exclusive, to `to`, in the git
@@ -29,7 +36,9 @@ defmodule Review.Changelog do
   to `main` is one for each pull request it merges, so each is judged alone.
 
   Returns `:ok`, or one message for each changelog whose released sections a commit changes.
-  Raises when git fails. `:git` replaces `Review.GitImpl`, for a test.
+  Raises when git fails, and, for a commit that reverts a release, when the checkout has no tag
+  or the first parent's `.github/ehos-release.json` is not JSON. `:git` replaces
+  `Review.GitImpl`, for a test.
   """
   @spec check(Path.t(), String.t(), String.t(), [{:git, module()}]) ::
           :ok | {:error, [String.t()]}
@@ -56,8 +65,11 @@ defmodule Review.Changelog do
       {:error, "line 3, `## [Unreleased]`, is a section no release made"}
   """
   @spec released_sections(String.t(), String.t(), String.t() | nil) :: :ok | {:error, String.t()}
-  def released_sections(from, to, release) do
-    {_header, old} = split(from)
+  def released_sections(from, to, release), do: released_sections(from, to, release, nil)
+
+  # `withdrawn`, the version of a release a revert takes back, is left out of `from`.
+  defp released_sections(from, to, release, withdrawn) do
+    {_above, old} = from |> split() |> without_release(withdrawn)
     {header, _released} = split(to)
     {above, new} = to |> split() |> without_release(newer(release, old))
 
@@ -83,12 +95,77 @@ defmodule Review.Changelog do
 
   defp commit_errors(git, dir, commit) do
     files = git.changed_files(dir, commit)
+    changelogs = Enum.flat_map(files, &changelog_package/1)
 
-    Enum.flat_map(files, fn path ->
-      changelog_package(path)
-      |> Enum.flat_map(&package_errors(git, dir, &1, "#{commit}^1", commit))
-    end) ++ Enum.flat_map(files, &released_file_errors(git, dir, &1, commit))
+    withdrawn =
+      Map.new(changelogs, fn {_path, package} = changelog ->
+        {package, withdrawn(git, dir, commit, changelog, files)}
+      end)
+
+    # The notes of a release taken back go with its section, which package_errors/5 checks.
+    withdrawn_notes =
+      for {package, version} <- withdrawn, version, do: ".changes/#{package}/#{version}.md"
+
+    Enum.flat_map(changelogs, &package_errors(git, dir, &1, commit, withdrawn)) ++
+      Enum.flat_map(files -- withdrawn_notes, &released_file_errors(git, dir, &1, commit))
   end
+
+  # The version of the release `commit` takes back in `package`, or `nil`: the release its first
+  # parent holds, at the top of the changelog, in `mix.exs` and in its `.changes` notes, no tag
+  # names, and `commit` removes its section and notes, sets the version of the section below, and
+  # adds back at least one fragment of the package, as `git revert` does: without them the next
+  # release would have no lines for those changes. The configuration is the first parent's, so
+  # the change cannot name another tag prefix.
+  defp withdrawn(git, dir, commit, {path, package}, files) do
+    parent = "#{commit}^1"
+    version = version(git.file(dir, parent, mix(package)))
+    notes = ".changes/#{package}/#{version}.md"
+
+    with true <- is_binary(version),
+         {_header, [heading | older]} <- split(git.file(dir, parent, path) || ""),
+         true <- String.starts_with?(heading, "## [#{version}] - "),
+         true <- below?(version(git.file(dir, commit, mix(package))), older),
+         false <- (git.file(dir, commit, path) || "") =~ "\n## [#{version}]",
+         true <- git.file(dir, parent, notes) != nil and git.file(dir, commit, notes) == nil,
+         true <- Enum.any?(files, &fragment_added?(git, dir, parent, package, &1)),
+         prefix when is_binary(prefix) <- tag_prefix(git.file(dir, parent, @config), path),
+         false <- "#{prefix}#{version}" in tags!(git.tags(dir)) do
+      version
+    else
+      _not_withdrawn -> nil
+    end
+  end
+
+  defp fragment_added?(git, dir, parent, package, path),
+    do:
+      String.starts_with?(path, ".changes/unreleased/#{package}-") and
+        String.ends_with?(path, ".yaml") and git.file(dir, parent, path) == nil
+
+  # The version goes back to the one of the section below the release's.
+  defp below?(version, older) when is_binary(version) do
+    case Enum.find(older, &released_heading?/1) do
+      nil -> false
+      heading -> String.starts_with?(heading, "## [#{version}] - ")
+    end
+  end
+
+  defp below?(nil, _older), do: false
+
+  defp tag_prefix(nil, _changelog), do: nil
+
+  defp tag_prefix(config, changelog) do
+    config
+    |> JSON.decode!()
+    |> Map.get("components", %{})
+    |> Map.values()
+    |> Enum.find_value(&(changelog in Map.get(&1, "changelogs", []) && &1["tag_prefix"]))
+  end
+
+  # A checkout with no tag would read every release as untagged.
+  defp tags!([]),
+    do: raise("no tag in the repository: fetch the tags, or every release reads as untagged")
+
+  defp tags!(tags), do: tags
 
   # changie writes a package's CHANGELOG.md from `.changes/<package>/X.Y.Z.md`, one released
   # section each: a release adds the one of the version it sets, and nothing changes or removes one.
@@ -127,12 +204,14 @@ defmodule Review.Changelog do
       ]
   end
 
-  defp package_errors(git, dir, {path, package}, from, to) do
+  defp package_errors(git, dir, {path, package}, to, withdrawn) do
+    withdrawn = withdrawn[package]
+    from = "#{to}^1"
     release = release(git.file(dir, from, mix(package)), git.file(dir, to, mix(package)))
     from_changelog = git.file(dir, from, path) || ""
     to_changelog = git.file(dir, to, path) || ""
 
-    case released_sections(from_changelog, to_changelog, release) do
+    case released_sections(from_changelog, to_changelog, release, withdrawn) do
       :ok -> []
       {:error, message} -> ["#{path}, in #{short(to)}: #{message}. #{remedy(package)}"]
     end
