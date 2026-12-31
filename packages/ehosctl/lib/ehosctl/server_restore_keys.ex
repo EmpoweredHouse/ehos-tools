@@ -458,16 +458,11 @@ defmodule Ehosctl.ServerRestoreKeys do
         "instead. OpenBao and governance read the keys when they start, and only that tests them."
 
   # The installation's own cluster: Helm's current context can be another installation's.
-  defp helm(run, args) do
-    words =
-      run.target
-      |> Install.kubectl_args(["-n", "ehos-system" | args])
-      |> Enum.map(&if(&1 == "--context", do: "--kube-context", else: &1))
-
-    Enum.map_join(["helm" | words], " ", &if(helm_option?(&1), do: &1, else: Shell.word(&1)))
+  defp helm(%{target: target}, args) do
+    config = if target.kubeconfig, do: ["--kubeconfig", Shell.word(target.kubeconfig)], else: []
+    context = ["--kube-context", Shell.word(target.context), "-n", "ehos-system"]
+    Enum.join(["helm" | config] ++ context ++ args, " ")
   end
-
-  defp helm_option?(word), do: word in ["-n", "--kubeconfig", "--kube-context", "--keep-history"]
 
   defp advice(parts) do
     if Enum.any?(parts, &(&1.to_do != [])),
