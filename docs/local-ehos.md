@@ -204,8 +204,16 @@ image into Docker yourself, then send it to the local EHOS:
    ehosctl local push "$(cat _build/deploy/image)" --name <app>
    ```
 
-3. Do steps 4 to 10 of "Deploy an image that you built". Use `_build/deploy/ehos.bundle` in place
-   of `_build/ehos.bundle`, and the reference that this `push` printed.
+3. Do the steps of "Deploy an image that you built" that this local EHOS still needs. Use
+   `_build/deploy/ehos.bundle` in place of `_build/ehos.bundle`, and the reference that this `push`
+   printed.
+   - If the application is not registered in this local EHOS, do step 4.
+   - If `<app>-try` does not exist, do steps 5 and 6.
+   - Do step 7.
+   - If `<app>-try` is new, do steps 8 and 9.
+   - Do step 10.
+
+   For a newer image from CI, do steps 1 and 2 of this section, then step 7.
 
 ## Stop, start and remove the local EHOS
 
