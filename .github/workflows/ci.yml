@@ -1108,7 +1108,7 @@ jobs:
           stopped() { helming; }
           holder() {
             docker exec "$node" kubectl get lease ehosctl-install --namespace ehos-system \
-              -o jsonpath='{.spec.holderIdentity}' 2>/dev/null || true
+              -o jsonpath='{.spec.holderIdentity}'
           }
           # A standard input that stays open, as a terminal's does: OTP's break menu, if it came,
           # would wait there, and keep the VM alive for the check below to find.
@@ -1136,18 +1136,26 @@ jobs:
               wait "$up" || true
             elif [ "$point" = stopped ]; then
               # As kill $! in a script: SIGTERM to the launcher alone, which passes on no signal. The
-              # VM sees its parent end, ends Helm, frees the Lease and exits (T-72).
+              # VM sees its parent end, ends Helm, frees the Lease and exits (T-72). The launcher's
+              # own status, 143, is its death by the signal; the VM's cannot be read once its parent
+              # is gone, so what the VM did is read from the cluster and its processes.
               vm=$(pgrep -s "$up" -x beam.smp) ||
                 { cat "$out"; echo "::error::No VM of local up found in its session."; exit 1; }
               kill -TERM "$up"
-              status=0; wait "$up" || status=$?
+              wait "$up" || true
               ended=$((SECONDS + 60))
               while { kill -0 "$vm" 2>/dev/null || pgrep -x helm > /dev/null; } && (( SECONDS < ended )); do sleep 0.2; done
-              if [ "$status" != 143 ] || kill -0 "$vm" 2>/dev/null || pgrep -x helm > /dev/null ||
+              held=$(holder) || { cat "$out"; echo "::error::The Lease could not be read after SIGTERM."; exit 1; }
+              if kill -0 "$vm" 2>/dev/null || pgrep -x helm > /dev/null ||
                 ! said 'ehosctl was stopped. It ends the programs that it started, then exits.' ||
-                [ -n "$(holder)" ]; then
-                cat "$out"; echo "::error::After SIGTERM, local up exited with $status, not 143, or its VM or Helm ran on for 60 seconds, or it kept the Lease, held by '$(holder)'."; exit 1
+                [ -n "$held" ]; then
+                cat "$out"; echo "::error::After SIGTERM, the VM of local up or its Helm ran on for 60 seconds, or the VM did not say it was stopped, or it kept the Lease, held by '$held'."; exit 1
               fi
+              # Helm cancels its install on SIGTERM and marks it failed; one it left pending would
+              # make the next local up refuse until a time.
+              case " $(releases) " in
+                *" pending-"*) cat "$out"; echo "::error::After SIGTERM, Helm left its revision pending: $(releases)"; exit 1 ;;
+              esac
               echo "Stopped local up with SIGTERM at the point helming: Helm and the VM ended within $((SECONDS - ended + 60)) seconds, and the Lease is free. Helm's revisions of EHOS: $(releases)" | tee -a "$GITHUB_STEP_SUMMARY"
               # The next local up goes on at once: no Lease to wait for, and no Helm that may still run.
               continue
