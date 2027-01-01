@@ -187,31 +187,39 @@ defmodule Ehosctl.StoppingImpl do
     ArgumentError -> false
   end
 
-  # The programs the suspended processes started: each one's port, with its process id and name.
+  # The programs the suspended processes started: each one's process id, the port's name, and
+  # whether it is the `script` of `Ehosctl.RunnerImpl.foreground/3`.
   defp children(suspended) do
     for port <- Port.list(),
         {:connected, owner} <- [Port.info(port, :connected)],
         owner in suspended,
         {:os_pid, pid} <- [Port.info(port, :os_pid)],
         {:name, name} <- [Port.info(port, :name)],
-        do: {pid, List.to_string(name)}
+        do: {pid, List.to_string(name), script?(owner, port)}
   end
 
-  defp tofu?({_pid, name}), do: Path.basename(name) == "tofu"
+  defp script?(owner, port) do
+    case Process.info(owner, :dictionary) do
+      {:dictionary, dictionary} -> dictionary[Ehosctl.RunnerImpl.script_key()] == port
+      nil -> false
+    end
+  end
+
+  defp tofu?({_pid, name, _script?}), do: Path.basename(name) == "tofu"
 
   # `Ehosctl.Runner.foreground/3` runs its program under `script`, which gives the person's
   # terminal back when its program ends, and leaves it raw when `script` itself gets a signal: so
   # the signal goes to the group of the program that `script` started, once it has started one.
-  defp group({pid, name}) do
-    with "script" <- Path.basename(name),
-         {program, _script} <- Enum.find(Ehosctl.RunnerImpl.processes(), &(elem(&1, 1) == pid)) do
-      "-#{program}"
-    else
-      _other -> "-#{pid}"
+  defp group({pid, _name, true}) do
+    case Enum.find(Ehosctl.RunnerImpl.processes(), &(elem(&1, 1) == pid)) do
+      {program, _script} -> "-#{program}"
+      nil -> "-#{pid}"
     end
   end
 
-  defp own({pid, _name}), do: "#{pid}"
+  defp group({pid, _name, false}), do: "-#{pid}"
+
+  defp own({pid, _name, _script?}), do: "#{pid}"
 
   # The programs of `children` that still run after `limit` milliseconds.
   defp ended([], _limit), do: []

@@ -81,6 +81,25 @@ defmodule Ehosctl.StoppingTest do
     refute File.exists?(Path.join(dir, "ended"))
   end
 
+  # Through `/bin/sh`, which starts `script` under a name of its own.
+  test "a stop ends the program that foreground_on_stderr runs, and lets script end as it does",
+       %{tmp_dir: dir} do
+    start(dir, """
+    status =
+      Ehosctl.RunnerImpl.foreground_on_stderr("/bin/sh", ["-c", #{inspect(@term <> @child)}], [])
+
+    File.write!(Path.join(dir, "ended"), "script ended: \#{status}")
+    """)
+
+    child(dir)
+    stop(dir)
+
+    assert status(dir) == "143\n"
+    refute running?(child(dir))
+    assert read!(dir, "term") == "the program got SIGTERM"
+    refute File.exists?(Path.join(dir, "ended"))
+  end
+
   test "a program that goes on after SIGTERM gets SIGKILL", %{tmp_dir: dir} do
     start(
       dir,
