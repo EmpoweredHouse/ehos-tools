@@ -1,20 +1,20 @@
 ---
 status: proposed
-date: 2026-12-31
+date: 2027-01-01
 decision-makers: []
 consulted: []
 ---
 
-# T-71 · The commands that install and upgrade EHOS on a server are under `ehosctl server`, and their old names work until `ehosctl` 1.0
+# T-71 · The commands that install and upgrade EHOS on a server are under `ehosctl server`, and the old names are refused from the same release
 
 ## In short
 
 A person can run EHOS on their own computer or on a server. On the computer, each command starts
 with `ehosctl local`. On a server, some commands start with `ehosctl server`, but the install and
-the upgrade do not. So `ehosctl upgrade` does not say which EHOS it changes, and a new person must
-learn an exception. We propose the names `ehosctl server install` and `ehosctl server upgrade`.
-Then the first word says where EHOS runs. The old names still work until version 1.0 of `ehosctl`,
-and each run shows the new name. What the commands do does not change.
+the upgrade do not. So `ehosctl upgrade` does not say which kind of EHOS it changes, and a new person
+must learn an exception. We propose the names `ehosctl server install` and `ehosctl server upgrade`.
+Then the first word says where EHOS runs. The old names stop working in the same release, with no
+transition, because the product is at an early stage. What the commands do does not change.
 
 ## Context and problem statement
 
@@ -37,91 +37,111 @@ Two things have changed since:
 
 Released software prints the old names. The console and the refusals of EHOS tell a person to run
 `ehosctl upgrade --github-app`, `ehosctl upgrade --allowed-image-prefix` and `ehosctl install`
-(10 lines in 9 files of eh-os's `lib/`). An EHOS that is already installed keeps those texts, while
-the person's `ehosctl` moves on.
+(10 lines in 9 files of eh-os's `lib/`), and the published notes of its releases name
+`ehosctl upgrade`. An EHOS that is already installed keeps those texts, while the person's `ehosctl`
+moves on.
 
 ## Decision drivers
 
-1. **The name says which EHOS changes.** An upgrade can migrate a database, so a wrong target costs
-   more than a longer name.
-2. **A command that a released EHOS prints works.** A person who follows a refusal must not meet
-   "unknown command".
-3. **One rule, with no exception to learn.** People and AI agents both guess a command from its
-   neighbours.
-4. **Now is cheaper than later.** Nobody runs EHOS in production yet (31 December 2026).
+1. **The name says which kind of place changes:** this computer, or a server. It does not say which
+   server; `--installation` and the current installation do.
+2. **One rule to learn.** People and AI agents both guess a command from its neighbours.
+3. **One name for each command.** The product is at an early stage, and nobody runs EHOS in
+   production yet (1 January 2027). Changes of this kind are normal now, and a second name is code,
+   tests and help that somebody must later remove.
 
 ## Considered options
 
-1. `install` and `upgrade` move under `ehosctl server`, and the old names work for a time
-2. The same move, with the old names refused at once
+1. `install` and `upgrade` move under `ehosctl server`, and the old names are refused at once
+2. The same move, with the old names working for a time
 3. The names stay, and the help texts say more
 4. One `ehosctl install` and one `ehosctl upgrade` for both places, chosen by `--installation`
 5. `ehosctl server up` also installs EHOS, as `ehosctl local up` does
+6. The names stay, and `ehosctl upgrade` always asks, with the installation's name and host
 
 ## Decision outcome
 
-Proposed option: **1**, because it is the only one that meets the first three drivers together.
+Proposed option: **1**, because it is the only one that meets the three drivers.
 
 - **The rule.** The first word says where EHOS runs or that it does not matter:
   - `ehosctl local …`: the EHOS on this computer;
-  - `ehosctl server …`: a server, and the EHOS on it, reached from outside EHOS;
+  - `ehosctl server …`: a server, the EHOS on it reached from outside EHOS, and what this computer
+    keeps for them, as `server export` and `server handover` read;
   - every other command: a running EHOS through its API, the same for both, or this computer and
     project alone, such as `init`, `verify` and `doctor`.
 - **The new names** are `ehosctl server install` and `ehosctl server upgrade`. They take the same
   options, give the same output and exit codes, and hold the same Lease
   ([T-58](0058-every-ehosctl-command-that-installs-ehos-s-chart-holds-one-lease-of-the-installation-renewed-while-it-runs.md)).
-- **The old names** run the same modules. They print one line on stderr with the new name, so
-  what a script reads on stdout does not change. `ehosctl --help` does not list them;
-  `ehosctl help install` still answers, and names the new command.
-- **They end with `ehosctl` 1.0**, in a release whose changelog marks it `Breaking`. An
-  EHOS from before the change of its texts still prints the old names then. So the refusal of an
-  old name goes on to name the new command.
+  Their modules are mounted under `server`, as `server backup` is.
+- **The old names are refused** as unknown commands, as `ehosctl trust` was when it became
+  `ehosctl trusts`. There is no alias, no notice and no transition. The changelog marks the change
+  `Breaking` and gives the new names.
+- **`ehosctl --help` still says how EHOS gets on a server.** The summary of `server` becomes "Make a
+  server, and install, upgrade and reach EHOS on it."
 - **What prints a command prints the new name**: `ehosctl`'s advice, `ehos_platform`'s messages,
   the documentation, and then EHOS itself.
-- **Not decided here:** `ehosctl resources add-database`, `remove-database` and `mark-gone`, which
-  also act on the server from outside EHOS and break the rule above. They stay, because their
-  neighbours under `resources` are about the same thing. A test lists them as the exceptions.
+- **Not decided here:**
+  - `ehosctl resources add-database`, `remove-database` and `mark-gone`, which also act on the
+    server from outside EHOS and break the rule above. They stay, because their neighbours under
+    `resources` are about the same thing. A test lists them as the exceptions.
+  - Whether `server upgrade` always asks before it starts (option 6). It can be added to this one.
 
 ### Consequences
 
 - Good, because `local` and `server` read as a pair: `up`, `invite` and `upgrade` are in both.
-- Good, because `ehosctl --help` loses two lines, and the commands of a server are in one help.
+- Good, because the commands of a server are in one help, and each has one name.
+- Bad, because an EHOS released before its texts change tells a person to run a command that a newer
+  `ehosctl` refuses as unknown, and the notes of published releases do the same. We accept this: the
+  installations of today are few and not in production. EHOS's texts change in the first release of
+  EHOS after the `ehosctl` with the new names, so that the gap is short.
+- Bad, because an EHOS that prints a new name can meet an `ehosctl` that is too old for it. So EHOS
+  changes its texts only after that release of `ehosctl`, and each new text names the first `ehosctl`
+  that has the command. The texts that ask for "ehosctl 0.37 or later" now must name that version too.
+- Bad, because scripts that call the old names fail until somebody changes them. eh-os's server check
+  is one: it installs and upgrades a real server with them.
+- Bad, because the new name prevents no upgrade of the wrong server. `upgrade` asks nothing when no
+  release on the way changes the database, and it takes the current installation when none is named.
+- Bad, because `server upgrade` can be read as an upgrade of the machine. Its help says in the first
+  sentence that it upgrades EHOS, and that `server up` changes the machine.
 - Bad, because the pair is not complete: `local up` installs EHOS, and `server up` does not.
-  `server up` must therefore say that EHOS is not installed yet, and name `server install`.
-- Bad, because two names for one command live side by side until 1.0. A test holds them to one
-  module, so that they cannot drift.
-- Bad, because an EHOS that prints a new name can meet an `ehosctl` that is too old for it. So
-  EHOS changes its texts only after the release of `ehosctl` with the new names, and an old
-  `ehosctl` answers "unknown command" until the person updates it.
-- Bad, because the texts are many: about 100 lines in `packages/ehosctl` (code and pages), 17 in
-  `ehos_platform`'s code, 53 in eh-os's documentation and 10 in its code, besides tests.
-- Neutral: this differs from earlier renames, such as `ehosctl trust` to `ehosctl trusts`, which
-  refused the old name at once. Those names were not in the texts of a released EHOS that tells a
-  person what to run.
+  `server up` therefore ends with: if EHOS is not installed on this server yet, run
+  `ehosctl server install`. It does not look whether EHOS is there.
+- Bad, because the texts are many. With the full names only, they are about 100 lines in
+  `packages/ehosctl` (code and pages), 17 in `ehos_platform`'s code, 51 in eh-os's current
+  documentation and 10 in its `lib/`, besides tests, the chart's comments and eh-os's developer
+  tools. The pages also use the short forms `install` and `upgrade`, which are not counted.
 
 ### Confirmation
 
 To write with the change:
 
-- `Ehosctl.CommandTest` lists `server install` and `server upgrade` on the platform plane, and its
-  list of commands has no top-level `install` or `upgrade` except as old names.
-- A test runs each old name and its new name with the same arguments, and compares stdout and the
-  exit code; stderr of the old one has the new name.
-- A test finds no `ehosctl install` or `ehosctl upgrade` in the texts of `packages/ehosctl` and
-  `packages/ehos_platform`, outside the changelogs and the old names' own module.
-- The platform part of the `e2e-local` job does not change: it runs `ehosctl local`.
+- `Ehosctl.CommandTest` lists `server install` and `server upgrade` on the platform plane, and has no
+  top-level `install` or `upgrade`. It holds `resources add-database`, `remove-database` and
+  `mark-gone` as the only platform commands under `resources`.
+- A test runs `ehosctl install` and `ehosctl upgrade`, and expects the refusal of an unknown command.
+- A test holds that the line of `server` in `ehosctl --help` names install and upgrade.
+- A test holds that `server up` ends with the line that names `ehosctl server install`.
+- A test finds no `ehosctl install` or `ehosctl upgrade` in the texts of `packages/ehosctl`,
+  `packages/ehos_platform` and `docs/golden-path.md`, outside the changelogs. It joins strings and
+  lines that are split before it searches: one message of `ehos_platform` splits the name today. It
+  cannot judge a short form, so the review of the change reads those.
+- After the release of `ehosctl`, one run of eh-os's server check installs and upgrades EHOS on a real
+  server with the new names. The `e2e-local` job proves nothing here: it runs `ehosctl local`.
 
 ## Pros and cons of the options
 
-### 1. Under `ehosctl server`, old names for a time
+### 1. Under `ehosctl server`, old names refused at once
 
-- Good, because the target is in the name and a released EHOS's advice still works.
-- Bad, because of the double names until 1.0.
+- Good, because there is one name from the first day, as in earlier renames, and nothing to remove
+  later.
+- Bad, because an EHOS that is already installed prints a command that `ehosctl` then refuses.
 
-### 2. The same, old names refused at once
+### 2. The same, old names for a time
 
-- Good, because there is one name from the first day, as in earlier renames.
-- Bad, because an installed EHOS tells a person to run a command that `ehosctl` then refuses.
+- Good, because the advice of a released EHOS still works.
+- Bad, because it needs a mechanism that `ehosctl` does not have, a command that runs and is not in
+  the help, for installations that are few and not in production.
+- Bad, because the end only delays the refusal: a released EHOS prints the old names forever.
 
 ### 3. The names stay
 
@@ -145,16 +165,29 @@ To write with the change:
 - Bad, because `server up` rents a machine that costs money, and a failure of one part would leave
   a person unsure which part to repeat. It can be added later, on top of option 1.
 
+### 6. The names stay, and `upgrade` always asks
+
+- Good, because it is the only option that gives a person the chance to stop an upgrade of the wrong
+  server, and it changes no text.
+- Bad, because the exception in the names stays, and a question is no help to a person who looks for
+  the command.
+- Bad, because each script must add `--yes`. It changes what the command does, so it is a decision of
+  its own, and it fits with option 1.
+
 ## More information
 
 - **Decided under:** no issue yet. If the record is accepted, the work gets one.
-- **eh-os:** D-92 names the two commands, so an accepted T-71 needs one line under D-92's title
-  that points here, in a pull request to eh-os. The same pull request, or one after it, changes the
-  texts of EHOS, `docs/INSTALLING.md` and the start guide.
+- **eh-os:** D-92 names the two commands, and
+  [D-87](https://github.com/EmpoweredHouse/eh-os/blob/main/docs/adr/0087-ehosctl-is-one-tool-for-the-developer-and-the-operator-with-a-governed-plane-through-the-api-and-a-platform-plane-outside-it.md)
+  lists `install` in the platform plane. An accepted T-71 needs one line under the title of each that
+  points here. After the release of `ehosctl`, a pull request to eh-os changes the texts of EHOS,
+  `docs/INSTALLING.md`, the other current pages, the chart's comments and the server check
+  (`tools/ehos_dev`).
 - **Here:** the "Confirmation" of
   [T-13](0013-ehosctl-runs-the-platform-plane-s-tools-pinned-through-mise-and-keeps-an-installation-s-server-under-the-name-its-governed-commands-use.md)
   lists `install` and `upgrade` as commands of their own; it gets an "Amended by" line.
 - **Order of work:** after the open work on `install.ex`, `server.ex` and the stop of children
   (#1821, #2005, #2006), which changes the same files.
-- **Revisit:** when `ehosctl` 1.0 is planned, or when a third place for EHOS appears, such as a
-  cluster that the company already has.
+- **Red team:** run on this record before its acceptance, one round, nine findings. Each one changed
+  the text above. The user then chose option 1 over the transition that the first draft proposed.
+- **Revisit:** when a third place for EHOS appears, such as a cluster that the company already has.
