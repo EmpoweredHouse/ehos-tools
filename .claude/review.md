@@ -467,6 +467,11 @@ Paths: `plugins/`, `.claude-plugin/` and `.claude/`.
   `--config-env` and `ls-remote`; `Bash(cat *)` allows `cat f > file`. A run that reads what it
   must not obey gets no Bash: give it what it needs in files. A plugin's hooks and MCP servers,
   and a skill's front matter `hooks`, run outside the permissions (#1560).
+- A process id read again later may be another process's. Code that signals what a command
+  started reads where each signal goes once, while the program runs, and asks whether it still
+  runs through its port as well as its id. It never looks up an ended program's child again. An
+  answer that suspends processes lists them again until no new one appears, since a task started
+  meanwhile escapes the first list (#1821).
 
 [T-11]: ../docs/adr/0011-a-generated-project-pins-eh-os-contract-s-release-by-the-commit-its-tag-names.md
 [T-20]: ../docs/adr/0020-code-in-ehos-tools-and-the-applications-it-generates-is-behaviour-driven-with-hammox-mocks.md
