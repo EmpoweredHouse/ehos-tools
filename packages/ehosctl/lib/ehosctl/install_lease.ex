@@ -55,13 +55,13 @@ defmodule Ehosctl.InstallLease do
   defp working({:ok, version, holder}, platform, {name, every, at}, work) do
     lease = started(platform, holder, version, {every, at})
     # A stop of ehosctl frees it too, once the programs the command started have ended (T-72).
-    held = Ehosctl.Stopping.holding(lease.renewer, fn -> freed(lease, name) end)
+    held = Ehosctl.Stopping.current().holding(lease.renewer, fn -> freed(lease, name) end)
 
     try do
       work.(lease)
     after
       freed(lease, name)
-      Ehosctl.Stopping.released(held)
+      Ehosctl.Stopping.current().released(held)
     end
   end
 

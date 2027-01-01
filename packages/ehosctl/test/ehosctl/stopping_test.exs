@@ -19,7 +19,7 @@ defmodule Ehosctl.StoppingTest do
   held = fn dir ->
     {:ok, keeper} = Task.start(fn -> receive do {:free, from} -> send(from, :freed) end end)
 
-    Ehosctl.Stopping.holding(keeper, fn ->
+    Ehosctl.StoppingImpl.holding(keeper, fn ->
       child = dir |> Path.join("child") |> File.read!() |> String.trim()
       {_out, status} = System.cmd("/bin/kill", ["-0", child], stderr_to_stdout: true)
       send(keeper, {:free, self()})

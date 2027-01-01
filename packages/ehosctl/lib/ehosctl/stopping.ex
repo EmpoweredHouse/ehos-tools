@@ -28,26 +28,12 @@ defmodule Ehosctl.Stopping do
   @doc """
   Tells the answer to a stop that the command holds something that `free` frees, such as the
   installation's Lease, and that `keeper`, the process that keeps it, must run on until then.
-  Returns the reference that `released/1` takes. Where nothing answers a stop, as under
-  `mix test`, it tells nothing.
+  Returns the reference that `c:released/1` takes. Where nothing answers a stop, it tells nothing.
   """
-  @spec holding(pid(), (-> term())) :: reference()
-  def holding(keeper, free) do
-    ref = make_ref()
-    tell({:hold, ref, keeper, free})
-    ref
-  end
+  @callback holding(keeper :: pid(), free :: (-> term())) :: reference()
 
-  @doc "Tells the answer to a stop that the command freed what `holding/2` named."
-  @spec released(reference()) :: :ok
-  def released(ref), do: tell({:release, ref})
-
-  defp tell(message) do
-    case Process.whereis(Ehosctl.StoppingImpl) do
-      nil -> :ok
-      answerer -> send(answerer, message) && :ok
-    end
-  end
+  @doc "Tells the answer to a stop that the command freed what `c:holding/2` named."
+  @callback released(reference()) :: :ok
 
   @doc "The implementation the configuration chose."
   @spec current() :: module()
@@ -57,7 +43,7 @@ end
 defmodule Ehosctl.StoppingImpl do
   @moduledoc """
   The `Ehosctl.Stopping` of this machine: a process of its own, registered under this module's
-  name, which `Ehosctl.Stopping.holding/2` tells what the command holds.
+  name, which `holding/2` tells what the command holds.
   """
 
   @behaviour Ehosctl.Stopping
@@ -65,6 +51,24 @@ defmodule Ehosctl.StoppingImpl do
   @others 10_000
   @tofu 30 * 60_000
   @every 100
+  @tofu_every 1_000
+
+  @impl true
+  def holding(keeper, free) do
+    ref = make_ref()
+    tell({:hold, ref, keeper, free})
+    ref
+  end
+
+  @impl true
+  def released(ref), do: tell({:release, ref})
+
+  defp tell(message) do
+    case Process.whereis(__MODULE__) do
+      nil -> :ok
+      answerer -> send(answerer, message) && :ok
+    end
+  end
 
   @impl true
   def start(command, opts) do
@@ -118,23 +122,24 @@ defmodule Ehosctl.StoppingImpl do
 
   defp ending(state) do
     IO.puts(:stderr, "ehosctl was stopped. It ends the programs that it started, then exits.")
-    suspended = suspended(state.command, keepers(state))
+    suspended = suspended(state.command, keepers(state), [])
     # What the command said it holds before it was suspended, which the answer had not read yet:
     # the process that keeps it runs on.
     state = read(state)
     suspended = resumed(suspended, keepers(state))
-    {tofu, others} = suspended |> children() |> Enum.split_with(&tofu?/1)
+    {tofu, others} = suspended |> children() |> Enum.split_with(& &1.tofu?)
 
-    Enum.each(others, &signal("-TERM", group(&1)))
-    Enum.each(tofu, &signal("-TERM", own(&1)))
+    Enum.each(others, &signal("-TERM", &1.target))
+    Enum.each(tofu, &signal("-TERM", &1.own))
     if tofu != [], do: IO.puts(:stderr, waiting_for_tofu(state.tofu))
 
-    others |> ended(state.others) |> Enum.each(&signal("-KILL", group(&1)))
+    others |> ended(deadline(state.others), @every) |> Enum.each(&signal("-KILL", &1.target))
     # The groups whose first program ended, for what it started in its group and left. Only a
     # program that makes a group of its own could take a group's id, and none does within these
-    # few seconds.
-    Enum.each(others, &signal("-KILL", group(&1)))
-    freed(ended(tofu, state.tofu), state.held)
+    # few seconds. A `script`'s program is left out: once `script` has ended, the program found
+    # for it may be another process's.
+    others |> Enum.reject(& &1.script?) |> Enum.each(&signal("-KILL", &1.target))
+    freed(ended(tofu, deadline(state.tofu), @tofu_every), state.held)
   end
 
   defp waiting_for_tofu(limit),
@@ -160,17 +165,23 @@ defmodule Ehosctl.StoppingImpl do
   end
 
   # The command and the tasks it started, which name it among their callers, but not a process
-  # that keeps what the command holds: the Lease's renewer renews it until it is freed.
-  defp suspended(command, keepers) do
-    processes =
+  # that keeps what the command holds: the Lease's renewer renews it until it is freed. Asked
+  # again until a pass finds no other, since a task started while the command was read has not
+  # been suspended yet.
+  defp suspended(command, keepers, done) do
+    found =
       for pid <- [command | Process.list()],
           pid != self(),
           pid not in keepers,
+          pid not in done,
           pid == command or command in callers(pid),
           uniq: true,
           do: pid
 
-    Enum.filter(processes, &suspend/1)
+    case Enum.filter(found, &suspend/1) do
+      [] -> done
+      more -> suspended(command, keepers, done ++ more)
+    end
   end
 
   defp callers(pid) do
@@ -187,15 +198,24 @@ defmodule Ehosctl.StoppingImpl do
     ArgumentError -> false
   end
 
-  # The programs the suspended processes started: each one's process id, the port's name, and
-  # whether it is the `script` of `Ehosctl.RunnerImpl.foreground/3`.
+  # The programs the suspended processes started: each one's port, whose end says that the
+  # program ended, its process id, and where its signal goes, read once, while the program runs.
   defp children(suspended) do
     for port <- Port.list(),
         {:connected, owner} <- [Port.info(port, :connected)],
         owner in suspended,
-        {:os_pid, pid} <- [Port.info(port, :os_pid)],
-        {:name, name} <- [Port.info(port, :name)],
-        do: {pid, List.to_string(name), script?(owner, port)}
+        {:os_pid, pid} when is_integer(pid) <- [Port.info(port, :os_pid)],
+        {:name, name} <- [Port.info(port, :name)] do
+      script? = script?(owner, port)
+
+      %{
+        port: port,
+        own: Integer.to_string(pid),
+        tofu?: Path.basename(List.to_string(name)) == "tofu",
+        script?: script?,
+        target: target(port, pid, script?)
+      }
+    end
   end
 
   defp script?(owner, port) do
@@ -205,43 +225,56 @@ defmodule Ehosctl.StoppingImpl do
     end
   end
 
-  defp tofu?({_pid, name, _script?}), do: Path.basename(name) == "tofu"
-
   # `Ehosctl.Runner.foreground/3` runs its program under `script`, which gives the person's
   # terminal back when its program ends, and leaves it raw when `script` itself gets a signal: so
-  # the signal goes to the group of the program that `script` started, once it has started one.
-  defp group({pid, _name, true}) do
-    case Enum.find(Ehosctl.RunnerImpl.processes(), &(elem(&1, 1) == pid)) do
-      {program, _script} -> "-#{program}"
-      nil -> "-#{pid}"
+  # the signal goes to the group of the program that `script` started, waited for up to 2 seconds,
+  # as `Ehosctl.RunnerImpl` waits for it. A `script` that ended meanwhile gets none.
+  @script_start 2_000
+
+  defp target(_port, pid, false), do: "-#{pid}"
+  defp target(port, pid, true), do: program_of(port, pid, deadline(@script_start))
+
+  defp program_of(port, script, deadline) do
+    program = Enum.find(Ehosctl.RunnerImpl.processes(), &(elem(&1, 1) == script))
+
+    cond do
+      Port.info(port) == nil -> nil
+      program != nil -> "-#{elem(program, 0)}"
+      now() >= deadline -> "-#{script}"
+      true -> again(port, script, deadline)
     end
   end
 
-  defp group({pid, _name, false}), do: "-#{pid}"
+  defp again(port, script, deadline) do
+    Process.sleep(50)
+    program_of(port, script, deadline)
+  end
 
-  defp own({pid, _name, _script?}), do: "#{pid}"
+  defp deadline(milliseconds), do: now() + milliseconds
+  defp now, do: System.monotonic_time(:millisecond)
 
-  # The programs of `children` that still run after `limit` milliseconds.
-  defp ended([], _limit), do: []
-
-  defp ended(children, limit) do
+  # The programs of `children` that still run at `deadline`, asked every `every` milliseconds.
+  defp ended(children, deadline, every) do
     running = Enum.filter(children, &running?/1)
 
-    if running == [] or limit <= 0 do
+    if running == [] or now() >= deadline do
       running
     else
-      Process.sleep(@every)
-      ended(running, limit - @every)
+      Process.sleep(every)
+      ended(running, deadline, every)
     end
   end
 
-  # Its parent, `erl_child_setup`, reaps a program as it ends, so an ended one is no process.
-  defp running?(child), do: match?({_output, 0}, signal("-0", own(child)))
+  # A program's port closes once the program has ended, whatever its process id has become since;
+  # it stays open while a program that it started holds its output, as a shell's `&` does, though
+  # it ended: its parent, `erl_child_setup`, reaps it as it ends, so it is then no process.
+  defp running?(child),
+    do: Port.info(child.port) != nil and match?({_output, 0}, signal("-0", child.own))
 
   defp freed([], held), do: Enum.each(held, fn {_ref, _keeper, free} -> free_one(free) end)
 
   defp freed(tofu, _held) do
-    pids = Enum.map_join(tofu, ", ", &own/1)
+    pids = Enum.map_join(tofu, ", ", & &1.own)
 
     IO.puts(
       :stderr,
@@ -265,6 +298,11 @@ defmodule Ehosctl.StoppingImpl do
 
   # A signal to a process that has already ended, or to a group that has none left, fails with
   # nothing to do.
-  defp signal(signal, target),
-    do: System.cmd("/bin/kill", [signal, "--", target], stderr_to_stdout: true)
+  # `kill` gets none of the secrets that no program ehosctl starts gets.
+  defp signal(_signal, nil), do: :ok
+
+  defp signal(signal, target) do
+    env = Enum.map(EhosPlatform.CommandRunnerImpl.withheld(), &{&1, nil})
+    System.cmd("/bin/kill", [signal, "--", target], stderr_to_stdout: true, env: env)
+  end
 end

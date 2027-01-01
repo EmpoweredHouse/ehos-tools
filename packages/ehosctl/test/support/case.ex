@@ -64,6 +64,8 @@ defmodule Ehosctl.Case do
     Hammox.stub(Ehosctl.StatePassphraseMock, :where, fn -> nil end)
     Hammox.stub(Ehosctl.HereMock, :here, &Ehosctl.Here.nowhere/0)
     Hammox.stub(Ehosctl.StopMock, :arm, fn -> :ok end)
+    Hammox.stub(Ehosctl.StoppingMock, :holding, fn _keeper, _free -> make_ref() end)
+    Hammox.stub(Ehosctl.StoppingMock, :released, fn _ref -> :ok end)
     Hammox.stub(Ehosctl.StatePassphraseMock, :commands, fn _name -> nil end)
     stub_env(%{})
   end
