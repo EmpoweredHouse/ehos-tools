@@ -138,12 +138,13 @@ defmodule Ehosctl.Local.Start do
           | :not_confirmed
           | {:error, Output.kind(), Ehosctl.Failure.message()}
   def finished(what, started, parsed, opts) do
-    with {:ok, stopped} <- stopped(what.last, opts),
+    with {:ok, stopped} <- stopped(what, opts),
          do: ended(stopped, what, started, parsed, opts)
   end
 
   @doc """
   `finished/4` once `stopped/2` read `stopped`, for a caller that says something of it first.
+  The install reads no history of Helm again before it holds the Lease: it takes `what`'s.
   """
   @spec ended(
           EhosPlatform.Install.stopped() | nil,
@@ -155,8 +156,10 @@ defmodule Ehosctl.Local.Start do
           {:ok, Output.text()}
           | :not_confirmed
           | {:error, Output.kind(), Ehosctl.Failure.message()}
-  def ended(stopped, what, started, parsed, opts),
-    do: finished_with(stopped, ending(stopped, what), what.running, started, {parsed, opts})
+  def ended(stopped, what, started, parsed, opts) do
+    opts = Keyword.put(opts, :history, what.history)
+    finished_with(stopped, ending(stopped, what), what.running, started, {parsed, opts})
+  end
 
   @doc """
   The release that `ended/5` installs for `stopped`, as `stopped/2` reads it, beside `what`: the
@@ -197,19 +200,21 @@ defmodule Ehosctl.Local.Start do
   end
 
   @doc """
-  The release of `last`, Helm's last revision as `what_runs/1` reads it, where that revision is
-  pending or failed, as `EhosPlatform.Install.stopped_release/1` reads it; else `nil`, with no
-  read. `opts` as `call/3`'s.
+  The release of `what`'s `:last`, Helm's last revision as `what_runs/1` reads it, where that
+  revision is pending or failed, as `EhosPlatform.Install.stopped_release/1` reads it from
+  `what`'s history, with no read of it again; else `nil`, with no read. `opts` as `call/3`'s.
   """
-  @spec stopped(map() | nil, keyword()) ::
+  @spec stopped(EhosPlatform.Install.what_runs(), keyword()) ::
           {:ok, EhosPlatform.Install.stopped() | nil}
           | {:error, :failed, Ehosctl.Failure.message()}
-  def stopped(last, opts) do
-    if EhosPlatform.Install.stopped?(last), do: stopped_release(opts), else: {:ok, nil}
+  def stopped(what, opts) do
+    if EhosPlatform.Install.stopped?(what.last),
+      do: stopped_release(what.history, opts),
+      else: {:ok, nil}
   end
 
-  defp stopped_release(opts) do
-    case Local.install(opts).stopped_release(Local.platform_options(opts)) do
+  defp stopped_release(history, opts) do
+    case Local.install(opts).stopped_release(Local.platform_options(opts) ++ [history: history]) do
       {:ok, stopped} -> {:ok, stopped}
       {:error, message} -> {:error, :failed, PlatformReport.failure(message)}
     end
@@ -239,9 +244,11 @@ defmodule Ehosctl.Local.Start do
     do: {:error, :failed, no_release(last)}
 
   # Read again once the Lease is held: another command may have moved EHOS to a later release
-  # since this one read it.
+  # since this one read it. The history read here is the install's (`Installing.install/3`).
   defp still_not_behind(wanted, opts) do
-    with {:ok, what} <- what_runs(opts), do: not_behind(wanted, what.running)
+    with {:ok, what} <- what_runs(opts),
+         :ok <- not_behind(wanted, what.running),
+         do: {:ok, what.history}
   end
 
   @doc """

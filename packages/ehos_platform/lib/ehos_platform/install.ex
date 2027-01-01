@@ -66,7 +66,7 @@ defmodule EhosPlatform.Install do
   @local "local"
   @local_options [:localhost, :local_registry, :license_server_url]
   # What only `local` may also be given, when its caller asked the person.
-  @local_choices [:unchecked]
+  @local_choices [:unchecked, :history]
   # A server's options that `local` takes no value of, since one of its own takes their place, or
   # since its Lease, held throughout, keeps other commands out.
   @server_options [
@@ -422,7 +422,10 @@ defmodule EhosPlatform.Install do
     * `:license_server_url` — `""`, the empty address of the license server, written into the
       chart's `governance.license.serverUrl`, so EHOS makes no call to one (eh-os D-212).
 
-  It may also take `:unchecked`, refused for every other name, as a failed revision below says.
+  It may also take `:unchecked`, refused for every other name, as a failed revision below says,
+  and `:history`, refused for every other name too: the release's history as `what_runs/1` gave
+  it under the Lease the caller holds for this run, which is then not read again. The caller
+  gives none read before it held the Lease: `server/1` cannot tell one from the other.
 
   It also needs `:held`, since it ends a change that stopped, and `:installed`, with the version
   of the release. It takes none of `:host`, `:token`, `:username`, `:allowed_image_prefixes`,
@@ -1935,12 +1938,31 @@ defmodule EhosPlatform.Install do
   @type pending_seal ::
           %{revisions: [pos_integer(), ...], all_read?: boolean()} | :unread | nil
 
-  @typedoc "What `what_runs/1` reads: three fields of `t:installed/0`."
+  @typedoc """
+  What `what_runs/1` reads: three fields of `t:installed/0`, and `:history`, the release's
+  revisions as Helm listed them, for the option `:history` of a later call in the same run.
+  """
   @type what_runs :: %{
           running: :none | :unknown | %{String.t() => String.t()},
           digest: String.t() | nil,
-          last: %{revision: pos_integer(), status: String.t(), description: String.t()} | nil
+          last: %{revision: pos_integer(), status: String.t(), description: String.t()} | nil,
+          history: history()
         }
+
+  @typedoc """
+  The release's revisions, oldest first, as `what_runs/1` read them. A caller does not read them:
+  it gives them back as the option `:history` of `installed/1`, `stopped_release/1` or
+  `what_runs/1` in the same run, which then do not run `helm history` again. Not across a
+  Lease: what was read before the caller held it is read again after.
+  """
+  @type history :: [
+          %{
+            revision: pos_integer(),
+            status: String.t(),
+            description: String.t(),
+            updated: String.t() | nil
+          }
+        ]
 
   @typedoc """
   The release's last revision, whatever its status: its `:revision`, `:status` and Helm's
@@ -2002,7 +2024,8 @@ defmodule EhosPlatform.Install do
   are between.
 
   Options as `server/1`'s: `:name`, `:home`, `:runner`, `:server_command`, `:name_option`,
-  `:name_in_commands`.
+  `:name_in_commands`, and `:history`, the release's history as `what_runs/1` gave it in this
+  run (`t:history/0`), which is then not read again.
   """
   @spec installed(keyword()) :: {:ok, installed()} | {:error, Failure.message()}
   def installed(opts) do
@@ -2034,12 +2057,14 @@ defmodule EhosPlatform.Install do
   What runs, and nothing of its settings: `installed/1`'s `:running` and `:digest`, and in `:last`
   the last revision when it is not the one that runs, without `:applied`. For a caller that
   installs nothing, such as a backup: it reads no revision after the deployed one, so it answers
-  also when `installed/1` cannot read one that failed. Options as `installed/1`'s.
+  also when `installed/1` cannot read one that failed. In `:history`, the release's history
+  (`t:history/0`), which a later call in the same run takes back as the option `:history`, and
+  then does not read again. Options as `installed/1`'s.
   """
   @spec what_runs(keyword()) :: {:ok, what_runs()} | {:error, Failure.message()}
   def what_runs(opts) do
-    with {:ok, %{values: values, last: last}} <- deployed(opts),
-         do: {:ok, values |> what_ran() |> Map.put(:last, last)}
+    with {:ok, %{values: values, last: last, revisions: revisions}} <- deployed(opts),
+         do: {:ok, values |> what_ran() |> Map.merge(%{last: last, history: revisions})}
   end
 
   # The statuses of a revision that Helm is still on, or that stopped before Helm recorded its end.
@@ -2349,7 +2374,7 @@ defmodule EhosPlatform.Install do
          ],
          # `helm get manifest` has no `--output`: it is given only to the calls that take it.
          on_release = release ++ ["--output", "json"],
-         {:ok, revisions} <- history(runner, on_release, opts),
+         {:ok, revisions} <- given_history(runner, on_release, opts),
          deployed = deployed_of(revisions),
          {:ok, values} <- deployed_values(deployed, runner, on_release, opts) do
       {:ok,
@@ -2896,6 +2921,14 @@ defmodule EhosPlatform.Install do
       revision: nil,
       last: last
     }
+  end
+
+  # ehos-tools#2005: a history an earlier call of this run read, given back as `:history`.
+  defp given_history(runner, on_release, opts) do
+    case Keyword.get(opts, :history) do
+      revisions when is_list(revisions) -> {:ok, revisions}
+      nil -> history(runner, on_release, opts)
+    end
   end
 
   # The release's revisions, oldest first; none when there is no release.

@@ -1,0 +1,8 @@
+project: ehos_platform
+kind: Added
+body: |-
+    `EhosPlatform.Install.what_runs/1` gives the release's history of Helm in `:history`. `installed/1`, `stopped_release/1`, `what_runs/1` and, for the installation `local`, `server/1` take it back as the option `:history`, and do not read the history again. `server/1` refuses `:history` for an installation other than `local`.
+time: 2026-12-31T18:00:00.000000+01:00
+custom:
+    Breaking: "No"
+    Issue: EmpoweredHouse/ehos-tools#2005

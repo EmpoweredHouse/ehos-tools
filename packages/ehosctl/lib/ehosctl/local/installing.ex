@@ -9,7 +9,8 @@ defmodule Ehosctl.Local.Installing do
   server. It gives no pull credential: the images of EHOS are public, and `GHCR_TOKEN` is never
   read. The chart's other defaults stay: its sizes, no second person for a promotion, and no mail.
   The revisions of Helm that `EhosPlatform.Install.installed/1` could not read are asked about
-  first, and passed on as they were read.
+  first, and passed on as they were read. Helm's history is read once before the Lease is held
+  and once after it, so that a change another command made in between is seen.
   """
 
   alias Ehosctl.InstallLease
@@ -26,8 +27,12 @@ defmodule Ehosctl.Local.Installing do
   @doc """
   Installs `wanted`, a release as `Ehosctl.EhosRelease.installable/2` gives it, on `local`, and
   keeps `local` in `config.json` for `login` (`Ehosctl.Local.keep/1`). `parsed`'s `--yes` answers
-  the question about revisions that could not be read. `opts`' `:before_install`, where given,
-  runs once the Lease is held and before anything changes, and its refusal stops the install.
+  the question about revisions that could not be read. `opts`' `:history`, where given, is the
+  history of Helm the caller read in this run before the Lease (`t:EhosPlatform.Install.history/0`),
+  and `EhosPlatform.Install.installed/1` then reads none of its own before the Lease. It never
+  goes to `EhosPlatform.Install.server/1`. `opts`' `:before_install`, where given, runs once the
+  Lease is held and before anything changes, and its refusal stops the install; where it gives
+  `{:ok, history}`, the history it read under the Lease, the install reads none again.
   Then it says what to do after Ctrl-C, which stops the command with no word after it. Returns
   the report's text, as a result with no JSON, or why it stopped.
   """
@@ -36,7 +41,9 @@ defmodule Ehosctl.Local.Installing do
   def install(wanted, parsed, opts) do
     opts = Local.local_opts(opts)
 
-    with {:ok, installed} <- platform(Local.install(opts).installed(Local.platform_options(opts))),
+    read = Local.platform_options(opts) ++ Keyword.take(opts, [:history])
+
+    with {:ok, installed} <- platform(Local.install(opts).installed(read)),
          :ok <- Ehosctl.Install.warn_left_out(installed),
          :ok <- Ehosctl.Install.confirmed(Ehosctl.Install.unchecked_question(installed), parsed) do
       InstallLease.held(Local.installation(), opts, &held(wanted, installed.unchecked, &1, opts))
@@ -69,20 +76,34 @@ defmodule Ehosctl.Local.Installing do
   end
 
   defp held(wanted, unchecked, lease, opts) do
-    with :ok <- Keyword.get(opts, :before_install, fn -> :ok end).() do
+    with {:ok, history} <- before_install(opts) do
       Ehosctl.Output.progress(@again)
-      server(wanted, unchecked, lease, opts)
+      server(wanted, unchecked, {lease, history}, opts)
     end
   end
 
-  defp server(wanted, unchecked, lease, opts) do
-    held = fn -> InstallLease.check(lease) end
+  # The history of Helm read before the Lease was held is never given to the install, which reads
+  # its own under the Lease unless `:before_install` gives the one it read there.
+  defp before_install(opts) do
+    case Keyword.get(opts, :before_install, fn -> :ok end).() do
+      :ok -> {:ok, nil}
+      {:ok, history} -> {:ok, history}
+      refused -> refused
+    end
+  end
 
-    case Local.install(opts).server(server_options(wanted, unchecked, held, opts)) do
+  defp server(wanted, unchecked, {lease, history}, opts) do
+    held = fn -> InstallLease.check(lease) end
+    options = wanted |> server_options(unchecked, held, opts) |> maybe_put(:history, history)
+
+    case Local.install(opts).server(options) do
       {:ok, report} -> kept(report, opts)
       {:error, message} -> {:error, :failed, PlatformReport.failure(message)}
     end
   end
+
+  defp maybe_put(options, _key, nil), do: options
+  defp maybe_put(options, key, value), do: Keyword.put(options, key, value)
 
   @doc """
   Keeps the installation `local`, its address and the CA in `~/.ehos/local`, in the configuration

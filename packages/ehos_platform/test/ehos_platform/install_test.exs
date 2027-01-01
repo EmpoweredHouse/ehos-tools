@@ -3450,7 +3450,8 @@ defmodule EhosPlatform.InstallTest do
             localhost: true,
             local_registry: @local_registry,
             license_server_url: "",
-            unchecked: [3]
+            unchecked: [3],
+            history: []
           ] do
         assert Install.server([{option, value} | trial]) ==
                  {:error,
@@ -3686,6 +3687,32 @@ defmodule EhosPlatform.InstallTest do
       calls = calls.()
       assert index(calls, &(&1 == restart_call(dir))) < index(calls, &upgrade?/1)
       refute Enum.any?(calls, &match?({"helm", ["rollback" | _]}, &1))
+    end
+
+    # ehos-tools#2005: the history the caller read under the Lease it holds for this run.
+    test "reads no history again where the caller gives the one it read under the Lease", %{
+      opts: opts,
+      dir: dir
+    } do
+      revisions = [{4, "deployed"}, {5, "pending-upgrade"}]
+
+      calls =
+        stopped_calls(
+          revisions,
+          %{4 => local_values("0.50.0", @digest), 5 => local_values("0.50.0", @pending_digest)},
+          [deployment([@pending_digest])]
+        )
+
+      assert {:ok, _report} =
+               Install.server(Keyword.put(opts, :history, read_history(revisions)))
+
+      calls = calls.()
+      refute Enum.any?(calls, &match?({"helm", ["history" | _]}, &1))
+
+      rollback =
+        {"helm", ["rollback", "ehos", "5", "--namespace", "ehos-system"] ++ local_cluster(dir)}
+
+      assert index(calls, &(&1 == rollback)) < index(calls, &upgrade?/1)
     end
 
     test "rolls back a stopped first install where a Deployment runs another image, and where a revision ran before",
@@ -7569,7 +7596,8 @@ defmodule EhosPlatform.InstallTest do
                 %{
                   running: @installed,
                   digest: @digest,
-                  last: %{revision: 5, status: "failed", description: "failed at 5"}
+                  last: %{revision: 5, status: "failed", description: "failed at 5"},
+                  history: read_history([{3, "superseded"}, {4, "deployed"}, {5, "failed"}])
                 }}
 
       assert for({:helm, args} <- drain(), do: args) == Enum.take(helm_reads(home, 4), 2)
@@ -7583,7 +7611,8 @@ defmodule EhosPlatform.InstallTest do
                 %{
                   running: :none,
                   digest: nil,
-                  last: %{revision: 1, status: "failed", description: "failed at 1"}
+                  last: %{revision: 1, status: "failed", description: "failed at 1"},
+                  history: read_history([{1, "failed"}])
                 }}
     end
 
@@ -7619,6 +7648,42 @@ defmodule EhosPlatform.InstallTest do
 
       assert Install.stopped_release(opts) ==
                {:ok, %{revision: 1, status: "pending-install", running: :unknown, digest: nil}}
+    end
+
+    # ehos-tools#2005: `ehosctl local start` and `up` read what runs, the stopped release and what
+    # is installed, one after the other, before they hold the Lease.
+    test "reads Helm's history once where the history what_runs/1 read is given back", %{
+      opts: opts,
+      home: home
+    } do
+      newer = %{@installed | "version" => "0.6.0"}
+
+      pending =
+        {Jason.encode!(%{"installed" => newer, "image" => %{"digest" => @pending_digest}}), 0}
+
+      mock_runs([
+        {"helm", history([{4, "deployed"}, {5, "pending-upgrade"}])},
+        {"helm", values(@digest)},
+        {"helm", values(@digest)},
+        {"helm", pending},
+        {"helm", values(@digest)},
+        {"helm", manifest(nil)},
+        {"helm", values(@pending_digest)},
+        {"kubectl", {Jason.encode!(%{"items" => [deployment([@pending_digest])]}), 0}}
+      ])
+
+      assert {:ok, %{history: history}} = Install.what_runs(opts)
+      assert history == read_history([{4, "deployed"}, {5, "pending-upgrade"}])
+      opts = Keyword.put(opts, :history, history)
+
+      assert Install.stopped_release(opts) ==
+               {:ok,
+                %{revision: 5, status: "pending-upgrade", running: newer, digest: @pending_digest}}
+
+      assert Install.installed(opts) == {:ok, pending_upgrade(true)}
+
+      assert Enum.filter(drain(), &match?({:helm, ["history" | _]}, &1)) ==
+               [{:helm, hd(helm_reads(home, 4))}]
     end
 
     # ehos-tools#1253: a pending revision whose objects Helm applied, even in part, has a Deployment
@@ -10241,6 +10306,17 @@ defmodule EhosPlatform.InstallTest do
   defp history_at(revisions, updated) do
     {output, 0} = history(revisions)
     {String.replace(output, "2026-10-12T12:40:00+00:00", updated), 0}
+  end
+
+  # The history as the platform reads it from `history/1`'s answer.
+  defp read_history(revisions) do
+    for {revision, status} <- revisions,
+        do: %{
+          revision: revision,
+          status: status,
+          description: "#{status} at #{revision}",
+          updated: "2026-10-12T12:40:00+00:00"
+        }
   end
 
   # The mark installed/1 and mark/1 read from history/1's revision.
