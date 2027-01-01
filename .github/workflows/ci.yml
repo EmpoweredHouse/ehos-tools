@@ -1153,8 +1153,11 @@ jobs:
               fi
               # Helm cancels its install on SIGTERM and marks it failed; one it left pending would
               # make the next local up refuse until a time.
-              case " $(releases) " in
-                *" pending-"*) cat "$out"; echo "::error::After SIGTERM, Helm left its revision pending: $(releases)"; exit 1 ;;
+              revisions=$(docker exec "$node" kubectl get secret --namespace ehos-system -l owner=helm,name=ehos \
+                -o jsonpath='{.items[*].metadata.labels.status}') ||
+                { cat "$out"; echo "::error::Helm's revisions could not be read after SIGTERM."; exit 1; }
+              case " $revisions " in
+                *" pending-"*) cat "$out"; echo "::error::After SIGTERM, Helm left its revision pending: $revisions"; exit 1 ;;
               esac
               echo "Stopped local up with SIGTERM at the point helming: Helm and the VM ended within $((SECONDS - ended + 60)) seconds, and the Lease is free. Helm's revisions of EHOS: $(releases)" | tee -a "$GITHUB_STEP_SUMMARY"
               # The next local up goes on at once: no Lease to wait for, and no Helm that may still run.

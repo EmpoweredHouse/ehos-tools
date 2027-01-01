@@ -120,7 +120,7 @@ The two limits, and OpenTofu's one signal with no SIGKILL, were settled with the
 - The `e2e-local` job of `.github/workflows/ci.yml`, its step "A second cluster, with ehosctl
   local up killed twice", sends SIGTERM to the launcher of the real binary during Helm, and fails
   unless the VM and Helm end within 60 seconds, the answer's line is printed, the Lease has no
-  holder, and Helm left no revision pending. The launcher's status is its own death by the signal,
+  holder, and Helm left no revision pending: it holds Helm to ending within 10 seconds of SIGTERM. The launcher's status is its own death by the signal,
   and the VM's cannot be read once its parent is gone, so only `Ehosctl.StoppingTest` checks 143.
 
 ## Pros and cons of the options
