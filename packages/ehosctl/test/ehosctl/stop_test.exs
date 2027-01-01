@@ -62,6 +62,20 @@ defmodule Ehosctl.StopTest do
     assert read(out) == "armed #{vm}\n"
   end
 
+  # As `Ehosctl.StoppingImpl` for every command, and a command that answers a stop itself.
+  test "a stop goes to the last caller that armed, and to the one before once it ended",
+       %{tmp_dir: tmp_dir} do
+    {launcher, out} = start(tmp_dir, :child, :two_callers)
+    vm = armed(out)
+
+    signal("-TERM", vm)
+    assert stopped(out) == "armed #{vm}\nsecond stopped\n"
+
+    signal("-TERM", vm)
+    assert stopped(out, "first stopped\n") == "armed #{vm}\nsecond stopped\nfirst stopped\n"
+    assert_receive {^launcher, {:exit_status, 0}}, 15_000
+  end
+
   # A VM of its own, whose parent is a shell, with its standard output a pipe to `cat`; or, as
   # `:orphan`, started in the background of a shell that ends at once, so that its parent is 1
   # (or the system's subreaper) before it arms. It arms the stop, writes `armed` and its pid to
@@ -109,6 +123,20 @@ defmodule Ehosctl.StopTest do
       ~S|after 15000 -> ok end, halt().|
   end
 
+  defp eval(:two_callers) do
+    ~S|ok = 'Elixir.Ehosctl.StopImpl':arm(), Out = os:getenv("OUT"), Self = self(), | <>
+      ~S|Second = spawn(fun() -> ok = 'Elixir.Ehosctl.StopImpl':arm(), Self ! armed, | <>
+      ~S|receive {'Elixir.Ehosctl.Stop', stopped} -> | <>
+      ~S|ok = file:write_file(Out, <<"second stopped\n">>, [append]) | <>
+      ~S|after 15000 -> ok end end), | <>
+      ~S|receive armed -> ok end, | <>
+      ~S|ok = file:write_file(Out, ["armed ", os:getpid(), "\n"]), | <>
+      ~S|Ref = erlang:monitor(process, Second), receive {'DOWN', Ref, _, _, _} -> ok end, | <>
+      ~S|receive {'Elixir.Ehosctl.Stop', stopped} -> | <>
+      ~S|ok = file:write_file(Out, <<"first stopped\n">>, [append]) | <>
+      ~S|after 15000 -> ok end, halt().|
+  end
+
   defp eval(:caller_ends) do
     ~S|{Caller, Ref} = spawn_monitor(fun() -> ok = 'Elixir.Ehosctl.StopImpl':arm() end), | <>
       ~S|receive {'DOWN', Ref, process, Caller, normal} -> ok end, timer:sleep(500), | <>
@@ -122,10 +150,11 @@ defmodule Ehosctl.StopTest do
     String.trim(vm)
   end
 
-  defp stopped(out), do: eventually(fn -> out |> read() |> stopped_text() end)
+  defp stopped(out, last \\ "stopped\n"),
+    do: eventually(fn -> out |> read() |> stopped_text(last) end)
 
-  defp stopped_text(nil), do: nil
-  defp stopped_text(text), do: if(String.ends_with?(text, "stopped\n"), do: text)
+  defp stopped_text(nil, _last), do: nil
+  defp stopped_text(text, last), do: if(String.ends_with?(text, last), do: text)
 
   defp read(out) do
     case File.read(out) do
