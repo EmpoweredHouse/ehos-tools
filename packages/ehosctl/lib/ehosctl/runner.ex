@@ -310,7 +310,11 @@ defmodule Ehosctl.RunnerImpl do
   # A signal to a process that has already ended, or to a group that has none left, fails with
   # nothing to do.
   defp signal(signal, target),
-    do: System.cmd("/bin/kill", [signal, "--", target], stderr_to_stdout: true)
+    do:
+      System.cmd("/bin/kill", [signal, "--", target],
+        stderr_to_stdout: true,
+        env: child_env([])
+      )
 
   # The program `script` started, asked for again for up to 2 seconds while `script` has not
   # started it yet: `{:found, nil}` when it never comes, and `{:ended, status}` as soon as
@@ -360,7 +364,12 @@ defmodule Ehosctl.RunnerImpl do
   end
 
   defp ps_processes do
-    {listed, 0} = System.cmd("/bin/ps", ["-A", "-o", "pid=,ppid="])
+    # A `ps` that fails lists nothing: the caller then signals what it knows without it.
+    listed =
+      case System.cmd("/bin/ps", ["-A", "-o", "pid=,ppid="], env: child_env([])) do
+        {listed, 0} -> listed
+        {_output, _status} -> ""
+      end
 
     for line <- String.split(listed, "\n", trim: true),
         [pid, parent] <- [String.split(line)],

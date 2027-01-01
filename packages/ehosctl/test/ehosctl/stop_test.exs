@@ -70,6 +70,9 @@ defmodule Ehosctl.StopTest do
 
     signal("-TERM", vm)
     assert stopped(out) == "armed #{vm}\nsecond stopped\n"
+    # A stop sent to both callers would reach the first as soon as the second has ended.
+    Process.sleep(500)
+    assert read(out) == "armed #{vm}\nsecond stopped\n"
 
     signal("-TERM", vm)
     assert stopped(out, "first stopped\n") == "armed #{vm}\nsecond stopped\nfirst stopped\n"

@@ -222,6 +222,14 @@ defmodule Ehosctl.StoppingImpl do
     case Process.info(owner, :dictionary) do
       {:dictionary, dictionary} -> dictionary[Ehosctl.RunnerImpl.script_key()] == port
       nil -> false
+    end or script_named?(port)
+  end
+
+  # `Ehosctl.RunnerImpl.foreground/3` notes its port just after it opened it; its name says it.
+  defp script_named?(port) do
+    case Port.info(port, :name) do
+      {:name, name} -> Path.basename(List.to_string(name)) == "script"
+      nil -> false
     end
   end
 
