@@ -201,17 +201,19 @@ defmodule Ehosctl.RunnerImpl do
 
   # The port is named in this process's dictionary while `script` runs, under `script_key/0`:
   # `foreground_on_stderr/3` starts `script` through `/bin/sh`, so the port's name does not say so,
-  # and a stop of `ehosctl` (`Ehosctl.StoppingImpl`) must end its program, not `script`.
+  # and a stop of `ehosctl` (`Ehosctl.StoppingImpl`) must end its program, not `script`. The key
+  # holds `:opening` while the port opens, so that a stop in that moment knows it too.
   defp run_script(executable, args, env) do
-    port =
-      Port.open(
-        {:spawn_executable, executable},
-        [:nouse_stdio, :exit_status, args: args, env: port_env(env)]
-      )
-
-    Process.put(script_key(), port)
+    Process.put(script_key(), :opening)
 
     try do
+      port =
+        Port.open(
+          {:spawn_executable, executable},
+          [:nouse_stdio, :exit_status, args: args, env: port_env(env)]
+        )
+
+      Process.put(script_key(), port)
       running(port, Port.info(port, :os_pid))
     after
       Process.delete(script_key())
@@ -220,7 +222,7 @@ defmodule Ehosctl.RunnerImpl do
 
   @doc """
   The key of the calling process's dictionary that holds the port of the `script` that
-  `foreground/3` or `foreground_on_stderr/3` runs, while it runs.
+  `foreground/3` or `foreground_on_stderr/3` runs, while it runs, and `:opening` while it opens.
   """
   @spec script_key() :: atom()
   def script_key, do: :"Elixir.Ehosctl.RunnerImpl.script"
