@@ -574,8 +574,9 @@ jobs:
   # load balancer, which `start` stops, and by another container, which `start` refuses and
   # names. `~/.kube/config` is the same before and after. After `down`, a project linked to local
   # reaches no other installation, and a second cluster is made with `up` killed twice on the way,
-  # then signed in to, deployed to and reached with `ehosctl db connect`. Where the killed Helm left
-  # its revision pending, the last `up` ends it once Helm's longest run has passed. It waits for a
+  # and stopped once with SIGTERM, which ends its Helm and frees the Lease, then signed in to,
+  # deployed to and reached with `ehosctl db connect`. Where the killed Helm left its revision
+  # pending, the last `up` ends it once Helm's longest run has passed. It waits for a
   # release of ehosctl or a run started by hand, as `e2e` does, and needs a release of EHOS that
   # names the oldest Kubernetes it runs on.
   e2e-local:
@@ -1103,14 +1104,19 @@ jobs:
           }
           said() { grep --quiet -- "$1" "$out"; }
           made() { said 'Installing CloudNativePG'; }
-          helming() { said 'Installing EHOS and waiting until it is ready' && releases | grep --quiet pending-install; }
+          helming() { said 'Installing EHOS and waiting until it is ready' && releases | grep --quiet pending-; }
+          stopped() { helming; }
+          holder() {
+            docker exec "$node" kubectl get lease ehosctl-install --namespace ehos-system \
+              -o jsonpath='{.spec.holderIdentity}' 2>/dev/null || true
+          }
           # A standard input that stays open, as a terminal's does: OTP's break menu, if it came,
           # would wait there, and keep the VM alive for the check below to find.
           exec 3< <(sleep 7200)
           keeper=$!
           # A check that fails leaves no `up` and no keeper behind for the steps that read the cluster.
           trap 'kill "$keeper" 2>/dev/null || true; [ -z "${up:-}" ] || kill -KILL -- "-$up" 2>/dev/null || true' EXIT
-          for point in made helming; do
+          for point in made stopped helming; do
             out="$RUNNER_TEMP/up-$point"
             # bash starts a command in the background with SIGINT ignored, which ehosctl keeps.
             setsid env --default-signal=INT ehosctl local up --yes --email "$EMAIL" <&3 > "$out" 2>&1 &
@@ -1128,6 +1134,23 @@ jobs:
             if [ "$point" = made ]; then
               kill -KILL -- "-$up"
               wait "$up" || true
+            elif [ "$point" = stopped ]; then
+              # As kill $! in a script: SIGTERM to the launcher alone, which passes on no signal. The
+              # VM sees its parent end, ends Helm, frees the Lease and exits (T-72).
+              vm=$(pgrep -s "$up" -x beam.smp) ||
+                { cat "$out"; echo "::error::No VM of local up found in its session."; exit 1; }
+              kill -TERM "$up"
+              status=0; wait "$up" || status=$?
+              ended=$((SECONDS + 60))
+              while { kill -0 "$vm" 2>/dev/null || pgrep -x helm > /dev/null; } && (( SECONDS < ended )); do sleep 0.2; done
+              if [ "$status" != 143 ] || kill -0 "$vm" 2>/dev/null || pgrep -x helm > /dev/null ||
+                ! said 'ehosctl was stopped. It ends the programs that it started, then exits.' ||
+                [ -n "$(holder)" ]; then
+                cat "$out"; echo "::error::After SIGTERM, local up exited with $status, not 143, or its VM or Helm ran on for 60 seconds, or it kept the Lease, held by '$(holder)'."; exit 1
+              fi
+              echo "Stopped local up with SIGTERM at the point helming: Helm and the VM ended within $((SECONDS - ended + 60)) seconds, and the Lease is free. Helm's revisions of EHOS: $(releases)" | tee -a "$GITHUB_STEP_SUMMARY"
+              # The next local up goes on at once: no Lease to wait for, and no Helm that may still run.
+              continue
             else
               # As Ctrl-C: SIGINT to the group, the launcher and the VM. The launcher ends with 130
               # whatever the VM does, so the VM itself must end too, with no break menu, after it
@@ -1159,7 +1182,7 @@ jobs:
           pending=false
           case " $(releases) " in
             *" deployed "*) echo "Helm outlived the kill and deployed EHOS." | tee -a "$GITHUB_STEP_SUMMARY" ;;
-            *" pending-install "*)
+            *" pending-"*)
               pending=true
               before=$(releases)
               if ehosctl local up --yes --email "$EMAIL" > "$RUNNER_TEMP/up-early" 2>&1; then

@@ -326,7 +326,12 @@ defmodule Ehosctl.RunnerImpl do
     end
   end
 
-  defp processes do
+  @doc """
+  The id and the parent's id of each process of this machine. `Ehosctl.StoppingImpl` finds the
+  program that `script` runs for `foreground/3` through it.
+  """
+  @spec processes() :: [{pid :: pos_integer(), parent :: non_neg_integer()}]
+  def processes do
     if File.dir?("/proc/self"), do: proc_processes(), else: ps_processes()
   end
 

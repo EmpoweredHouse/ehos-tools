@@ -19,3 +19,4 @@ config :ehosctl, Ehosctl.SignIn, impl: Ehosctl.SignInMock
 config :ehosctl, Ehosctl.SystemKeychain, impl: Ehosctl.SystemKeychainMock
 config :ehosctl, Ehosctl.Tunnel, impl: Ehosctl.TunnelMock
 config :ehosctl, Ehosctl.Stop, impl: Ehosctl.StopMock
+config :ehosctl, Ehosctl.Stopping, impl: Ehosctl.StoppingMock

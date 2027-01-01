@@ -3,6 +3,8 @@ defmodule Ehosctl.Stop do
   Tells a command that `ehosctl` was asked to stop, so that it can clean up before it exits:
   `ehosctl db tunnel` and `ehosctl db connect` end their data session, as after Ctrl-C, and
   `ehosctl server backup` removes its pod and frees the installation's Lease.
+  Every other command has `Ehosctl.Stopping`'s answer: it ends the programs the command started,
+  frees the installation's Lease, and exits 143.
 
   A stop is SIGTERM to the VM, or the end of the process that started it. Burrito's launcher,
   whose pid a shell's `$!` and a process manager hold, starts the VM as its child and passes on no
@@ -14,7 +16,8 @@ defmodule Ehosctl.Stop do
   Starts to tell the calling process each stop, as the message `{Ehosctl.Stop, :stopped}`, and
   returns `:ok`. From then on, SIGTERM no longer stops the VM by itself: the caller decides when
   to exit. It stays so while the caller lives, so a command that is stopped twice, or while it
-  cleans up, finishes its cleanup.
+  cleans up, finishes its cleanup. A process that arms later takes the stops over while it lives:
+  a command that answers a stop itself, in place of `Ehosctl.Stopping`.
   """
   @callback arm() :: :ok
 
@@ -40,21 +43,30 @@ end
 
 defmodule Ehosctl.StopImpl do
   @moduledoc """
-  The `Ehosctl.Stop` of this machine. A process of its own takes SIGTERM from OTP's signal server,
-  in place of OTP's handler, which stops the VM, and watches the VM's parent with a shell loop
-  that ends when the parent changes. Either is a stop. When the caller ends, OTP's handler comes
-  back.
+  The `Ehosctl.Stop` of this machine. One process of the VM takes SIGTERM from OTP's signal
+  server, in place of OTP's handler, which stops the VM, and watches the VM's parent with a shell
+  loop that ends when the parent changes. Either is a stop, told to the last caller of `arm/0`
+  that still lives: `Ehosctl.Stopping`'s, which every command of the binary has, until a command
+  that answers a stop itself, such as `ehosctl db tunnel`, arms too. When every caller has ended,
+  OTP's handler comes back.
   """
 
   @behaviour Ehosctl.Stop
 
   alias Ehosctl.StopImpl.Handler
 
+  @name __MODULE__.Watcher
+
   # A watcher that fails before it is armed raises here, rather than leaving the command waiting.
   @impl true
   def arm do
-    caller = self()
-    ref = make_ref()
+    case Process.whereis(@name) do
+      nil -> started(self(), make_ref())
+      watcher -> taken(watcher, self(), make_ref())
+    end
+  end
+
+  defp started(caller, ref) do
     {watcher, monitor} = spawn_monitor(fn -> watch(caller, ref) end)
 
     receive do
@@ -62,16 +74,35 @@ defmodule Ehosctl.StopImpl do
         Process.demonitor(monitor, [:flush])
         :ok
 
+      # Another caller started a watcher first: this caller joins it.
+      {:DOWN, ^monitor, :process, ^watcher, :registered} ->
+        arm()
+
       {:DOWN, ^monitor, :process, ^watcher, reason} ->
         raise "ehosctl could not watch for a stop: #{inspect(reason)}"
+    end
+  end
+
+  defp taken(watcher, caller, ref) do
+    monitor = Process.monitor(watcher)
+    send(watcher, {:arm, caller, ref})
+
+    receive do
+      {^ref, :armed} ->
+        Process.demonitor(monitor, [:flush])
+        :ok
+
+      # It ended with its last caller, before it read this one: a new watcher starts.
+      {:DOWN, ^monitor, :process, ^watcher, _reason} ->
+        arm()
     end
   end
 
   # The handler is supervised by this process, so OTP's signal server tells it when the handler
   # fails; and a SIGTERM that then reaches no handler would stop nothing, so a failure is a stop.
   defp watch(caller, ref) do
+    registered(@name)
     Process.flag(:trap_exit, true)
-    caller_ref = Process.monitor(caller)
 
     :ok =
       :gen_event.swap_sup_handler(
@@ -83,11 +114,17 @@ defmodule Ehosctl.StopImpl do
     parent = watch_parent()
     watching(parent)
     send(caller, {ref, :armed})
-    loop(caller, caller_ref, parent)
+    loop([{caller, Process.monitor(caller)}], parent)
+  end
+
+  defp registered(name) do
+    Process.register(self(), name)
+  rescue
+    ArgumentError -> exit(:registered)
   end
 
   # The command goes on only once the loop has read the parent it watches: a launcher that ends
-  # after that is a stop. A loop that ended at once leaves its exit for `loop/3`, as a stop.
+  # after that is a stop. A loop that ended at once leaves its exit for `loop/2`, as a stop.
   defp watching(parent) do
     receive do
       {^parent, {:data, _watching}} -> :ok
@@ -95,36 +132,46 @@ defmodule Ehosctl.StopImpl do
     end
   end
 
-  defp loop(caller, caller_ref, parent) do
+  # `callers` holds the last caller first, with its monitor, and a stop goes to it alone.
+  defp loop(callers, parent) do
     receive do
       {Handler, :sigterm} ->
-        stopped(caller, caller_ref, parent)
+        stopped(callers, parent)
 
       {^parent, {:exit_status, _status}} ->
-        stopped(caller, caller_ref, nil)
+        stopped(callers, nil)
 
       {:gen_event_EXIT, Handler, _reason} ->
-        stopped(caller, caller_ref, parent)
+        stopped(callers, parent)
 
-      {:DOWN, ^caller_ref, :process, ^caller, _reason} ->
-        restore()
+      {:arm, caller, ref} ->
+        send(caller, {ref, :armed})
+        loop([{caller, Process.monitor(caller)} | callers], parent)
+
+      {:DOWN, monitor, :process, _caller, _reason} ->
+        callers |> List.keydelete(monitor, 1) |> left(parent)
 
       _other ->
-        loop(caller, caller_ref, parent)
+        loop(callers, parent)
     end
   end
 
+  defp left([], _parent), do: restore()
+  defp left(callers, parent), do: loop(callers, parent)
+
   # OTP's handler comes back unsupervised: a swap would keep this process as its supervisor, and
   # OTP's signal server would drop it when this process ends. It is added before this handler goes,
-  # so that no SIGTERM comes when neither is there.
+  # so that no SIGTERM comes when neither is there. The name goes first, so that a caller that arms
+  # from now on starts a watcher of its own.
   defp restore do
+    Process.unregister(@name)
     :ok = :gen_event.add_handler(:erl_signal_server, :erl_signal_handler, [])
     :gen_event.delete_handler(:erl_signal_server, Handler, :restored)
   end
 
-  defp stopped(caller, caller_ref, parent) do
+  defp stopped([{caller, _monitor} | _callers] = callers, parent) do
     send(caller, {Ehosctl.Stop, :stopped})
-    loop(caller, caller_ref, parent)
+    loop(callers, parent)
   end
 
   # The VM's parent is read where every system has it: `/proc` on Linux, where `ps` may be

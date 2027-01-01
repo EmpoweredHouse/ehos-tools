@@ -294,6 +294,8 @@ defmodule Ehosctl.MixProject do
           Ehosctl.HereImpl,
           Ehosctl.Stop,
           Ehosctl.StopImpl,
+          Ehosctl.Stopping,
+          Ehosctl.StoppingImpl,
           Ehosctl.SystemKeychain,
           Ehosctl.SystemKeychainImpl,
           Ehosctl.Terminal,

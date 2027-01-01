@@ -19,3 +19,4 @@ config :ehosctl, Ehosctl.SignIn, impl: Ehosctl.SignInImpl
 config :ehosctl, Ehosctl.SystemKeychain, impl: Ehosctl.SystemKeychainImpl
 config :ehosctl, Ehosctl.Tunnel, impl: EhosTunnel.ClientImpl
 config :ehosctl, Ehosctl.Stop, impl: Ehosctl.StopImpl
+config :ehosctl, Ehosctl.Stopping, impl: Ehosctl.StoppingImpl

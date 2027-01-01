@@ -20,6 +20,8 @@ defmodule Ehosctl.Application do
       # ehosctl says nothing through Logger, and a crash report would print the value a process
       # crashed over, as `run/2` does not (`shown/1`).
       :logger.set_primary_config(:level, :none)
+      # Before the command, so that a stop while it starts is answered too (T-72).
+      :ok = Ehosctl.Stopping.current().start(self(), [])
       System.halt(run(Burrito.Util.Args.argv()))
     end
 

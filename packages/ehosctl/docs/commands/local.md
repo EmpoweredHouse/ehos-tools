@@ -172,6 +172,11 @@ finish the install, or stop before it ends. The command that you run next does t
   of the stopped command can still run.
 - Then it ends the change that stopped. If Helm finished the install, it keeps that EHOS.
 
+To stop a command and Helm together, send SIGTERM to `ehosctl`, for example with `kill`. `ehosctl`
+then ends Helm, frees the Lease, and exits with code 143. Helm marks its change as failed when it
+ends. So the command that you run next does not refuse for the Lease, or until a time. The page
+[Output and exit codes](output.md#exit-code-143) gives the steps.
+
 ## Remove it
 
 `ehosctl local down` deletes the cluster with EHOS and all its data. It asks first, and `--yes`
