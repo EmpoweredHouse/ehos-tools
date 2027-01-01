@@ -52,6 +52,7 @@ defmodule Ehosctl.StoppingImpl do
   @tofu 30 * 60_000
   @every 100
   @tofu_every 1_000
+  @killed 5_000
 
   @impl true
   def holding(keeper, free) do
@@ -133,13 +134,16 @@ defmodule Ehosctl.StoppingImpl do
     Enum.each(tofu, &signal("-TERM", &1.own))
     if tofu != [], do: IO.puts(:stderr, waiting_for_tofu(state.tofu))
 
-    others |> ended(deadline(state.others), @every) |> Enum.each(&signal("-KILL", &1.target))
+    killed = ended(others, deadline(state.others), @every)
+    Enum.each(killed, &signal("-KILL", &1.target))
     # The groups whose first program ended, for what it started in its group and left. Only a
     # program that makes a group of its own could take a group's id, and none does within these
     # few seconds. A `script`'s program is left out: once `script` has ended, the program found
     # for it may be another process's.
     others |> Enum.reject(& &1.script?) |> Enum.each(&signal("-KILL", &1.target))
-    freed(ended(tofu, deadline(state.tofu), @tofu_every), state.held)
+    # SIGKILL is sent, not yet done: a program in the middle of a write ends once it is out of it.
+    killed = ended(killed, deadline(@killed), @every)
+    freed(ended(tofu, deadline(state.tofu), @tofu_every), killed, state.held)
   end
 
   defp waiting_for_tofu(limit),
@@ -151,8 +155,15 @@ defmodule Ehosctl.StoppingImpl do
 
   defp resumed(suspended, keepers) do
     {kept, suspended} = Enum.split_with(suspended, &(&1 in keepers))
-    Enum.each(kept, &:erlang.resume_process/1)
+    Enum.each(kept, &resume/1)
     suspended
+  end
+
+  # A keeper that ended while it was suspended has nothing to resume.
+  defp resume(pid) do
+    :erlang.resume_process(pid)
+  rescue
+    ArgumentError -> false
   end
 
   defp read(state) do
@@ -271,9 +282,19 @@ defmodule Ehosctl.StoppingImpl do
   defp running?(child),
     do: Port.info(child.port) != nil and match?({_output, 0}, signal("-0", child.own))
 
-  defp freed([], held), do: Enum.each(held, fn {_ref, _keeper, free} -> free_one(free) end)
+  defp freed([], [], held), do: Enum.each(held, fn {_ref, _keeper, free} -> free_one(free) end)
 
-  defp freed(tofu, _held) do
+  defp freed([], killed, _held) do
+    pids = Enum.map_join(killed, ", ", & &1.own)
+
+    IO.puts(
+      :stderr,
+      "A program that ehosctl started still runs after SIGKILL, as process #{pids}. ehosctl " <>
+        "exits without it, and frees nothing. The Lease of the installation expires in 2 minutes."
+    )
+  end
+
+  defp freed(tofu, _killed, _held) do
     pids = Enum.map_join(tofu, ", ", & &1.own)
 
     IO.puts(

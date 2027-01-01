@@ -74,11 +74,13 @@ answers a stop itself, such as `db tunnel`, takes it over while it runs. On a st
 2. sends SIGTERM to the process group of each program a suspended process started, found through
    `Port.list/0`: to the program that `script` runs, where the program is `script`, so that
    `script` gives the person's terminal back; and to OpenTofu's own process, once, not its group;
-3. waits 10 seconds for each program but OpenTofu, then sends SIGKILL to its group, and waits up to
-   30 minutes for OpenTofu, and says so;
+3. waits up to 10 seconds for the programs but OpenTofu, then sends SIGKILL to the group of each
+   that still runs and waits up to 5 seconds for it to end, and waits up to 30 minutes for
+   OpenTofu, and says so;
 4. frees the Lease through its holder, `Ehosctl.InstallLease`, which tells the answer when it takes
    and frees it, once no program runs; an OpenTofu that still runs after 30 minutes is left
-   running, said with its process id, and the Lease is left to expire;
+   running, said with its process id, and the Lease is left to expire, as it is when a program
+   still runs 5 seconds after SIGKILL;
 5. exits 143.
 
 The two limits, and OpenTofu's one signal with no SIGKILL, were settled with the user on
@@ -120,8 +122,10 @@ The two limits, and OpenTofu's one signal with no SIGKILL, were settled with the
 - The `e2e-local` job of `.github/workflows/ci.yml`, its step "A second cluster, with ehosctl
   local up killed twice", sends SIGTERM to the launcher of the real binary during Helm, and fails
   unless the VM and Helm end within 60 seconds, the answer's line is printed, the Lease has no
-  holder, and Helm left no revision pending: it holds Helm to ending within 10 seconds of SIGTERM. The launcher's status is its own death by the signal,
-  and the VM's cannot be read once its parent is gone, so only `Ehosctl.StoppingTest` checks 143.
+  holder, and Helm left no revision pending. A Helm that had not ended within 10 seconds would have
+  got SIGKILL and left its revision pending, so the step fails then too. The launcher's status is
+  its own death by the signal, and the VM's cannot be read once its parent is gone, so only
+  `Ehosctl.StoppingTest` checks 143.
 
 ## Pros and cons of the options
 

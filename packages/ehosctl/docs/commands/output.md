@@ -109,10 +109,10 @@ stops when that process ends. Then `ehosctl` does these steps:
 1. It stops the command, which starts no other program and changes nothing more.
 2. It sends SIGTERM to each program that the command started, such as Helm or kubectl.
 3. It waits up to 10 seconds for the programs to end. Then it sends SIGKILL to each program that
-   still runs.
+   still runs, and waits up to 5 seconds for it to end.
 4. It frees the Lease of the installation, if the command holds it. Another command can then change
-   the installation. If the stop comes while the command takes the Lease, the Lease expires after
-   2 minutes instead.
+   the installation. If the stop comes while the command takes the Lease, or a program still runs
+   after SIGKILL, the Lease expires after 2 minutes instead.
 5. It exits with code 143.
 
 OpenTofu saves the state of a server when it ends. So `ehosctl` sends it SIGTERM one time, and
