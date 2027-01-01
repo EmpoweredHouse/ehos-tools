@@ -3,14 +3,15 @@
 This page is for a developer of an application that `ehos_app` generated. It shows how to run the
 application in a complete EHOS on your computer. There you can sign in to it and use its roles.
 The [glossary of eh-os](https://github.com/EmpoweredHouse/eh-os/blob/main/docs/architecture/glossary.md)
-defines the words of this page.
+and the [glossary of `ehos_contract`](https://github.com/EmpoweredHouse/ehos_contract/blob/main/packages/ehos_contract/docs/glossary.md)
+define the words of this page.
 
-`mix phx.server` runs the application without EHOS. Where the development sign-in is on, as in a new
-project, a person signs in at `/dev/sign-in` as actors they choose, with a key that the application
-makes at start. The credential is checked as one from EHOS, but the people, their grants and the
-mail are stand-ins. `ehosctl local` runs a released EHOS in Docker on your computer, at
-`https://ehos.localhost`. It has a database of its own, sends no mail, and only your computer
-reaches it.
+`mix phx.server` runs the application without EHOS. In a new project, the development sign-in is
+on. There a person signs in at `/dev/sign-in` as actors they choose. The application checks that
+credential as one from EHOS, but the people, their grants and the mail are stand-ins.
+
+`ehosctl local` runs a released EHOS in Docker on your computer, at `https://ehos.localhost`. It
+has a database of its own, and it sends no mail. Only your computer reaches it.
 
 To try a pull request, use its preview on an installation of EHOS: the `DEVELOPMENT.md` of the
 application, "Previews of pull requests", says how.
@@ -21,13 +22,17 @@ It has a dash for each underscore in the name of the project: the project `field
 
 ## Prerequisites
 
-- `ehosctl` and mise, installed as the [golden path](golden-path.md#1--install-ehosctl) says.
-- Docker on this computer, with 5 GB of memory and 20 GB of disk for EHOS. On Linux, Docker Engine
-  28 or later.
+- `ehosctl` 0.79.0 or later, and mise, installed as the
+  [golden path](golden-path.md#1--install-ehosctl) says.
+- Docker on this computer, with 5 GB of memory, 2 CPUs and 20 GB of disk for EHOS. With less,
+  `up` warns, and EHOS can be slow or stop.
+- On Linux, Docker Engine 28 or later.
 - Ports 443 and 5111 of this computer are free.
+- No other Docker network uses the addresses `10.249.0.0/24`.
 - The application, after its `mix setup`.
 
-You need no checkout of eh-os, no GitHub repository of the application and no token.
+To deploy an image that you built, you need no checkout of eh-os, no GitHub repository of the
+application and no token.
 
 ## Start the local EHOS
 
@@ -37,12 +42,12 @@ You need no checkout of eh-os, no GitHub repository of the application and no to
    ehosctl local up --email <your email>
    ```
 
-   `up` lists what it adds to this computer: the tools k3d, Helm and kubectl, the cluster
-   `ehos-local`, and the folder `~/.ehos/local`. Answer `y`. The first time, this takes some
-   minutes. At the end, `up` prints a link that signs you in one time.
+   `up` lists what it adds to this computer, such as the cluster `ehos-local`, the images in
+   Docker and the folder `~/.ehos/local`. Answer `y`. The first time, this takes some minutes. At
+   the end, `up` prints a link that signs you in one time. It prints the link only in a terminal.
 
 2. Open the link within 15 minutes. The browser warns about the certificate, because this EHOS made
-   its own: add an exception for this site only. You are now the administrator of this EHOS.
+   it. Add an exception for this site only. You are now the administrator of this EHOS.
 
 3. Within 10 minutes, set a password on the **Profile** page of your account,
    `https://ehos.localhost/account/profile`. The link sets no password, and `ehosctl login` asks
@@ -51,15 +56,16 @@ You need no checkout of eh-os, no GitHub repository of the application and no to
 If the link expired, or you did not set the password in time, run `ehosctl local invite <your email>`
 for a new link.
 
-The administrator holds each capability of EHOS. The local EHOS thus refuses you nothing that a
-role allows. On an installation of other people you get less: the `DEVELOPMENT.md` of the
-application, "Who deploys, and joining the team", says what.
+The administrator holds each capability of EHOS, but no role of an application. On an
+installation of other people you get fewer capabilities: the `DEVELOPMENT.md` of the application,
+"Who deploys, and joining the team", says which.
 
 ## Sign in, and give EHOS a database
 
 Do these steps one time for each new local EHOS.
 
-1. Sign in to the local EHOS. `ehosctl` keeps it under the name `local`, with the CA that `up` kept.
+1. Sign in to the local EHOS. `ehosctl` keeps it under the name `local`, with the certificate
+   authority (CA) that `up` kept. The CA is the key that made the certificate of this EHOS.
 
    ```sh
    ehosctl login https://ehos.localhost
@@ -77,7 +83,7 @@ Do these steps one time for each new local EHOS.
 
    `setup` prints a line for each item, and a `✓` for each item that it changed. Each new
    ephemeral environment then gets its database on the PostgreSQL server in the cluster. Without
-   this step, `env create` is refused with `no_template`.
+   this step, EHOS refuses `env create` with `no_template`.
 
 ## Deploy an image that you built
 
@@ -122,8 +128,8 @@ same commit, and EHOS cannot check that they do. Do not change the code between 
    The environment expires after 1 day, and EHOS removes it with its data.
 
 6. If `needs.secrets` in `ehos.yaml` names secrets, set each one. A new application names none.
-   Paste the command. If `Value:` does not show, press Enter. When it shows, paste the value, then
-   press Enter. The terminal does not show the value, and the shell does not keep it in its history.
+   Paste the command, then press Enter. When `Value:` shows, paste the value, then press Enter.
+   The terminal does not show the value, and the shell does not keep it in its history.
 
    ```sh
    (unset v; set +ax; printf 'Value: ' && IFS= read -rs v && echo && printf %s "$v" | ehosctl secrets set <secret> --app <app> --env <app>-try --installation local)
@@ -196,7 +202,7 @@ image into Docker yourself, then send it to the local EHOS:
    ehosctl local push "$(cat _build/deploy/image)" --name <app>
    ```
 
-3. Do steps 4 to 10 of "Deploy an image that you built", with `_build/deploy/ehos.bundle` in place
+3. Do steps 4 to 10 of "Deploy an image that you built". Use `_build/deploy/ehos.bundle` in place
    of `_build/ehos.bundle`, and the reference that this `push` printed.
 
 ## Stop, start and remove the local EHOS
@@ -204,7 +210,8 @@ image into Docker yourself, then send it to the local EHOS:
 - `ehosctl local stop` stops the cluster and gives its memory back. The data stays.
 - `ehosctl local start` starts it again. After a restart of your computer or of Docker, the cluster
   stays stopped until you run it.
-- `ehosctl local upgrade` moves EHOS to the newest release, and keeps the data.
+- `ehosctl local upgrade` moves EHOS to the newest release, and keeps the data. It asks first. Its
+  migrations do not run backwards, and it refuses an earlier release.
 - `ehosctl local down` deletes the cluster with EHOS and all its data. It asks first.
 
 [Running EHOS on your computer](../packages/ehosctl/docs/commands/local.md) gives each command in
@@ -217,7 +224,8 @@ full.
   developer's cluster, run `mix ehos.cluster stop` in eh-os.
 - **The log-in page asks for a password that you did not set.** Run
   `ehosctl local invite <your email>`. It prints a new link that signs you in one time.
-- **`env create` is refused with `no_template`, or the deployment with `needs.database`.** Run
+- **EHOS refuses `env create` with `no_template`, or the deployment with `unbound`, for
+  `needs.database`.** Run
   `ehosctl local setup`. An environment made before that has no database: remove it with
   `ehosctl env remove <app>-try --confirm <app>-try --installation local`, then make it again.
 - **The deployment is refused with `image_not_allowed`.** The name in `--image` must be the
