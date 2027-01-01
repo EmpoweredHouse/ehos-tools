@@ -54,7 +54,7 @@ defmodule Ehosctl.ServerHandoverTest do
              The company that owns the installation owns the cloud account. Only its people may change the roles in the account. It gives each installation administrator a sign-in of their own, and removes it when the person leaves.
              If the server runs in an account that is not the company's, the installation moves to the company's account only as a new server.
              The company keeps a recovery kit in a password manager of its own, apart from the one that the installation administrators share.
-             `ehosctl server recovery-kit` writes the kit as one encrypted file, while the tunnel is open. The file holds the state passphrase, a copy of the installation, OpenBao's key and the key of second factors. It needs EHOS 0.48.0 or later. age asks for a passphrase of the file:
+             `ehosctl server recovery-kit` writes the kit as one encrypted file, while the tunnel is open. The file holds the state passphrase, a copy of the installation, OpenBao's key and the 2FA key. It needs EHOS 0.48.0 or later. age asks for a passphrase of the file:
                ehosctl server tunnel --installation acme
                ehosctl server recovery-kit --installation acme
              Give the file to the company that owns the installation. When the company has it, remove it from the disk. Tell the passphrase by another channel. Write a new kit after each `ehosctl server up`, `allow` and `admin remove`, and after a key changes.
@@ -76,7 +76,7 @@ defmodule Ehosctl.ServerHandoverTest do
                ehosctl server admin remove YOUR_NAME --installation acme
              If the server still has the key that every administrator shared, removing you does not take it away. Once each administrator has a key of their own, the person removes it:
                ehosctl server admin remove shared --installation acme
-             If the cluster pulls images with the token of a machine account, the person replaces the token after you leave, as the installation guide of EHOS says in "If an installation administrator leaves". If you could sign in as the machine account, they first change its password and its second factor. They make a new token, and run `ehosctl install` with it as GHCR_TOKEN. Then they revoke each other token of the account. They put the new token, and the sign-in if it changed, in the shared password manager and in the recovery kit of the company that owns the installation.
+             If the cluster pulls images with the token of a machine account, the person replaces the token after you leave, as the installation guide of EHOS says in "If an installation administrator leaves". If you could sign in as the machine account, they first change its password and set up its two-factor authentication (2FA) again. They make a new token, and run `ehosctl install` with it as GHCR_TOKEN. Then they revoke each other token of the account. They put the new token, and the sign-in if it changed, in the shared password manager and in the recovery kit of the company that owns the installation.
 
              Do not hand over OpenBao's key
              The person reads OpenBao's key from the cluster, with their kubeconfig.
@@ -84,9 +84,9 @@ defmodule Ehosctl.ServerHandoverTest do
              ehosctl has no record that it told you about this backup on this machine. The recovery kit that `ehosctl server recovery-kit` writes holds it. The company keeps the kit apart from the snapshots of OpenBao.
              `ehosctl server recovery-kit` needs EHOS 0.48.0 or later. If an earlier EHOS runs, first back up the key by hand, as the installation guide of EHOS says in "Backing up and restoring OpenBao". Then upgrade EHOS, and write the kit.
 
-             Do not hand over the key of second factors
+             Do not hand over the 2FA key
              EHOS 0.48.0 or later has this key. The person reads it from the cluster, with their kubeconfig.
-             A copy outside the server is a backup for a lost server. If you restore the governance database without the key of second factors, EHOS refuses every code from an app.
+             A copy outside the server is a backup for a lost server. If you restore the governance database without the 2FA key, EHOS refuses every code from an app.
              ehosctl has no record that it told you about this backup on this machine. The recovery kit that `ehosctl server recovery-kit` writes holds it. The company keeps the kit apart from the copies of the governance database.
 
              The person makes these for themselves
@@ -244,7 +244,8 @@ defmodule Ehosctl.ServerHandoverTest do
                 "replaces the token after you leave, as the " <>
                 "installation guide of EHOS says in \"If an installation administrator leaves\". " <>
                 "If you could sign in as the machine account, they first change its password and " <>
-                "its second factor. They make a new token, and run `ehosctl install` with it as " <>
+                "set up its two-factor authentication (2FA) again. They make a new token, and run " <>
+                "`ehosctl install` with it as " <>
                 "GHCR_TOKEN. Then they revoke each other token of the account. They put the new " <>
                 "token, and the sign-in if it changed, in the shared password manager and in the " <>
                 "recovery kit of the company that owns the installation.", []}
@@ -404,7 +405,7 @@ defmodule Ehosctl.ServerHandoverTest do
     end
   end
 
-  test "asks to check the backup of the key of second factors when ehosctl warned of it on this machine",
+  test "asks to check the backup of the 2FA key when ehosctl warned of it on this machine",
        %{opts: opts, home: home} do
     gcp(home)
 

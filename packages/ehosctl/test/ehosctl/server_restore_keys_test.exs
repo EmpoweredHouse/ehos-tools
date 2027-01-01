@@ -74,7 +74,7 @@ defmodule Ehosctl.ServerRestoreKeysTest do
               """
               ✓ The keys of the recovery kit are in office.
                 The Secret ehos-system/#{@seal} holds OpenBao's key of the kit. OpenBao started with it, and is unsealed.
-                The Secret ehos-system/#{@factor} holds the kit's key of second factors. The key is right: it reads the phone that was added last.
+                The Secret ehos-system/#{@factor} holds the kit's 2FA key. The key is right: it reads the authenticator app that was added last.
 
               ! The cluster keeps each key that ehosctl replaced.
                 ehos-system/#{@kept_seal}
@@ -91,11 +91,11 @@ defmodule Ehosctl.ServerRestoreKeysTest do
                 ehosctl then restarts OpenBao, and says whether it is unsealed.
 
               Write OpenBao's key of the kit, and restart OpenBao? [y/N] ==> Waiting for OpenBao to start
-              ! governance runs with a wrong key of second factors: it does not read the phone that was added last.
+              ! governance runs with a wrong 2FA key: it does not read the authenticator app that was added last.
                 The Secret ehos-system/#{@factor} holds another key than the kit. ehosctl keeps that key under another name first.
                 ehosctl then restarts governance, and asks it again. The console does not answer for a short time.
 
-              Write the kit's key of second factors, and restart governance? [y/N] ==> Waiting for governance to start
+              Write the kit's 2FA key, and restart governance? [y/N] ==> Waiting for governance to start
               """}
 
     assert FakeKeyCluster.secrets(cluster) == %{
@@ -365,8 +365,8 @@ defmodule Ehosctl.ServerRestoreKeysTest do
   end
 
   describe "the ids of OpenBao's keys" do
-    test "that differ refuse OpenBao's key alone, show both sets, and still ask for the key of " <>
-           "second factors",
+    test "that differ refuse OpenBao's key alone, show both sets, and still ask for the 2FA " <>
+           "key",
          %{sealed: file} do
       cluster = cluster()
 
@@ -387,7 +387,7 @@ defmodule Ehosctl.ServerRestoreKeysTest do
       assert stderr =~ "tar -xzOf - ehos-keys.d/openbao-current"
       assert stderr =~ "tar -xzOf - ehos-keys.d/openbao-previous"
       refute stderr =~ "make sure of both ids"
-      assert stderr =~ "Write the kit's key of second factors, and restart governance?"
+      assert stderr =~ "Write the kit's 2FA key, and restart governance?"
 
       assert FakeKeyCluster.changes(cluster) == [
                "create",
@@ -427,7 +427,7 @@ defmodule Ehosctl.ServerRestoreKeysTest do
                 """
                 ✓ The keys of the recovery kit are in office.
                   The Secret ehos-system/#{@seal} holds OpenBao's key of the kit. OpenBao reads it when it starts, once EHOS is installed again, and only that tests it.
-                  The Secret ehos-system/#{@factor} holds the kit's key of second factors. governance reads it when it starts, once EHOS is installed again, and only that tests it.
+                  The Secret ehos-system/#{@factor} holds the kit's 2FA key. governance reads it when it starts, once EHOS is installed again, and only that tests it.
 
                 ! EHOS is not installed yet.
                   EHOS is not installed. Install it with `ehosctl install --installation office`, which says whether to roll back instead: OpenBao and governance read the keys when they start, and only that tests them.
@@ -442,12 +442,12 @@ defmodule Ehosctl.ServerRestoreKeysTest do
                   EHOS is not installed, so ehosctl restarts nothing. Only OpenBao's start, once EHOS is installed again, tests the key.
                   EHOS is not installed, so nothing tests the key before the install. The cluster has no record of a recovery kit to compare the kit with.
 
-                Write OpenBao's key of the kit? [y/N] ! governance does not run, so ehosctl cannot check its key of second factors.
+                Write OpenBao's key of the kit? [y/N] ! governance does not run, so ehosctl cannot check its 2FA key.
                   The Secret ehos-system/#{@factor} is not in the cluster.
                   EHOS is not installed, so ehosctl restarts nothing. governance reads the key when it starts, once EHOS is installed again.
                   EHOS is not installed, so nothing tests the key before the install. The cluster has no record of a recovery kit to compare the kit with.
 
-                Write the kit's key of second factors? [y/N] \
+                Write the kit's 2FA key? [y/N] \
                 """}
 
       assert FakeKeyCluster.secrets(cluster) == %{
@@ -524,7 +524,7 @@ defmodule Ehosctl.ServerRestoreKeysTest do
                  "the last recovery kit names, written on 20 December 2026, 10:00 UTC, and the kit holds " <>
                  "another: the kit is most likely not the last one."
 
-      assert stderr =~ "The Secret ehos-system/#{@factor} holds the key of second factors that"
+      assert stderr =~ "The Secret ehos-system/#{@factor} holds the 2FA key that"
       assert stderr =~ "Install it with `ehosctl install --installation office`"
       assert FakeKeyCluster.changes(cluster) == []
     end
@@ -639,7 +639,7 @@ defmodule Ehosctl.ServerRestoreKeysTest do
       {1, _stdout, stderr} = restore(file)
 
       assert stderr =~
-               "governance still runs, but ehosctl could not read the key of second factors " <>
+               "governance still runs, but ehosctl could not read the 2FA key " <>
                  "that it runs with."
 
       assert stderr =~ "Do not remove the pod before you know that key."
@@ -694,13 +694,13 @@ defmodule Ehosctl.ServerRestoreKeysTest do
     end
   end
 
-  describe "the key of second factors" do
+  describe "the 2FA key" do
     test "stays when governance runs with another that is right", %{sealed: file} do
       cluster = cluster(unsealed(%{check: fn _key -> {"second_factor_key: right\n", 0} end}))
       {1, "", stderr} = restore(file)
 
       assert stderr =~
-               "governance runs with another key of second factors than the kit's, and that key is right"
+               "governance runs with another 2FA key than the kit's, and that key is right"
 
       assert FakeKeyCluster.changes(cluster) == []
     end
@@ -723,13 +723,13 @@ defmodule Ehosctl.ServerRestoreKeysTest do
 
     test "that proves nothing is asked with the reason, and says so after", %{sealed: file} do
       for {answer, before, later} <- [
-            {{"second_factor_key: no_phone\n", 0}, "Nobody has a phone in EHOS",
-             "Nobody has a phone, so nothing proves that the key is right."},
+            {{"second_factor_key: no_phone\n", 0}, "Nobody has an authenticator app in EHOS",
+             "Nobody has an authenticator app, so nothing proves that the key is right."},
             {{"** (UndefinedFunctionError) function Ehos.Release.check…\n", 1},
-             "This EHOS cannot say whether its key of second factors is right, so ehosctl cannot check the key.",
+             "This EHOS cannot say whether its 2FA key is right, so ehosctl cannot check the key.",
              "This EHOS cannot check the key, so nothing proves that it is right."},
             {{"** (DBConnection.ConnectionError) #{@factor_key}\n", 1},
-             "governance did not say whether its key of second factors is right",
+             "governance did not say whether its 2FA key is right",
              "governance did not say whether the key is right."}
           ] do
         cluster = cluster(unsealed(%{check: fn _key -> answer end}))
@@ -785,7 +785,7 @@ defmodule Ehosctl.ServerRestoreKeysTest do
       answer(["y"])
       {0, stdout, stderr} = restore(file)
       assert stderr =~ "governance runs with the key of the kit already."
-      assert stdout =~ "Nobody has a phone, so nothing proves that the key is right."
+      assert stdout =~ "Nobody has an authenticator app, so nothing proves that the key is right."
       assert FakeKeyCluster.changes(cluster) == ["create"]
     end
 
@@ -853,7 +853,7 @@ defmodule Ehosctl.ServerRestoreKeysTest do
       cluster = cluster(unsealed(%{check: fn _key -> {"second_factor_key: wrong\n", 0} end}))
       answer(["y"])
       {1, "", stderr} = restore(file)
-      assert stderr =~ "The key does not read the phone that was added last."
+      assert stderr =~ "The key does not read the authenticator app that was added last."
       assert stderr =~ "ehosctl kept what it replaced in ehos-system/#{@kept_factor}."
       assert FakeKeyCluster.secrets(cluster)[@factor] == factor(@factor_key)
 
@@ -863,7 +863,7 @@ defmodule Ehosctl.ServerRestoreKeysTest do
       {1, "", stderr} = restore(file)
 
       assert stderr =~
-               "governance runs with the kit's key of second factors already, and the key does not read the phone"
+               "governance runs with the kit's 2FA key already, and the key does not read the authenticator app"
 
       assert FakeKeyCluster.changes(cluster) == changes
     end
@@ -922,7 +922,7 @@ defmodule Ehosctl.ServerRestoreKeysTest do
     assert stderr =~ "Your own Secret ehos-system/our-seal is where EHOS reads OpenBao's key"
 
     assert stderr =~
-             "Your own Secret ehos-system/our-factor is where EHOS reads the key of second factors"
+             "Your own Secret ehos-system/our-factor is where EHOS reads the 2FA key"
 
     assert FakeKeyCluster.changes(cluster) == []
 

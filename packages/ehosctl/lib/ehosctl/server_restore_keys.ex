@@ -1,7 +1,7 @@
 defmodule Ehosctl.ServerRestoreKeys do
   @moduledoc """
   `ehosctl server restore-keys FILE`: puts the keys of a recovery kit back into the cluster of an
-  installation (T-69), OpenBao's (`Ehosctl.RestoredOpenBao`) and governance's key of second factors
+  installation (T-69), OpenBao's (`Ehosctl.RestoredOpenBao`) and governance's 2FA key
   (`Ehosctl.RestoredSecondFactor`). It restores no data: OpenBao's snapshot and the databases are
   the person's own steps.
 
@@ -51,7 +51,7 @@ defmodule Ehosctl.ServerRestoreKeys do
   def spec,
     do: [
       about:
-        "Put OpenBao's key and the key of second factors of a recovery kit back into the cluster. " <>
+        "Put OpenBao's key and the 2FA key of a recovery kit back into the cluster. " <>
           "age asks for the passphrase of the kit at the terminal. ehosctl asks before it writes " <>
           "each key, and keeps each key that it replaces in the cluster. It restores no data. It " <>
           "works through the tunnel that ehosctl server tunnel opens.",
@@ -410,7 +410,7 @@ defmodule Ehosctl.ServerRestoreKeys do
     do: OwnKeyCommands.second_factor(run, name, there?)
 
   defp label(:openbao), do: "OpenBao's key"
-  defp label(:second_factor), do: "the key of second factors"
+  defp label(:second_factor), do: "the 2FA key"
 
   defp answer({parts, nil}, run) do
     if Enum.all?(parts, &RestoredKey.in_place?/1),

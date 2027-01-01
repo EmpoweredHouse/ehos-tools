@@ -1,6 +1,6 @@
 # Putting the keys of a recovery kit back into a cluster
 
-`ehosctl server restore-keys` puts OpenBao's key and the key of second factors from a recovery kit
+`ehosctl server restore-keys` puts OpenBao's key and the 2FA key from a recovery kit
 back into the cluster of an installation. This page is for the installation administrator who
 restores an installation, or whose cluster lost a key. The
 [glossary of eh-os](https://github.com/EmpoweredHouse/eh-os/blob/main/docs/architecture/glossary.md)
@@ -43,7 +43,7 @@ kit, and write the new one after you put the keys back.
 2. Type the passphrase of the kit when age asks for it.
 3. Read what ehosctl says about OpenBao's key. Type `y` to continue. Any other answer changes
    nothing.
-4. Do the same for the key of second factors.
+4. Do the same for the 2FA key.
 5. If you restored the snapshot of OpenBao and ehosctl did not restart OpenBao, restart it with the
    command below. Then run `ehosctl server restore-keys` again. It says whether OpenBao is unsealed.
 
@@ -98,7 +98,7 @@ Secret. Then run `ehosctl server restore-keys` again, and answer yes.
 ### If the ids of the keys differ
 
 OpenBao finds a key by its id. If the ids in the kit are not the ids that EHOS has, ehosctl does not
-change OpenBao's key, and shows both sets. It still asks about the key of second factors. Do these
+change OpenBao's key, and shows both sets. It still asks about the 2FA key. Do these
 steps in this order:
 
 1. Run the command that ehosctl prints. It puts the keys of the kit in the Secret.
@@ -116,17 +116,17 @@ If EHOS is not installed, ehosctl compares the kit with the ids that the next in
 OpenBao. Then do step 1, and set the ids with `--set-string` when you install the Helm release
 `ehos`. `ehosctl install` gives OpenBao no other ids than `ehos-1`.
 
-## What the command does with the key of second factors
+## What the command does with the 2FA key
 
 governance reads this key only when it starts. The command asks governance whether its key reads the
 phone that a person added last.
 
 | The answer of governance | What ehosctl does |
 | --- | --- |
-| Its key is right, and is not the key of the kit | It refuses. The key of the kit would refuse the codes of the phones |
+| Its key is right, and is not the key of the kit | It refuses. The key of the kit would refuse the codes of the authenticator apps |
 | Its key is wrong, and is the key of the kit | It asks nothing and changes nothing. The kit is of another installation |
 | Its key is wrong, and is another key | It asks you, writes the key, restarts governance, and asks governance again |
-| Nobody has a phone | The same, and it says that nothing proves the key |
+| Nobody has an authenticator app | The same, and it says that nothing proves the key |
 | This EHOS cannot check the key | The same, and it says that ehosctl cannot check the key |
 | Its key is right, and ehosctl cannot read which key it is | It refuses. Run the command again |
 
@@ -158,7 +158,7 @@ them.
   result. If a Secret holds the key that the record names and the kit holds another key, ehosctl
   refuses that key. The kit is then most likely not the last one.
 - If governance still runs, because the uninstall did not end, ehosctl keeps its key first. If
-  ehosctl cannot read that key, it refuses the key of second factors and names no next step. Do
+  ehosctl cannot read that key, it refuses the 2FA key and names no next step. Do
   not end the uninstall before you know that key.
 - If a change did not end, or failed after an uninstall, such as a rollback, ehosctl uses its
   Secrets. If they are not the Secrets of `ehosctl install`, ehosctl refuses. Run the
@@ -174,7 +174,7 @@ At the end, ehosctl says the next step:
 | An uninstall did not end | End the uninstall with the command that ehosctl prints, which keeps the Secrets. Then run `ehosctl install` |
 
 When EHOS runs again, run `ehosctl server restore-keys` again. It says whether OpenBao is unsealed,
-and whether the key of second factors is right.
+and whether the 2FA key is right.
 
 ## The keys that ehosctl replaced
 
@@ -187,15 +187,15 @@ late:
 
 - An unsealed OpenBao does not test the key that ehosctl wrote. OpenBao shows a wrong key only at its
   next restart.
-- If nobody has a phone, or this EHOS cannot check the key of second factors, nothing proves that key.
+- If nobody has an authenticator app, or this EHOS cannot check the 2FA key, nothing proves that key.
 
 Do not remove a replaced key before EHOS shows that the new key is right:
 
 - **OpenBao's key.** OpenBao restarted after ehosctl wrote the key, and is unsealed. ehosctl says so
   when it restarts OpenBao itself. If it did not restart OpenBao,
   [test the key with a restart](#test-openbaos-key-with-a-restart).
-- **The key of second factors.** Run `ehosctl server restore-keys` again. It asks governance, and
-  says "The key is right" when the key reads the phone that was added last. If it says anything
+- **The 2FA key.** Run `ehosctl server restore-keys` again. It asks governance, and
+  says "The key is right" when the key reads the authenticator app that was added last. If it says anything
   else, keep the replaced key.
 
 A replaced key also opens the snapshots of OpenBao and the copies of the governance database from its
@@ -305,7 +305,7 @@ If another program writes that Secret from a store of your own, change the key i
 
 - The command does not compare the kit with the data before it writes. A sealed OpenBao shows
   whether the key is right only after the restart.
-- The check of the key of second factors reads one phone, the one that a person added last.
+- The check of the 2FA key reads one authenticator app, the one that a person added last.
 - The command writes no key to the disk of this computer or of the server. The cluster keeps its
   Secrets on the disk of the server, encrypted by k3s.
 - While the command writes, no `ehosctl install`, `upgrade` or `server backup` runs, from any
@@ -324,10 +324,10 @@ key and no hash of a key is in the output.
 | --- | --- |
 | `restored` | The key is in place, and EHOS says that it is right |
 | `written` | ehosctl wrote the key, and nothing read it yet. OpenBao or governance reads it when it starts |
-| `unproven` | The key of second factors is in place, and nothing proves that it is right |
+| `unproven` | The 2FA key is in place, and nothing proves that it is right |
 | `unchanged` | The key was in place already |
 | `sealed` | The key is in place, and OpenBao is sealed |
-| `wrong` | governance runs with the key of the kit, which does not read the phone that a person added last |
+| `wrong` | governance runs with the key of the kit, which does not read the authenticator app that a person added last |
 | `not-restarted` | The key is in the Secret, and the restart did not pass. The message says why |
 | `not-started` | The key is in place, and OpenBao or governance did not start in time |
 | `refused` | ehosctl did not write the key. The message says why |

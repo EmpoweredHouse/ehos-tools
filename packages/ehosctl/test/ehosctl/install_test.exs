@@ -319,7 +319,7 @@ defmodule Ehosctl.InstallTest do
       assert Config.read(opts[:config_dir]) == {:ok, before}
     end
 
-    test "warns of the key of second factors once, on a machine told of OpenBao's key before",
+    test "warns of the 2FA key once, on a machine told of OpenBao's key before",
          %{opts: opts} do
       :ok =
         Config.write(
@@ -345,7 +345,7 @@ defmodule Ehosctl.InstallTest do
       {0, first, ""} = ehosctl(~w(install --installation acme), opts)
       {0, second, ""} = ehosctl(~w(install --installation acme), opts)
 
-      warning = "! If you restore the governance database without the key of second factors"
+      warning = "! If you restore the governance database without the 2FA key"
       assert first =~ warning
       refute first =~ "! Without OpenBao's key"
       refute second =~ warning
@@ -2438,7 +2438,7 @@ defmodule Ehosctl.InstallTest do
   end
 
   # eh-os D-257: as `upgrade` keeps it.
-  test "install keeps the Secret the installation names for the key of second factors",
+  test "install keeps the Secret the installation names for the 2FA key",
        %{opts: opts} do
     runs(%{running: @running, second_factor_key_secret: "ehos-second-factor-key-restored"})
 

@@ -54,7 +54,7 @@ defmodule EhosPlatform.InstallTest do
     },
     "data" => %{"current" => Base.encode64("thirty-two bytes of a seal key!!")}
   }
-  # eh-os D-257: the key of second factors as the chart made it.
+  # eh-os D-257: the 2FA key as the chart made it.
   @second_factor %{
     "metadata" => %{"name" => "ehos-governance-second-factor-key"},
     "data" => %{"second-factor-key" => Base.encode64("the key of the first Secret")}
@@ -888,7 +888,7 @@ defmodule EhosPlatform.InstallTest do
     end
 
     # ehos-tools#1850: with "not installed", the key would be read from the chart's own Secret.
-    test "reads no key of second factors when Helm does not give the release's values in time",
+    test "reads no 2FA key when Helm does not give the release's values in time",
          %{opts: opts} do
       calls =
         record_calls([{{:helm, ["get", "values", "ehos"]}, {:error, :timeout}}])
@@ -1530,7 +1530,7 @@ defmodule EhosPlatform.InstallTest do
     end
 
     # eh-os D-257: JSON, so a name of digits alone stays a string.
-    test "writes the Secret that holds the key of second factors, as a string", %{
+    test "writes the Secret that holds the 2FA key, as a string", %{
       opts: opts,
       dir: dir
     } do
@@ -2266,7 +2266,7 @@ defmodule EhosPlatform.InstallTest do
       assert unsure_seal("office-seal") in for({:progress, event} <- drain(), do: event)
     end
 
-    test "names the key of second factors as new when the chart makes its Secret or its key changes",
+    test "names the 2FA key as new when the chart makes its Secret or its key changes",
          %{opts: opts, dir: dir} do
       record_calls(second_factor_answers(nil, @second_factor))
       assert Install.server(opts) == {:ok, running(dir, second_factor_new?: true)}
@@ -2279,14 +2279,14 @@ defmodule EhosPlatform.InstallTest do
       assert Install.server(opts) == {:ok, running(dir, second_factor_new?: true)}
     end
 
-    test "names no key of second factors for an EHOS that has none", %{opts: opts, dir: dir} do
+    test "names no 2FA key for an EHOS that has none", %{opts: opts, dir: dir} do
       record_calls(second_factor_answers(nil, nil))
 
       assert {:ok, report} = Install.server(opts)
       assert report.secrets == without_second_factor(running(dir))
     end
 
-    test "names the Secret the installation has for the key of second factors", %{opts: opts} do
+    test "names the Secret the installation has for the 2FA key", %{opts: opts} do
       record_calls([
         {{:helm, ["get", "values", "ehos"]}, second_factor_named("office-key")},
         {{:kubectl, ["get", "secret", "office-key"]}, {Jason.encode!(@second_factor), 0}}
@@ -2298,7 +2298,7 @@ defmodule EhosPlatform.InstallTest do
                %Secret{kind: :second_factor_key, place: "ehos-system/office-key"}
     end
 
-    test "says at once that EHOS reads another key of second factors from another Secret, also when the run fails",
+    test "says at once that EHOS reads another 2FA key from another Secret, also when the run fails",
          %{opts: opts, dir: dir} do
       test = self()
       opts = Keyword.put(opts, :progress, &send(test, {:progress, &1}))
@@ -2314,7 +2314,7 @@ defmodule EhosPlatform.InstallTest do
 
       warning =
         {:warning,
-         "EHOS now reads the key of second factors from #{@second_factor_place}, not from ehos-system/office-key.",
+         "EHOS now reads the 2FA key from #{@second_factor_place}, not from ehos-system/office-key.",
          "The two keys are different. EHOS refuses each code from an app that a person added with the first key. " <>
            "To use the first key again, make the Helm release ehos name the first Secret, in governance.secondFactorKey.existingSecret. " <>
            "If you keep the new key, write a new recovery kit with `ehosctl server recovery-kit --installation trial`, and give it to the company that owns the installation."}
@@ -2341,7 +2341,7 @@ defmodule EhosPlatform.InstallTest do
     end
 
     # The last revision failed and named the chart's Secret; the caller gives the deployed one's.
-    test "does not advise against the Secret of the key of second factors that the caller names",
+    test "does not advise against the Secret of the 2FA key that the caller names",
          %{opts: opts} do
       test = self()
 
@@ -2398,7 +2398,7 @@ defmodule EhosPlatform.InstallTest do
              )
     end
 
-    test "says nothing of a new Secret's name that holds the same key of second factors",
+    test "says nothing of a new Secret's name that holds the same 2FA key",
          %{opts: opts, dir: dir} do
       record_calls([
         {{:helm, ["get", "values", "ehos"]},
@@ -2410,7 +2410,7 @@ defmodule EhosPlatform.InstallTest do
       assert Install.server(opts) == {:ok, running(dir)}
     end
 
-    test "names the key of second factors as new on the run after one that could not read it, once",
+    test "names the 2FA key as new on the run after one that could not read it, once",
          %{opts: opts, dir: dir} do
       record_calls(second_factor_answers(@second_factor, :failed))
       assert {:ok, report} = Install.server(opts)
@@ -8262,9 +8262,9 @@ defmodule EhosPlatform.InstallTest do
       end
     end
 
-    # eh-os D-257: the Secret an installation names for the key of second factors, for the next
+    # eh-os D-257: the Secret an installation names for the 2FA key, for the next
     # install to keep: without it, the chart makes a new key and refuses every code from an app.
-    test "reads the Secret the deployed revision was given for the key of second factors", %{
+    test "reads the Secret the deployed revision was given for the 2FA key", %{
       opts: opts
     } do
       for {given, expected} <- [
@@ -9513,7 +9513,7 @@ defmodule EhosPlatform.InstallTest do
       ] ->
         {Jason.encode!(@seal, pretty: true), 0}
 
-      # The key of second factors, the same before the chart and after it.
+      # The 2FA key, the same before the chart and after it.
       ["get", "secret", "ehos-governance-second-factor-key" | _] ->
         {Jason.encode!(@second_factor), 0}
 
@@ -10389,7 +10389,7 @@ defmodule EhosPlatform.InstallTest do
     }
   end
 
-  # The values of a release that names the Secret `name` for the key of second factors.
+  # The values of a release that names the Secret `name` for the 2FA key.
   defp second_factor_named(name),
     do: {Jason.encode!(%{"governance" => %{"secondFactorKey" => %{"existingSecret" => name}}}), 0}
 
@@ -10398,7 +10398,7 @@ defmodule EhosPlatform.InstallTest do
 
   # What an installation under its own CA keeps (ehos-tools T-30): the pull credential, new when
   # `:pull_new?` says, the SMTP password when `:smtp?`, OpenBao's key, new when `:seal_new?`, and
-  # the key of second factors, new when `:second_factor_new?`.
+  # the 2FA key, new when `:second_factor_new?`.
   defp installed_secrets(dir, opts) do
     [
       %Secret{
@@ -10692,11 +10692,11 @@ defmodule EhosPlatform.InstallTest do
   defp seal_answers(before, after_, name \\ "ehos-openbao-seal"),
     do: key_answers(before, after_, name)
 
-  # The answers to the Secret of the key of second factors, as `key_answers/3` gives them.
+  # The answers to the Secret of the 2FA key, as `key_answers/3` gives them.
   defp second_factor_answers(before, after_),
     do: key_answers(before, after_, "ehos-governance-second-factor-key")
 
-  # The key of second factors with the value `value`.
+  # The 2FA key with the value `value`.
   defp second_factor(value),
     do: put_in(@second_factor, ["data", "second-factor-key"], Base.encode64(value))
 
@@ -10731,7 +10731,7 @@ defmodule EhosPlatform.InstallTest do
     ]
   end
 
-  # OpenBao's key and the key of second factors, read before the chart and after it (ehos-tools
+  # OpenBao's key and the 2FA key, read before the chart and after it (ehos-tools
   # T-30): the names the release's values give, and the Secrets of those names.
   defp seal_steps,
     do: [

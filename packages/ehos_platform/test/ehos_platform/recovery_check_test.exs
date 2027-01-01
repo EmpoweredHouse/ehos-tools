@@ -91,11 +91,11 @@ defmodule EhosPlatform.RecoveryCheckTest do
             {put_in(rotated, [@seal, "previous"], @other), with_previous,
              "OpenBao's previous key", Map.put(@kit, "openbao-previous", @other)},
             {put_in(@secrets, [@factors, "second-factor-key"], @other_factors), @kit,
-             "the key of second factors", %{@kit | "second-factor" => @other_factors}},
+             "the 2FA key", %{@kit | "second-factor" => @other_factors}},
             {%{
                @seal => %{"current" => @other},
                @factors => %{"second-factor-key" => @other_factors}
-             }, @kit, "OpenBao's key; the key of second factors",
+             }, @kit, "OpenBao's key; the 2FA key",
              %{"openbao-current" => @other, "second-factor" => @other_factors}}
           ] do
         check = both(cluster(secrets: secrets, kit: kit), context)
@@ -149,7 +149,7 @@ defmodule EhosPlatform.RecoveryCheckTest do
       assert RecoveryCheck.warnings(check, "acme") == [
                {"No recovery kit of the installation acme is recorded.",
                 "Without a kit, the company that owns the installation can lose the secret " <>
-                  "values and the second factors with the server. If a person has a kit that " <>
+                  "values and the 2FA key with the server. If a person has a kit that " <>
                   "ehosctl could not record, keep it. Write a kit on the computer that owns " <>
                   "the state of the server, and give it to the company:\n  #{@recovery_kit}"}
              ]
@@ -223,13 +223,13 @@ defmodule EhosPlatform.RecoveryCheckTest do
                "server restore-keys` with it. If not, do it as the installation guide says: " <>
                "#{guide}#backing-up-and-restoring-openbao"},
             {@factors,
-             "The cluster has no Secret ehos-system/#{@factors}, which holds the key of second " <>
-               "factors. EHOS before 0.48.0 has no such key: first back up OpenBao's key by " <>
+             "The cluster has no Secret ehos-system/#{@factors}, which holds the 2FA key. " <>
+               "EHOS before 0.48.0 has no such key: first back up OpenBao's key by " <>
                "hand, as the installation guide says in \"Backing up and restoring OpenBao\", " <>
                "then upgrade EHOS. In a later EHOS, put the Secret back first. If you have the " <>
                "recovery kit of the installation, run `ehosctl server restore-keys` with it. If " <>
                "not, do it as the installation guide says: " <>
-               "#{guide}#back-up-the-key-of-second-factors"}
+               "#{guide}#back-up-the-2fa-key"}
           ] do
         check = both(cluster(secrets: Map.delete(@secrets, secret)), context)
 

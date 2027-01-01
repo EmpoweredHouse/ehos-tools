@@ -3,7 +3,7 @@ defmodule Ehosctl.ServerRecoveryKit do
   `ehosctl server recovery-kit --installation NAME`: writes the recovery kit of an installation,
   one file from which the company that owns it can restore it (T-64). The file holds what
   `ehosctl server export` packs, the state passphrase, and the keys that the cluster uses:
-  OpenBao's, and governance's key of second factors. `age` encrypts it with a passphrase that it
+  OpenBao's, and governance's 2FA key. `age` encrypts it with a passphrase that it
   asks for at the terminal. By default the file is in `~/.ehos/<name>/recovery-kits`, which only its
   user opens, and not in the current directory, which can be a Git repository.
 
@@ -46,8 +46,8 @@ defmodule Ehosctl.ServerRecoveryKit do
     do: [
       about:
         "Write one encrypted file for the company that owns the installation. It holds a copy " <>
-          "of the installation, its state passphrase, OpenBao's key and the key of second " <>
-          "factors. age asks for a passphrase of the file at the terminal. The command reads " <>
+          "of the installation, its state passphrase, OpenBao's key and the 2FA key. " <>
+          "age asks for a passphrase of the file at the terminal. The command reads " <>
           "the keys through the tunnel that ehosctl server tunnel opens.",
       options: [
         installation: [
@@ -304,7 +304,7 @@ defmodule Ehosctl.ServerRecoveryKit do
   defp key(%{name: "openbao-current", id: id}), do: "OpenBao's key, #{id}"
   defp key(%{name: "openbao-previous", id: nil}), do: "OpenBao's previous key"
   defp key(%{name: "openbao-previous", id: id}), do: "OpenBao's previous key, #{id}"
-  defp key(%{name: "second-factor"}), do: "The key of second factors"
+  defp key(%{name: "second-factor"}), do: "The 2FA key"
 
   defp changes,
     do:

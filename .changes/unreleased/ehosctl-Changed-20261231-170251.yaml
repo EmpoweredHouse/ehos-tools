@@ -1,0 +1,8 @@
+project: ehosctl
+kind: Changed
+body: |-
+    `ehosctl` calls the second factor "two-factor authentication (2FA)" in its output, help and pages: `people` shows a column 2FA and says "Reset the 2FA" for `remove-second-factors`, `second-factor` says what EHOS requires in the new words, and the restore of keys names "the 2FA key". Command names, flags, and the fields and codes of `--json` do not change.
+time: 2026-12-31T17:02:51.60203+01:00
+custom:
+    Breaking: "No"
+    Issue: EmpoweredHouse/eh-os#3083

@@ -30,12 +30,12 @@ defmodule Ehosctl.OwnKeyCommands do
     from_kit(run, name, there?, fields)
   end
 
-  @doc "Puts the kit's key of second factors in the Secret `name`, as `openbao/3` does."
+  @doc "Puts the kit's 2FA key in the Secret `name`, as `openbao/3` does."
   @spec second_factor(map(), String.t(), boolean()) :: String.t()
   def second_factor(run, name, there?),
     do: from_kit(run, name, there?, [{"second-factor-key", "second-factor", "key"}])
 
-  @doc "Puts the key of second factors that governance's pod `pod` runs with back in its Secret."
+  @doc "Puts the 2FA key that governance's pod `pod` runs with back in its Secret."
   @spec running_second_factor(map(), String.t(), boolean()) :: String.t()
   def running_second_factor(run, pod, there?) do
     name = run.names.second_factor

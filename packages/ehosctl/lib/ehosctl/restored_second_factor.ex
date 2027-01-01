@@ -1,13 +1,13 @@
 defmodule Ehosctl.RestoredSecondFactor do
   @moduledoc """
-  Puts the key of second factors of a recovery kit back into its Secret, for `ehosctl server
+  Puts the 2FA key of a recovery kit back into its Secret, for `ehosctl server
   restore-keys` (T-69), and restarts governance, which reads the key when it starts. Where no
   revision of EHOS is deployed, it restarts nothing: governance reads the key once EHOS is
   installed again.
 
   governance says whether its key is right before anything is asked: it tries the key on the phone
   that was added last. When the key is right and is not the kit's, `run/1` refuses, since the key of
-  the kit would then refuse the codes of the phones. After the restart it asks governance again.
+  the kit would then refuse the codes of the authenticator apps. After the restart it asks governance again.
   A key that is replaced stays in the cluster under a name of its own. So does the key that
   governance runs with, when its Secret is gone or holds another: a restart would lose the last copy.
   """
@@ -134,7 +134,7 @@ defmodule Ehosctl.RestoredSecondFactor do
       {:ok,
        run
        |> part(:refused, [], [
-         "governance still runs, but ehosctl could not read the key of second factors that it " <>
+         "governance still runs, but ehosctl could not read the 2FA key that it " <>
            "runs with. That key can be its last copy, and removing the pod of governance, as " <>
            "the end of an uninstall or an install does, loses it. ehosctl did not change the " <>
            "key. Do not remove the pod before you know that key. Run this command again."
@@ -145,7 +145,7 @@ defmodule Ehosctl.RestoredSecondFactor do
     do:
       {:ok,
        part(run, :unchanged, [], [
-         "The Secret #{place(run)} holds the kit's key of second factors already. governance " <>
+         "The Secret #{place(run)} holds the kit's 2FA key already. governance " <>
            "reads it when it starts, once EHOS is installed again."
        ])}
 
@@ -153,7 +153,7 @@ defmodule Ehosctl.RestoredSecondFactor do
     do:
       {:ok,
        part(run, :unchanged, [], [
-         "The Secret #{place(run)} holds the kit's key of second factors already, and governance " <>
+         "The Secret #{place(run)} holds the kit's 2FA key already, and governance " <>
            "runs with it. ehosctl did not change it.",
          proof(seen.answer)
        ])}
@@ -163,8 +163,8 @@ defmodule Ehosctl.RestoredSecondFactor do
     do:
       {:ok,
        part(run, :refused, [], [
-         "governance runs with a key of second factors that is right, but ehosctl could not read " <>
-           "which key it is. ehosctl did not change the key of second factors. Do not restart " <>
+         "governance runs with a 2FA key that is right, but ehosctl could not read " <>
+           "which key it is. ehosctl did not change the 2FA key. Do not restart " <>
            "governance, which can have the last copy of that key. Run the command again."
        ])}
 
@@ -172,8 +172,8 @@ defmodule Ehosctl.RestoredSecondFactor do
     do:
       {:ok,
        part(run, :wrong, [], [
-         "governance runs with the kit's key of second factors already, and the key does not read " <>
-           "the phone that was added last. ehosctl did not change its Secret. Restore the kit of " <>
+         "governance runs with the kit's 2FA key already, and the key does not read " <>
+           "the authenticator app that was added last. ehosctl did not change its Secret. Restore the kit of " <>
            "the installation that governance's database is from.",
          wrong_secret(run, seen)
        ])}
@@ -187,7 +187,7 @@ defmodule Ehosctl.RestoredSecondFactor do
       else:
         {:ok,
          part(run, :declined, [], [
-           "ehosctl did not change the key of second factors, as you answered."
+           "ehosctl did not change the 2FA key, as you answered."
          ])}
   end
 
@@ -206,8 +206,8 @@ defmodule Ehosctl.RestoredSecondFactor do
   defp refused(run, false, _seen),
     do:
       part(run, :refused, [], [
-        "governance runs with another key of second factors than the kit's, and that key is right: " <>
-          "it reads the phone that was added last. ehosctl did not change it."
+        "governance runs with another 2FA key than the kit's, and that key is right: " <>
+          "it reads the authenticator app that was added last. ehosctl did not change it."
       ])
 
   defp refused(run, true, seen) do
@@ -233,28 +233,28 @@ defmodule Ehosctl.RestoredSecondFactor do
       then(change)
     ]
 
-  defp state(:right), do: "The key of second factors that governance runs with is right."
+  defp state(:right), do: "The 2FA key that governance runs with is right."
 
   defp state(:wrong),
     do:
-      "governance runs with a wrong key of second factors: it does not read the phone that was " <>
-        "added last."
+      "governance runs with a wrong 2FA key: it does not read the authenticator " <>
+        "app that was added last."
 
   defp state(:no_phone),
-    do: "Nobody has a phone in EHOS, so nothing proves that a key of second factors is right."
+    do: "Nobody has an authenticator app in EHOS, so nothing proves that a 2FA key is right."
 
   defp state(:no_check),
     do:
-      "This EHOS cannot say whether its key of second factors is right, so ehosctl cannot check " <>
+      "This EHOS cannot say whether its 2FA key is right, so ehosctl cannot check " <>
         "the key."
 
   defp state(:unknown),
     do:
-      "governance did not say whether its key of second factors is right, so the key that it has " <>
+      "governance did not say whether its 2FA key is right, so the key that it has " <>
         "can be right."
 
   defp state(:stopped),
-    do: "governance does not run, so ehosctl cannot check its key of second factors."
+    do: "governance does not run, so ehosctl cannot check its 2FA key."
 
   defp secret_state(:restart, run, _seen),
     do:
@@ -312,10 +312,10 @@ defmodule Ehosctl.RestoredSecondFactor do
   defp question(:keep_running), do: "Keep the key that governance runs with?"
 
   defp question(write) when write in [:write, :write_only],
-    do: "Write the kit's key of second factors?"
+    do: "Write the kit's 2FA key?"
 
   defp question(:write_and_restart),
-    do: "Write the kit's key of second factors, and restart governance?"
+    do: "Write the kit's 2FA key, and restart governance?"
 
   defp changed(change, run, seen, lease) do
     # What is read again names the pods from before the restart, and the one that has the last copy.
@@ -334,7 +334,7 @@ defmodule Ehosctl.RestoredSecondFactor do
       else:
         {:error,
          "governance or its Secret changed while ehosctl waited for your answer. ehosctl did not " <>
-           "change the key of second factors. Run the command again."}
+           "change the 2FA key. Run the command again."}
   end
 
   defp facts(seen), do: {seen.secret && seen.secret.version, seen.answer, seen.running}
@@ -375,7 +375,7 @@ defmodule Ehosctl.RestoredSecondFactor do
       _unread ->
         {:error,
          "ehosctl could not read the key that governance runs with, which is its last copy. " <>
-           "ehosctl did not change the key of second factors."}
+           "ehosctl did not change the 2FA key."}
     end
   end
 
@@ -440,50 +440,53 @@ defmodule Ehosctl.RestoredSecondFactor do
   defp proven(unproven), do: {:unproven, unproven}
 
   defp said(:restored, _answer, run),
-    do: ["The Secret #{place(run)} holds the kit's key of second factors.", proof(:right)]
+    do: ["The Secret #{place(run)} holds the kit's 2FA key.", proof(:right)]
 
   defp said(:unchanged, _answer, run),
     do: [
-      "The Secret #{place(run)} holds the kit's key of second factors already. governance reads " <>
+      "The Secret #{place(run)} holds the kit's 2FA key already. governance reads " <>
         "it when it starts, once EHOS is installed again."
     ]
 
   defp said(:written, _answer, run),
     do: [
-      "The Secret #{place(run)} holds the kit's key of second factors. governance reads it when " <>
+      "The Secret #{place(run)} holds the kit's 2FA key. governance reads it when " <>
         "it starts, once EHOS is installed again, and only that tests it."
     ]
 
   defp said(:wrong, _answer, run),
     do: [
-      "The Secret #{place(run)} holds the kit's key of second factors, and governance started with " <>
-        "it. The key does not read the phone that was added last. Restore the kit of the " <>
+      "The Secret #{place(run)} holds the kit's 2FA key, and governance started with " <>
+        "it. The key does not read the authenticator app that was added last. Restore the kit of the " <>
         "installation that governance's database is from."
     ]
 
   defp said(:unproven, answer, run),
     do: [
-      "The Secret #{place(run)} holds the kit's key of second factors, and governance started " <>
+      "The Secret #{place(run)} holds the kit's 2FA key, and governance started " <>
         "with it.",
       proof(answer)
     ]
 
   defp said(:not_started, _answer, run),
     do: [
-      "The Secret #{place(run)} holds the kit's key of second factors, but governance did not " <>
+      "The Secret #{place(run)} holds the kit's 2FA key, but governance did not " <>
         "start in 5 minutes. Run the command again: it says whether the key is right."
     ]
 
   defp said(:not_restarted, message, run),
     do: [
-      "The Secret #{place(run)} holds the kit's key of second factors, but governance can still " <>
+      "The Secret #{place(run)} holds the kit's 2FA key, but governance can still " <>
         "run with the key from before.",
       message,
       "Run the command again."
     ]
 
-  defp proof(:right), do: "The key is right: it reads the phone that was added last."
-  defp proof(:no_phone), do: "Nobody has a phone, so nothing proves that the key is right."
+  defp proof(:right), do: "The key is right: it reads the authenticator app that was added last."
+
+  defp proof(:no_phone),
+    do: "Nobody has an authenticator app, so nothing proves that the key is right."
+
   defp proof(:no_check), do: "This EHOS cannot check the key, so nothing proves that it is right."
 
   defp proof(_unknown),

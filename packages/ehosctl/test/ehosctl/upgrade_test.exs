@@ -403,7 +403,7 @@ defmodule Ehosctl.UpgradeTest do
              ]
     end
 
-    test "warns of the key of second factors once on the version that runs, and names its Secret",
+    test "warns of the 2FA key once on the version that runs, and names its Secret",
          %{opts: opts} do
       runs(recorded("0.7.0"), %{second_factor_key_secret: "office-key"})
 
@@ -415,11 +415,11 @@ defmodule Ehosctl.UpgradeTest do
 
       warned = """
       · trial runs EHOS 0.7.0 already. ehosctl changed nothing.
-        Key of second factors   ehos-system/office-key
+        2FA key   ehos-system/office-key
 
-      ! If you restore the governance database without the key of second factors, EHOS refuses every code from an app.
+      ! If you restore the governance database without the 2FA key, EHOS refuses every code from an app.
         Give it to the recovery kit of the company that owns the installation. Do not keep it in the password manager that the installation administrators share. `ehosctl server recovery-kit` writes it in the encrypted file of the recovery kit. Keep it in another place than the copies of the database: a person who has both can make the codes. If you named a Secret of your own for this key, make sure first that EHOS still uses that Secret.
-        The installation guide says how: https://github.com/EmpoweredHouse/eh-os/blob/main/docs/INSTALLING.md#back-up-the-key-of-second-factors
+        The installation guide says how: https://github.com/EmpoweredHouse/eh-os/blob/main/docs/INSTALLING.md#back-up-the-2fa-key
 
       Next:
         ehosctl install --installation trial --version 0.7.0
@@ -2011,7 +2011,7 @@ defmodule Ehosctl.UpgradeTest do
 
   # eh-os D-257: Helm reuses no value of the release, and a chart without the name makes another key,
   # with which EHOS refuses every code from an app.
-  test "upgrade keeps the Secret the installation names for the key of second factors",
+  test "upgrade keeps the Secret the installation names for the 2FA key",
        %{opts: opts, github: github} do
     FakeGitHub.releases(github, "EmpoweredHouse/eh-os", [
       release("0.49.0", %{"migrates" => false}),

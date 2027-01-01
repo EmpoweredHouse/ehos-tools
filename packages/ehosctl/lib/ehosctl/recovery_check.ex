@@ -73,7 +73,7 @@ defmodule Ehosctl.RecoveryCheck do
       {"A recovery kit of the installation #{name} from before this command can be old.",
        advice(name, owns)}
 
-  # A kit needs an EHOS that has the key of second factors, and a person with an earlier one must
+  # A kit needs an EHOS that has the 2FA key, and a person with an earlier one must
   # not upgrade it before OpenBao's key is safe.
   defp advice(name, :owner),
     do:

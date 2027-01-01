@@ -67,7 +67,7 @@ defmodule EhosPlatform.Secret do
   @guide "https://github.com/EmpoweredHouse/eh-os/blob/main/docs/INSTALLING.md"
   @share "#{@guide}#share-an-installation-with-another-installation-administrator"
   @openbao "#{@guide}#backing-up-and-restoring-openbao"
-  @second_factor "#{@guide}#back-up-the-key-of-second-factors"
+  @second_factor "#{@guide}#back-up-the-2fa-key"
   @pull "#{@guide}#a-token-for-the-cluster"
 
   # Each kind: its label, its weight, its keeper, and, where it has them, a sentence of its own
@@ -177,9 +177,9 @@ defmodule EhosPlatform.Secret do
     # eh-os D-257: the last sentence is for an installation whose own Secret's name an earlier
     # release of ehosctl dropped, which then runs with a key the chart made.
     second_factor_key: %{
-      label: "Key of second factors",
+      label: "2FA key",
       weight:
-        "If you restore the governance database without the key of second factors, EHOS refuses every code from an app.",
+        "If you restore the governance database without the 2FA key, EHOS refuses every code from an app.",
       keeper: :owner,
       note:
         "`ehosctl server recovery-kit` writes it in the encrypted file of the recovery kit. Keep it in another place than the copies of the database: a person who has both can make the codes. If you named a Secret of your own for this key, make sure first that EHOS still uses that Secret.",

@@ -81,7 +81,7 @@ defmodule Ehosctl.ServerRecoveryKitTest do
                 Opened by   The passphrase that you gave age
                 Keys        OpenBao's key, ehos-2
                             OpenBao's previous key, ehos-1
-                            The key of second factors
+                            The 2FA key
 
               ! The file holds the state passphrase and the keys of the installation.
                 Anyone who opens it can change or remove the server. With a copy of the data, they can also read the secret values of the applications. Give the file to the company that owns the installation. When the company has it, remove it from this computer. Tell the passphrase by another channel than the file. Without the passphrase, nobody can open the file.
@@ -253,7 +253,7 @@ defmodule Ehosctl.ServerRecoveryKitTest do
           {"ehos-openbao-seal",
            "no Secret ehos-system/ehos-openbao-seal, which holds OpenBao's key."},
           {"ehos-governance-second-factor-key",
-           "no Secret ehos-system/ehos-governance-second-factor-key, which holds the key of second factors."}
+           "no Secret ehos-system/ehos-governance-second-factor-key, which holds the 2FA key."}
         ] do
       mock_cluster(%{name => {"", 0}})
       {code, "", stderr} = kit([])
@@ -426,7 +426,7 @@ defmodule Ehosctl.ServerRecoveryKitTest do
       assert String.ends_with?(stdout, """
 
              ! Keep the file #{file}. It is a recovery kit, and holds the keys of the installation.
-               ehosctl wrote no key to this computer or to the cluster. The file holds OpenBao's key and the key of second factors. If the server is lost, the company that owns the installation needs them to restore the data.
+               ehosctl wrote no key to this computer or to the cluster. The file holds OpenBao's key and the 2FA key. If the server is lost, the company that owns the installation needs them to restore the data.
              """)
 
       refute stdout =~ ~r/\brm\b/

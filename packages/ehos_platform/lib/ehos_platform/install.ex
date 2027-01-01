@@ -151,7 +151,7 @@ defmodule EhosPlatform.Install do
   # The Secret of OpenBao's key the chart makes when `secrets.seal.existingSecret` is empty: its
   # helper names it after OpenBao's own name, `ehos-openbao`.
   @openbao_seal "ehos-openbao-seal"
-  # eh-os D-257: the Secret of the key of second factors the chart makes when
+  # eh-os D-257: the Secret of the 2FA key the chart makes when
   # `governance.secondFactorKey.existingSecret` is empty.
   @second_factor_key "ehos-governance-second-factor-key"
   # ehos-tools#1804: the chart's other values that name a Secret of the installation's own, and
@@ -365,8 +365,8 @@ defmodule EhosPlatform.Install do
       `dataResources.external` and `dataResources.externalUnderDevelopment`, as `installed/1`
       reads them back. None writes none, which leaves the chart's: no database, and, in EHOS
       0.30.0 and 0.31.0, the list refused.
-    * `:second_factor_key_secret` — the name of the installation's own Secret that holds the key
-      of second factors (eh-os D-257), written into the chart's
+    * `:second_factor_key_secret` — the name of the installation's own Secret that holds the
+      2FA key (eh-os D-257), written into the chart's
       `governance.secondFactorKey.existingSecret`, as `installed/1` reads it back. None, or `nil`,
       leaves it to the chart, which makes a Secret of its own and keeps it. A caller that leaves
       the option out is warned through `:progress` when EHOS then reads another key from another
@@ -795,7 +795,7 @@ defmodule EhosPlatform.Install do
     do:
       "`ehosctl server recovery-kit --installation #{EhosPlatform.Shell.word(Keyword.get(opts, :name, "trial"))}`"
 
-  # What the run did to the key of second factors (eh-os D-257), by a hash of the key alone: the
+  # What the run did to the 2FA key (eh-os D-257), by a hash of the key alone: the
   # same key under another Secret's name is no change. `{:replaced, from, to}` when EHOS now reads
   # another key from another Secret, `:unread` when that cannot be told after the chart, and
   # `:none` for an EHOS that has no such key, one before 0.48.0.
@@ -826,7 +826,7 @@ defmodule EhosPlatform.Install do
   defp second_factor_replaced(target, {:replaced, from, to}, recovery_kit) do
     target.progress.(
       {:warning,
-       "EHOS now reads the key of second factors from #{@namespace}/#{to}, not from #{@namespace}/#{from}.",
+       "EHOS now reads the 2FA key from #{@namespace}/#{to}, not from #{@namespace}/#{from}.",
        "The two keys are different. EHOS refuses each code from an app that a person added with the first key. " <>
          "To use the first key again, make the Helm release ehos name the first Secret, in governance.secondFactorKey.existingSecret. " <>
          "If you keep the new key, write a new recovery kit with #{recovery_kit}, and give it to the company that owns the installation."}
@@ -873,9 +873,9 @@ defmodule EhosPlatform.Install do
   end
 
   # The kinds a run made new and no run reported yet, the file removed, since this run reports
-  # them, all but OpenBao's key when it could not read it, and a key of second factors it could not
-  # read, or that replaced another, which stay for the next run: that one may then warn of a key of
-  # second factors that did not change.
+  # them, all but OpenBao's key when it could not read it, and a 2FA key it could not
+  # read, or that replaced another, which stay for the next run: that one may then warn of a 2FA key
+  # that did not change.
   # sobelow_skip ["Traversal.FileModule"]
   defp told(dir, seal, second_factor) do
     kinds = read_untold(dir)
@@ -888,7 +888,7 @@ defmodule EhosPlatform.Install do
     {:ok, Enum.flat_map(kinds, &known_kind/1)}
   end
 
-  # Whether a run left the key of second factors untold, which this call reports: the other kinds
+  # Whether a run left the 2FA key untold, which this call reports: the other kinds
   # stay for the next `server/1`.
   defp told_second_factor?(dir) do
     {told, left} = dir |> read_untold() |> Enum.split_with(&(&1 == "second_factor_key"))
@@ -1816,7 +1816,7 @@ defmodule EhosPlatform.Install do
   `telemetry.store.existingSecret` and `secrets.seal.existingSecret`; and the ids of the keys in
   OpenBao's Secret, `secrets.seal.currentKeyId` and `secrets.seal.previousKeyId`. A value that was
   not given is not there, and one that cannot be told as the chart read it is `:unreadable`. It
-  holds names alone, never a key. The key of second factors has a field of its own.
+  holds names alone, never a key. The 2FA key has a field of its own.
   """
   @type own_secrets :: %{String.t() => String.t() | :unreadable}
 
@@ -1844,8 +1844,8 @@ defmodule EhosPlatform.Install do
       `server/1` writes. Its client secret stays in its Secret.
     * `:github_app_owner` — the GitHub organization that owns that app (eh-os D-237), its
       `governance.github.app.owner`; `nil` when it was given none.
-    * `:second_factor_key_secret` — the name of the installation's own Secret that holds the key
-      of second factors (eh-os D-257), its `governance.secondFactorKey.existingSecret`; `nil`
+    * `:second_factor_key_secret` — the name of the installation's own Secret that holds the
+      2FA key (eh-os D-257), its `governance.secondFactorKey.existingSecret`; `nil`
       when it was given none and runs with the Secret the chart makes, and `:unreadable` when the
       value cannot be told as the chart read it, such as a number of 2^53 or more;
     * `:own_secrets` — the installation's other own Secrets, and the ids of OpenBao's keys, that
@@ -2102,7 +2102,7 @@ defmodule EhosPlatform.Install do
     do: %{running: running(values), digest: recorded_digest(at(values, ["image", "digest"]))}
 
   @doc """
-  The key of second factors (eh-os D-257) the installation runs with, as a secret to report, for
+  The 2FA key (eh-os D-257) the installation runs with, as a secret to report, for
   a caller that installs nothing. `name` is the installation's own Secret, `installed/1`'s
   `:second_factor_key_secret`, or `nil` for the one the chart makes.
 
@@ -2133,7 +2133,7 @@ defmodule EhosPlatform.Install do
 
   @typedoc """
   Where the keys that a recovery kit holds are, as the deployed revision names them: the Secrets of
-  OpenBao's key (`:seal`) and of the key of second factors, in `ehos-system`, and the ids of the
+  OpenBao's key (`:seal`) and of the 2FA key, in `ehos-system`, and the ids of the
   keys in OpenBao's, the previous one `nil` when it is not named.
   """
   @type recovery_key_secrets :: %{
@@ -2144,7 +2144,7 @@ defmodule EhosPlatform.Install do
         }
 
   @doc """
-  The Secrets of OpenBao's key and of the key of second factors that the chart makes. An
+  The Secrets of OpenBao's key and of the 2FA key that the chart makes. An
   installation whose `recovery_key_secrets/1` names another has one of its own.
 
       iex> EhosPlatform.Install.chart_key_secrets()
@@ -2285,7 +2285,7 @@ defmodule EhosPlatform.Install do
     if :unreadable in Map.values(named),
       do:
         {:error,
-         "The names of the Secrets of OpenBao's key and of the key of second factors, or the ids " <>
+         "The names of the Secrets of OpenBao's key and of the 2FA key, or the ids " <>
            "of OpenBao's keys, cannot be read exactly from the Helm release ehos. Set " <>
            "each again as text with Helm and --set-string"},
       else: {:ok, named}
@@ -2326,7 +2326,7 @@ defmodule EhosPlatform.Install do
   defp other_key(revision),
     do:
       "A change to EHOS, revision #{revision} of Helm, names another Secret or id for OpenBao's " <>
-        "key or the key of second factors, and it did not succeed or has not ended. EHOS can use " <>
+        "key or the 2FA key, and it did not succeed or has not ended. EHOS can use " <>
         "either key. Finish that change first"
 
   # The Helm release's last deployed revision, through the installation's kubeconfig: its
@@ -6950,7 +6950,7 @@ defmodule EhosPlatform.Install do
       github_app_args(Keyword.get(opts, :github_app)) ++
         owner_args(Keyword.get(opts, :github_app_owner))
 
-    # eh-os D-257: the installation's own Secret with the key of second factors. None: the chart's.
+    # eh-os D-257: the installation's own Secret with the 2FA key. None: the chart's.
     second_factor_key = second_factor_key_args(Keyword.get(opts, :second_factor_key_secret))
     # ehos-tools#1804: the other Secrets of the installation's own. None: the chart's.
     own_secrets = own_secrets_args(Keyword.get(opts, :own_secrets))

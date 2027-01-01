@@ -90,7 +90,7 @@ defmodule Ehosctl.ServerHandover do
     * `email`, the person's, or `nil`;
     * `op?`, whether 1Password's CLI is on the path;
     * `openbao_warned?`, whether `ehosctl install` warned of OpenBao's key on this machine;
-    * `second_factor_warned?`, whether `install` or `upgrade` warned of the key of second factors
+    * `second_factor_warned?`, whether `install` or `upgrade` warned of the 2FA key
       (eh-os D-257) on this machine.
   """
   @type t :: %__MODULE__{
@@ -335,8 +335,8 @@ defmodule Ehosctl.ServerHandover do
         "If the cluster pulls images with the token of a machine account, the person replaces " <>
           "the token after you leave, as the " <>
           "installation guide of EHOS says in \"If an installation administrator leaves\". If " <>
-          "you could sign in as the machine account, they first change its password and its " <>
-          "second factor. They make a new token, and run `ehosctl install` with it as GHCR_TOKEN. " <>
+          "you could sign in as the machine account, they first change its password and set up " <>
+          "its two-factor authentication (2FA) again. They make a new token, and run `ehosctl install` with it as GHCR_TOKEN. " <>
           "Then they revoke each other token of the account. They put the new token, and the " <>
           "sign-in if it changed, in the shared password manager and in the recovery kit of the " <>
           "company that owns the installation."
@@ -365,7 +365,7 @@ defmodule Ehosctl.ServerHandover do
         run(
           "`ehosctl server recovery-kit` writes the kit as one encrypted file, while the tunnel is " <>
             "open. The file holds the state passphrase, a copy of the installation, OpenBao's " <>
-            "key and the key of second factors. It needs EHOS 0.48.0 or later. age asks for a " <>
+            "key and the 2FA key. It needs EHOS 0.48.0 or later. age asks for a " <>
             "passphrase of the file:",
           [
             "ehosctl server tunnel --installation #{word(facts.name)}",
@@ -551,7 +551,7 @@ defmodule Ehosctl.ServerHandover do
   defp second_factor(facts) do
     %{
       id: :second_factor,
-      title: "Do not hand over the key of second factors",
+      title: "Do not hand over the 2FA key",
       parts: [
         say(
           "EHOS 0.48.0 or later has this key. The person reads it from the cluster, with their " <>
