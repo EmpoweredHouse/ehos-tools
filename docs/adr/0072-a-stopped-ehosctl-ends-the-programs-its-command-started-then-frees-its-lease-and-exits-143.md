@@ -1,5 +1,5 @@
 ---
-status: proposed
+status: accepted
 date: 2027-01-01
 decision-makers: [Emil Wojtaszek]
 consulted: [EmpoweredHouse/ehos-tools#1821]
