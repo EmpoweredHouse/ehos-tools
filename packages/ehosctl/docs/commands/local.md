@@ -174,8 +174,9 @@ finish the install, or stop before it ends. The command that you run next does t
 
 To stop a command and Helm together, send SIGTERM to `ehosctl`, for example with `kill`. `ehosctl`
 then ends Helm, frees the Lease, and exits with code 143. Helm marks its change as failed when it
-ends. So the command that you run next does not refuse for the Lease, or until a time. The page
-[Output and exit codes](output.md#exit-code-143) gives the steps.
+ends. So the command that you run next usually does not refuse for the Lease, or until a time. If
+Helm does not end within 10 seconds, `ehosctl` ends it by force. Then the next command refuses as
+after Ctrl-C. The page [Output and exit codes](output.md#exit-code-143) gives the steps.
 
 ## Remove it
 

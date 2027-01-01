@@ -1,6 +1,12 @@
 project: ehosctl
 kind: Fixed
-body: A stop of `ehosctl` by SIGTERM, or by the end of the process that started it, such as `kill` in a script, now ends every command cleanly. `ehosctl` ends the programs the command started, such as Helm, kubectl or a step of `init`, and frees the Lease of the installation, so the next `install` or `local up` can start at once. Then it exits with code 143. It waits 10 seconds for each program, and then ends it by force. OpenTofu gets up to 30 minutes to save the state of a server, and ehosctl never ends it by force.
+body: |-
+    A stop of `ehosctl` by SIGTERM, or by the end of the process that started it, such as `kill` in
+    a script, now ends every command cleanly. `ehosctl` ends the programs the command started, such
+    as Helm, kubectl or a step of `init`, and frees the Lease of the installation, so the next
+    `install` or `local up` can start at once. Then it exits with code 143. It waits up to 10
+    seconds for the programs to end, and then ends them by force. OpenTofu gets up to 30 minutes to
+    save the state of a server, and ehosctl never ends it by force.
 time: 2027-01-01T11:25:15.997951+01:00
 custom:
     Breaking: "No"

@@ -101,6 +101,10 @@ The two limits, and OpenTofu's one signal with no SIGKILL, were settled with the
   to exit, and on processes that no other process waits for, but the renewer and the answer.
 - Bad, because a program that gives itself another process group, or a program of a process that
   does not name the command among its callers, is not found. None of ehosctl's does today.
+- Bad, because a stop while the command takes the Lease, before it tells the answer, leaves the
+  Lease to expire after 2 minutes.
+- Bad, because a Helm that does not end within 10 seconds gets SIGKILL and leaves its revision
+  pending, and the next command then refuses until Helm's longest run has passed, as after Ctrl-C.
 - Neutral, because SIGKILL, which no process catches, still leaves what it left. A second change
   will let the next command see from a record of each Helm that it has ended (#1821).
 - Neutral, because Ctrl-C keeps T-70: it ends `ehosctl` at once with 130, and Helm can run on.
@@ -115,8 +119,9 @@ The two limits, and OpenTofu's one signal with no SIGKILL, were settled with the
 - `Ehosctl.StopTest` keeps T-62's checks of `Ehosctl.Stop`.
 - The `e2e-local` job of `.github/workflows/ci.yml`, its step "A second cluster, with ehosctl
   local up killed twice", sends SIGTERM to the launcher of the real binary during Helm, and fails
-  unless the launcher exits 143, the VM and Helm end within 60 seconds, the answer's line is
-  printed, and the Lease has no holder.
+  unless the VM and Helm end within 60 seconds, the answer's line is printed, the Lease has no
+  holder, and Helm left no revision pending. The launcher's status is its own death by the signal,
+  and the VM's cannot be read once its parent is gone, so only `Ehosctl.StoppingTest` checks 143.
 
 ## Pros and cons of the options
 
