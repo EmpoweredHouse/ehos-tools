@@ -7,11 +7,11 @@ and the [glossary of `ehos_contract`](https://github.com/EmpoweredHouse/ehos_con
 define the words of this page.
 
 `mix phx.server` runs the application without EHOS. In a new project, the development sign-in is
-on. There a person signs in at `/dev/sign-in` as actors they choose. The application checks that
-credential as one from EHOS, but the people, their grants and the mail are stand-ins.
+on. In such a project, a person signs in at `/dev/sign-in` as actors they choose. The application
+checks that credential as one from EHOS. The people, their grants and the mail are stand-ins.
 
 `ehosctl local` runs a released EHOS in Docker on your computer, at `https://ehos.localhost`. It
-has a database of its own, and it sends no mail. Only your computer reaches it.
+has a database of its own. It sends no mail. Only your computer reaches it.
 
 To try a pull request, use its preview on an installation of EHOS: the `DEVELOPMENT.md` of the
 application, "Previews of pull requests", says how.
@@ -25,7 +25,7 @@ It has a dash for each underscore in the name of the project: the project `field
 - `ehosctl` 0.79.0 or later, and mise, installed as the
   [golden path](golden-path.md#1--install-ehosctl) says.
 - Docker on this computer, with 5 GB of memory, 2 CPUs and 20 GB of disk for EHOS. With less,
-  `up` warns, and EHOS can be slow or stop.
+  `up` warns. EHOS can then be slow or stop.
 - On Linux, Docker Engine 28 or later.
 - Ports 443 and 5111 of this computer are free.
 - No other Docker network uses the addresses `10.249.0.0/24`.
@@ -56,8 +56,8 @@ application and no token.
 If the link expired, or you did not set the password in time, run `ehosctl local invite <your email>`
 for a new link.
 
-The administrator holds each capability of EHOS, but no role of an application. On an
-installation of other people you get fewer capabilities: the `DEVELOPMENT.md` of the application,
+The administrator holds each platform capability of EHOS, but no role of an application. On an
+installation of other people you get fewer platform capabilities: the `DEVELOPMENT.md` of the application,
 "Who deploys, and joining the team", says which.
 
 ## Sign in, and give EHOS a database
@@ -65,7 +65,8 @@ installation of other people you get fewer capabilities: the `DEVELOPMENT.md` of
 Do these steps one time for each new local EHOS.
 
 1. Sign in to the local EHOS. `ehosctl` keeps it under the name `local`, with the certificate
-   authority (CA) that `up` kept. The CA is the key that made the certificate of this EHOS.
+   authority (CA) that `up` kept. The CA is the certificate that signed the certificate of this
+   EHOS. With it, `ehosctl` trusts this EHOS.
 
    ```sh
    ehosctl login https://ehos.localhost
@@ -128,7 +129,8 @@ same commit, and EHOS cannot check that they do. Do not change the code between 
    The environment expires after 1 day, and EHOS removes it with its data.
 
 6. If `needs.secrets` in `ehos.yaml` names secrets, set each one. A new application names none.
-   Paste the command, then press Enter. When `Value:` shows, paste the value, then press Enter.
+   Paste the command. If `Value:` does not show, press Enter. When it shows, paste the value, then
+   press Enter.
    The terminal does not show the value, and the shell does not keep it in its history.
 
    ```sh
@@ -210,8 +212,8 @@ image into Docker yourself, then send it to the local EHOS:
 - `ehosctl local stop` stops the cluster and gives its memory back. The data stays.
 - `ehosctl local start` starts it again. After a restart of your computer or of Docker, the cluster
   stays stopped until you run it.
-- `ehosctl local upgrade` moves EHOS to the newest release, and keeps the data. It asks first. Its
-  migrations do not run backwards, and it refuses an earlier release.
+- `ehosctl local upgrade` moves EHOS to the newest release, and keeps the data. It asks first. It
+  refuses an earlier release, because the migrations of EHOS do not run backwards.
 - `ehosctl local down` deletes the cluster with EHOS and all its data. It asks first.
 
 [Running EHOS on your computer](../packages/ehosctl/docs/commands/local.md) gives each command in
@@ -224,8 +226,8 @@ full.
   developer's cluster, run `mix ehos.cluster stop` in eh-os.
 - **The log-in page asks for a password that you did not set.** Run
   `ehosctl local invite <your email>`. It prints a new link that signs you in one time.
-- **EHOS refuses `env create` with `no_template`, or the deployment with `unbound`, for
-  `needs.database`.** Run
+- **EHOS refuses `env create` with `no_template`, or refuses the deployment with `unbound` and
+  `needs.database:`.** Run
   `ehosctl local setup`. An environment made before that has no database: remove it with
   `ehosctl env remove <app>-try --confirm <app>-try --installation local`, then make it again.
 - **The deployment is refused with `image_not_allowed`.** The name in `--image` must be the
