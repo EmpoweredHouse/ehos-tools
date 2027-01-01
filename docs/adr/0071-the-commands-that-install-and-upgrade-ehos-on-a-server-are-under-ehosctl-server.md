@@ -1,7 +1,7 @@
 ---
-status: proposed
+status: accepted
 date: 2027-01-01
-decision-makers: []
+decision-makers: [Emil Wojtaszek]
 consulted: []
 ---
 
@@ -12,7 +12,7 @@ consulted: []
 A person can run EHOS on their own computer or on a server. On the computer, each command starts
 with `ehosctl local`. On a server, some commands start with `ehosctl server`, but the install and
 the upgrade do not. So `ehosctl upgrade` does not say which kind of EHOS it changes, and a new person
-must learn an exception. We propose the names `ehosctl server install` and `ehosctl server upgrade`.
+must learn an exception. The new names are `ehosctl server install` and `ehosctl server upgrade`.
 Then the first word says where EHOS runs. The old names stop working in the same release, with no
 transition, because the product is at an early stage. What the commands do does not change.
 
@@ -61,7 +61,7 @@ moves on.
 
 ## Decision outcome
 
-Proposed option: **1**, because it is the only one that meets the three drivers.
+Chosen option: **1**, because it is the only one that meets the three drivers.
 
 - **The rule.** The first word says where EHOS runs or that it does not matter:
   - `ehosctl local …`: the EHOS on this computer;
@@ -176,18 +176,18 @@ To write with the change:
 
 ## More information
 
-- **Decided under:** no issue yet. If the record is accepted, the work gets one.
+- **Decided under:** no issue. The work gets one of its own, and no code has changed yet.
 - **eh-os:** D-92 names the two commands, and
   [D-87](https://github.com/EmpoweredHouse/eh-os/blob/main/docs/adr/0087-ehosctl-is-one-tool-for-the-developer-and-the-operator-with-a-governed-plane-through-the-api-and-a-platform-plane-outside-it.md)
-  lists `install` in the platform plane. An accepted T-71 needs one line under the title of each that
-  points here. After the release of `ehosctl`, a pull request to eh-os changes the texts of EHOS,
+  lists `install` in the platform plane. Each needs one line under its title that points
+  here. After the release of `ehosctl`, a pull request to eh-os changes the texts of EHOS,
   `docs/INSTALLING.md`, the other current pages, the chart's comments and the server check
   (`tools/ehos_dev`).
 - **Here:** the "Confirmation" of
   [T-13](0013-ehosctl-runs-the-platform-plane-s-tools-pinned-through-mise-and-keeps-an-installation-s-server-under-the-name-its-governed-commands-use.md)
-  lists `install` and `upgrade` as commands of their own; it gets an "Amended by" line.
+  lists `install` and `upgrade` as commands of their own; it has an "Amended by" line.
 - **Order of work:** after the open work on `install.ex`, `server.ex` and the stop of children
-  (#1821, #2005, #2006), which changes the same files.
+  ([#1821](https://github.com/EmpoweredHouse/ehos-tools/issues/1821), [#2005](https://github.com/EmpoweredHouse/ehos-tools/issues/2005), [#2006](https://github.com/EmpoweredHouse/ehos-tools/issues/2006)), which changes the same files.
 - **Red team:** run on this record before its acceptance, one round, nine findings. Each one changed
   the text above. The user then chose option 1 over the transition that the first draft proposed.
 - **Revisit:** when a third place for EHOS appears, such as a cluster that the company already has.
