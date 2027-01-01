@@ -624,12 +624,29 @@ jobs:
           mkdir -p ~/.kube
           printf 'apiVersion: v1\nkind: Config\nclusters: []\ncontexts: []\nusers: []\n' > ~/.kube/config
           sha256sum ~/.kube/config > "$RUNNER_TEMP/kubeconfig.sha256"
-      - name: ehosctl local up
+      # The release of EHOS before the newest, which `ehosctl local upgrade` moves from below
+      # (eh-os D-268's Confirmation).
+      - name: ehosctl local up, with the release of EHOS before the newest
         env:
           # mise fetches k3d, Helm and kubectl from GitHub; a token keeps it off the anonymous
           # rate limit. On this step only, as `e2e` does for `init`.
           MISE_GITHUB_TOKEN: ${{ github.token }}
-        run: ehosctl local up --yes --email "$EMAIL"
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          # ehosctl's rule for the newest: a tag `v<major>.<minor>.<patch>`, the highest version,
+          # whatever the order GitHub lists the releases in.
+          gh release list --repo EmpoweredHouse/eh-os --exclude-drafts --exclude-pre-releases --limit 100 \
+            --json tagName --jq '.[].tagName' |
+            sed -n 's/^v\([0-9]\{1,\}\.[0-9]\{1,\}\.[0-9]\{1,\}\)$/\1/p' | sort -V -r > "$RUNNER_TEMP/releases"
+          newest=$(sed -n 1p "$RUNNER_TEMP/releases")
+          before=$(sed -n 2p "$RUNNER_TEMP/releases")
+          test -n "$before" || { echo "::error::EHOS has no release before ${newest:-the newest}."; exit 1; }
+          echo "EHOS_NEWEST=$newest" >> "$GITHUB_ENV"
+          echo "EHOS_BEFORE=$before" >> "$GITHUB_ENV"
+          echo "ehosctl local up installs EHOS $before; upgrade moves it to $newest." | tee -a "$GITHUB_STEP_SUMMARY"
+          ehosctl local up --yes --version "$before" --email "$EMAIL"
       # Every port a container of ehos-local publishes, the Kubernetes API's among them, and what
       # listens on 443 and 5111.
       - name: The ports are bound to this computer alone
@@ -894,11 +911,9 @@ jobs:
           ehosctl apps show shop --installation local | tee -a "$GITHUB_STEP_SUMMARY"
           # The link the step between the two clusters reads, which `down` keeps.
           ehosctl link --installation local
-      # D-268's test upgrades from the release before, once a second release names its oldest
-      # Kubernetes. Only 0.51.0 does on 30 December 2026, so here `upgrade` runs only to the release
-      # that runs, which reads the release, the cluster's Kubernetes and Helm's revisions, and
-      # changes nothing. The unit tests hold the rest (eh-os#3045).
-      - name: ehosctl local upgrade, to the release that runs
+      # eh-os D-268: `upgrade` moves the release before to the newest, and the sign-in and the
+      # deployment of shop still work after it; a second `upgrade` changes nothing.
+      - name: ehosctl local upgrade, from the release before to the newest
         env:
           # `upgrade` reads EHOS's newest release from GitHub, whose limit without a token the
           # runner's address may have reached.
@@ -906,10 +921,17 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          echo "::warning::ehosctl local upgrade from the release before is not tested: no second release of EHOS names oldest_kubernetes yet."
-          echo "**Not tested:** \`ehosctl local upgrade\` from the release before: no second release of EHOS names \`oldest_kubernetes\` yet." >> "$GITHUB_STEP_SUMMARY"
-          ehosctl local upgrade --yes | tee "$RUNNER_TEMP/upgrade"
-          grep --quiet "runs on this computer already. ehosctl changed nothing." "$RUNNER_TEMP/upgrade"
+          # The sentence that names the two releases comes before the question, on stderr.
+          # `--to`: a release of EHOS made while the job runs must not change what it moves to.
+          ehosctl local upgrade --yes --to "$EHOS_NEWEST" 2>&1 | tee "$RUNNER_TEMP/upgrade"
+          grep --quiet --fixed-strings "moves the EHOS on this computer from $EHOS_BEFORE to $EHOS_NEWEST." "$RUNNER_TEMP/upgrade"
+          ehosctl local status | tee "$RUNNER_TEMP/status"
+          grep --quiet -E "^EHOS +${EHOS_NEWEST//./\\.}\$" "$RUNNER_TEMP/status"
+          ehosctl whoami --installation local
+          curl --fail --silent --show-error --cacert ~/.ehos/local/ca.crt --output /dev/null https://shop.shop-try.ehos.localhost/
+          echo "ehosctl local upgrade moved EHOS from $EHOS_BEFORE to $EHOS_NEWEST; shop still answers." | tee -a "$GITHUB_STEP_SUMMARY"
+          ehosctl local upgrade --yes --to "$EHOS_NEWEST" | tee "$RUNNER_TEMP/upgrade-again"
+          grep --quiet "runs on this computer already. ehosctl changed nothing." "$RUNNER_TEMP/upgrade-again"
       # Docker answers before it has restored every container, and starts the ones whose restart
       # policy says so only then: the check waits until Docker answers, then 10 seconds more.
       # `What ran when a step failed` reads the time of the restart, and from it Docker's events
