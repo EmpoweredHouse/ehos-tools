@@ -180,11 +180,13 @@ defmodule Ehosctl.StoppingTest do
   test "a command that answers a stop itself gets the stop instead", %{tmp_dir: dir} do
     start(dir, """
     :ok = Ehosctl.StopImpl.arm()
+    File.write!(Path.join(dir, "armed"), "armed")
     receive do
       {Ehosctl.Stop, :stopped} -> System.halt(7)
     end
     """)
 
+    read!(dir, "armed")
     stop(dir)
 
     assert status(dir) == "7\n"
@@ -204,7 +206,7 @@ defmodule Ehosctl.StoppingTest do
 
     vm =
       ~S("$ERL" -noshell ) <>
-        Enum.map_join(paths, " ", &"'#{&1}'") <>
+        Enum.map_join(paths, " ", &quoted/1) <>
         ~S( -eval "$EVAL" </dev/null >"$DIR/printed" 2>"$DIR/err"; echo $? >"$DIR/status")
 
     env = %{
@@ -223,8 +225,12 @@ defmodule Ehosctl.StoppingTest do
       env: Enum.map(env, fn {name, value} -> {~c"#{name}", ~c"#{value}"} end)
     ])
 
+    # A test that fails leaves no VM and no program of its own running.
+    on_exit(fn -> for name <- ["vm", "child"], pid = read(dir, name), do: kill(pid) end)
     read!(dir, "vm")
   end
+
+  defp quoted(word), do: "'" <> String.replace(word, "'", ~S('\'')) <> "'"
 
   # An executable named `tofu`, as the platform's pin of OpenTofu is.
   defp program(dir, script) do
