@@ -1,0 +1,10 @@
+project: ehosctl
+kind: Fixed
+body: |-
+    `ehosctl local up`, `start` and `upgrade` can end a stopped move to an older release. Where the
+    release that ran is later than the stopped one and than each change since, they now end it with
+    a rollback to the release that ran. Then no pods of the older EHOS start.
+time: 2026-12-31T13:00:00.000000+01:00
+custom:
+    Breaking: "No"
+    Issue: EmpoweredHouse/ehos-tools#2006

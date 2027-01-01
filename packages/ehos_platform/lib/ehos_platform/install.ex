@@ -432,9 +432,11 @@ defmodule EhosPlatform.Install do
       EHOS's images are public, and the person's own are in the cluster's registry;
     * a last revision that Helm left `pending-install`, `pending-upgrade` or `pending-rollback`
       is ended, after the checks, the chart's pull and GHCR's answers, and before anything else
-      changes, by a rollback to that same revision, never to the deployed one, whose older EHOS
+      changes, by a rollback to that same revision, not to the deployed one, whose older EHOS
       could fail on a database the newer one migrated: Helm writes a new revision from its
-      manifest and marks that one deployed. Where no revision was ever deployed and no
+      manifest and marks that one deployed. Where the deployed revision's release is later than
+      the pending one's and than that of each revision between, it is ended by a rollback to the
+      deployed one instead, so that no older EHOS starts. Where no revision was ever deployed and no
       Deployment of EHOS is there (`installed/1`'s `:applied` is `false`), it is uninstalled
       instead, waiting until what its objects own is deleted, since no EHOS ran on its database;
       the chart keeps that database and OpenBao's volume through an uninstall.
@@ -2008,6 +2010,7 @@ defmodule EhosPlatform.Install do
       {:ok, %{values: nil, last: last} = read} ->
         last
         |> placed(read, nothing_running(nil))
+        |> without_back()
         |> nothing_running()
         |> Map.put(:mark, read.mark)
         |> with_failed(read)
@@ -2018,7 +2021,7 @@ defmodule EhosPlatform.Install do
         recorded
         |> Map.put(:four_eyes_runs, four_eyes_runs(read.runner, release, revision))
         |> Map.put(:revision, revision)
-        |> Map.put(:last, placed(last, read, recorded))
+        |> Map.put(:last, last |> placed(read, recorded) |> without_back())
         |> Map.put(:mark, read.mark)
         |> with_failed(read)
 
@@ -2377,9 +2380,10 @@ defmodule EhosPlatform.Install do
   @helm_runs_minutes 3 * @helm_wait_minutes + 1
 
   # ehos-tools#1253: a pending revision whose objects Helm applied, even in part, is ended by a
-  # rollback to itself, never to the deployed one, whose EHOS would run on a database the pending
+  # rollback to itself, not to the deployed one, whose EHOS would run on a database the pending
   # one may have migrated. The chart runs EHOS's image by digest only, so the digest tells
-  # the two apart.
+  # the two apart. `:back_to` names the deployed revision where its release is later than the
+  # pending one's and than each revision's between (ehos-tools#2006).
   defp placed(%{status: status, revision: revision} = last, read, running)
        when status in @pending do
     on_release = read.release ++ ["--output", "json"]
@@ -2390,7 +2394,8 @@ defmodule EhosPlatform.Install do
 
         Map.merge(last, %{
           applied: applied(read, values, between, running.digest),
-          seal: pending_seal({revision, values}, between, running)
+          seal: pending_seal({revision, values}, between, running),
+          back_to: back_to(read, values, between)
         })
 
       _unread ->
@@ -2400,10 +2405,45 @@ defmodule EhosPlatform.Install do
 
   defp placed(last, _read, _running), do: last
 
+  # `:back_to` is `local`'s alone, which ends the change itself: a server's operator chooses.
+  defp without_back(nil), do: nil
+  defp without_back(last), do: Map.delete(last, :back_to)
+
+  # ehos-tools#2006: a rollback to the pending revision would start its older EHOS for a moment,
+  # before the install moves on. Where the deployed release is later than the pending one and than
+  # each revision between, which may have run, none of them migrated the database past what the
+  # deployed EHOS knows, so a rollback to the deployed revision ends the change with no older
+  # EHOS. Its key of OpenBao is the one each of them has, or `:seal` refuses first (ehos-tools#1811).
+  # A revision whose release cannot be told, or one Helm no longer lists, leaves the rollback to
+  # the pending revision.
+  defp back_to(%{revision: deployed, values: deployed_values}, values, {:ok, between})
+       when is_integer(deployed) do
+    others = [values | Enum.map(between, fn {_revision, values} -> values end)]
+
+    case {version_of(deployed_values), versions(others)} do
+      {{:ok, theirs}, {:ok, versions}} ->
+        if Enum.all?(versions, &(Version.compare(&1, theirs) == :lt)), do: deployed
+
+      _untold ->
+        nil
+    end
+  end
+
+  defp back_to(_read, _values, _between), do: nil
+
+  defp versions(values) do
+    versions = Enum.map(values, &version_of/1)
+
+    if Enum.all?(versions, &match?({:ok, _version}, &1)),
+      do: {:ok, Enum.map(versions, fn {:ok, version} -> version end)},
+      else: :error
+  end
+
   # eh-os D-268: what `local` does with a last revision that is not the one that runs, decided
-  # before anything changes. A pending one is ended by a rollback to itself (ehos-tools#1253),
-  # or, where nothing was ever deployed and no Deployment of EHOS is there, by an uninstall,
-  # since no EHOS ran on its database. Neither while revisions since the deployed one have other
+  # before anything changes. A pending one is ended by a rollback to itself (ehos-tools#1253), or
+  # to the deployed one where that one's release is the latest (ehos-tools#2006), or, where
+  # nothing was ever deployed and no Deployment of EHOS is there, by an uninstall, since no EHOS
+  # ran on its database. Neither while revisions since the deployed one have other
   # keys of OpenBao (ehos-tools#1811): a rollback could give OpenBao a key its data is not under.
   # A pending or failed one may have migrated the database, so no older release is installed
   # over it. A server is left as it is: `ehosctl install` says how to end its stopped change.
@@ -2455,6 +2495,10 @@ defmodule EhosPlatform.Install do
   defp ending(%{status: status, applied: false} = last, :none, _read, _running, _opts)
        when status in @pending,
        do: {:ok, {:uninstall, last.revision}}
+
+  defp ending(%{status: status, back_to: deployed} = last, _deployed, read, _running, opts)
+       when status in @pending and is_integer(deployed),
+       do: with(:ok <- not_older(last, read, opts), do: {:ok, {:back, deployed}})
 
   defp ending(%{status: status} = last, _deployed, read, _running, opts) when status in @pending,
     do: with(:ok <- not_older(last, read, opts), do: {:ok, {:rollback, last.revision}})
@@ -2634,15 +2678,21 @@ defmodule EhosPlatform.Install do
   defp ending_step(:rollback, revision),
     do: "Ending revision #{revision} of Helm, which stopped, with a rollback to itself"
 
+  defp ending_step(:back, revision),
+    do:
+      "Ending the stopped change with a rollback to revision #{revision} of Helm, the deployed " <>
+        "one, whose release is later"
+
   defp ending_step(:uninstall, revision),
     do: "Removing revision #{revision} of Helm, which stopped before any EHOS ran"
 
-  # A rollback to the stopped revision writes a new revision with its manifest, marked deployed,
-  # and does not wait; the install then waits for what it asks. The uninstall waits until what
-  # the release's objects own is deleted too (`--cascade foreground`), such as their pods, so the
-  # install meets nothing of the stopped one. The chart keeps the governance database and
-  # OpenBao's volume through an uninstall (`helm.sh/resource-policy: keep`).
-  defp ending_args(:rollback, revision),
+  # A rollback, to the stopped revision or to the deployed one, writes a new revision with the
+  # manifest of the revision it names, marked deployed, and does not wait; the install then waits
+  # for what it asks. The uninstall waits until what the release's objects own is deleted too
+  # (`--cascade foreground`), such as their pods, so the install meets nothing of the stopped one.
+  # The chart keeps the governance database and OpenBao's volume through an uninstall
+  # (`helm.sh/resource-policy: keep`).
+  defp ending_args(verb, revision) when verb in [:rollback, :back],
     do: ["rollback", "ehos", "#{revision}", "--namespace", @namespace]
 
   defp ending_args(:uninstall, _revision),
