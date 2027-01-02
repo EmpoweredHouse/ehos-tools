@@ -29,7 +29,9 @@ defmodule Ehosctl.ConventionsTest do
     Ehosctl.Init => {[{IO, :puts}], "init's own help, which is no command's result"},
     Ehosctl.Logs => {[{IO, :puts}], "each line as its application wrote it"},
     Ehosctl.ResourcesPrepareSql =>
-      {[{IO, :puts}], "a SQL script a person pipes to psql, printed as it is"}
+      {[{IO, :puts}], "a SQL script a person pipes to psql, printed as it is"},
+    Ehosctl.StoppingImpl =>
+      {[{IO, :puts}], "the plain lines of a stop, printed while the command is suspended"}
   }
 
   test "only Ehosctl.Output builds a person's text, but for the modules listed with their reason" do

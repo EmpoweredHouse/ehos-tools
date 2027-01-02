@@ -54,6 +54,39 @@ defmodule Ehosctl.InstallLeaseTest do
       assert_received {:freed, %{holder: nil, renewed: @now, duration: 120}, "7"}
     end
 
+    # A stop of ehosctl frees the Lease through its renewer, which the answer must not suspend.
+    test "tells the answer to a stop that its renewer keeps the Lease, until it is freed",
+         %{opts: opts} do
+      test = self()
+      held = make_ref()
+      expect(ClusterLeaseMock, :read, fn _platform -> {:ok, nil} end)
+      expect(ClusterLeaseMock, :create, fn _platform, _spec -> {:ok, "7"} end)
+
+      expect(ClusterLeaseMock, :replace, fn _platform, _spec, "7" ->
+        send(test, :freed)
+        {:ok, "8"}
+      end)
+
+      expect(Ehosctl.StoppingMock, :holding, fn keeper, _free ->
+        send(test, {:holding, keeper})
+        held
+      end)
+
+      expect(Ehosctl.StoppingMock, :released, fn ^held ->
+        send(test, :released)
+        :ok
+      end)
+
+      InstallLease.held("acme", opts, fn lease ->
+        send(test, {:renewer, lease.renewer})
+        @done
+      end)
+
+      assert_received {:holding, keeper}
+      assert_received {:renewer, ^keeper}
+      assert {:messages, [:freed, :released]} = Process.info(self(), :messages)
+    end
+
     test "takes a Lease that is free or expired at its version", %{opts: opts} do
       test = self()
 

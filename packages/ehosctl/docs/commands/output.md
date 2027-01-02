@@ -85,7 +85,7 @@ The exit code gives the kind of the error. Each kind keeps its code from one ver
 | 4 | `not_signed_in` | You are not signed in. Run `ehosctl login`. See [Exit code 4](#exit-code-4). |
 | 5 | `unreachable` | The installation or the application did not answer. See [Exit code 5](#exit-code-5). |
 | 130 | | Ctrl-C, or SIGINT to the process group of `ehosctl`, stopped it at once. The command did not clean up. It gives no JSON object for this. See [Exit code 130](#exit-code-130). |
-| 143 | | SIGTERM, or the end of the process that started `ehosctl`, stopped `db tunnel`, `db connect` or `server backup`. The command cleaned up first. It gives no JSON object for this. |
+| 143 | | SIGTERM, or the end of the process that started `ehosctl`, stopped it. The command ended the programs that it started first. It gives no JSON object for this. See [Exit code 143](#exit-code-143). |
 
 ### Exit code 130
 
@@ -99,6 +99,29 @@ program, not to `ehosctl`. A question of `age` or `ssh-keygen` gets Ctrl-C in th
 
 A shell starts a command in the background of a script with SIGINT ignored. `ehosctl` then
 ignores SIGINT too.
+
+### Exit code 143
+
+A shell gives 143 for a program that SIGTERM stopped. `kill` sends SIGTERM. A script or a process
+manager that stops `ehosctl` usually sends it to the process that it started. `ehosctl` also
+stops when that process ends. Then `ehosctl` does these steps:
+
+1. It stops the command, which starts no other program and changes nothing more.
+2. It sends SIGTERM to each program that the command started, such as Helm or kubectl.
+3. It waits up to 10 seconds for the programs to end. Then it sends SIGKILL to each program that
+   still runs, and waits up to 5 seconds for it to end.
+4. It frees the Lease of the installation, if the command holds it. Another command can then change
+   the installation. If the stop comes while the command takes the Lease, or a program still runs
+   after SIGKILL, the Lease expires after 2 minutes instead.
+5. It exits with code 143.
+
+OpenTofu saves the state of a server when it ends. So `ehosctl` sends it SIGTERM one time, and
+never SIGKILL. `ehosctl` waits up to 30 minutes for OpenTofu, and says so. If OpenTofu still runs
+after 30 minutes, `ehosctl` exits without it and does not free the Lease. The Lease expires after
+2 minutes.
+
+`db tunnel` and `db connect` end their data session first, and `server backup` removes its pod.
+The pages of [`ehosctl db`](db.md) and [`ehosctl server backup`](server-backup.md) say more.
 
 ### Exit code 1
 

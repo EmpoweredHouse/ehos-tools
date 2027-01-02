@@ -199,15 +199,33 @@ defmodule Ehosctl.RunnerImpl do
     run_script("/bin/sh", ["-c", ~S(exec "$0" "$@" >&2), @script | script_args], env)
   end
 
+  # The port is named in this process's dictionary while `script` runs, under `script_key/0`:
+  # `foreground_on_stderr/3` starts `script` through `/bin/sh`, so the port's name does not say so,
+  # and a stop of `ehosctl` (`Ehosctl.StoppingImpl`) must end its program, not `script`. The key
+  # holds `:opening` while the port opens, so that a stop in that moment knows it too.
   defp run_script(executable, args, env) do
-    port =
-      Port.open(
-        {:spawn_executable, executable},
-        [:nouse_stdio, :exit_status, args: args, env: port_env(env)]
-      )
+    Process.put(script_key(), :opening)
 
-    running(port, Port.info(port, :os_pid))
+    try do
+      port =
+        Port.open(
+          {:spawn_executable, executable},
+          [:nouse_stdio, :exit_status, args: args, env: port_env(env)]
+        )
+
+      Process.put(script_key(), port)
+      running(port, Port.info(port, :os_pid))
+    after
+      Process.delete(script_key())
+    end
   end
+
+  @doc """
+  The key of the calling process's dictionary that holds the port of the `script` that
+  `foreground/3` or `foreground_on_stderr/3` runs, while it runs, and `:opening` while it opens.
+  """
+  @spec script_key() :: atom()
+  def script_key, do: :"Elixir.Ehosctl.RunnerImpl.script"
 
   # A `script` that has already ended has no pid left to read: only its status is waited for, and
   # a stop stays for the caller.
@@ -294,7 +312,11 @@ defmodule Ehosctl.RunnerImpl do
   # A signal to a process that has already ended, or to a group that has none left, fails with
   # nothing to do.
   defp signal(signal, target),
-    do: System.cmd("/bin/kill", [signal, "--", target], stderr_to_stdout: true)
+    do:
+      System.cmd("/bin/kill", [signal, "--", target],
+        stderr_to_stdout: true,
+        env: child_env([])
+      )
 
   # The program `script` started, asked for again for up to 2 seconds while `script` has not
   # started it yet: `{:found, nil}` when it never comes, and `{:ended, status}` as soon as
@@ -326,7 +348,12 @@ defmodule Ehosctl.RunnerImpl do
     end
   end
 
-  defp processes do
+  @doc """
+  The id and the parent's id of each process of this machine. `Ehosctl.StoppingImpl` finds the
+  program that `script` runs for `foreground/3` through it.
+  """
+  @spec processes() :: [{pid :: pos_integer(), parent :: non_neg_integer()}]
+  def processes do
     if File.dir?("/proc/self"), do: proc_processes(), else: ps_processes()
   end
 
@@ -339,7 +366,12 @@ defmodule Ehosctl.RunnerImpl do
   end
 
   defp ps_processes do
-    {listed, 0} = System.cmd("/bin/ps", ["-A", "-o", "pid=,ppid="])
+    # A `ps` that fails lists nothing: the caller then signals what it knows without it.
+    listed =
+      case System.cmd("/bin/ps", ["-A", "-o", "pid=,ppid="], env: child_env([])) do
+        {listed, 0} -> listed
+        {_output, _status} -> ""
+      end
 
     for line <- String.split(listed, "\n", trim: true),
         [pid, parent] <- [String.split(line)],

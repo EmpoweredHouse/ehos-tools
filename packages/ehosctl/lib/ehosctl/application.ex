@@ -20,10 +20,24 @@ defmodule Ehosctl.Application do
       # ehosctl says nothing through Logger, and a crash report would print the value a process
       # crashed over, as `run/2` does not (`shown/1`).
       :logger.set_primary_config(:level, :none)
+      answering()
       System.halt(run(Burrito.Util.Args.argv()))
     end
 
     Supervisor.start_link([], strategy: :one_for_one, name: Ehosctl.Supervisor)
+  end
+
+  # Before the command, so that a stop while it starts is answered too (T-72). A command whose
+  # stop cannot be answered still runs, as every command did before, rather than fail the boot:
+  # with OTP's own answer to SIGTERM, which a start that failed midway may have taken away.
+  defp answering do
+    Ehosctl.Stopping.current().start(self(), [])
+  rescue
+    _exception ->
+      if :erl_signal_handler not in :gen_event.which_handlers(:erl_signal_server),
+        do: :gen_event.add_handler(:erl_signal_server, :erl_signal_handler, [])
+
+      :ok
   end
 
   # An exception escaping `start/2` fails the application's boot, and the VM answers
