@@ -70,9 +70,10 @@ Read before proposing anything:
 conversation, and write it in no public place. First read the section "A finding that may be a
 security defect" of [`ehos-core:red-team`](../red-team/SKILL.md). It says which places are public,
 which defects are kept private, and how to report one. It holds for the whole of this skill, also
-when the plan skips the red team, and for the docs that "When the work ships" changes. Where that
-section settles a finding at step 5 of `red-team`, as it does a weakness of the design alone,
-settle it here as a decision, in step 3.
+when the plan skips the red team. It holds too for the docs that "When the work ships" changes.
+
+That section settles some findings at step 5 of `red-team`, such as a weakness of the design alone.
+Settle those here as a decision, in step 3.
 
 ## 3. Decide, one at a time
 
@@ -94,7 +95,7 @@ the repository's threshold for a record gets its record, written the way the rep
 
 If the file and line that force a choice show a defect that is kept private (step 2), present that
 decision in the conversation only. In a public place, write the choice only if it does not show the
-defect. A choice that fixes the defect shows it: the section of `red-team` that step 2 names says
+defect. A choice that fixes the defect shows it. The section of `red-team` that step 2 names says
 where the fix is made and what the user chooses. Number the decisions you write without a gap, and
 do not say that something was left out.
 

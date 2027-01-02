@@ -141,8 +141,9 @@ private because it may be a security defect. This repository's part of a retro i
   A defect that only an unmerged change has is fixed in that change. Before the author pushes the
   fix, they search the default branch, and the repository the code was copied from, for the same
   cause. If the defect is there too, it is kept private, as above, and the fix is not pushed here.
-  If not, the pull request can name it once the fix is pushed. A credential that was pushed is
-  fixed only once it is revoked.
+  The change then drops that part, or waits until the private fix is released, and does not say in
+  public why. If the defect is not there, the pull request can name it once the fix is pushed. A
+  credential that was pushed is fixed only once it is revoked.
 
 ## Code
 
