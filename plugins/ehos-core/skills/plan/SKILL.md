@@ -67,10 +67,11 @@ Read before proposing anything:
   explorers if your harness has subagents.
 
 **If you find a possible security defect, or the request names one**, tell the user in the
-conversation, and write it in no public place. First read the section "A finding that may be a
-security defect" of [`ehos-core:red-team`](../red-team/SKILL.md). It says which places are public,
-which defects are kept private, and how to report one. It holds for the whole of this skill, also
-when the plan skips the red team. It holds too for the docs that "When the work ships" changes.
+conversation. Write it in no public place, unless the section "A finding that may be a security
+defect" of [`ehos-core:red-team`](../red-team/SKILL.md) says that you can. Read that section first.
+It says which places are public, which defects are kept private, and how to report one. It holds for
+the whole of this skill, also when the plan skips the red team. It holds too for the docs that "When
+the work ships" changes.
 
 That section settles some findings at step 5 of `red-team`, such as a weakness of the design alone.
 Settle those here as a decision, in step 3.
