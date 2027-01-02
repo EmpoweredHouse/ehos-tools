@@ -3,21 +3,15 @@
 This page is for a developer of an application that `ehos_app` generated. It shows how to run the
 application in a complete EHOS on your computer. There you can sign in to it and use its roles.
 The [glossary of eh-os](https://github.com/EmpoweredHouse/eh-os/blob/main/docs/architecture/glossary.md)
-defines the words of this page.
+and the [glossary of `ehos_contract`](https://github.com/EmpoweredHouse/ehos_contract/blob/main/packages/ehos_contract/docs/glossary.md)
+define the words of this page.
 
-`mix phx.server` runs the application without EHOS. Where the development sign-in is on, as in a new
-project, a person signs in at `/dev/sign-in` as actors they choose, with a key that the application
-makes at start. The credential is checked as one from EHOS, but the people, their grants and the
-mail are stand-ins. eh-os runs a complete EHOS in a k3d cluster on your computer, at
-`https://ehos.localhost`. It has a database of its own, sends no mail, and only you use it.
+`mix phx.server` runs the application without EHOS. In a new project, the development sign-in is
+on. In such a project, a person signs in at `/dev/sign-in` as actors they choose. The application
+checks that credential as one from EHOS. The people, their grants and the mail are stand-ins.
 
-There are two ways to deploy the application there:
-
-- [Deploy an image that you built](#deploy-an-image-that-you-built) on your computer. Start with
-  this one: it needs no GitHub repository of the application, no run of CI and no token for
-  `ghcr.io`.
-- [Deploy the image that CI built](#deploy-the-image-that-ci-built) from `main`. Use it to try the
-  exact image that an installation of EHOS gets.
+`ehosctl local` runs a released EHOS in Docker on your computer, at `https://ehos.localhost`. It
+has a database of its own. It sends no mail. Only your computer reaches it.
 
 To try a pull request, use its preview on an installation of EHOS: the `DEVELOPMENT.md` of the
 application, "Previews of pull requests", says how.
@@ -28,93 +22,91 @@ It has a dash for each underscore in the name of the project: the project `field
 
 ## Prerequisites
 
-- A checkout of [eh-os](https://github.com/EmpoweredHouse/eh-os), which is a public repository.
-- The tools that the
-  [DEVELOPMENT.md of eh-os](https://github.com/EmpoweredHouse/eh-os/blob/main/docs/DEVELOPMENT.md),
-  "Once per machine", names: Docker, and the tools that asdf installs, k3d among them. Run
-  `asdf install` and `mix setup` in the checkout one time.
-- `ehosctl` and mise, installed as the [golden path](golden-path.md#1--install-ehosctl) says.
+- `ehosctl` 0.79.0 or later, and mise, installed as the
+  [golden path](golden-path.md#1--install-ehosctl) says.
+- Docker on this computer, with 5 GB of memory, 2 CPUs and 20 GB of disk for EHOS. With less,
+  `up` warns. EHOS can then be slow or stop.
+- On Linux, Docker Engine 28 or later.
+- Ports 443 and 5111 of this computer are free.
+- No other Docker network uses the addresses `10.249.0.0/24`.
 - The application, after its `mix setup`.
 
-The builds download public dependencies from the internet, also from GitHub, without a token.
+To deploy an image that you built, you need no checkout of eh-os, no GitHub repository of the
+application and no token.
 
 ## Start the local EHOS
 
-Do these steps in the checkout of eh-os. Each `kubectl` command names the context `k3d-ehos`, so
-it acts only on the local cluster.
-
-1. Start the cluster. The first time, this takes a few minutes.
+1. Start EHOS. Put your email address in the command.
 
    ```sh
-   mix ehos.cluster up
+   ehosctl local up --email <your email>
    ```
 
-   EHOS answers at `https://ehos.localhost`. The CA certificate of the cluster is in
-   `_build/k3d/ca.crt`.
+   `up` lists what it adds to this computer, such as the cluster `ehos-local`, the images in
+   Docker and the folder `~/.ehos/local`. Answer `y`. The first time, this takes some minutes. At
+   the end, `up` prints a link that signs you in one time. It prints the link only in a terminal.
 
-2. Make yourself the administrator of the local EHOS.
+2. Open the link within 15 minutes. The browser warns about the certificate, because this EHOS made
+   it. Add an exception for this site only. You are now the administrator of this EHOS.
 
-   ```sh
-   kubectl --context k3d-ehos -n ehos-system exec deployment/ehos-governance -c governance -- bin/ehos eval 'Ehos.Release.invite("<your email>")'
-   ```
+3. Within 10 minutes, set a password on the **Profile** page of your account,
+   `https://ehos.localhost/account/profile`. The link sets no password, and `ehosctl login` asks
+   for one.
 
-   The command prints a link, and a line that says that you are `ehos.administrator` now. If that
-   line is not there, the cluster has an administrator already. You can open the console, but you
-   cannot register or deploy the application. Make a new cluster: `mix ehos.cluster down`, then do these steps again.
+If the link expired, or you did not set the password in time, run `ehosctl local invite <your email>`
+for a new link.
 
-3. Open the link within 15 minutes. It signs you in one time. The browser warns about the
-   certificate: add an exception for this site only.
-
-4. Right after you open the link, set a password on the **Profile** page of your account,
-   `https://ehos.localhost/account/profile`. `ehosctl login` asks for it, and the cluster sends no
-   mail to reset it.
-
-The administrator holds each capability of EHOS. The local EHOS thus refuses you nothing that a
-role allows. On an installation of other people you get less: the `DEVELOPMENT.md` of the
-application, "Who deploys, and joining the team", says what.
+The administrator holds each platform capability of EHOS, but no role of an application. On an
+installation of other people you get fewer platform capabilities: the `DEVELOPMENT.md` of the application,
+"Who deploys, and joining the team", says which.
 
 ## Sign in, and give EHOS a database
 
-Do these steps one time for each cluster.
+Do these steps one time for each new local EHOS.
 
-1. Sign in to the local EHOS with its CA. `ehosctl` keeps it under the name `local`.
+1. Sign in to the local EHOS. `ehosctl` keeps it under the name `local`, with the certificate
+   authority (CA) that `up` kept. The CA is the certificate that signed the certificate of this
+   EHOS. With it, `ehosctl` trusts this EHOS.
 
    ```sh
-   EHOSCTL_CA_FILE=<eh-os>/_build/k3d/ca.crt ehosctl login https://ehos.localhost --installation local
+   ehosctl login https://ehos.localhost
    ```
 
-   This sign-in does not change the current installation of `ehosctl`: `local` is never the
-   current one.
-
-   Each command below has `--installation local`, so it goes to the local EHOS whatever the current
-   installation is. The option also wins over the variable `EHOSCTL_INSTALLATION`.
+   The command opens the log-in page in your browser, where you type the password. This sign-in
+   does not change the current installation of `ehosctl`: `local` is never the current one. So
+   each command below has `--installation local`.
 
 2. Give EHOS a database for the ephemeral environments.
 
    ```sh
-   ehosctl resources classify trial non_production --installation local
-   ehosctl env template create sandbox --default --installation local
-   ehosctl env template bind sandbox trial --installation local
+   ehosctl local setup
    ```
 
-   Each new ephemeral environment gets the database `trial`. Without this step, `env create` is
-   refused with `no_template`.
+   `setup` prints a line for each item, and a `✓` for each item that it changed. Each new
+   ephemeral environment then gets its database on the PostgreSQL server in the cluster. Without
+   this step, EHOS refuses `env create` with `no_template`.
 
 ## Deploy an image that you built
 
 Do these steps in the folder of the application. The image and the bundle must come from the
-same commit, and EHOS cannot check that they do. Do not change the code between steps 1 and 2.
+same commit, and EHOS cannot check that they do. Do not change the code between steps 1 and 3.
 
-1. Build the image, and push it to the registry of the cluster.
+1. Build the image.
 
    ```sh
-   docker build --tag localhost:5111/<app>:local .
-   docker push localhost:5111/<app>:local
+   docker build --tag <app>:local .
    ```
 
-   `docker push` prints the digest of the image: `sha256:` and 64 characters. Copy it for step 6.
+2. Send the image to the registry of the local EHOS.
 
-2. Write the bundle. `mix ehos_contract.bundle` refuses a folder that is not empty, so `rm` removes
+   ```sh
+   ehosctl local push <app>:local
+   ```
+
+   `push` prints the reference of the image, with its digest, and the `ehosctl deploy` command that
+   takes it. Copy the reference for step 7.
+
+3. Write the bundle. `mix ehos_contract.bundle` refuses a folder that is not empty, so `rm` removes
    the earlier bundle first.
 
    ```sh
@@ -122,13 +114,13 @@ same commit, and EHOS cannot check that they do. Do not change the code between 
    mise exec -- mix ehos_contract.bundle --output-dir _build/ehos.bundle
    ```
 
-3. Register the application. Do this one time for each cluster.
+4. Register the application. Do this one time for each local EHOS.
 
    ```sh
    ehosctl apps register _build/ehos.bundle/ehos.manifest.json --installation local
    ```
 
-4. Make an ephemeral environment for the application.
+5. Make an ephemeral environment for the application.
 
    ```sh
    ehosctl env create <app>-try --app <app> --installation local
@@ -136,9 +128,10 @@ same commit, and EHOS cannot check that they do. Do not change the code between 
 
    The environment expires after 1 day, and EHOS removes it with its data.
 
-5. If `needs.secrets` in `ehos.yaml` names secrets, set each one. A new application names none.
+6. If `needs.secrets` in `ehos.yaml` names secrets, set each one. A new application names none.
    Paste the command. If `Value:` does not show, press Enter. When it shows, paste the value, then
-   press Enter. The terminal does not show the value, and the shell does not keep it in its history.
+   press Enter.
+   The terminal does not show the value, and the shell does not keep it in its history.
 
    ```sh
    (unset v; set +ax; printf 'Value: ' && IFS= read -rs v && echo && printf %s "$v" | ehosctl secrets set <secret> --app <app> --env <app>-try --installation local)
@@ -146,37 +139,37 @@ same commit, and EHOS cannot check that they do. Do not change the code between 
 
    If a secret has no value, EHOS refuses the deployment with `secret_unresolved`.
 
-6. Deploy the image with the bundle. Put the digest from step 1 after the `@`.
+7. Deploy the image with the bundle. Use the reference that `push` printed.
 
    ```sh
-   ehosctl deploy <app> --env <app>-try --image k3d-ehos-registry.localhost:5111/<app>@sha256:<digest> --bundle _build/ehos.bundle --installation local
+   ehosctl deploy <app> --env <app>-try --image <reference> --bundle _build/ehos.bundle --installation local
    ```
 
-   `k3d-ehos-registry.localhost:5111` is the name that the cluster has for the registry
-   `localhost:5111`. `ehosctl deploy` waits until the deployment is active, or until it fails, for
-   10 minutes at most.
+   The reference starts with `k3d-ehos-local-registry.localhost:5111/`, the name that the cluster
+   has for its registry. `ehosctl deploy` waits until the deployment is active, or until it fails,
+   for 10 minutes at most.
 
-7. If `ehos.yaml` has `needs.people`, agree that the application can read the people. EHOS refuses
+8. If `ehos.yaml` has `needs.people`, agree that the application can read the people. EHOS refuses
    this before the first deployment in the environment.
 
    ```sh
    ehosctl people agree <app> --env <app>-try --installation local
    ```
 
-8. Bind yourself a role of the application in the environment. Nobody can use the application
+9. Bind yourself a role of the application in the environment. Nobody can use the application
    until a role is bound to them, the administrator included.
 
    ```sh
    ehosctl role-bindings bind <app>.<actor> --to <your email> --app <app> --env <app>-try --installation local
    ```
 
-9. Open `https://<app>.<app>-try.ehos.localhost`, and sign in. The browser warns about the
-   certificate of this address too: add an exception for this site only.
+10. Open `https://<app>.<app>-try.ehos.localhost`, and sign in. The browser warns about the
+    certificate of this address too: add an exception for this site only.
 
 ## Deploy a newer version
 
-Do steps 1, 2 and 6 of "Deploy an image that you built" again, with the new digest. The new version
-replaces the earlier one in the same environment.
+Do steps 1, 2, 3 and 7 of "Deploy an image that you built" again, with the new reference. The new
+version replaces the earlier one in the same environment.
 
 To keep the environment longer than 1 day, extend it:
 
@@ -184,56 +177,16 @@ To keep the environment longer than 1 day, extend it:
 ehosctl env extend <app>-try --ttl 3d --installation local
 ```
 
-If the environment expired, do steps 4 to 9 again. The new environment has no secrets, no people
+If the environment expired, do steps 5 to 10 again. The new environment has no secrets, no people
 agreement and no role bindings.
 
 ## Deploy the image that CI built
 
-This way needs more than the first one:
+The local EHOS has no token for `ghcr.io`, so it cannot pull a private image from there. Pull the
+image into Docker yourself, then send it to the local EHOS:
 
-- The repository of the application on GitHub, and a run of CI on `main` that succeeded.
-- The GitHub CLI, signed in with `gh auth login` to an account that can read the repository.
-- A classic GitHub token with the scope `read:packages` alone, and a short expiry. The image of the
-  application is a private package on `ghcr.io`, and the cluster uses the token to pull it. The
-  token can read each package that you can see, and EHOS copies it into each environment of the
-  cluster.
-
-1. In the checkout of eh-os, give the cluster the token. Do this one time for each cluster.
-
-   - Replace `<your GitHub user>` in the command below.
-   - Paste the command. If `GitHub token:` does not show, press Enter.
-   - When `GitHub token:` shows, paste the token, then press Enter. The terminal does not show the
-     token.
-
-   ```sh
-   (unset v; set +ax; printf 'GitHub token: ' && IFS= read -rs v && echo && [ -n "$v" ] &&
-     printf '%s:%s' '<your GitHub user>' "$v" | base64 | tr -d '\n' |
-     sed 's/.*/{"auths":{"ghcr.io":{"auth":"&"}}}/' |
-     kubectl --context k3d-ehos -n ehos-system create secret docker-registry ehos-pull-credential --from-file=.dockerconfigjson=/dev/stdin)
-   ```
-
-   `kubectl` then prints `secret/ehos-pull-credential created`. If `kubectl` prints nothing, the
-   token was empty and the cluster got no credential: run the command again.
-
-   If `kubectl` prints `AlreadyExists`, the cluster has a credential already. To replace it, delete
-   it, then run the command above again:
-
-   ```sh
-   kubectl --context k3d-ehos -n ehos-system delete secret ehos-pull-credential
-   ```
-
-   The shell does not keep the token in its history. `kubectl` reads the token from its standard
-   input. So other users of the computer do not see it in the list of processes, and no program
-   gets it in its environment.
-
-   Then deploy EHOS again:
-
-   ```sh
-   mix ehos.cluster deploy
-   ```
-
-2. In the folder of the application, download the image name and the bundle of the newest run of CI
-   on `main`.
+1. In the folder of the application, download the image name and the bundle of the newest run of CI
+   on `main`. This needs the GitHub CLI, signed in with `gh auth login`.
 
    ```sh
    run=$(gh run list -w ci.yml -e push -b main -s success -L 1 --json databaseId -q '.[0].databaseId')
@@ -243,50 +196,55 @@ This way needs more than the first one:
 
    `gh run download` does not write over an earlier download. The `rm` removes it.
 
-3. If the application is not registered in this cluster, register it.
+2. Pull the image, and send it to the local EHOS. `docker pull` needs a sign-in to `ghcr.io` that
+   can read the package of the application.
 
    ```sh
-   ehosctl apps register _build/deploy/ehos.bundle/ehos.manifest.json --installation local
+   docker pull "$(cat _build/deploy/image)"
+   ehosctl local push "$(cat _build/deploy/image)" --name <app>
    ```
 
-4. If the application has no environment, do steps 4 and 5 of "Deploy an image that you built".
+3. Do the steps of "Deploy an image that you built" that this local EHOS still needs. Use
+   `_build/deploy/ehos.bundle` in place of `_build/ehos.bundle`, and the reference that this `push`
+   printed.
+   - If the application is not registered in this local EHOS, do step 4.
+   - If `<app>-try` does not exist, do steps 5 and 6.
+   - Do step 7.
+   - If `<app>-try` is new, do steps 8 and 9.
+   - Do step 10.
 
-5. Deploy the image with the bundle.
+   For a newer image from CI, do steps 1 and 2 of this section, then step 7.
 
-   ```sh
-   ehosctl deploy <app> --env <app>-try --image "$(cat _build/deploy/image)" --bundle _build/deploy/ehos.bundle --installation local
-   ```
+## Stop, start and remove the local EHOS
 
-6. If the environment is new, do steps 7 to 9 of "Deploy an image that you built".
+- `ehosctl local stop` stops the cluster and gives its memory back. The data stays.
+- `ehosctl local start` starts it again. After a restart of your computer or of Docker, the cluster
+  stays stopped until you run it.
+- `ehosctl local upgrade` moves EHOS to the newest release, and keeps the data. It asks first. It
+  refuses an earlier release, because the migrations of EHOS do not run backwards.
+- `ehosctl local down` deletes the cluster with EHOS and all its data. It asks first.
 
-For a newer version from CI, do steps 2 and 5 again.
+[Running EHOS on your computer](../packages/ehosctl/docs/commands/local.md) gives each command in
+full.
 
 ## What can go wrong
 
-- **`ehosctl login` refuses the certificate.** The cluster makes a new CA each time `mix
-  ehos.cluster up` creates it. Sign in again with the new `_build/k3d/ca.crt`.
-- **The log-in page asks for a password that you did not set.** Do step 2 of "Start the local
-  EHOS" again. It prints a new link that signs you in one time.
-- **`env create` is refused with `no_template`, or the deployment with `needs.database`.** Do
-  step 2 of "Sign in, and give EHOS a database". An environment made before that step has no
-  database: remove it with
+- **`ehosctl local up` says that it needs ports 443 and 5111.** Another program uses one of them,
+  such as the developer's cluster of eh-os. Stop that program, then run `up` again. For the
+  developer's cluster, run `mix ehos.cluster stop` in eh-os.
+- **The log-in page asks for a password that you did not set.** Run
+  `ehosctl local invite <your email>`. It prints a new link that signs you in one time.
+- **EHOS refuses `env create` with `no_template`, or refuses the deployment with `unbound` and
+  `needs.database:`.** Run
+  `ehosctl local setup`. An environment made before that has no database: remove it with
   `ehosctl env remove <app>-try --confirm <app>-try --installation local`, then make it again.
-- **The deployment is refused with `image_not_allowed`.** For an image that you built, the name in
-  `--image` starts with `k3d-ehos-registry.localhost:5111/`, not with `localhost:5111/`.
-- **The deployment of an image that you built does not become active, and its pod cannot pull the
-  image.** The registry does not have this digest. A new cluster has an empty registry: push the
-  image again, and deploy the digest that this push prints.
-- **The deployment of an image from CI does not become active, and its pod cannot pull the
-  image.** The cluster has no token, or the token cannot read the package. Delete the secret, do
-  step 1 of "Deploy the image that CI built" again, then deploy again.
-
-  ```sh
-  kubectl --context k3d-ehos -n ehos-system delete secret ehos-pull-credential
-  ```
-
-- **Another message of the cluster.** The
-  [DEVELOPMENT.md of eh-os](https://github.com/EmpoweredHouse/eh-os/blob/main/docs/DEVELOPMENT.md),
-  "Troubleshooting", gives the messages of the local cluster and their fixes.
+- **The deployment is refused with `image_not_allowed`.** The name in `--image` must be the
+  reference that `ehosctl local push` printed.
+- **The deployment does not become active, and its pod cannot pull the image.** The registry does
+  not have this digest. A new local EHOS has an empty registry: push the image again, and deploy
+  the reference that this push prints.
+- **Another message.** [Running EHOS on your computer](../packages/ehosctl/docs/commands/local.md),
+  "What can go wrong", gives the messages of `ehosctl local` and their fixes.
 
 ## Next steps
 
