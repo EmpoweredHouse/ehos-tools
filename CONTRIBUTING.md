@@ -136,8 +136,14 @@ private because it may be a security defect. This repository's part of a retro i
 
   An assistant does not decide alone that a defect is not a security one: in doubt, it asks the
   user. Until the fix is released, no file, commit, issue or pull request description here names
-  the defect. The fix is made in the private fork of its advisory. A defect that only an unmerged
-  change had is fixed in that change, and its pull request can name it once the fix is pushed.
+  the defect. The fix is made in the private fork of its advisory.
+
+  A defect that only an unmerged change has is fixed in that change. Before the author pushes the
+  fix, they search the default branch, and the repository the code was copied from, for the same
+  cause. If the defect is there too, it is kept private, as above, and the fix is not pushed here.
+  The change then drops the part that has the defect, or waits until the private fix is released and
+  is in this change. It does not say in public why. If the defect is not there, the pull request can
+  name it once the fix is pushed. A credential that was pushed is fixed only once it is revoked.
 
 ## Code
 
