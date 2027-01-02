@@ -56,6 +56,8 @@ rather than taking another repository's answer.
    question. Not at the end, from memory. A decision past the repository's threshold for a record
    gets its record first, written the way the repository says, and the comment links it; the issue
    lists the records it wrote under its own heading.
+   If a decision shows a possible security defect, do not post it: `ehos-core:plan`, step 3, says
+   what the issue can say.
 5. **Each pull request of the step says what it belongs to in its first line**: `Closes #N` on the
    one that finishes the step, `Part of #N` on any before it, and `owner/repo#N` for an issue in
    another repository. If the step ends without such a pull request, close the issue by hand after
