@@ -110,7 +110,8 @@ written; it reads this section and the one before it for what is this repository
 `ehos-core:plan`, `ehos-core:red-team`, `ehos-core:retro` and `ehos-core:changemap` come from the
 `ehos-core` plugin and read the same two sections. A red team's report on a plan or a decision
 record is a comment on the issue it was made under, and the plan's "Red team" section or the
-record's "More information" links it. This repository's part of a retro is as follows:
+record's "More information" links it. The comment leaves out a finding that the skill keeps
+private because it may be a security defect. This repository's part of a retro is as follows:
 
 - **It runs** if a review of an issue of its own left a follow-up, or its plan changed course,
   when that issue closes. A step's part gets no retro here. eh-os runs one when the stage closes,

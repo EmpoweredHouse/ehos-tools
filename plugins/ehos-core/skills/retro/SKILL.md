@@ -170,20 +170,28 @@ eh-os", says what may cross. A private vulnerability report from an application 
 private repository, or from eh-os into another repository, follows this whole paragraph too, since
 GitHub publishes its text as the advisory once the fix is released.
 
-**A defect that may be a security one** is never an issue in a public repository. It goes through
-the owner's private vulnerability report: ehos-tools' (`SECURITY.md`,
+**A defect that may be a security one** is never an issue or a comment in a public repository. It
+goes through the owner's private vulnerability report: ehos-tools' (`SECURITY.md`,
 `https://github.com/EmpoweredHouse/ehos-tools/security/advisories/new`), ehos_contract's
 (`https://github.com/EmpoweredHouse/ehos_contract/security/advisories/new`) and eh-os's
 (`https://github.com/EmpoweredHouse/eh-os/security/advisories/new`). Whether a defect is a
-security one is not the assistant's call alone: in doubt, ask the user.
+security one is not the assistant's call alone: in doubt, ask the user. One case is told as any
+other finding, here and in step 4: a defect that only the work's own change had, fixed before the
+merge, so no default branch and no release ever had it. First search the default branch, and the
+repository the code was copied from, for the same cause: a defect that is there too is kept private.
+A credential that was pushed is fixed only once it is revoked. A `lesson` about the step that missed
+a defect kept private waits until the fix is released: give the user its draft in the report, as a
+next step.
 
 **Asking.** Show the user each issue, comment or report, its title and body, before it leaves, and
 send it on their go. A `lesson` is always shown first, whatever `AGENTS.md` says. The line
 `Platform issues are filed without asking.` in an application's `AGENTS.md`, below the template's
 section, covers issues and comments about the platform's code in the three repositories above,
 never a `lesson` and never a defect that may be a security one. A run with no user sends nothing,
-whatever `AGENTS.md` says, and puts the drafts in its report. Anything else that leaves the
-machine (a comment on someone's pull request, a post, an issue elsewhere) is always asked first.
+whatever `AGENTS.md` says, and puts the drafts in its report. Where that report is public, such as a
+CI log, it leaves out a draft about a possible security defect, and says that a run with the user is
+needed, but not why. Anything else that leaves the machine (a comment on someone's pull request, a
+post, an issue elsewhere) is always asked first.
 
 Each issue follows the repositories' style, in English:
 
@@ -216,8 +224,9 @@ things with the examples the contract's scenarios use.
   declined it gives only the class, with "declined" as the reason. In ehos-tools and ehos_contract,
   which keep no draft in a file, it stays in the report alone.
 - **In a public repository, a possible security defect is written nowhere this step writes**:
-  no row, no gotcha, no decision, no comment beside a workaround, no line in a plan, also when it
-  went to a private report. It stays in the report to the user alone until its fix is released.
+  no row, no gotcha, no decision, no comment beside a workaround, no line in a plan, no commit
+  message, also when it went to a private report. It stays in the report to the user alone until its
+  fix is released. A defect that only the work's own change had is not one of these (step 3).
 - A gotcha other work here will hit goes where the repository keeps its gotchas (an application's
   `AGENTS.md`, **Gotchas**; eh-os's and ehos-tools' `.claude/review.md`). A decision with its
   rejected alternative goes under **Decisions** in the doc of its area, or into a record past the
