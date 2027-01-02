@@ -1,0 +1,14 @@
+project: ehos_app
+kind: Changed
+body: |-
+    An upgrade moves the application to the `ehos-app` plugin 0.19.2 and the `ehos-core` plugin
+      0.3.3. In a public repository, the review skill keeps a possible security defect out of
+      public places. The assistant drafts a private report, and sends it only on the user's go.
+      The `retro` skill sends a possible security defect of EHOS to its private report, not to an
+      issue, and names no client in an issue, a comment or a report. The `golden-path` skill has
+      the step that starts the application and signs in to it. The example form of the `elixir`
+      skill tells the user when an order was already placed.
+time: 2026-12-31T09:05:00+01:00
+custom:
+    Breaking: "No"
+    Issue: EmpoweredHouse/ehos-tools#763
