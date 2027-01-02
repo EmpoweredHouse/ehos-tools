@@ -10,6 +10,7 @@ defmodule Ehosctl.BundleTest do
   @domain ~s({"schema": "ehos_contract.graph.v1", "kind": "domain", "label": "Księga"}\n)
   @contract ~s({"schema": "ehos_contract.graph.v1", "kind": "contract"}\n)
   @assistant ~s({"schema": "ehos.assistant/v1", "capabilities": []}\n)
+  @ei_export ~s({"schema": "ehos.ei_export/v1", "views": []}\n)
   @graph_path "A path is a letter or digit, then letters, digits, ., _ or -, and ends in .json."
 
   doctest Bundle, only: [index: 2]
@@ -29,6 +30,7 @@ defmodule Ehosctl.BundleTest do
                   graph_bytes: 0,
                   openapi: nil,
                   assistant: nil,
+                  ei_export: nil,
                   application: "ledger"
                 }}
     end
@@ -50,6 +52,7 @@ defmodule Ehosctl.BundleTest do
                   graph_bytes: 0,
                   openapi: openapi,
                   assistant: nil,
+                  ei_export: nil,
                   application: "ledger"
                 }}
 
@@ -89,6 +92,7 @@ defmodule Ehosctl.BundleTest do
                   graph_bytes: byte_size(@domain) + byte_size(@contract),
                   openapi: nil,
                   assistant: nil,
+                  ei_export: nil,
                   application: "ledger"
                 }}
     end
@@ -105,6 +109,7 @@ defmodule Ehosctl.BundleTest do
                   graph_bytes: byte_size(@domain),
                   openapi: nil,
                   assistant: @assistant,
+                  ei_export: nil,
                   application: "ledger"
                 }}
     end
@@ -124,8 +129,52 @@ defmodule Ehosctl.BundleTest do
                   graph_bytes: 0,
                   openapi: nil,
                   assistant: nil,
+                  ei_export: nil,
                   application: "ledger"
                 }}
+    end
+
+    test "reads a v4 bundle's export document beside its assistant document, as its bytes are",
+         %{tmp_dir: dir} do
+      index =
+        BundleFixture.write(dir, @manifest, [{"domain.json", @domain}], @assistant, @ei_export)
+
+      assert Bundle.read(dir) ==
+               {:ok,
+                %{
+                  index: index,
+                  manifest: @manifest,
+                  graphs: [@domain],
+                  graph_bytes: byte_size(@domain),
+                  openapi: nil,
+                  assistant: @assistant,
+                  ei_export: @ei_export,
+                  application: "ledger"
+                }}
+    end
+
+    test "refuses an export document that is not the file the index names, or not UTF-8",
+         %{tmp_dir: dir} do
+      BundleFixture.write(dir, @manifest, [], nil, @ei_export)
+      file = Path.join(dir, "ei_export.json")
+      File.write!(file, String.replace(@ei_export, "[]", "{}"))
+
+      assert Bundle.read(dir) ==
+               {:error, :invalid,
+                "#{file} is not the file that bundle.json names: its SHA-256 differs. The " <>
+                  "bundle changed after it was written. ehosctl sent nothing."}
+
+      File.rm!(file)
+
+      assert Bundle.read(dir) ==
+               {:error, :invalid,
+                "#{file} does not exist. Give the directory of a bundle. ehosctl sent nothing."}
+
+      BundleFixture.write(dir, @manifest, [], nil, <<0xFF>>)
+
+      assert Bundle.read(dir) ==
+               {:error, :invalid,
+                "#{file} is not UTF-8, so it is not JSON. ehosctl sent nothing."}
     end
 
     test "refuses an assistant document changed after the index was written", %{tmp_dir: dir} do
@@ -209,19 +258,19 @@ defmodule Ehosctl.BundleTest do
       refused = [
         {Map.delete(index, "schema"),
          "#{where} is not the index of a bundle: it does not name the schema ehos.bundle/v1, " <>
-           "ehos.bundle/v2 or ehos.bundle/v3."},
-        {%{index | "schema" => "ehos.bundle/v4"},
-         "#{where} has the schema \"ehos.bundle/v4\". This ehosctl reads only " <>
-           "ehos.bundle/v1, ehos.bundle/v2 and ehos.bundle/v3."},
+           "ehos.bundle/v2, ehos.bundle/v3 or ehos.bundle/v4."},
+        {%{index | "schema" => "ehos.bundle/v5"},
+         "#{where} has the schema \"ehos.bundle/v5\". This ehosctl reads only " <>
+           "ehos.bundle/v1, ehos.bundle/v2, ehos.bundle/v3 and ehos.bundle/v4."},
         {Map.put(index, "openapi", index["manifest"]),
-         "#{where} names an OpenAPI file, which only an index of the schema ehos.bundle/v2 " <>
-           "or ehos.bundle/v3 holds."},
+         "#{where} names an OpenAPI file, which only an index of the schema ehos.bundle/v2, " <>
+           "ehos.bundle/v3 or ehos.bundle/v4 holds."},
         {Map.merge(index, %{
            "schema" => "ehos.bundle/v2",
            "assistant" => %{index["manifest"] | "path" => "ehos.assistant.json"}
          }),
          "#{where} names an assistant document, which only an index of the schema " <>
-           "ehos.bundle/v3 holds."},
+           "ehos.bundle/v3 or ehos.bundle/v4 holds."},
         {Map.merge(index, %{
            "schema" => "ehos.bundle/v3",
            "assistant" => %{index["manifest"] | "path" => "assistant.json"}
@@ -236,6 +285,24 @@ defmodule Ehosctl.BundleTest do
         {Map.merge(index, %{"schema" => "ehos.bundle/v3", "assistant" => "x"}),
          "#{where} does not give the assistant document as a file with its path, bytes and " <>
            "sha256."},
+        {Map.merge(index, %{
+           "schema" => "ehos.bundle/v3",
+           "ei_export" => %{index["manifest"] | "path" => "ei_export.json"}
+         }),
+         "#{where} names an export document, which only an index of the schema " <>
+           "ehos.bundle/v4 holds."},
+        {Map.merge(index, %{
+           "schema" => "ehos.bundle/v4",
+           "ei_export" => %{index["manifest"] | "path" => "ehos.ei_export.json"}
+         }),
+         "#{where} names the export document ehos.ei_export.json, but the export document " <>
+           "of a bundle is ei_export.json."},
+        {Map.merge(index, %{
+           "schema" => "ehos.bundle/v4",
+           "ei_export" => %{index["manifest"] | "path" => "ei_export.json", "bytes" => 1_048_577}
+         }),
+         "#{where} gives the export document 1048577 bytes. A file of a bundle has 1 to " <>
+           "1048576 bytes."},
         {Map.merge(index, %{
            "schema" => "ehos.bundle/v2",
            "openapi" => %{index["manifest"] | "path" => "api.yaml"}

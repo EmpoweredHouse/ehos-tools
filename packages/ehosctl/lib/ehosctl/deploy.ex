@@ -58,9 +58,11 @@ defmodule Ehosctl.Deploy do
   `--bundle <dir>` deploys a bundle, as `mix ehos_contract.bundle --output-dir` writes it, in place
   of `--manifest` and `--graph`: its manifest and its graph documents, each checked against the size
   and digest its `bundle.json` gives (`Ehosctl.Bundle`), sent as they would be from their files.
-  An `ehos.bundle/v3`'s assistant document goes last, as the part `assistant`, when the
-  installation's EHOS reads that version (`Ehosctl.Bundle.for_installation/3`); otherwise it is
-  left out, with a warning on stderr, unless under `--json`.
+  Its assistant document goes after them, as the part `assistant`, when the installation's EHOS
+  reads `ehos.bundle/v3`, and its export document last, as the part `ei_export`, when it reads `v4`
+  (`Ehosctl.Bundle.for_installation/3`); otherwise each is left out, with a warning on stderr, or
+  under `--json` in the `warnings` of the answer or of the error. An export document that EHOS refuses does not refuse the deployment: no
+  view of it then leaves the installation (eh-os D-260).
   Deploying from files stays, for an application built outside CI (D-146).
 
   `--commit` and `--ref` state where the image came from, sent as the parameters `commit` and
@@ -92,8 +94,9 @@ defmodule Ehosctl.Deploy do
   `ehosctl deploy <application> --env E --manifest <file> --preview`, or `--bundle <dir> --preview`,
   deploys nothing: it prints what the deployment would do, as the deploy page shows it before it
   is confirmed, from `POST /api/v1/deployments/preview?environment=E` (eh-os#373). The body is the
-  manifest, and a bundle's assistant document after it, as a deployment sends them, without the
-  graph documents, which the preview does not check (eh-os#2048). That is the
+  manifest, and a bundle's assistant document and export document after it, as a deployment sends
+  them, without the graph documents, which the preview does not check (eh-os#2048). It takes the
+  export document and does not check it either. That is the
   application, and whether EHOS knows it yet; both of the manifest's digests and the version in
   force; what its authority adds and takes away, as `ehosctl apps review` says it
   (`Ehosctl.Review`); whether it also needs `ehos.application.register`; each need's binding;
@@ -283,25 +286,25 @@ defmodule Ehosctl.Deploy do
          {:ok, manifest, where, {documents, _bytes} = read, bundle} <-
            files(parsed.options, graphs, opts),
          :ok <- for_application(manifest, where, application),
-         {:ok, assistant, left_out} <- assistant(bundle, opts) do
+         {:ok, trailing, left_out} <- trailing(bundle, opts) do
       if preview? do
         # EHOS's preview does not check the graph documents, so they are not sent (eh-os#2048).
         preview(
-          {body(manifest, [], assistant), assistant != [], left_out},
+          {body(manifest, [], trailing), List.keymember?(trailing, "assistant", 0), left_out},
           {application, env, deploy_command(parsed, opts)},
           json?,
           opts
         )
       else
-        sending(read, assistant, json?)
-        warn_left_out(left_out, json?)
+        sending(read, trailing, json?)
+        Output.warnings(left_out, json?)
         warn_pull_request(application, env, json?)
         query = [environment: env, image: image] ++ stated
 
         deploy(
-          body(manifest, documents, assistant),
+          body(manifest, documents, trailing),
           {"/api/v1/deployments?" <> URI.encode_query(query), application, env},
-          {not no_wait?, json?, nil},
+          {not no_wait?, json?, beside("warnings", Output.warnings_json(left_out))},
           opts
         )
       end
@@ -394,36 +397,39 @@ defmodule Ehosctl.Deploy do
     end
   end
 
-  # A bundle's assistant document goes only to an EHOS that reads it (`Ehosctl.Bundle`); a
-  # deployment from files carries none. A deployment sends no index, so a bundle with no assistant
-  # document needs no question.
-  defp assistant(nil, _opts), do: {:ok, [], nil}
-  defp assistant(%{assistant: nil}, _opts), do: {:ok, [], nil}
+  # The parts after the graph documents. A bundle's assistant document and its export document go
+  # only to an EHOS that reads each (`Ehosctl.Bundle`); a deployment from files carries neither. A
+  # deployment sends no index, so a bundle with neither document needs no question.
+  defp trailing(nil, _opts), do: {:ok, [], []}
+  defp trailing(%{assistant: nil, ei_export: nil}, _opts), do: {:ok, [], []}
 
-  defp assistant(bundle, opts) do
+  defp trailing(bundle, opts) do
     with {:ok, bundle, left_out} <-
            Bundle.for_installation(bundle, Keyword.fetch!(opts, :installation), opts),
-         do: {:ok, Bundle.assistant_part(bundle), left_out}
+         do: {:ok, Bundle.part(bundle, :assistant) ++ Bundle.part(bundle, :ei_export), left_out}
   end
 
   # Said once nothing is left to refuse here, before the credential is fetched and the request
   # made, on stderr; not under `--json`, whose stderr holds a refusal's document alone, as
   # `follow/5` says nothing either.
-  defp sending(_read, _assistant, true), do: :ok
+  defp sending(_read, _trailing, true), do: :ok
   defp sending({[], _bytes}, [], false), do: :ok
 
-  defp sending({[], _bytes}, [_assistant], false),
-    do: Output.progress("Sending with the application manifest: the assistant document.")
-
-  defp sending({documents, bytes}, assistant, false) do
-    Output.progress(
-      "Sending with the application manifest: #{count(length(documents))}, #{bytes} bytes " <>
-        "in all#{if assistant == [], do: "", else: ", and the assistant document"}."
-    )
+  defp sending(read, trailing, false) do
+    sent = graphs_sent(read) ++ Enum.map(trailing, fn {part, _bytes} -> named(part) end)
+    Output.progress("Sending with the application manifest: #{enumerated(sent)}.")
   end
 
-  defp warn_left_out(nil, _json?), do: :ok
-  defp warn_left_out({head, explanation}, json?), do: Output.warn(head, explanation, json?)
+  defp graphs_sent({[], _bytes}), do: []
+
+  defp graphs_sent({documents, bytes}),
+    do: ["#{count(length(documents))}, #{bytes} bytes in all"]
+
+  defp named("assistant"), do: "the assistant document"
+  defp named("ei_export"), do: "the export document"
+
+  defp enumerated([sent]), do: sent
+  defp enumerated(sent), do: Enum.join(Enum.drop(sent, -1), ", ") <> ", and " <> List.last(sent)
 
   defp in_all(bytes) when bytes > @most_graph_bytes,
     do:
@@ -437,12 +443,11 @@ defmodule Ehosctl.Deploy do
   defp count(n), do: "#{n} graph documents"
 
   # eh-os#785: the manifest alone as before, or with the documents as a multipart body, the
-  # manifest's part first, each part the bytes of its file, and the assistant document last.
+  # manifest's part first, each part the bytes of its file, and `trailing`'s parts last.
   defp body(manifest, [], []), do: {:raw, "application/json", manifest}
 
-  defp body(manifest, documents, assistant),
-    do:
-      Multipart.body([{"manifest", manifest} | Enum.map(documents, &{"graph", &1})] ++ assistant)
+  defp body(manifest, documents, trailing),
+    do: Multipart.body([{"manifest", manifest} | Enum.map(documents, &{"graph", &1})] ++ trailing)
 
   # As the image is: the preview does not record where the image came from, so it is refused.
   defp stated(nil, nil, true), do: {:ok, []}
@@ -475,16 +480,22 @@ defmodule Ehosctl.Deploy do
        "--preview does not accept --image: EHOS checks the image when you deploy. Remove " <>
          "--image from the preview."}
 
-  # `created`, the environment `--create-env` created for the deployment, or `nil`: under `--json`
-  # it is in the answer, and if EHOS refuses the deployment, it is said to stay.
-  defp deploy(body, {path, application, env}, {wait?, json?, created}, opts) do
+  # What `--json` gives beside EHOS's answer, and beside the kind and the message of an error: the
+  # environment that `--create-env` created for the deployment, and a warning for each document of
+  # the bundle that stays out.
+  @beside ~w(created_environment warnings)
+
+  defp beside(_key, none) when none in [nil, []], do: %{}
+  defp beside(key, value) when key in @beside, do: %{key => value}
+
+  defp deploy(body, {path, application, env}, {wait?, json?, beside}, opts) do
     installation = Keyword.fetch!(opts, :installation)
 
     sent = Api.answer(installation, :post, path, body, opts)
 
     case answered(sent, installation, application, env) do
       {:ok, body} when wait? ->
-        body |> with_created(created) |> follow(application, env, json?, opts)
+        body |> Map.merge(beside) |> follow(application, env, json?, opts)
 
       # Not waited for: where to see if it became active comes next.
       {:ok, body} ->
@@ -500,36 +511,28 @@ defmodule Ehosctl.Deploy do
             ])
           ])
 
-        {:ok, %{text: text, json: with_created(body, created)}}
+        {:ok, %{text: text, json: Map.merge(body, beside)}}
 
       error ->
-        created_error(error, created, nothing_deployed?(sent), installation)
+        error
+        |> Refusal.with_fields(beside)
+        |> created_stays(beside, nothing_deployed?(sent), installation)
     end
   end
-
-  defp with_created(body, nil), do: body
-  defp with_created(body, created), do: Map.put(body, "created_environment", created)
 
   # The environment `--create-env` created is named under `--json` whatever the error. It is said to
   # stay, with how to remove it, only when nothing was deployed there: a deployment that went
   # unanswered, or that a gateway answered, may have been, and one decided and then superseded or
   # failed was, and another may run there now.
-  defp created_error(error, nil, _nothing_deployed?, _installation), do: error
+  defp created_stays(error, %{"created_environment" => %{"name" => name}}, true, installation),
+    do:
+      Refusal.added(
+        error,
+        "\nThe ephemeral environment #{Refusal.shown(name)}, which ehosctl created for the " <>
+          "deployment, stays until it expires." <> remove_it(name, installation)
+      )
 
-  defp created_error(error, %{"name" => name} = created, true, installation) do
-    error
-    |> created_error(created, false, installation)
-    |> Refusal.added(
-      "\nThe ephemeral environment #{Refusal.shown(name)}, which ehosctl created for the " <>
-        "deployment, stays until it expires." <> remove_it(name, installation)
-    )
-  end
-
-  defp created_error({:error, kind, message}, created, false, _installation),
-    do: {:error, kind, message, %{"created_environment" => created}}
-
-  defp created_error({:error, kind, message, refusal}, created, false, _installation),
-    do: {:error, kind, message, Map.put(refusal, "created_environment", created)}
+  defp created_stays(error, _beside, _nothing_deployed?, _installation), do: error
 
   # The name is EHOS's: quoted for a shell, and no command at all where the line would be printed
   # in double quotes, which let a shell expand what the single quotes kept. Only mentioned: what
@@ -720,8 +723,8 @@ defmodule Ehosctl.Deploy do
   end
 
   # The deployment as EHOS decided it, then each state it moves to. A read that fails while it
-  # waits leaves the deployment standing, and an environment `--create-env` created for it too,
-  # named under `--json`.
+  # waits leaves the deployment standing, and an environment `--create-env` created for it too:
+  # `--json` gives beside the error what it gives beside the answer.
   defp follow(body, application, env, json?, opts) do
     installation = Keyword.fetch!(opts, :installation)
 
@@ -729,7 +732,7 @@ defmodule Ehosctl.Deploy do
 
     case Deployments.follow(installation, {application, env}, body, json?, opts) do
       code when is_integer(code) -> code
-      error -> created_error(error, body["created_environment"], false, installation)
+      error -> Refusal.with_fields(error, Map.take(body, @beside))
     end
   end
 
@@ -753,7 +756,7 @@ defmodule Ehosctl.Deploy do
       deploy(
         :none,
         {"/api/v1/deployments?" <> URI.encode_query(query), application, env},
-        {not no_wait?, json?, created},
+        {not no_wait?, json?, beside("created_environment", created)},
         opts
       )
     end
@@ -1034,12 +1037,13 @@ defmodule Ehosctl.Deploy do
     installation = Keyword.fetch!(opts, :installation)
     path = "/api/v1/deployments/preview?" <> URI.encode_query(environment: env)
 
-    answer = Api.answer(installation, :post, path, body, opts)
-
-    with {:ok, preview, opened_given?} <- previewed(answer, installation, application, env) do
-      # The assistant document left out is said with the others, so `--json` keeps it too.
-      warnings =
-        List.wrap(left_out) ++ relay(preview) ++ unread(assistant_sent?, opened_given?)
+    with {:ok, preview, opened_given?} <-
+           installation
+           |> Api.answer(:post, path, body, opts)
+           |> previewed(installation, application, env)
+           |> warned(left_out, json?) do
+      # A document left out is said with the others, so `--json` keeps it too.
+      warnings = left_out ++ relay(preview) ++ unread(assistant_sent?, opened_given?)
 
       # Under `--json` the warnings are in the document, as stderr then holds a refusal's alone.
       output = %{
@@ -1059,6 +1063,14 @@ defmodule Ehosctl.Deploy do
           Output.code(:failed)
       end
     end
+  end
+
+  # A refusal prints no preview, so what stays out of the deployment is said with it.
+  defp warned({:ok, _preview, _opened_given?} = previewed, _left_out, _json?), do: previewed
+
+  defp warned(error, left_out, json?) do
+    Output.warnings(left_out, json?)
+    Refusal.with_fields(error, beside("warnings", Output.warnings_json(left_out)))
   end
 
   # The preview of the application and the environment asked for, and no other.

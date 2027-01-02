@@ -37,8 +37,11 @@ The console shows the same promotions on the page of the application, and on its
 - To ask for a promotion, hold `ehos.application.deploy` for the application in that production
   environment.
 - To approve or refuse a promotion, hold `ehos.release.approve` in that production environment. To
-  approve a promotion that changes the authority of the application, also hold
-  `ehos.application.register` there.
+  approve one of these promotions, also hold `ehos.application.register` there:
+  - a promotion that changes the authority of the application;
+  - a promotion that opens a capability of the application to AI assistants;
+  - a promotion that lets a value start to leave the installation, when the value is personal data;
+  - a promotion that lets an identifier leave as it is, when recipients knew it as a pseudonym.
 
 ## List the candidates and promotions of an application
 
@@ -124,6 +127,8 @@ the same parts as the review in the console, in this order:
    While the promotion waits, it also lists each capability whose exposure to AI assistants,
    confirmation or guidance differs from production. For each one, it shows the guidance before
    and after, and if the contract or the domain opens the capability.
+5. Under a heading of its own,
+   [what the promotion changes for recipients](#what-a-promotion-changes-for-recipients).
 
 EHOS shows the part about production only to a person who can deploy, register or approve in that
 production environment. For anyone else, the review says so.
@@ -136,6 +141,183 @@ Next:
   ehosctl approve 4c7a6b5e-… --installation office
   ehosctl refuse 4c7a6b5e-… --reason REASON --installation office
 ```
+
+### What a promotion changes for recipients
+
+A recipient is a system outside the installation that reads the views of applications in
+production. A view is a read model that the contract of the application lets leave. While the
+promotion waits, the review compares the views of the candidate with the views that production had
+at the request. It shows each view that changes. Under it, the review shows each value that starts to
+leave, no longer leaves, or leaves in another way:
+
+```text
+What it changes for recipients in production
+- orders: already leaves the installation.
+  Label: "Orders".
+  Recipients will also read it as documents: each row with a title and the labels of its fields.
+  1 value starts to leave as it is, with no mark. EHOS marks only what the contracts say of a value.
+  - contact_email: starts to leave as it is. Personal data.
+    Label: "Contact's email".
+  - seller_id: leaves as a pseudonym of seller, no longer as it is.
+    Label: "Seller".
+  - note: starts to leave as it is. Free text: names inside it leave as they are.
+    Label: "Note".
+  - discount: starts to leave as it is.
+    Label: "Discount".
+```
+
+The label is the text that the application gives to the view or the value. `ehosctl` cuts a label
+that takes more than 60 columns of the terminal. So a label stays in one row of a terminal with 80
+columns or more. `--json` gives the whole label.
+
+A value leaves as it is or as a pseudonym. A pseudonym is a code that EHOS puts in place of the
+value, the same one each time. A recipient can tell that rows are about the same person or thing, but
+not which one. The review says whose pseudonym it is:
+
+- For a person or a thing of the application, it gives the word of the contract, such as `seller`.
+- For a person who signs in through EHOS, it says so. This pseudonym is the same in every application.
+  So a recipient can join what the applications let out about that person. If such an identifier
+  starts to leave as it is, a recipient can see who the person is, also in the rows of other
+  applications.
+- If the contract does not say what the identifier names, the review gives the mark for that.
+
+Read the values that have a mark first:
+
+| Mark | What it means |
+| --- | --- |
+| Personal data | The contract marks the value as data about a person, and lets it leave. |
+| Free text | A person can type anything in it. EHOS removes no names from it. |
+| This identifier | The contract does not say what it names. If it leaves as it is, it can identify a person. |
+
+Then read the values that start to leave as they are with no mark. The review counts them for each
+view. The count leaves out 2 kinds of value: one that takes the place of another value, and an
+identifier that recipients know as a pseudonym. The line of each one says so. EHOS marks only what the
+contracts say of a value, so a value with no mark can still tell something about a person.
+
+The review also names a value that leaves as before, when the contract now marks it as personal
+data, or no longer does.
+
+An identifier can leave as it is when recipients knew it as a pseudonym until now. The review then
+says so:
+
+```text
+  - customer_id: leaves as it is. Until now, recipients knew it as a pseudonym of customer. If you approve, a recipient can see whom or what it names.
+    Label: "Customer".
+```
+
+Recipients can also know the identifier from another view, field or version of the application. The
+value then starts to leave from this place:
+
+```text
+  - author_id: starts to leave as it is. From another view, field or deployment, recipients know it as a pseudonym of customer. If you approve, a recipient can see whom or what it names.
+    Label: "Author".
+```
+
+EHOS looks for the pseudonym in every view of these versions of the application:
+
+- the last version that was active in production and brought an export document that EHOS accepted;
+- each version that people deployed to production after it, also one that failed.
+
+EHOS does not look in earlier versions. It knows the identifier again by the person or thing that it
+names, or by the same field of the same view. In these cases, EHOS does not know it again. The review
+then shows it as a value that starts to leave, and says nothing of a pseudonym:
+
+- The identifier leaves from another field or view, and none of these versions let out one of the same
+  person or thing. For example, that person or thing has another name in the contract now.
+- The view did not leave from these versions, and no other view let out such an identifier.
+- The contract does not say what the identifier names, and the field has another name now.
+- The contract does not say what the identifier names, and the view has another name now. Its read
+  model, or the contract of the read model, has another name too.
+
+So a recipient can still hold a pseudonym of such an identifier.
+
+If a view stops, the review shows all its values, and how each one left.
+
+Another read model can take the place of a view and keep its name. The review then shows 2 views of
+that name: the old view, which stops, and the new view, which starts. Each one has all its values, so
+that you can compare them:
+
+```text
+- orders: no longer leaves the installation. Another read model takes its place, under the same name.
+  Label: "Orders".
+  In the code, this view is the read model orders of the contract sales.
+  - id: it used to leave as it is.
+    Label: "Order".
+  - customer_id: it used to leave as a pseudonym of customer.
+    Label: "Customer".
+- orders: starts to leave the installation. It is another read model than before, under the same name.
+  Label: "Orders".
+  In the code, this view is the read model orders_by_day of the contract sales.
+  1 value starts to leave as it is, with no mark. EHOS marks only what the contracts say of a value.
+  - id: as it is.
+    Label: "Order".
+  - customer_id: as it is. From another view, field or deployment, recipients know it as a pseudonym of customer. If you approve, a recipient can see whom or what it names.
+    Label: "Customer".
+```
+
+This also occurs when the team of the application only gave the contract or the read model another
+name. The same data can then leave as before. Personal data in the new view still counts as data that
+starts to leave. If the contract no longer marks a value of the old view as personal data, only the
+old view shows the mark. The old view does not show the other 2 marks. `--json` gives the contract and
+the read model of every view.
+
+Another value can take the place of a value in the same way, in a view that keeps its read model. It
+is another value when one of these is different:
+
+- its type in the contract, such as a list of words that becomes text;
+- the person or the thing that it names;
+- if the 2 values leave the same way: whose pseudonym they are, or the mark for free text or for an
+  identifier.
+
+There is one exception: if the old value left as a pseudonym and the new one leaves as it is, the
+review shows one value, as above. In all other cases, it shows the old value and, right after it, the
+new value:
+
+```text
+  - seller_id: it used to leave as a pseudonym of seller. Another value takes its place, under the same name.
+    Label: "Seller".
+  - seller_id: starts to leave as a pseudonym of company. It is another value than before, under the same name.
+    Label: "Seller".
+```
+
+Read the new value as a value that starts to leave.
+
+For some of these changes, the person who approves the promotion must hold both
+`ehos.release.approve` and `ehos.application.register` in production. The review then names each
+value that is a reason:
+
+- personal data that starts to leave;
+- an identifier that leaves as it is, when recipients knew it as a pseudonym.
+
+The business description of the application leaves only with a view. It starts to leave with the first
+view that leaves, and stops with the last one. The review says when it starts and when it stops:
+
+```text
+The business description of ledger starts to leave the installation from production. It is about the whole application. Recipients can also read each earlier change of it that EHOS recorded.
+```
+
+If you approve the promotion, you approve this too. The review does not show the description. While a
+view leaves, recipients also read each later change of the description. The review does not name such
+a change.
+
+If the candidate has no export document, or EHOS refused it, no view and no business description
+leaves with this version. The review says that no view leaves. If EHOS refused the document, the
+review also gives the reasons. Recipients see that the export is paused, but not the reasons.
+
+The review compares the export documents, not the contracts. A value can start to leave because its
+contract no longer marks it as personal data. The review then shows it without that mark. To find such a
+change, read the changes of the code.
+
+Read them also to find a change that the review does not show. EHOS sees the same value if only these
+change:
+
+- its label, its unit, its limits, the words that it can be, or whether it can be empty;
+- whether it is 1 value or a list of values;
+- what it holds, if its type, its marks and the person or thing that it names stay the same. An example
+  is one text in place of another.
+
+The review shows nothing about recipients for a utility service. It also shows nothing if the EHOS
+of the installation does not compare the views yet.
 
 ### An approval does not check the image
 

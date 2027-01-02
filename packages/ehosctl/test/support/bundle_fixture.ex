@@ -7,11 +7,18 @@ defmodule Ehosctl.BundleFixture do
   @doc """
   Writes `manifest` and `graphs`, each `{name, bytes}` under `graph/`, into `dir`, with the
   `bundle.json` that names them; returns the index's bytes. With `assistant`, the bytes of an
-  assistant document, the bundle is `ehos.bundle/v3` and holds it as `ehos.assistant.json`;
-  without, `ehos.bundle/v1`.
+  assistant document, the bundle is `ehos.bundle/v3` and holds it as `ehos.assistant.json`; with
+  `ei_export`, the bytes of an export document, it is `ehos.bundle/v4` and holds it as
+  `ei_export.json`; without either, `ehos.bundle/v1`.
   """
-  @spec write(String.t(), binary(), [{String.t(), binary()}], binary() | nil) :: binary()
-  def write(dir, manifest, graphs, assistant \\ nil) do
+  @spec write(
+          String.t(),
+          binary(),
+          [{String.t(), binary()}],
+          binary() | nil,
+          binary() | nil
+        ) :: binary()
+  def write(dir, manifest, graphs, assistant \\ nil, ei_export \\ nil) do
     File.mkdir_p!(Path.join(dir, "graph"))
     File.write!(Path.join(dir, "ehos.manifest.json"), manifest)
 
@@ -23,22 +30,19 @@ defmodule Ehosctl.BundleFixture do
         "manifest" => file("ehos.manifest.json", manifest),
         "graph" => for({name, bytes} <- graphs, do: file("graph/" <> name, bytes))
       }
-      |> with_assistant(dir, assistant)
+      |> with_document(dir, {"assistant", "ehos.assistant.json", "ehos.bundle/v3"}, assistant)
+      |> with_document(dir, {"ei_export", "ei_export.json", "ehos.bundle/v4"}, ei_export)
       |> JSON.encode!()
 
     File.write!(Path.join(dir, "bundle.json"), index)
     index
   end
 
-  defp with_assistant(index, _dir, nil), do: index
+  defp with_document(index, _dir, _named, nil), do: index
 
-  defp with_assistant(index, dir, assistant) do
-    File.write!(Path.join(dir, "ehos.assistant.json"), assistant)
-
-    Map.merge(index, %{
-      "schema" => "ehos.bundle/v3",
-      "assistant" => file("ehos.assistant.json", assistant)
-    })
+  defp with_document(index, dir, {entry, path, schema}, bytes) do
+    File.write!(Path.join(dir, path), bytes)
+    Map.merge(index, %{"schema" => schema, entry => file(path, bytes)})
   end
 
   @doc "A file as `bundle.json` names it."

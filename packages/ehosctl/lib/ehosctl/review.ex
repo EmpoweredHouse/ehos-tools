@@ -14,7 +14,7 @@ defmodule Ehosctl.Review do
   none, and, in a deployment's preview or a promotion's review, `capabilities_opened`, what the
   assistant document opens to an AI assistant that the deployment in force hides (eh-os D-214),
   which EHOS leaves out when it names none. Neither `kept/1` nor `lines/1` holds it: a preview
-  keeps and says it itself;
+  and a promotion's review keep and say it themselves;
   `described` the roles added as they are described, and the capabilities or roles described
   otherwise under the same name, `grants_changed` those whose kind or principals change; and, from
   an EHOS that says it (eh-os#722), `grantable_grown`, the roles that grow or whose rule widens

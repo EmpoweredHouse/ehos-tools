@@ -12,12 +12,13 @@ defmodule Ehosctl.Builds do
   (`Ehosctl.Bundle`), and sends `POST /api/v1/applications/:name/builds` for the application its
   manifest names: a `multipart/form-data` body of the parts `build` (JSON: `image` and what is
   stated of it), `bundle`, `manifest`, then `graph` for each document in `bundle.json`'s order,
-  then `assistant`, an application's assistant document, when an `ehos.bundle/v3` names one and
-  the installation's EHOS reads that version, and last `openapi`, a utility service's OpenAPI
-  file, when an `ehos.bundle/v2` or `v3` names one. To an EHOS that does not read `v3`, a `v3`
-  bundle goes without its assistant document, under an index of an earlier version that ehosctl
-  writes (`Ehosctl.Bundle.for_installation/3`), so the build EHOS keeps has that index's digest; a
-  document left out is a warning, after the build, or in its `warnings` under `--json`.
+  then each of these that `bundle.json` names: `assistant`, an application's assistant document,
+  `ei_export`, its export document, and `openapi`, a utility service's OpenAPI file. The
+  assistant document goes only to an EHOS that reads `ehos.bundle/v3`, and the export document only
+  to one that reads `v4`. To any other the bundle goes without it, under an index of an earlier
+  version that ehosctl writes (`Ehosctl.Bundle.for_installation/3`), so the build EHOS keeps has
+  that index's digest; a document left out is a warning, after the build or before an error, or in
+  the `warnings` of either under `--json`.
   In a GitHub Actions job it states what it reads of the checkout and of the event
   (`Ehosctl.Checkout`), and EHOS takes the repository, ref, commit and run from the job's token;
   elsewhere it states nothing, and the build is the person's who registered it, deployed by its id
@@ -48,6 +49,7 @@ defmodule Ehosctl.Builds do
   alias Ehosctl.Checkout
   alias Ehosctl.Config
   alias Ehosctl.Credentials
+  alias Ehosctl.ExportReview
   alias Ehosctl.Failure
   alias Ehosctl.ManifestFile
   alias Ehosctl.Multipart
@@ -234,7 +236,8 @@ defmodule Ehosctl.Builds do
         Multipart.body(
           [{"build", build}, {"bundle", bundle.index}, {"manifest", bundle.manifest}] ++
             Enum.map(bundle.graphs, &{"graph", &1}) ++
-            Bundle.assistant_part(bundle) ++ openapi_part(bundle.openapi)
+            Bundle.part(bundle, :assistant) ++
+            Bundle.part(bundle, :ei_export) ++ openapi_part(bundle.openapi)
         )
 
       # A job's exchange names the application whose trust is meant (T-18).
@@ -244,19 +247,67 @@ defmodule Ehosctl.Builds do
       |> Api.answer(:post, path(app), body, opts)
       |> registered(opts, app, stated)
       |> openapi_taken(bundle.openapi, opts)
-      |> assistant_left_out(left_out)
+      |> with_warnings(left_out, app, parsed.flags.json)
     end
   end
 
-  # An installation whose EHOS does not read `ehos.bundle/v3` gets the build without the
-  # assistant document. The warning goes with the build, so that `--json` keeps it too; a
-  # refusal says what went wrong without it.
-  defp assistant_left_out({:ok, registered}, {_head, _explanation} = warning) do
-    json = Map.put(registered.json, :warnings, Output.warnings_json([warning]))
-    {:ok, Map.merge(registered, %{json: json, warnings: [warning]})}
+  # An installation whose EHOS does not read a bundle's version gets the build without the
+  # document that the version added. The warning goes with the build, so that `--json` keeps it
+  # too. It goes with an error as well: EHOS may hold the build although it did not answer.
+  defp with_warnings({:ok, registered}, left_out, app, _json?) do
+    case left_out ++ export_warnings(registered.json.build, app) do
+      [] ->
+        {:ok, registered}
+
+      warnings ->
+        json = Map.put(registered.json, :warnings, Output.warnings_json(warnings))
+        {:ok, Map.merge(registered, %{json: json, warnings: warnings})}
+    end
   end
 
-  defp assistant_left_out(result, _warning), do: result
+  defp with_warnings(error, [], _app, _json?), do: error
+
+  defp with_warnings(error, left_out, _app, json?) do
+    Output.warnings(left_out, json?)
+    Refusal.with_fields(error, %{"warnings" => Output.warnings_json(left_out)})
+  end
+
+  # eh-os D-260: EHOS keeps a build whose export document it refuses and answers as it does for
+  # any other, so without this the person learns nothing of the refusal. A state that this ehosctl
+  # does not know, as a later EHOS may give, is said as EHOS gives it. Each of these warnings gives
+  # the reasons before what to do, as an error does. A warning is cut at 64 KiB: EHOS gives at most
+  # 50 reasons of 256 characters, so what to do stays in it.
+  defp export_warnings(%{"ei_export" => %{"state" => "paused", "reasons" => reasons}}, app),
+    do: [
+      {"EHOS refused the export document of the build.",
+       explained([
+         reasons(reasons),
+         "EHOS registered the build, and you can deploy it. In an environment that runs the " <>
+           "build, no view of #{Refusal.shown(app)} leaves the installation. Correct what the " <>
+           "reasons name, then register a new build."
+       ])}
+    ]
+
+  defp export_warnings(%{"ei_export" => %{"state" => state, "reasons" => reasons}}, _app)
+       when state not in ~w(exported none),
+       do: [
+         {"EHOS gives the export document of the build a state that this ehosctl does not know.",
+          explained([
+            "EHOS registered the build. The state of its export document is " <>
+              "#{Refusal.shown(state)}.",
+            reasons(reasons),
+            "Upgrade ehosctl to read what this state means."
+          ])}
+       ]
+
+  defp export_warnings(_build, _app), do: []
+
+  defp explained(parts), do: parts |> List.flatten() |> Enum.join("\n")
+
+  defp reasons([]), do: []
+
+  defp reasons(reasons),
+    do: ["The reasons:" | Enum.map(reasons, &("- " <> ExportReview.reason(&1)))]
 
   # An EHOS before it took a utility service's OpenAPI file refuses the part with words of its
   # own. Its routes say whether it is one, and if so, the refusal says what to do.
@@ -539,18 +590,20 @@ defmodule Ehosctl.Builds do
         Enum.all?(
           ~w(image_digest manifest_digest bundle_digest ref registered_by),
           &text_or_nil?(build[&1])
-        ) and map_or_nil?(build["source"]) and map_or_nil?(build["stated"])
+        ) and map_or_nil?(build["source"]) and map_or_nil?(build["stated"]) and
+          (is_nil(build["ei_export"]) or ExportReview.state?(build["ei_export"]))
 
   def build?(_build), do: false
 
-  @kept ~w(id image image_digest manifest_digest bundle_digest ref source stated registered_at registered_by)
+  @kept ~w(id image image_digest manifest_digest bundle_digest ei_export ref source stated registered_at registered_by)
   @stated ~w(commit ref title author committed_at)
 
   @doc """
   A build that `build?/1` takes, kept to the fields `ehosctl` reads, each of its type, so nothing
   else an answer holds reaches a script under `--json` or a terminal: the source as a deployment's
   is kept (`Ehosctl.Source.kept/1`), which `Source.line/1` relies on, with the build's own fields,
-  and what is stated to its fields.
+  and what is stated to its fields. `ei_export` alone stays whole, as in a promotion's review
+  (`Ehosctl.PromotionReview`), for a pipeline to read.
   """
   @spec kept(map()) :: map()
   def kept(build) do

@@ -3,6 +3,8 @@ defmodule Ehosctl.PromotionsTest do
   # that wait for the caller, and a promotion's review, as the console shows them.
   use Ehosctl.SignInCase
 
+  doctest Ehosctl.ExportReview
+
   @digest "sha256:" <> String.duplicate("a1", 32)
   @image "ghcr.io/example/ledger@" <> @digest
   @manifest "sha256:" <> String.duplicate("b2", 32)
@@ -257,6 +259,7 @@ defmodule Ehosctl.PromotionsTest do
              callers services_hosts kind service_callers assistants assistants_opened_earlier
              assistants_changed)
         )
+        |> update_in(["diff"], &Map.delete(&1, "capabilities_opened"))
 
       api(provider, "GET", @review_path, 200, older)
 
@@ -438,6 +441,8 @@ defmodule Ehosctl.PromotionsTest do
           "register" => %{"needed" => true, "held" => false},
           "assistants_opened_earlier" => ["ledger.void"],
           "assistants_changed" => true,
+          "diff" =>
+            Map.put(review()["diff"], "capabilities_opened", ["ledger.flag_entry", "ledger.void"]),
           "described" =>
             Map.put(review()["described"], "grants_changed", [regranted(), regranted_to_others()]),
           "breaks" => ["billing subscribes to ledger.entries, which it would stop publishing"],
@@ -474,7 +479,7 @@ defmodule Ehosctl.PromotionsTest do
 
                The person who asked for this promotion can no longer deploy in production. EHOS records the deployment as theirs, so nobody can approve it. Ask for the promotion again.
 
-               This promotion changes the authority of the application. To approve it, you also need the right to register the application in production. Ask for the role ehos.registrar there.
+               This promotion changes the authority of the application, and opens capabilities to an AI assistant. To approve it, you also need the right to register the application in production. Ask for the role ehos.registrar there.
 
                This promotion opens these capabilities to AI assistants. An earlier deployment in production hides them. If the newer deployments fail, that deployment becomes current again. The list of changes compares with the newest deployment only, so it does not show them.
                  - ledger.void
@@ -834,6 +839,865 @@ defmodule Ehosctl.PromotionsTest do
     end
   end
 
+  describe "promotions show, for what leaves the installation" do
+    test "names each view and value that changes, with its marks, and why the approver also " <>
+           "needs the right to register",
+         %{provider: provider, opts: opts} do
+      api(provider, "GET", @review_path, 200, exporting(ei_export()))
+
+      {0, stdout, ""} = ehosctl(["promotions", "show", @promotion], opts)
+
+      assert recipients(stdout) == """
+             - invoices: starts to leave the installation.
+               Label: "Invoices".
+               1 value starts to leave as it is, with no mark. EHOS marks only what the contracts say of a value.
+               - id: as it is.
+                 Label: "Invoice".
+               - customer_id: as a pseudonym of customer.
+                 Label: "Customer".
+               - note: as it is. Free text: names inside it leave as they are.
+                 Label: "Note".
+             - orders: already leaves the installation.
+               Label: "Orders".
+               Recipients will also read it as documents: each row with a title and the labels of its fields.
+               - contact_email: starts to leave as it is. Personal data.
+                 Label: "Contact's email".
+               - seller_id: leaves as a pseudonym of seller, no longer as it is.
+                 Label: "Seller".
+               - delivery.courier_ref: starts to leave as it is. The contract does not say what this identifier names. Make sure that it names no person.
+                 Label: "Delivery".
+             - price_lists: no longer leaves the installation.
+               Label: "Price lists".
+               - name: it used to leave as it is.
+                 Label: "Name".
+             The person who approves this promotion must also hold ehos.application.register in production. Each of these values is a reason:
+             - orders.contact_email
+             """
+
+      # The notice above names the reason that holds: the authority does not change.
+      assert notice(stdout, "This promotion ") ==
+               "This promotion lets out personal data or values that a pseudonym hid. To " <>
+                 "approve it, you also need the right to register the application in " <>
+                 "production. Ask for the role ehos.registrar there."
+    end
+
+    test "names a value that was a pseudonym as the reason for the right to register, though " <>
+           "nothing marks it as personal data",
+         %{provider: provider, opts: opts} do
+      export = %{
+        ei_export()
+        | "views" => [view("orders", "changes", [revealed("customer_id", %{})])]
+      }
+
+      api(provider, "GET", @review_path, 200, exporting(export))
+
+      {0, stdout, ""} = ehosctl(["promotions", "show", @promotion], opts)
+
+      assert recipients(stdout) == """
+             - orders: already leaves the installation.
+               Label: "Label of orders".
+               - customer_id: leaves as it is. Until now, recipients knew it as a pseudonym of member. If you approve, a recipient can see whom or what it names.
+                 Label: "Label of customer_id".
+             The person who approves this promotion must also hold ehos.application.register in production. Each of these values is a reason:
+             - orders.customer_id
+             """
+    end
+
+    # The approver reads that `author_id` starts to leave, and not only that it is revealed.
+    test "says that a value starts to leave where recipients have its pseudonym from another place",
+         %{provider: provider, opts: opts} do
+      fields = [
+        revealed("customer_id", %{}),
+        revealed("author_id", %{"elsewhere" => true})
+      ]
+
+      export = %{ei_export() | "views" => [view("orders", "changes", fields)]}
+      api(provider, "GET", @review_path, 200, exporting(export))
+
+      {0, stdout, ""} = ehosctl(["promotions", "show", @promotion], opts)
+
+      assert recipients(stdout) == """
+             - orders: already leaves the installation.
+               Label: "Label of orders".
+               - customer_id: leaves as it is. Until now, recipients knew it as a pseudonym of member. If you approve, a recipient can see whom or what it names.
+                 Label: "Label of customer_id".
+               - author_id: starts to leave as it is. From another view, field or deployment, recipients know it as a pseudonym of member. If you approve, a recipient can see whom or what it names.
+                 Label: "Label of author_id".
+             The person who approves this promotion must also hold ehos.application.register in production. Each of these values is a reason:
+             - orders.customer_id
+             - orders.author_id
+             """
+    end
+
+    # EHOS looks for the pseudonym in the documents that production let out last, so also where the
+    # one at the request lets no view leave.
+    test "says how recipients knew an identifier, also where no view left at the request",
+         %{provider: provider, opts: opts} do
+      exported = %{"state" => "exported", "reasons" => []}
+      paused = %{"state" => "paused", "reasons" => ["export document: it must be a JSON object"]}
+      starts = view("orders", "starts", [revealed("customer_id", %{"elsewhere" => true})])
+
+      description =
+        "The business description of ledger starts to leave the installation from production. It " <>
+          "is about the whole application. Recipients can also read each earlier change of it " <>
+          "that EHOS recorded.\n"
+
+      no_view =
+        "No view of ledger leaves the installation from production now, because EHOS refused " <>
+          "the export document of the deployment there.\n"
+
+      for {from, before} <- [
+            {paused, no_view},
+            {%{"state" => "none", "reasons" => []}, ""},
+            {nil, ""}
+          ] do
+        export = %{unchanged(from, exported) | "views" => [starts], "widens" => true}
+        api(provider, "GET", @review_path, 200, exporting(export))
+
+        {0, stdout, ""} = ehosctl(["promotions", "show", @promotion], opts)
+
+        assert recipients(stdout) ==
+                 description <>
+                   before <>
+                   """
+                   - orders: starts to leave the installation.
+                     Label: "Label of orders".
+                     - customer_id: as it is. From another view, field or deployment, recipients know it as a pseudonym of member. If you approve, a recipient can see whom or what it names.
+                       Label: "Label of customer_id".
+                   The person who approves this promotion must also hold ehos.application.register in production. Each of these values is a reason:
+                   - orders.customer_id
+                   """
+      end
+    end
+
+    test "says which read model takes the place of a view under the same name, how each value of " <>
+           "the old view left, and which one no longer leaves as a pseudonym",
+         %{provider: provider, opts: opts} do
+      old = [
+        stopped("id", "plain", %{}),
+        stopped("customer_id", "pseudonym", %{}),
+        stopped("email", "plain", %{"personal" => true}),
+        stopped("phone", "plain", %{"personal" => true, "free_text" => true})
+      ]
+
+      # The contract no longer marks `email` as personal data.
+      new = [
+        value("id", %{}),
+        revealed("customer_id", %{"elsewhere" => true}),
+        value("email", %{}),
+        value("phone", %{"personal" => true, "free_text" => true, "widens" => true})
+      ]
+
+      views = [
+        %{view("orders", "stops", old) | "document" => %{"from" => true, "to" => false}},
+        Map.merge(view("orders", "starts", new), %{
+          "contract" => "sales.days",
+          "read_model" => "orders_by_day",
+          "document" => %{"from" => false, "to" => true}
+        }),
+        view("returns", "starts", [value("id", %{})]),
+        view("suppliers", "starts", [value("id", %{})]),
+        view("price_lists", "stops", [stopped("id", "plain", %{})])
+      ]
+
+      api(provider, "GET", @review_path, 200, exporting(%{ei_export() | "views" => views}))
+
+      {0, stdout, ""} = ehosctl(["promotions", "show", @promotion], opts)
+
+      assert recipients(stdout) == """
+             - orders: no longer leaves the installation. Another read model takes its place, under the same name.
+               Label: "Label of orders".
+               In the code, this view is the read model orders of the contract sales.
+               Recipients used to read it as documents too.
+               - id: it used to leave as it is.
+                 Label: "Label of id".
+               - customer_id: it used to leave as a pseudonym of member.
+                 Label: "Label of customer_id".
+               - email: it used to leave as it is. Personal data.
+                 Label: "Label of email".
+               - phone: it used to leave as it is. Personal data.
+                 Label: "Label of phone".
+             - orders: starts to leave the installation. It is another read model than before, under the same name.
+               Label: "Label of orders".
+               In the code, this view is the read model orders_by_day of the contract sales.days.
+               Recipients will also read it as documents: each row with a title and the labels of its fields.
+               2 values start to leave as they are, with no mark. EHOS marks only what the contracts say of a value.
+               - id: as it is.
+                 Label: "Label of id".
+               - customer_id: as it is. From another view, field or deployment, recipients know it as a pseudonym of member. If you approve, a recipient can see whom or what it names.
+                 Label: "Label of customer_id".
+               - email: as it is.
+                 Label: "Label of email".
+               - phone: as it is. Personal data. Free text: names inside it leave as they are.
+                 Label: "Label of phone".
+             - returns: starts to leave the installation.
+               Label: "Label of returns".
+               1 value starts to leave as it is, with no mark. EHOS marks only what the contracts say of a value.
+               - id: as it is.
+                 Label: "Label of id".
+             - suppliers: starts to leave the installation.
+               Label: "Label of suppliers".
+               1 value starts to leave as it is, with no mark. EHOS marks only what the contracts say of a value.
+               - id: as it is.
+                 Label: "Label of id".
+             - price_lists: no longer leaves the installation.
+               Label: "Label of price_lists".
+               - id: it used to leave as it is.
+                 Label: "Label of id".
+             The person who approves this promotion must also hold ehos.application.register in production. Each of these values is a reason:
+             - orders.customer_id
+             - orders.phone
+             """
+    end
+
+    # A value of another type, or one that names another thing, in a view that keeps its read model.
+    # Each of the first two pairs leaves the same way on both sides.
+    test "says that another value takes the place of a value under the same name",
+         %{provider: provider, opts: opts} do
+      fields = [
+        stopped("note", "plain", %{"personal" => true}),
+        value("note", %{"free_text" => true}),
+        stopped("seller_id", "pseudonym", %{}),
+        value("seller_id", %{
+          "to" => "pseudonym",
+          "pseudonym" => %{"from" => nil, "to" => "company"}
+        }),
+        stopped("owner_ref", "plain", %{}),
+        revealed("owner_ref", %{"elsewhere" => true}),
+        # No mark, and still not one of the values that the review counts as such: its line says why
+        # to look at it.
+        stopped("status", "plain", %{}),
+        value("status", %{}),
+        stopped("delivery", "plain", %{"path" => ["area"]}),
+        value("delivery", %{"path" => ["area"], "to" => "pseudonym"}),
+        value("delivery", %{"path" => ["driver_ref"], "to" => "pseudonym"}),
+        stopped("delivery", "pseudonym", %{"path" => ["courier_ref"]})
+      ]
+
+      export = %{ei_export() | "views" => [view("orders", "changes", fields)]}
+      api(provider, "GET", @review_path, 200, exporting(export))
+
+      {0, stdout, ""} = ehosctl(["promotions", "show", @promotion], opts)
+
+      assert recipients(stdout) == """
+             - orders: already leaves the installation.
+               Label: "Label of orders".
+               - note: it used to leave as it is. Another value takes its place, under the same name. Personal data.
+                 Label: "Label of note".
+               - note: starts to leave as it is. It is another value than before, under the same name. Free text: names inside it leave as they are.
+                 Label: "Label of note".
+               - seller_id: it used to leave as a pseudonym of member. Another value takes its place, under the same name.
+                 Label: "Label of seller_id".
+               - seller_id: starts to leave as a pseudonym of company. It is another value than before, under the same name.
+                 Label: "Label of seller_id".
+               - owner_ref: it used to leave as it is. Another value takes its place, under the same name.
+                 Label: "Label of owner_ref".
+               - owner_ref: starts to leave as it is. It is another value than before, under the same name. From another view, field or deployment, recipients know it as a pseudonym of member. If you approve, a recipient can see whom or what it names.
+                 Label: "Label of owner_ref".
+               - status: it used to leave as it is. Another value takes its place, under the same name.
+                 Label: "Label of status".
+               - status: starts to leave as it is. It is another value than before, under the same name.
+                 Label: "Label of status".
+               - delivery.area: it used to leave as it is. Another value takes its place, under the same name.
+                 Label: "Label of delivery".
+               - delivery.area: starts to leave as a pseudonym of member. It is another value than before, under the same name.
+                 Label: "Label of delivery".
+               - delivery.driver_ref: starts to leave as a pseudonym of member.
+                 Label: "Label of delivery".
+               - delivery.courier_ref: no longer leaves. It used to leave as a pseudonym of member.
+                 Label: "Label of delivery".
+             The person who approves this promotion must also hold ehos.application.register in production. Each of these values is a reason:
+             - orders.owner_ref
+             """
+    end
+
+    test "says how each value leaves when its way out, its mark or its view's documents change",
+         %{provider: provider, opts: opts} do
+      fields = [
+        value("phone", %{"change" => "stops", "from" => "plain", "to" => nil, "personal" => true}),
+        revealed("courier_id", %{"personal" => true}),
+        value("email", %{
+          "change" => "personal",
+          "from" => "plain",
+          "personal" => true,
+          "free_text" => true
+        }),
+        value("city", %{
+          "change" => "personal",
+          "from" => "pseudonym",
+          "to" => "pseudonym",
+          "pseudonym" => %{"from" => "untyped:id", "to" => "untyped:id"},
+          "label" => nil,
+          "free_text" => true,
+          "untyped_id" => true
+        }),
+        value("remarks", %{"personal" => true, "free_text" => true, "widens" => true}),
+        value("area", %{"to" => "region"}),
+        value("note", %{"path" => ["lines", "text\e[2J"], "label" => "Note\e[2J"})
+      ]
+
+      view =
+        Map.merge(view("orders", "changes", fields), %{
+          "label" => nil,
+          "document" => %{"from" => true, "to" => false}
+        })
+
+      export = %{ei_export() | "views" => [view]}
+      api(provider, "GET", @review_path, 200, exporting(export))
+
+      {0, stdout, ""} = ehosctl(["promotions", "show", @promotion], opts)
+
+      assert recipients(stdout) == ~S"""
+             - orders: already leaves the installation.
+               Recipients will no longer read it as documents.
+               1 value starts to leave as it is, with no mark. EHOS marks only what the contracts say of a value.
+               - phone: no longer leaves. It used to leave as it is.
+                 Label: "Label of phone".
+               - courier_id: leaves as it is. Until now, recipients knew it as a pseudonym of member. If you approve, a recipient can see whom or what it names. Personal data.
+                 Label: "Label of courier_id".
+               - email: still leaves as it is. The contract now marks it as personal data. Free text: names inside it leave as they are.
+                 Label: "Label of email".
+               - city: still leaves as a pseudonym. The contract no longer marks it as personal data. The contract does not say what this identifier names.
+               - remarks: starts to leave as it is. Personal data. Free text: names inside it leave as they are.
+                 Label: "Label of remarks".
+               - area: starts to leave as region. This ehosctl does not know what region means.
+                 Label: "Label of area".
+               - "note.lines.text\e[2J": starts to leave as it is.
+                 Label: "Note\e[2J".
+             The person who approves this promotion must also hold ehos.application.register in production. Each of these values is a reason:
+             - orders.courier_id
+             - orders.remarks
+             """
+    end
+
+    test "says whose pseudonym a value is, and once that the one of a person who signs in through " <>
+           "EHOS is the same in every application",
+         %{provider: provider, opts: opts} do
+      fields =
+        for {field, whose, untyped?} <- [
+              {"owner_id", "ehos.person", false},
+              {"author_id", "ehos.person", false},
+              {"member_id", "member", false},
+              {"batch_id", "untyped:id", true},
+              {"lot_id", "untyped:id", false},
+              {"later_id", "member\e[2J", false}
+            ] do
+          value(field, %{
+            "to" => "pseudonym",
+            "pseudonym" => %{"from" => nil, "to" => whose},
+            "untyped_id" => untyped?
+          })
+        end
+
+      export = %{ei_export() | "views" => [view("orders", "starts", fields)], "widens" => false}
+      api(provider, "GET", @review_path, 200, exporting(export))
+
+      {0, stdout, ""} = ehosctl(["promotions", "show", @promotion], opts)
+
+      assert recipients(stdout) == ~S"""
+             - orders: starts to leave the installation.
+               Label: "Label of orders".
+               - owner_id: as a pseudonym of a person who signs in through EHOS.
+                 Label: "Label of owner_id".
+               - author_id: as a pseudonym of a person who signs in through EHOS.
+                 Label: "Label of author_id".
+               - member_id: as a pseudonym of member.
+                 Label: "Label of member_id".
+               - batch_id: as a pseudonym. The contract does not say what this identifier names.
+                 Label: "Label of batch_id".
+               - lot_id: as a pseudonym. The contract does not say what this identifier names.
+                 Label: "Label of lot_id".
+               - later_id: as a pseudonym of "member\e[2J".
+                 Label: "Label of later_id".
+             The pseudonym of a person who signs in through EHOS is the same in every application. So a recipient can join what the applications let out about that person.
+             """
+    end
+
+    # Whoever learns whose pseudonym it was knows the person in the rows of each application.
+    test "says that a person who signs in through EHOS can be known in every application, once the " <>
+           "pseudonym of that person leaves as it is",
+         %{provider: provider, opts: opts} do
+      person = %{"pseudonym" => %{"from" => "ehos.person", "to" => nil}}
+
+      fields = [
+        revealed("owner_id", person),
+        revealed("author_id", Map.put(person, "elsewhere", true))
+      ]
+
+      export = %{ei_export() | "views" => [view("orders", "changes", fields)]}
+      api(provider, "GET", @review_path, 200, exporting(export))
+
+      {0, stdout, ""} = ehosctl(["promotions", "show", @promotion], opts)
+
+      assert recipients(stdout) == """
+             - orders: already leaves the installation.
+               Label: "Label of orders".
+               - owner_id: leaves as it is. Until now, recipients knew it as a pseudonym of a person who signs in through EHOS. If you approve, a recipient can see who the person is, also in what other applications let out.
+                 Label: "Label of owner_id".
+               - author_id: starts to leave as it is. From another view, field or deployment, recipients know it as a pseudonym of a person who signs in through EHOS. If you approve, a recipient can see who the person is, also in what other applications let out.
+                 Label: "Label of author_id".
+             The pseudonym of a person who signs in through EHOS is the same in every application. So a recipient can join what the applications let out about that person.
+             The person who approves this promotion must also hold ehos.application.register in production. Each of these values is a reason:
+             - orders.owner_id
+             - orders.author_id
+             """
+    end
+
+    test "says that recipients already read a changed view as documents, where its new values " <>
+           "go too",
+         %{provider: provider, opts: opts} do
+      note = value("note", %{"free_text" => true})
+      documents = %{"from" => true, "to" => true}
+      view = %{view("orders", "changes", [note]) | "document" => documents}
+      export = %{ei_export() | "views" => [view], "widens" => false}
+      api(provider, "GET", @review_path, 200, exporting(export))
+
+      {0, stdout, ""} = ehosctl(["promotions", "show", @promotion], opts)
+
+      assert recipients(stdout) == """
+             - orders: already leaves the installation.
+               Label: "Label of orders".
+               Recipients also read it as documents: each row with a title and the labels of its fields.
+               - note: starts to leave as it is. Free text: names inside it leave as they are.
+                 Label: "Label of note".
+             """
+    end
+
+    test "gives a state, a change or a way out that this ehosctl does not know as EHOS says it",
+         %{provider: provider, opts: opts} do
+      fields = [
+        value("area", %{"to" => "region", "free_text" => true, "untyped_id" => true}),
+        value("city", %{"change" => "exit", "from" => "region"}),
+        value("street", %{"change" => "exit", "from" => "zone", "to" => "region"}),
+        value("phone", %{"change" => "stops", "from" => "region", "to" => nil}),
+        value("note", %{"change" => "renamed", "from" => "plain"})
+      ]
+
+      from = %{"state" => "held", "reasons" => []}
+      to = %{"state" => "partly", "reasons" => ["orders is too large"]}
+
+      states = """
+      EHOS gives the export document of the deployment in production a state that this ehosctl does not know: held.
+      EHOS gives the export document of the candidate a state that this ehosctl does not know: partly.
+      - orders is too large
+      """
+
+      changes = """
+      - orders: EHOS gives a change of it that this ehosctl does not know: renamed.
+        Label: "Label of orders".
+        - area: starts to leave as region. This ehosctl does not know what region means. Free text: names inside it can leave. The contract does not say what this identifier names. Make sure that it names no person.
+          Label: "Label of area".
+        - city: leaves as it is, no longer as region. This ehosctl does not know what region means.
+          Label: "Label of city".
+        - street: leaves as region, no longer as zone. This ehosctl does not know what region means. This ehosctl does not know what zone means.
+          Label: "Label of street".
+        - phone: no longer leaves. It used to leave as region. This ehosctl does not know what region means.
+          Label: "Label of phone".
+        - note: still leaves as it is. EHOS gives a change of it that this ehosctl does not know: renamed.
+          Label: "Label of note".
+      """
+
+      # A view of the same name, and the one that takes its place.
+      place = [
+        view("orders", "stops", [stopped("area", "region", %{})]),
+        %{
+          view("orders", "starts", [value("area", %{"to" => "region"})])
+          | "read_model" => "orders\e[2J"
+        }
+      ]
+
+      places = ~S"""
+      - orders: no longer leaves the installation. Another read model takes its place, under the same name.
+        Label: "Label of orders".
+        In the code, this view is the read model orders of the contract sales.
+        - area: it used to leave as region. This ehosctl does not know what region means.
+          Label: "Label of area".
+      - orders: starts to leave the installation. It is another read model than before, under the same name.
+        Label: "Label of orders".
+        In the code, this view is the read model "orders\e[2J" of the contract sales.
+        - area: as region. This ehosctl does not know what region means.
+          Label: "Label of area".
+      """
+
+      nothing =
+        "EHOS found no value that starts to leave the installation, that no longer leaves it, or " <>
+          "that leaves in another way.\n"
+
+      for {views, said} <- [
+            {[view("orders", "renamed", fields)], changes},
+            {place, places},
+            {[], nothing}
+          ] do
+        export = %{unchanged(from, to) | "views" => views}
+        api(provider, "GET", @review_path, 200, exporting(export))
+
+        {0, stdout, ""} = ehosctl(["promotions", "show", @promotion], opts)
+        assert recipients(stdout) == said <> states
+      end
+    end
+
+    test "says in one line when no view changes, and why none leaves with a refused document",
+         %{provider: provider, opts: opts} do
+      exported = %{"state" => "exported", "reasons" => []}
+      none = %{"state" => "none", "reasons" => []}
+      reason = "export document: the export document must be a JSON object"
+      paused = %{"state" => "paused", "reasons" => [reason]}
+
+      nothing =
+        "EHOS found no value that starts to leave the installation, that no longer leaves it, or " <>
+          "that leaves in another way.\n"
+
+      no_view =
+        "No view of ledger leaves the installation from production, with or without this " <>
+          "version.\n"
+
+      refused = """
+      EHOS refused the export document of the candidate. Recipients will see that its export is paused, but not these reasons:
+      - #{reason}
+      """
+
+      for {from, to, said} <- [
+            {exported, exported, nothing},
+            {none, none, no_view},
+            {nil, none, no_view},
+            {paused, none, no_view},
+            {nil, paused, no_view <> refused},
+            {paused, paused, no_view <> refused}
+          ] do
+        api(provider, "GET", @review_path, 200, exporting(unchanged(from, to)))
+
+        {0, stdout, ""} = ehosctl(["promotions", "show", @promotion], opts)
+        assert recipients(stdout) == said
+      end
+
+      # The review compares with production's document at the request, so once that one changed, it
+      # does not know what leaves now.
+      since = %{unchanged(paused, none) | "changed" => true}
+      api(provider, "GET", @review_path, 200, exporting(since))
+
+      {0, stdout, ""} = ehosctl(["promotions", "show", @promotion], opts)
+
+      assert recipients(stdout) ==
+               "With this version, no view of ledger leaves the installation from production. At " <>
+                 "the request, none left either.\n"
+    end
+
+    test "says that no view leaves with a candidate whose export document EHOS refused, or " <>
+           "that has none, and why",
+         %{provider: provider, opts: opts} do
+      documents = %{"from" => true, "to" => false}
+
+      # Nobody's pseudonym starts to leave, so nothing is said of the one of a person.
+      owner =
+        stopped("owner_id", "pseudonym", %{"pseudonym" => %{"from" => "ehos.person", "to" => nil}})
+
+      stops = %{view("orders", "stops", [owner]) | "document" => documents}
+      exported = %{"state" => "exported", "reasons" => []}
+
+      # EHOS gives each of these reasons alone, and refuses a name with an escape before it says the
+      # second. Together they show a list, that an escape in a reason does not reach a terminal, and
+      # that the blanks of a key in the document do not put its rest at the start of a row.
+      reasons = [
+        "export document: /views/0/title: names note, which is not a field of the view that leaves",
+        "export document: /application: is orders\e[2J, and the manifest deploys ledger; a " <>
+          "document describes the application it comes with",
+        "export document: the document: additional properties are not allowed but found property " <>
+          "'note#{String.duplicate(" \u3000", 30)}- orders: no longer leaves.'"
+      ]
+
+      no_view = "With this version, no view of ledger leaves the installation from production"
+
+      for {to, why} <- [
+            {%{"state" => "paused", "reasons" => reasons},
+             no_view <>
+               ~S"""
+               .
+               EHOS refused the export document of the candidate. Recipients will see that its export is paused, but not these reasons:
+               - export document: /views/0/title: names note, which is not a field of the view that leaves
+               - "export document: /application: is orders\e[2J, and the manifest deploys ledger; a document describes the application it comes with"
+               - export document: the document: additional properties are not allowed but found property 'note - orders: no longer leaves.'
+               """},
+            {%{"state" => "none", "reasons" => []},
+             no_view <> ", because the candidate has no export document.\n"}
+          ] do
+        export = %{unchanged(exported, to) | "views" => [stops]}
+        api(provider, "GET", @review_path, 200, exporting(export))
+
+        {0, stdout, ""} = ehosctl(["promotions", "show", @promotion], opts)
+
+        assert recipients(stdout) ==
+                 "The business description of ledger no longer leaves the installation from " <>
+                   "production.\n" <>
+                   """
+                   - orders: no longer leaves the installation.
+                     Label: "Label of orders".
+                     Recipients used to read it as documents too.
+                     - owner_id: it used to leave as a pseudonym of a person who signs in through EHOS.
+                       Label: "Label of owner_id".
+                   """ <> why
+      end
+    end
+
+    test "says that no view leaves production now, or none left at the request once its document " <>
+           "changed, when EHOS refused the export document there",
+         %{provider: provider, opts: opts} do
+      reason = "export document: the export document must be a JSON object"
+      paused = %{"state" => "paused", "reasons" => [reason]}
+      exported = %{"state" => "exported", "reasons" => []}
+      starts = view("orders", "starts", [value("id", %{})])
+      export = %{unchanged(paused, exported) | "views" => [starts]}
+      api(provider, "GET", @review_path, 200, exporting(export))
+
+      {0, stdout, ""} = ehosctl(["promotions", "show", @promotion], opts)
+
+      assert recipients(stdout) == """
+             The business description of ledger starts to leave the installation from production. It is about the whole application. Recipients can also read each earlier change of it that EHOS recorded.
+             No view of ledger leaves the installation from production now, because EHOS refused the export document of the deployment there.
+             - orders: starts to leave the installation.
+               Label: "Label of orders".
+               1 value starts to leave as it is, with no mark. EHOS marks only what the contracts say of a value.
+               - id: as it is.
+                 Label: "Label of id".
+             """
+
+      api(provider, "GET", @review_path, 200, exporting(%{export | "changed" => true}))
+      {0, stdout, ""} = ehosctl(["promotions", "show", @promotion], opts)
+
+      assert recipients(stdout) == """
+             The business description of ledger starts to leave the installation from production. It is about the whole application. Recipients can also read each earlier change of it that EHOS recorded.
+             At the request, no view of ledger left the installation from production, because EHOS refused the export document of the deployment there.
+             - orders: starts to leave the installation.
+               Label: "Label of orders".
+               1 value starts to leave as it is, with no mark. EHOS marks only what the contracts say of a value.
+               - id: as it is.
+                 Label: "Label of id".
+             """
+    end
+
+    test "prints each value of a view that starts, however many it has",
+         %{provider: provider, opts: opts} do
+      fields = for n <- 1..150, do: value("field_#{n}", %{"free_text" => n == 150})
+      export = %{ei_export() | "views" => [view("orders", "starts", fields)], "widens" => false}
+      api(provider, "GET", @review_path, 200, exporting(export))
+
+      {0, stdout, ""} = ehosctl(["promotions", "show", @promotion], opts)
+
+      [
+        "- orders: starts to leave the installation.",
+        ~s(  Label: "Label of orders".),
+        said | values
+      ] =
+        stdout |> recipients() |> String.split("\n", trim: true)
+
+      # Each but the last, which is free text.
+      assert said ==
+               "  149 values start to leave as they are, with no mark. EHOS marks only what the " <>
+                 "contracts say of a value."
+
+      # Each with its label under it.
+      assert length(values) == 2 * 150
+
+      assert Enum.take(values, -2) == [
+               "  - field_150: as it is. Free text: names inside it leave as they are.",
+               ~s(    Label: "Label of field_150".)
+             ]
+    end
+
+    test "says what changes right after a name, and gives the label under it, in quotation marks " <>
+           "and in one row of a terminal",
+         %{provider: provider, opts: opts} do
+      # EHOS refuses a label with `blanks`, for its Hangul fillers, and one with an escape or a tag,
+      # as a test above has. It accepts one with `marked`. ehosctl relies on neither.
+      blanks = String.duplicate("\u3000\u115F\u1160\u3164\uFFA0\u00A0", 20)
+      marked = String.duplicate("\u2800\uFE0F\u{1D159}", 14)
+
+      fields = [
+        value("note", %{"label" => "Status: as a pseudonym.", "free_text" => true}),
+        value("remarks", %{"label" => ~S(Status": as a pseudonym.)}),
+        value("memo", %{"label" => "Memo\u02BA" <> blanks <> "- id: as a pseudonym."}),
+        value("card", %{"label" => "Card" <> marked <> "- id: as a pseudonym."}),
+        value("state", %{"label" => String.duplicate("Status ", 10)}),
+        value("mark", %{"label" => "e" <> String.duplicate("\u0301", 90)}),
+        value("whole", %{"label" => String.duplicate("w", 60)}),
+        value("order", %{"label" => String.duplicate("注文", 40)}),
+        value("tag", %{"label" => String.duplicate("\u{E0041}", 9) <> "- id: as a pseudonym."})
+      ]
+
+      view = %{view("orders", "changes", fields) | "label" => "Orders, which no longer leave."}
+      export = %{ei_export() | "views" => [view], "widens" => false}
+      api(provider, "GET", @review_path, 200, exporting(export))
+
+      {0, stdout, ""} = ehosctl(["promotions", "show", @promotion], opts)
+
+      assert recipients(stdout) == """
+             - orders: already leaves the installation.
+               Label: "Orders, which no longer leave.".
+               8 values start to leave as they are, with no mark. EHOS marks only what the contracts say of a value.
+               - note: starts to leave as it is. Free text: names inside it leave as they are.
+                 Label: "Status: as a pseudonym.".
+               - remarks: starts to leave as it is.
+                 Label: "Status\\": as a pseudonym.".
+               - memo: starts to leave as it is.
+                 Label: "Memo\u02BA - id: as a pseudonym.".
+               - card: starts to leave as it is.
+                 Label: "Card - id: as a pseudonym.".
+               - state: starts to leave as it is.
+                 Label: "#{String.duplicate("Status ", 8)}Sta…".
+               - mark: starts to leave as it is.
+                 Label: "e#{String.duplicate("\u0301", 58)}…".
+               - whole: starts to leave as it is.
+                 Label: "#{String.duplicate("w", 60)}".
+               - order: starts to leave as it is.
+                 Label: "#{String.duplicate("注文", 14)}注…".
+               - tag: starts to leave as it is.
+                 Label: "#{String.duplicate("\\u{E0041}", 6)}…".
+             """
+    end
+
+    test "names each reason for the right to register that holds, and none that it does not know",
+         %{provider: provider, opts: opts} do
+      authority = "changes the authority of the application"
+      opens = "opens capabilities to an AI assistant"
+      data = "lets out personal data or values that a pseudonym hid"
+
+      right =
+        ", you also need the right to register the application in production. Ask for the role " <>
+          "ehos.registrar there."
+
+      for {changed, opened, widens, start} <- [
+            {"changed", [], true, "This promotion #{authority}, and #{data}. To approve it"},
+            {"unchanged", ["ledger.post"], false, "This promotion #{opens}. To approve it"},
+            {"unchanged", ["ledger.post"], true,
+             "This promotion #{opens}, and #{data}. To approve it"},
+            {"changed", ["ledger.post"], true,
+             "This promotion #{authority}, #{opens}, and #{data}. To approve it"},
+            {"unchanged", [], false, "To approve this promotion"}
+          ] do
+        review =
+          %{ei_export() | "widens" => widens}
+          |> exporting()
+          |> Map.merge(%{
+            "authority" => changed,
+            "register" => %{"needed" => true, "held" => false}
+          })
+          |> put_in(["diff", "capabilities_opened"], opened)
+
+        api(provider, "GET", @review_path, 200, review)
+
+        {0, stdout, ""} = ehosctl(["promotions", "show", @promotion], opts)
+        assert notice(stdout, start) == start <> right
+      end
+    end
+
+    test "asks nothing of a person who holds the right to register",
+         %{provider: provider, opts: opts} do
+      held = %{exporting(ei_export()) | "register" => %{"needed" => true, "held" => true}}
+      api(provider, "GET", @review_path, 200, held)
+
+      {0, stdout, ""} = ehosctl(["promotions", "show", @promotion], opts)
+      assert notice(stdout, "This promotion ") == nil
+      assert recipients(stdout) =~ "must also hold ehos.application.register in production."
+    end
+
+    test "says that the business description starts to leave with the first view",
+         %{provider: provider, opts: opts} do
+      exported = %{"state" => "exported", "reasons" => []}
+      starts = view("orders", "starts", [value("id", %{})])
+
+      # `from` is nil when the promotion is the first one of the application there.
+      for from <- [nil, %{"state" => "none", "reasons" => []}] do
+        export = %{unchanged(from, exported) | "views" => [starts]}
+        api(provider, "GET", @review_path, 200, exporting(export))
+
+        {0, stdout, ""} = ehosctl(["promotions", "show", @promotion], opts)
+
+        assert recipients(stdout) == """
+               The business description of ledger starts to leave the installation from production. It is about the whole application. Recipients can also read each earlier change of it that EHOS recorded.
+               - orders: starts to leave the installation.
+                 Label: "Label of orders".
+                 1 value starts to leave as it is, with no mark. EHOS marks only what the contracts say of a value.
+                 - id: as it is.
+                   Label: "Label of id".
+               """
+      end
+    end
+
+    test "says when production's export document changed after the request",
+         %{provider: provider, opts: opts} do
+      start = "The export document "
+      api(provider, "GET", @review_path, 200, exporting(%{ei_export() | "changed" => true}))
+
+      {0, stdout, ""} = ehosctl(["promotions", "show", @promotion], opts)
+
+      assert notice(stdout, start) ==
+               "The export document of ledger in production changed after the request. The " <>
+                 "changes for recipients below compare with the document at the request. Nobody " <>
+                 "can approve this promotion now. Ask for the promotion again."
+
+      api(provider, "GET", @review_path, 200, exporting(ei_export()))
+      {0, stdout, ""} = ehosctl(["promotions", "show", @promotion], opts)
+      assert notice(stdout, start) == nil
+    end
+
+    test "says nothing of it where EHOS gives none, and --json passes on what EHOS gives as it is",
+         %{provider: provider, opts: opts} do
+      later = ei_export() |> Map.put("later", 1) |> put_in(["to", "later"], "unread")
+
+      for {review, given} <- [
+            {review(), %{}},
+            {exporting(nil), %{"ei_export" => nil}},
+            {exporting(later), %{"ei_export" => later}}
+          ] do
+        api(provider, "GET", @review_path, 200, review)
+
+        {0, stdout, ""} = ehosctl(["promotions", "show", @promotion], opts)
+        assert stdout =~ "recipients" == is_map(given["ei_export"])
+
+        {0, json, ""} = ehosctl(["promotions", "show", @promotion, "--json"], opts)
+        assert Map.take(JSON.decode!(json)["review"], ["ei_export"]) == given
+      end
+    end
+
+    test "refuses an export review it cannot read", %{provider: provider, opts: opts} do
+      view = ["views", Access.at(0)]
+      value = view ++ ["fields", Access.at(0)]
+
+      for export <- [
+            [],
+            Map.delete(ei_export(), "to"),
+            put_in(ei_export(), ["to", "reasons"], [1]),
+            put_in(ei_export(), ["from", "state"], nil),
+            Map.delete(ei_export(), "description"),
+            put_in(ei_export(), ["description", "to"], nil),
+            Map.put(ei_export(), "changed", nil),
+            Map.put(ei_export(), "widens", "yes"),
+            Map.put(ei_export(), "views", %{}),
+            put_in(ei_export(), view ++ ["label"], 1),
+            put_in(ei_export(), view ++ ["read_model"], nil),
+            update_in(ei_export(), view, &Map.delete(&1, "contract")),
+            put_in(ei_export(), view ++ ["document"], true),
+            put_in(ei_export(), view ++ ["document", "to"], nil),
+            put_in(ei_export(), view ++ ["fields"], nil),
+            put_in(ei_export(), value ++ ["path"], "id"),
+            put_in(ei_export(), value ++ ["to"], 1),
+            update_in(ei_export(), value, &Map.delete(&1, "from")),
+            update_in(ei_export(), value, &Map.delete(&1, "to")),
+            update_in(ei_export(), value, &Map.delete(&1, "pseudonym")),
+            put_in(ei_export(), value ++ ["pseudonym"], "member"),
+            put_in(ei_export(), value ++ ["pseudonym", "to"], 1),
+            put_in(ei_export(), value ++ ["elsewhere"], nil),
+            put_in(ei_export(), value ++ ["personal"], nil),
+            put_in(ei_export(), value ++ ["widens"], nil)
+          ] do
+        api(provider, "GET", @review_path, 200, exporting(export))
+
+        assert ehosctl(["promotions", "show", @promotion], opts) ==
+                 {1, "",
+                  "ehosctl: #{provider.issuer} answered with something ehosctl cannot read.\n"}
+      end
+    end
+  end
+
   defp overview do
     %{
       "four_eyes" => true,
@@ -920,7 +1784,8 @@ defmodule Ehosctl.PromotionsTest do
         "grants_widened" => %{},
         "grants_narrowed" => %{},
         "egress_added" => ["mail.example.com:587"],
-        "egress_removed" => []
+        "egress_removed" => [],
+        "capabilities_opened" => ["ledger.flag_entry"]
       },
       "described" => %{
         "roles_added" => [],
@@ -980,6 +1845,148 @@ defmodule Ehosctl.PromotionsTest do
         "promotion" => Map.put(review()["promotion"], "state", state),
         "described" => Map.put(review()["described"], "grants_changed", changes)
       })
+
+  # `review/0` with `export` as its `ei_export`, by a person who may not register there, with no
+  # change of authority and nothing opened to assistants: only the export can then need that right.
+  defp exporting(export),
+    do:
+      Map.merge(review(), %{
+        "authority" => "unchanged",
+        "assistants" => [],
+        "diff" => Map.delete(review()["diff"], "capabilities_opened"),
+        "register" => %{"needed" => is_map(export) and export["widens"] == true, "held" => false},
+        "ei_export" => export
+      })
+
+  # What EHOS answers for a promotion that changes each kind of thing, as eh-os's and ehosctl's
+  # sides agreed on it.
+  defp ei_export do
+    JSON.decode!(~S"""
+    {
+      "from": {"state": "exported", "reasons": []},
+      "to": {"state": "exported", "reasons": []},
+      "description": {"from": true, "to": true},
+      "changed": false,
+      "widens": true,
+      "views": [
+        {"view": "invoices", "label": "Invoices", "contract": "billing", "read_model": "invoices",
+         "change": "starts", "document": {"from": false, "to": false},
+         "fields": [
+           {"field": "id", "path": [], "label": "Invoice", "change": "starts", "from": null,
+            "to": "plain", "pseudonym": {"from": null, "to": null},
+            "elsewhere": false, "personal": false, "free_text": false,
+            "untyped_id": false, "widens": false},
+           {"field": "customer_id", "path": [], "label": "Customer", "change": "starts",
+            "from": null, "to": "pseudonym", "pseudonym": {"from": null, "to": "customer"},
+            "elsewhere": false, "personal": false, "free_text": false,
+            "untyped_id": false, "widens": false},
+           {"field": "note", "path": [], "label": "Note", "change": "starts", "from": null,
+            "to": "plain", "pseudonym": {"from": null, "to": null},
+            "elsewhere": false, "personal": false, "free_text": true,
+            "untyped_id": false, "widens": false}
+         ]},
+        {"view": "orders", "label": "Orders", "contract": "sales", "read_model": "orders",
+         "change": "changes", "document": {"from": false, "to": true},
+         "fields": [
+           {"field": "contact_email", "path": [], "label": "Contact's email", "change": "starts",
+            "from": null, "to": "plain", "pseudonym": {"from": null, "to": null},
+            "elsewhere": false, "personal": true, "free_text": false,
+            "untyped_id": false, "widens": true},
+           {"field": "seller_id", "path": [], "label": "Seller", "change": "exit",
+            "from": "plain", "to": "pseudonym", "pseudonym": {"from": null, "to": "seller"},
+            "elsewhere": false, "personal": false, "free_text": false,
+            "untyped_id": false, "widens": false},
+           {"field": "delivery", "path": ["courier_ref"], "label": "Delivery", "change": "starts",
+            "from": null, "to": "plain", "pseudonym": {"from": null, "to": null},
+            "elsewhere": false, "personal": false, "free_text": false,
+            "untyped_id": true, "widens": false}
+         ]},
+        {"view": "price_lists", "label": "Price lists", "contract": "catalogue",
+         "read_model": "price_lists", "change": "stops",
+         "document": {"from": false, "to": false},
+         "fields": [
+           {"field": "name", "path": [], "label": "Name", "change": "stops", "from": "plain",
+            "to": null, "pseudonym": {"from": null, "to": null},
+            "elsewhere": false, "personal": false, "free_text": false,
+            "untyped_id": false, "widens": false}
+         ]}
+      ]
+    }
+    """)
+  end
+
+  # The same export on both sides, `from` and `to` saying whether each side has one.
+  defp unchanged(from, to),
+    do: %{
+      "from" => from,
+      "to" => to,
+      "description" => %{"from" => leaves?(from), "to" => leaves?(to)},
+      "changed" => false,
+      "widens" => false,
+      "views" => []
+    }
+
+  # EHOS refuses a document of which no view leaves, and the description leaves while a view does.
+  defp leaves?(side), do: side["state"] == "exported"
+
+  defp view(name, change, fields),
+    do: %{
+      "view" => name,
+      "label" => "Label of #{name}",
+      "contract" => "sales",
+      "read_model" => name,
+      "change" => change,
+      "document" => %{"from" => false, "to" => false},
+      "fields" => fields
+    }
+
+  # A value that starts to leave as it is, but for `changes`. A pseudonym is one of `member`.
+  defp value(field, changes) do
+    value =
+      Map.merge(
+        %{
+          "field" => field,
+          "path" => [],
+          "label" => "Label of #{field}",
+          "change" => "starts",
+          "from" => nil,
+          "to" => "plain",
+          "elsewhere" => false,
+          "personal" => false,
+          "free_text" => false,
+          "untyped_id" => false,
+          "widens" => false
+        },
+        changes
+      )
+
+    Map.put_new(value, "pseudonym", whose(value["from"], value["to"]))
+  end
+
+  defp whose(from, to), do: %{"from" => member(from), "to" => member(to)}
+
+  defp member("pseudonym"), do: "member"
+  defp member(_way), do: nil
+
+  # A value that left as `from`, with `marks`, and no longer leaves.
+  defp stopped(field, from, marks),
+    do: value(field, Map.merge(%{"change" => "stops", "from" => from, "to" => nil}, marks))
+
+  # An identifier that was a pseudonym for recipients, and leaves as it is. EHOS marks `elsewhere`
+  # where the value itself did not leave: in a view that starts, or next to one whose place it takes.
+  defp revealed(field, marks),
+    do:
+      value(
+        field,
+        Map.merge(%{"change" => "exit", "from" => "pseudonym", "widens" => true}, marks)
+      )
+
+  # What `stdout` says under the last heading, for the recipients.
+  defp recipients(stdout) do
+    heading = "\n\nWhat it changes for recipients in production\n"
+    [_before, said] = String.split(stdout, heading, parts: 2)
+    said |> String.split("\n\nNext:") |> hd() |> String.trim_trailing() |> Kernel.<>("\n")
+  end
 
   # The paragraph of `stdout` that starts with `start`, or nil.
   defp notice(stdout, start),
@@ -1050,6 +2057,7 @@ defmodule Ehosctl.PromotionsTest do
     |> put_in(["promotion", "application"], "invoice-pdf")
     |> put_in(["promotion", "candidate_environment"], "invoice-pdf-try")
     |> put_in(["diff", "capabilities_added"], [])
+    |> update_in(["diff"], &Map.delete(&1, "capabilities_opened"))
     |> put_in(["diff", "egress_added"], [])
   end
 
@@ -1072,6 +2080,7 @@ defmodule Ehosctl.PromotionsTest do
     })
     |> put_in(["promotion", "application"], "invoice-pdf")
     |> put_in(["diff", "capabilities_added"], [])
+    |> update_in(["diff"], &Map.delete(&1, "capabilities_opened"))
     |> put_in(["diff", "egress_added"], ["api.office.example:443"])
   end
 

@@ -13,9 +13,10 @@ defmodule Ehosctl.PromotionReview do
   `there`; to anyone else it is null or empty, and said so. The keys a later EHOS added are read
   when given and said as none when not: `readers_said`, `breaks` and `breaks_held` (eh-os D-132),
   `source` and `addresses` (D-129), `mail_relay` (D-141), `compare`, `changes` and `build`
-  (D-146), `callers`, `services_hosts`, `kind` and `service_callers` (D-175), and `assistants`,
-  `assistants_opened_earlier` and `assistants_changed` (D-214). `--json` keeps
-  each as EHOS gave it, and leaves out the ones it did not give.
+  (D-146), `callers`, `services_hosts`, `kind` and `service_callers` (D-175), `assistants`,
+  `assistants_opened_earlier` and `assistants_changed` (D-214), and `ei_export` (D-260), which
+  `Ehosctl.ExportReview` checks and says. `--json` keeps each as EHOS gave it, and leaves out the
+  ones it did not give.
 
   A promotion's own record, as each of EHOS's answers gives it, is `promotion?/1`'s and
   `kept_promotion/1`'s, which the list of promotions reads too.
@@ -24,6 +25,7 @@ defmodule Ehosctl.PromotionReview do
   alias Ehosctl.Agreements
   alias Ehosctl.Api
   alias Ehosctl.Config
+  alias Ehosctl.ExportReview
   alias Ehosctl.Mail
   alias Ehosctl.Output
   alias Ehosctl.Refusal
@@ -50,7 +52,7 @@ defmodule Ehosctl.PromotionReview do
             @texts ++
             ~w(promotion in_force compare changes build authority register breaks_held
                requester_can_deploy source diff described callers services_hosts kind
-               service_callers assistants assistants_changed)
+               service_callers assistants assistants_changed ei_export)
 
   @doc """
   The review of promotion `id`, in either case, checked and kept, or EHOS's refusal. An answer of
@@ -115,7 +117,8 @@ defmodule Ehosctl.PromotionReview do
       Enum.all?(~w(application environment candidate_environment), &is_binary(promotion[&1])) and
       Enum.all?(@flags, &is_boolean(review[&1])) and
       Enum.all?(@texts, &texts?(Map.get(review, &1, []))) and texts_or_nil?(review) and
-      parts?(review) and assistants?(review["assistants"])
+      parts?(review) and assistants?(review["assistants"]) and
+      ExportReview.export?(review["ei_export"])
   end
 
   defp review?(_review), do: false
@@ -272,15 +275,22 @@ defmodule Ehosctl.PromotionReview do
 
   defp keep_if(review, _key, _keep), do: review
 
+  # `Review` does not hold `capabilities_opened`, a reason for the right to register.
   defp keep_side(%{"diff" => nil} = review), do: review
-  defp keep_side(review), do: Map.merge(review, Review.kept(review))
+
+  defp keep_side(%{"diff" => diff} = review) do
+    kept = Review.kept(review)
+    opened = Map.take(diff, ["capabilities_opened"])
+    Map.merge(review, %{kept | "diff" => Map.merge(kept["diff"], opened)})
+  end
 
   @doc """
   The review as a person reads it: what the approval would promote, as an outcome
   (`Ehosctl.Output.outcome/2`), then what an approver must know before deciding, three points of
   it marked as warnings (`Ehosctl.Output.warning/2`): what EHOS did not or could not check, and a
   mail server of the installation that the candidate can reach; then the record and production's
-  side as fields (`Ehosctl.Output.fields/1`), or that production's side is not shown.
+  side as fields (`Ehosctl.Output.fields/1`), and what changes for recipients there
+  (`Ehosctl.ExportReview.text/3`), or that production's side is not shown.
   """
   @spec text(t()) :: Output.text()
   def text(review) do
@@ -291,6 +301,7 @@ defmodule Ehosctl.PromotionReview do
       [heading(promotion)],
       notices(review, promotion, to),
       [fields(review, promotion, to)],
+      recipients(review, promotion, to),
       unseen(review, to)
     ]
     |> Enum.reject(&(&1 == []))
@@ -323,8 +334,8 @@ defmodule Ehosctl.PromotionReview do
   # promotion breaks (`breaks`), as all are about other applications, and `services_hosts`,
   # which the console does not show yet, last.
   @notices ~w(not_verified breaks callers service_callers readers_said changed
-              assistants_changed refusals candidate_gone requester_cannot_deploy self_approval
-              self_approved authority_unchanged not_applied register_needed
+              assistants_changed export_changed refusals candidate_gone requester_cannot_deploy
+              self_approval self_approved authority_unchanged not_applied register_needed
               assistants_opened_earlier grants_changed mail_relay services_hosts)a
 
   defp notices(review, promotion, to) do
@@ -385,6 +396,14 @@ defmodule Ehosctl.PromotionReview do
       "What #{Refusal.shown(promotion["application"])} opens to AI assistants in #{to} changed " <>
         "after the request. Nobody can approve this promotion now. Ask for the promotion again."
 
+  # eh-os D-260: as for the assistant document, but the review still compares with the export
+  # document that the request was bound to.
+  defp notice(:export_changed, %{"ei_export" => %{"changed" => true}}, promotion, to),
+    do:
+      "The export document of #{Refusal.shown(promotion["application"])} in #{to} changed after " <>
+        "the request. The changes for recipients below compare with the document at the " <>
+        "request. Nobody can approve this promotion now. Ask for the promotion again."
+
   defp notice(:refusals, review, _promotion, to),
     do: listed("#{to} does not accept this candidate now, for these reasons:", review["refusals"])
 
@@ -427,10 +446,15 @@ defmodule Ehosctl.PromotionReview do
          "This promotion was #{state}, so nothing changed in #{to}. The lists below show what " <>
            "an approval would have changed."
 
-  defp notice(:register_needed, %{"register" => %{"needed" => true, "held" => false}}, _p, to),
-    do:
-      "This promotion changes the authority of the application. To approve it, you also need " <>
-        "the right to register the application in #{to}. Ask for the role ehos.registrar there."
+  defp notice(
+         :register_needed,
+         %{"register" => %{"needed" => true, "held" => false}} = review,
+         _promotion,
+         to
+       ),
+       do:
+         "#{for_the_right(right_reasons(review))}, you also need the right to register the " <>
+           "application in #{to}. Ask for the role ehos.registrar there."
 
   # eh-os D-214: what the candidate opens to an AI assistant that only an earlier deployment there
   # hides. The list of changes, against the newest deployment, does not show it opened.
@@ -484,6 +508,30 @@ defmodule Ehosctl.PromotionReview do
       )
 
   defp notice(_notice, _review, _promotion, _to), do: nil
+
+  # Each reason EHOS has to ask the approver for the right to register: another authority (eh-os
+  # D-119), a capability opened to an assistant (D-214), and what recipients start to get (D-260):
+  # personal data, or a value that a pseudonym hid from them. They can already have the same
+  # personal data, from the read model whose place another one takes, so this says no "more".
+  defp right_reasons(review) do
+    for {true, reason} <- [
+          {review["authority"] == "changed", "changes the authority of the application"},
+          {match?([_ | _], review["diff"]["capabilities_opened"]),
+           "opens capabilities to an AI assistant"},
+          {match?(%{"widens" => true}, review["ei_export"]),
+           "lets out personal data or values that a pseudonym hid"}
+        ],
+        do: reason
+  end
+
+  # A later EHOS may ask for the right for a reason that this ehosctl does not know.
+  defp for_the_right([]), do: "To approve this promotion"
+  defp for_the_right([reason]), do: "This promotion #{reason}. To approve it"
+
+  defp for_the_right(reasons) do
+    {last, others} = List.pop_at(reasons, -1)
+    "This promotion #{Enum.join(others, ", ")}, and #{last}. To approve it"
+  end
 
   # eh-os D-175: the callers of a utility service whose promotion adds a host, each named or
   # "an application you may not open" once, as EHOS names them.
@@ -739,6 +787,16 @@ defmodule Ehosctl.PromotionReview do
 
   defp guidance(%{"guidance" => nil}), do: Output.none()
   defp guidance(%{"guidance" => guidance}), do: Refusal.shown(guidance)
+
+  # Not a field of the record: its lines start at the left edge, where a label of the application
+  # fits in one row of a terminal (`Ehosctl.ExportReview`).
+  defp recipients(%{"ei_export" => %{} = export}, promotion, to),
+    do: [
+      Owl.Data.tag("What it changes for recipients in #{to}", :bright),
+      ExportReview.text(export, Refusal.shown(promotion["application"]), to)
+    ]
+
+  defp recipients(_review, _promotion, _to), do: []
 
   # eh-os D-146: what the candidate changes in production's code, or what is missing to compare
   # them, and the commits between as the candidate's pipeline stated them, never checked.

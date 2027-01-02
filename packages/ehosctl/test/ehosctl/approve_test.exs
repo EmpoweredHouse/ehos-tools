@@ -75,6 +75,36 @@ defmodule Ehosctl.ApproveTest do
       assert json_requests(provider, "POST " <> @approve) == [json_request(@approve, %{})]
     end
 
+    # With a yes, data of production leaves the installation.
+    test "shows what starts to leave the installation above its question",
+         %{provider: provider, opts: opts} do
+      register = %{"needed" => true, "held" => true}
+      exporting = Map.merge(review(), %{"ei_export" => first_view(), "register" => register})
+      api(provider, "GET", @review_path, 200, exporting)
+      mock_terminal_answer("n\n")
+
+      {2, "", stderr} = ehosctl(["approve", @promotion], opts)
+
+      assert String.ends_with?(
+               plain(stderr),
+               """
+
+               What it changes for recipients in production
+               The business description of ledger starts to leave the installation from production. It is about the whole application. Recipients can also read each earlier change of it that EHOS recorded.
+               - orders: starts to leave the installation.
+                 Label: "Orders".
+                 - email: as it is. Personal data.
+                   Label: "Email".
+               The person who approves this promotion must also hold ehos.application.register in production. Each of these values is a reason:
+               - orders.email
+
+               Approve promotion #{@promotion}? EHOS then deploys the candidate to production. [y/N] ehosctl: You did not confirm, so nothing was approved.
+               """
+             )
+
+      assert json_requests(provider, "POST " <> @approve) == []
+    end
+
     test "--yes --json prints one document, shaped as deploy --json gives a deployment",
          %{provider: provider, opts: opts} do
       api(provider, "GET", @review_path, 200, review())
@@ -470,6 +500,43 @@ defmodule Ehosctl.ApproveTest do
       }
     }
   end
+
+  # The first view of ledger that leaves production, as EHOS compares it with a production that has
+  # no deployment.
+  defp first_view,
+    do: %{
+      "from" => nil,
+      "to" => %{"state" => "exported", "reasons" => []},
+      "description" => %{"from" => false, "to" => true},
+      "changed" => false,
+      "widens" => true,
+      "views" => [
+        %{
+          "view" => "orders",
+          "label" => "Orders",
+          "contract" => "sales",
+          "read_model" => "orders",
+          "change" => "starts",
+          "document" => %{"from" => false, "to" => false},
+          "fields" => [
+            %{
+              "field" => "email",
+              "path" => [],
+              "label" => "Email",
+              "change" => "starts",
+              "from" => nil,
+              "to" => "plain",
+              "pseudonym" => %{"from" => nil, "to" => nil},
+              "elsewhere" => false,
+              "personal" => true,
+              "free_text" => false,
+              "untyped_id" => false,
+              "widens" => true
+            }
+          ]
+        }
+      ]
+    }
 
   defp promotion(state),
     do: %{

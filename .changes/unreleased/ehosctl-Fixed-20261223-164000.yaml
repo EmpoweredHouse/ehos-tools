@@ -1,0 +1,11 @@
+project: ehosctl
+kind: Fixed
+body: |-
+    `ehosctl promotions show` and `ehosctl approve` name each reason why the approver also needs
+      `ehos.application.register`. When a promotion opened a capability to AI assistants, they gave
+      a change of authority as the only reason, even when the authority did not change. `--json` now
+      lists the opened capabilities in `diff.capabilities_opened`.
+time: 2026-12-23T16:40:00.000000+01:00
+custom:
+    Breaking: "No"
+    Issue: EmpoweredHouse/ehos_contract#808

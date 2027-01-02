@@ -205,6 +205,22 @@ defmodule Ehosctl.Refusal do
   def updated({:error, kind, message, refusal}, fun), do: {:error, kind, fun.(message), refusal}
 
   @doc """
+  `error` with `fields`, which `--json` gives beside its kind and its message.
+
+      iex> Ehosctl.Refusal.with_fields({:error, :failed, "No."}, %{"created_environment" => "try"})
+      {:error, :failed, "No.", %{"created_environment" => "try"}}
+
+      iex> Ehosctl.Refusal.with_fields({:error, :failed, "No."}, %{})
+      {:error, :failed, "No."}
+  """
+  @spec with_fields(error(), Output.refusal()) :: error()
+  def with_fields(error, fields) when fields == %{}, do: error
+  def with_fields({:error, kind, message}, fields), do: {:error, kind, message, fields}
+
+  def with_fields({:error, kind, message, refusal}, fields),
+    do: {:error, kind, message, Map.merge(refusal, fields)}
+
+  @doc """
   What an application answered a call of `capability` with, when it is not a success
   (`EhosContract.Plug`'s table): the sentence of its refusal, of its kind. `where` is the
   application's address.
