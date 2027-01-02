@@ -65,7 +65,7 @@ when one of these names it:
 
 - `--installation local`
 - the variable `EHOSCTL_INSTALLATION=local`
-- the link of a project, which `ehosctl link local` makes
+- the link of a project, which `ehosctl link --installation local` makes
 
 `ehosctl login https://ehos.localhost` gives the name `local` to this address. Any other address
 on this computer gets the name `localhost`.

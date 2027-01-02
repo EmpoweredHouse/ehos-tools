@@ -73,8 +73,7 @@ Do these steps one time for each new local EHOS.
    ```
 
    The command opens the log-in page in your browser, where you type the password. This sign-in
-   does not change the current installation of `ehosctl`: `local` is never the current one. So
-   each command below has `--installation local`.
+   does not change the current installation of `ehosctl`: `local` is never the current one.
 
 2. Give EHOS a database for the ephemeral environments.
 
@@ -85,6 +84,35 @@ Do these steps one time for each new local EHOS.
    `setup` prints a line for each item, and a `✓` for each item that it changed. Each new
    ephemeral environment then gets its database on the PostgreSQL server in the cluster. Without
    this step, EHOS refuses `env create` with `no_template`.
+
+## Link the application to the local EHOS
+
+Without a link, a command in the folder of the application goes to your current installation. That
+can be a server of your company. With a link to `local`, each command of this page that you run in
+that folder goes to the local EHOS.
+
+1. In the folder of the application, show the link that the application has.
+
+   ```sh
+   ehosctl link --show
+   ```
+
+   If the application has a link to another installation, do not do step 2, which replaces that
+   link. Add `--installation local` to each `ehosctl` command below that is not `ehosctl local`.
+
+2. Link the application to the local EHOS.
+
+   ```sh
+   ehosctl link --installation local
+   ```
+
+   The link is for each clone and worktree of the repository on this computer.
+
+If you add the remote `origin` to the repository later, do step 2 again. `ehosctl` then knows the
+repository by its remote, and does not find the earlier link.
+
+The link stays after `ehosctl local down`. To send the commands to your current installation again,
+run `ehosctl unlink` in the folder of the application.
 
 ## Deploy an image that you built
 
@@ -117,13 +145,13 @@ same commit, and EHOS cannot check that they do. Do not change the code between 
 4. Register the application. Do this one time for each local EHOS.
 
    ```sh
-   ehosctl apps register _build/ehos.bundle/ehos.manifest.json --installation local
+   ehosctl apps register _build/ehos.bundle/ehos.manifest.json
    ```
 
 5. Make an ephemeral environment for the application.
 
    ```sh
-   ehosctl env create <app>-try --app <app> --installation local
+   ehosctl env create <app>-try --app <app>
    ```
 
    The environment expires after 1 day, and EHOS removes it with its data.
@@ -134,7 +162,7 @@ same commit, and EHOS cannot check that they do. Do not change the code between 
    The terminal does not show the value, and the shell does not keep it in its history.
 
    ```sh
-   (unset v; set +ax; printf 'Value: ' && IFS= read -rs v && echo && printf %s "$v" | ehosctl secrets set <secret> --app <app> --env <app>-try --installation local)
+   (unset v; set +ax; printf 'Value: ' && IFS= read -rs v && echo && printf %s "$v" | ehosctl secrets set <secret> --app <app> --env <app>-try)
    ```
 
    If a secret has no value, EHOS refuses the deployment with `secret_unresolved`.
@@ -142,7 +170,7 @@ same commit, and EHOS cannot check that they do. Do not change the code between 
 7. Deploy the image with the bundle. Use the reference that `push` printed.
 
    ```sh
-   ehosctl deploy <app> --env <app>-try --image <reference> --bundle _build/ehos.bundle --installation local
+   ehosctl deploy <app> --env <app>-try --image <reference> --bundle _build/ehos.bundle
    ```
 
    The reference starts with `k3d-ehos-local-registry.localhost:5111/`, the name that the cluster
@@ -153,14 +181,14 @@ same commit, and EHOS cannot check that they do. Do not change the code between 
    this before the first deployment in the environment.
 
    ```sh
-   ehosctl people agree <app> --env <app>-try --installation local
+   ehosctl people agree <app> --env <app>-try
    ```
 
 9. Bind yourself a role of the application in the environment. Nobody can use the application
    until a role is bound to them, the administrator included.
 
    ```sh
-   ehosctl role-bindings bind <app>.<actor> --to <your email> --app <app> --env <app>-try --installation local
+   ehosctl role-bindings bind <app>.<actor> --to <your email> --app <app> --env <app>-try
    ```
 
 10. Open `https://<app>.<app>-try.ehos.localhost`, and sign in. The browser warns about the
@@ -174,7 +202,7 @@ version replaces the earlier one in the same environment.
 To keep the environment longer than 1 day, extend it:
 
 ```sh
-ehosctl env extend <app>-try --ttl 3d --installation local
+ehosctl env extend <app>-try --ttl 3d
 ```
 
 If the environment expired, do steps 5 to 10 again. The new environment has no secrets, no people
@@ -237,7 +265,7 @@ full.
 - **EHOS refuses `env create` with `no_template`, or refuses the deployment with `unbound` and
   `needs.database:`.** Run
   `ehosctl local setup`. An environment made before that has no database: remove it with
-  `ehosctl env remove <app>-try --confirm <app>-try --installation local`, then make it again.
+  `ehosctl env remove <app>-try --confirm <app>-try`, then make it again.
 - **The deployment is refused with `image_not_allowed`.** The name in `--image` must be the
   reference that `ehosctl local push` printed.
 - **The deployment does not become active, and its pod cannot pull the image.** The registry does

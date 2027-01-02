@@ -332,7 +332,7 @@ defmodule Ehosctl.Config do
          "The installation local is never the current one: it is the EHOS that `ehosctl local` " <>
            "runs on this computer, and a command reaches it only when it names it.",
          advice: "Name it with --installation local, or link a project to it:",
-         to_do: ["ehosctl link local"]
+         to_do: ["ehosctl link --installation local"]
        )}
 
   def make_current(%__MODULE__{} = config, name) do

@@ -1,0 +1,7 @@
+project: ehosctl
+kind: Fixed
+body: When `ehosctl installations use local` refuses, it names `ehosctl link --installation local`, which links the project. Before, it named a command that `ehosctl` does not accept.
+time: 2027-01-02T06:59:35.239815+01:00
+custom:
+    Breaking: "No"
+    Issue: EmpoweredHouse/eh-os#3077
