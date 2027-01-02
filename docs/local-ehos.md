@@ -74,7 +74,10 @@ Do these steps one time for each new local EHOS.
 
    The command opens the log-in page in your browser, where you type the password. This sign-in
    does not change the current installation of `ehosctl`: `local` is never the current one. So
-   each command below has `--installation local`.
+   each command below has `--installation local`. This option wins over each other choice of an
+   installation, so keep it when you copy a command. For your own commands,
+   [a link of the project](../packages/ehosctl/docs/commands/local.md#reach-the-ehos-on-your-computer)
+   can replace it.
 
 2. Give EHOS a database for the ephemeral environments.
 

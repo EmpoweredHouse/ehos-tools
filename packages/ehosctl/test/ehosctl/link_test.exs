@@ -71,6 +71,17 @@ defmodule Ehosctl.LinkTest do
                "Commands here use the current installation, and no installation is current."
     end
 
+    test "runs as the refusal to make local current writes it", %{tmp_dir: dir} do
+      {:ok, config} = Config.read(dir)
+      :ok = config |> Config.put("local", Config.local_url()) |> Config.write(dir)
+
+      assert {:error, :invalid, %Ehosctl.Failure{to_do: ["ehosctl " <> command]}} =
+               Config.make_current(config, "local")
+
+      assert {0, _stdout, ""} = ehosctl(String.split(command), config_dir: dir)
+      assert {:ok, %Config{links: %{@shop => "local"}}} = Config.read(dir)
+    end
+
     test "refuses an installation it does not know, and changes nothing", %{tmp_dir: dir} do
       before = File.read!(Config.path(dir))
 
