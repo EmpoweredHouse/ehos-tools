@@ -66,6 +66,13 @@ Read before proposing anything:
 - The code: the pattern to copy, the files that change, and their tests. Fan out read-only
   explorers if your harness has subagents.
 
+**If you find a possible security defect**, tell the user in the conversation, and write it in no
+public place. First read the section "A finding that may be a security defect" of
+[`ehos-core:red-team`](../red-team/SKILL.md). It says which places are public, which defects are
+kept private, and how to report one. It holds for each step of this skill, also when the plan skips
+the red team. A weakness of the design alone that it lets you tell is settled as a decision, in
+step 3.
+
 ## 3. Decide, one at a time
 
 List the decisions for yourself, then present **one per message**:
@@ -83,6 +90,10 @@ Recommendation: <n>, because <reason>. Trade-off: <what we give up>.
 Stop and wait for the answer. Never bundle two decisions, and never ask "which do you prefer?"
 without the costs. If the user wants more detail, research and come back with it. A decision past
 the repository's threshold for a record gets its record, written the way the repository says.
+
+If the file and line that force a choice show a defect that is kept private (step 2), present that
+decision in the conversation only. Where the plan records its decisions in public, write the choice
+without the defect, and do not say that something was left out.
 
 **Then red-team the decisions**, before you propose the phases, with `ehos-core:red-team`. Its
 section "When it runs, and when it is skipped" says whether this plan needs it. The plan's
@@ -106,6 +117,10 @@ Where it goes is the repository's: an application's gitignored `.plans/`, as
 `.plans/YYYY-MM-DD-<slug>.md`, never committed; in EHOS's repositories, the step of the stage's
 plan and its issue, as `ehos-dev:stage-issue` says. A plan the repository keeps nowhere stays in the
 conversation. Give the user the path or the link.
+
+Before you write in a public place, such as the issue, read the whole text for a defect that is kept
+private (step 2). "Decisions", "Current state", "Out of scope" and the phases can each show one,
+and so can a phase that fixes it.
 
 ```markdown
 # <Title>
