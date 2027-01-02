@@ -67,6 +67,12 @@ when one of these names it:
 - the variable `EHOSCTL_INSTALLATION=local`
 - the link of a project, which `ehosctl link --installation local` makes
 
+With a link, you do not type the option in the folder of the project. The link replaces an earlier
+link of that project. If a command finds no link, it goes to the current installation, which can be
+a server of your company. So give `--installation local` to a command that writes a secret or
+removes something. [Link a project to an installation](installations.md#link-a-project-to-an-installation)
+says when a project has a link.
+
 `ehosctl login https://ehos.localhost` gives the name `local` to this address. Any other address
 on this computer gets the name `localhost`.
 
